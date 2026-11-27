@@ -28,7 +28,9 @@ public interface ConnectionRequestSlotRepository extends JpaRepository<Connectio
                   AND cr.request_id <> :excludeRequestId
                   AND s.day_of_week = :dayOfWeek
                   AND s.start_time < :endTime
-                  AND s.end_time > :startTime
+                  -- Ca chưa có giờ kết thúc (độ dài chốt khi tạo lớp FE-06) tính 30 phút đầu, như phía Java.
+                  -- shortcut: ca bắt đầu 23:30 cộng 30 phút thành 00:00 nên không chặn; nâng cấp nếu cho đặt ca sát nửa đêm.
+                  AND COALESCE(s.end_time, s.start_time + INTERVAL '30 minutes') > :startTime
                   AND (
                       EXISTS (SELECT 1 FROM learning_spaces ls
                               WHERE ls.tutor_id = cr.tutor_id AND ls.learner_id = cr.learner_id

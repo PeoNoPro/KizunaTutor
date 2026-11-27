@@ -15,7 +15,9 @@
 | `GET` | `/api/v1/trial-bookings/{bookingId}` | `ROLE_LEARNER`, `ROLE_TUTOR` | Lấy chi tiết thông tin buổi học thử |
 | `PUT` | `/api/v1/trial-bookings/{bookingId}/respond` | `ROLE_TUTOR` | Gia sư duyệt yêu cầu: Chấp nhận hoặc Từ chối |
 | `PUT` | `/api/v1/trial-bookings/{bookingId}/cancel` | `ROLE_LEARNER`, `ROLE_TUTOR` | Hủy buổi học thử kèm lý do (trước 24h đối với buổi đã xác nhận) |
-| `PUT` | `/api/v1/trial-bookings/{bookingId}/agree-connection` | `ROLE_TUTOR` | Sau khi buổi học thử `COMPLETED`, gia sư đồng ý kết nối với học viên (xem 2.4b) |
+| `PUT` | `/api/v1/trial-bookings/{bookingId}/agree-connection` | `ROLE_TUTOR` | Sau khi buổi học thử `COMPLETED`, gia sư đồng ý kết nối với học viên (xem 2.4b) — **đã bỏ 2026-11-28** |
+| `PUT` | `/api/v1/trial-bookings/{bookingId}/decline-continue` | `ROLE_LEARNER` | *(2026-11-28)* Học viên không học tiếp sau buổi học thử `COMPLETED`: yêu cầu của buổi học thử → `CANCELLED` (học tiếp = gửi yêu cầu kết nối) |
+| `PUT` | `/api/v1/connection-requests/{requestId}/respond` | `ROLE_TUTOR` | *(2026-11-28)* `action`: `ACCEPT` / `RESCHEDULE` / `DECLINE`; `message` bắt buộc với RESCHEDULE / DECLINE. RESCHEDULE → `RESCHEDULE_REQUESTED`. Không còn `slotDurations` (độ dài ca chốt khi tạo lớp FE-06) |
 | `GET` | `/api/v1/tutor/availability` | `ROLE_TUTOR` | Lấy danh sách các ca rảnh giảng dạy của gia sư đang đăng nhập |
 | `POST` | `/api/v1/tutor/availability` | `ROLE_TUTOR` | Thêm mới một ca rảnh hàng tuần |
 | `DELETE` | `/api/v1/tutor/availability/{id}` | `ROLE_TUTOR` | Xóa ca rảnh (chặn xóa nếu đang có lịch PENDING hoặc CONFIRMED) |
@@ -163,6 +165,8 @@
 ---
 
 ### 2.4b. Đồng ý kết nối sau khi học thử (nối sang lớp học FE-06)
+
+> **Đã thay thế (2026-11-28, xem spec Q4/FR-013):** gia sư không còn tự đồng ý kết nối sau học thử. Học viên gửi yêu cầu kết nối từ thẻ buổi học thử `COMPLETED`, gia sư chấp nhận / đề nghị đổi giờ / từ chối. Endpoint dưới đây đã bị bỏ khỏi code.
 
 Luồng: đặt học thử → gia sư **chấp nhận lịch** (`respond` ACCEPT: buổi học thử `CONFIRMED`, yêu cầu kết nối **vẫn `PENDING`**) → học thử xong (`COMPLETED`) → gia sư **đồng ý kết nối** → gia sư tạo lớp + lịch học hằng tuần ở FE-06.
 

@@ -128,7 +128,7 @@ class ConnectionRequestServiceTest {
         assertEquals(ConnectionRequestType.DIRECT, saved.getRequestType());
         assertEquals(ConnectionRequestStatus.PENDING, saved.getStatus());
         assertEquals(2, saved.getSlots().size());
-        // Học viên chỉ gửi giờ bắt đầu: độ dài ca (giờ kết thúc) để gia sư chọn khi đồng ý
+        // Học viên chỉ gửi giờ bắt đầu: độ dài ca (giờ kết thúc) gia sư chốt khi tạo lớp
         assertNull(saved.getSlots().get(0).getEndTime());
 
         assertEquals("PENDING", res.getStatus());
@@ -139,6 +139,24 @@ class ConnectionRequestServiceTest {
         assertEquals("Thứ hai", res.getSlots().get(0).getDayName());
         assertNull(res.getSlots().get(0).getDurationMinutes());
         assertNull(res.getSlots().get(0).getEndTime());
+    }
+
+    @Test
+    @DisplayName("Học thử xong rồi gửi yêu cầu kết nối: yêu cầu của buổi học thử đã xong (đang chờ) chuyển Đã hủy")
+    void create_afterTrial_closesTrialRequest() {
+        stubLearnerAndTutor();
+        when(tutorScheduleService.isSlotAvailable(eq(tutorId), anyInt(), any(), any())).thenReturn(true);
+        ConnectionRequest trialRequest = ConnectionRequest.builder().requestId(UUID.randomUUID()).learner(learner).tutor(tutor)
+                .requestType(ConnectionRequestType.TRIAL).status(ConnectionRequestStatus.PENDING).build();
+        TrialBooking done = TrialBooking.builder().bookingId(UUID.randomUUID()).connectionRequest(trialRequest)
+                .learner(learner).tutor(tutor).bookingStatus(TrialBookingStatus.COMPLETED).build();
+        when(trialBookingRepository.findByTutorTutorIdAndLearnerLearnerIdAndBookingStatusIn(
+                tutorId, learner.getLearnerId(), List.of(TrialBookingStatus.COMPLETED))).thenReturn(List.of(done));
+
+        service.createDirectRequest("learner@test.com", request(slot(2, "19:00", 60)));
+
+        assertEquals(ConnectionRequestStatus.CANCELLED, trialRequest.getStatus());
+        assertNotNull(trialRequest.getRespondedAt());
     }
 
     @Test
@@ -164,45 +182,14 @@ class ConnectionRequestServiceTest {
         return cr;
     }
 
-    private static RespondConnectionRequestDTO acceptWith(ConnectionRequest cr, Integer... minutes) {
-        List<RespondConnectionRequestDTO.SlotDuration> list = new java.util.ArrayList<>();
-        for (int i = 0; i < minutes.length; i++) {
-            list.add(new RespondConnectionRequestDTO.SlotDuration(cr.getSlots().get(i).getSlotId(), minutes[i]));
-        }
-        return RespondConnectionRequestDTO.builder().action("ACCEPT").slotDurations(list).build();
-    }
-
     @Test
-    @DisplayName("Gia sư đồng ý phải chọn độ dài cho ca chưa có giờ kết thúc")
-    void respond_accept_requiresTutorDuration() {
+    @DisplayName("Gia sư đồng ý không cần chọn độ dài ca: giờ kết thúc để trống, chốt khi tạo lớp (FE-06)")
+    void respond_accept_withoutDurations() {
         ConnectionRequest cr = pendingStartOnlyRequest();
-        BadRequestException ex = assertThrows(BadRequestException.class, () -> service.respond("tutor@test.com",
-                cr.getRequestId(), RespondConnectionRequestDTO.builder().action("ACCEPT").build()));
-        assertTrue(ex.getMessage().contains("chọn độ dài"));
-        assertEquals(ConnectionRequestStatus.PENDING, cr.getStatus());
-    }
-
-    @Test
-    @DisplayName("Gia sư chọn độ dài từng ca: server điền giờ kết thúc rồi mới đồng ý")
-    void respond_accept_appliesTutorDurations() {
-        ConnectionRequest cr = pendingStartOnlyRequest();
-        service.respond("tutor@test.com", cr.getRequestId(), acceptWith(cr, 60, 120));
+        service.respond("tutor@test.com", cr.getRequestId(), RespondConnectionRequestDTO.builder().action("ACCEPT").build());
         assertEquals(ConnectionRequestStatus.ACCEPTED, cr.getStatus());
-        assertEquals(LocalTime.of(20, 0), cr.getSlots().get(0).getEndTime());
-        assertEquals(LocalTime.of(22, 0), cr.getSlots().get(1).getEndTime());
-    }
-
-    @Test
-    @DisplayName("Độ dài gia sư chọn làm hai ca chồng nhau thì báo lỗi; độ dài ngoài 60/90/120 bị từ chối")
-    void respond_accept_rejectsOverlapAndBadDuration() {
-        ConnectionRequest cr = pendingStartOnlyRequest();
-        BadRequestException overlap = assertThrows(BadRequestException.class,
-                () -> service.respond("tutor@test.com", cr.getRequestId(), acceptWith(cr, 90, 60)));
-        assertTrue(overlap.getMessage().contains("chồng giờ"));
-        BadRequestException bad = assertThrows(BadRequestException.class,
-                () -> service.respond("tutor@test.com", cr.getRequestId(), acceptWith(cr, 45, 60)));
-        assertTrue(bad.getMessage().contains("60, 90 hoặc 120"));
-        assertEquals(ConnectionRequestStatus.PENDING, cr.getStatus());
+        assertNull(cr.getSlots().get(0).getEndTime());
+        assertNull(cr.getSlots().get(1).getEndTime());
     }
 
     @Test
@@ -337,7 +324,7 @@ class ConnectionRequestServiceTest {
         assertEquals(ConnectionRequestStatus.PENDING, cr.getStatus());
         verify(connectionRequestRepository, never()).save(any());
 
-        service.respond("tutor@test.com", cr.getRequestId(), RespondConnectionRequestDTO.builder().action("DECLINE").build());
+        service.respond("tutor@test.com", cr.getRequestId(), RespondConnectionRequestDTO.builder().action("DECLINE").message("Lịch đã kín").build());
         assertEquals(ConnectionRequestStatus.DECLINED, cr.getStatus());
     }
 

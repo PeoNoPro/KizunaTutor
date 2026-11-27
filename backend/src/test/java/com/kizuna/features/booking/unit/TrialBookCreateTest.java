@@ -9,6 +9,7 @@ import com.kizuna.features.booking.entity.ConnectionRequestStatus;
 import com.kizuna.features.booking.entity.TrialBooking;
 import com.kizuna.features.booking.entity.TrialBookingHistory;
 import com.kizuna.features.booking.entity.TrialBookingStatus;
+import com.kizuna.features.booking.service.BookingLimits;
 import com.kizuna.features.booking.service.ConnectionSchedulePlanner.BusyKind;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -124,19 +125,19 @@ class TrialBookCreateTest extends TrialUnitTestBase {
         assertNothingSaved();
     }
 
-    @Test @DisplayName("UTCID08: Đang chờ 2 gia sư (biên trên) -> yêu cầu thứ 3 bị chặn 409")
-    void utcid08_thirdPending() {
+    @Test @DisplayName("UTCID08: Đang có 3 buổi học thử đang mở (biên trên) -> buổi thứ 4 bị chặn 409")
+    void utcid08_fourthActive() {
         ready();
-        when(bookings.countByLearnerLearnerIdAndBookingStatus(learner.getLearnerId(), TrialBookingStatus.PENDING)).thenReturn(2L);
+        when(bookings.countByLearnerLearnerIdAndBookingStatusIn(learner.getLearnerId(), BookingLimits.OPEN_TRIAL_STATUSES)).thenReturn(3L);
         var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
-        assertTrue(ex.getMessage().startsWith("Bạn đang chờ 2 gia sư phản hồi"));
+        assertTrue(ex.getMessage().startsWith("Bạn đang có 3 buổi học thử chưa diễn ra"));
         assertNothingSaved();
     }
 
-    @Test @DisplayName("UTCID09: Đang chờ 1 gia sư -> yêu cầu thứ 2 vẫn được tạo")
-    void utcid09_secondPendingAllowed() {
+    @Test @DisplayName("UTCID09: Đang có 2 buổi học thử đang mở -> buổi thứ 3 vẫn được tạo")
+    void utcid09_thirdActiveAllowed() {
         ready();
-        when(bookings.countByLearnerLearnerIdAndBookingStatus(learner.getLearnerId(), TrialBookingStatus.PENDING)).thenReturn(1L);
+        when(bookings.countByLearnerLearnerIdAndBookingStatusIn(learner.getLearnerId(), BookingLimits.OPEN_TRIAL_STATUSES)).thenReturn(2L);
         service.createTrialBooking(LEARNER_EMAIL, request(START));
         verify(bookings).save(any(TrialBooking.class));
     }
@@ -276,5 +277,33 @@ class TrialBookCreateTest extends TrialUnitTestBase {
         var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, req));
         assertTrue(ex.getMessage().startsWith("Giờ này đã kín"));
         verify(connections, never()).save(any(ConnectionRequest.class));
+    }
+
+    @Test @DisplayName("UTCID23: Cặp học viên - gia sư đã (hoặc từng) có kết nối Accepted -> 409, không cho học thử")
+    void utcid23_alreadyConnected() {
+        ready();
+        when(connections.existsByLearnerLearnerIdAndTutorTutorIdAndStatus(learner.getLearnerId(), tutor.getTutorId(),
+                ConnectionRequestStatus.ACCEPTED)).thenReturn(true);
+        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+        assertTrue(ex.getMessage().startsWith("Bạn đã kết nối với gia sư này"));
+        assertNothingSaved();
+    }
+
+    @Test @DisplayName("UTCID24: Đã từng học thử xong với gia sư này -> 409, hướng dẫn gửi yêu cầu kết nối")
+    void utcid24_alreadyTrialed() {
+        ready();
+        when(bookings.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(learner.getLearnerId(), tutor.getTutorId(),
+                List.of(TrialBookingStatus.COMPLETED))).thenReturn(true);
+        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+        assertTrue(ex.getMessage().startsWith("Bạn đã học thử với gia sư này rồi"));
+        assertNothingSaved();
+    }
+
+    @Test @DisplayName("UTCID25: Buổi học thử cũ với gia sư này đã hủy / hết hạn (chưa học) -> vẫn đăng ký lại được")
+    void utcid25_previousCancelledAllowed() {
+        ready();
+        // Chỉ COMPLETED mới chặn; mặc định mock trả false cho mọi trạng thái khác
+        service.createTrialBooking(LEARNER_EMAIL, request(START));
+        verify(bookings).save(any(TrialBooking.class));
     }
 }

@@ -3,9 +3,7 @@ package com.kizuna.features.booking.unit;
 import com.kizuna.core.exception.BadRequestException;
 import com.kizuna.core.exception.ConflictException;
 import com.kizuna.features.booking.dto.request.RespondConnectionRequestDTO;
-import com.kizuna.features.booking.dto.request.RespondConnectionRequestDTO.SlotDuration;
 import com.kizuna.features.booking.entity.ConnectionRequest;
-import com.kizuna.features.booking.entity.ConnectionRequestSlot;
 import com.kizuna.features.booking.entity.ConnectionRequestStatus;
 import com.kizuna.features.booking.entity.TrialBooking;
 import com.kizuna.features.booking.entity.TrialBookingStatus;
@@ -13,7 +11,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 
-import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -23,37 +20,36 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * Unit test FE-08 / UC-08.04 Accept Connection Request và UC-08.05 Decline Connection Request
- * - ConnectionRequestServiceImpl.respond(email, requestId, {ACCEPT + độ dài từng ca | DECLINE + lời nhắn}).
+ * Unit test FE-08 / UC-08.04 Accept, Reschedule và UC-08.05 Decline Connection Request
+ * - ConnectionRequestServiceImpl.respond(email, requestId, {ACCEPT | RESCHEDULE + lý do | DECLINE + lý do}).
+ * Độ dài ca và số buổi gia sư chốt khi tạo lớp (FE-06), không chọn khi đồng ý.
  */
 class ConnectionRespondTest extends ConnectionUnitTestBase {
 
-    /** Đồng ý với độ dài lần lượt cho từng ca của yêu cầu (null = không gửi độ dài cho ca đó). */
-    private static RespondConnectionRequestDTO accept(ConnectionRequest cr, Integer... minutes) {
-        List<SlotDuration> d = new java.util.ArrayList<>();
-        for (int i = 0; i < minutes.length; i++) {
-            if (minutes[i] != null) d.add(new SlotDuration(cr.getSlots().get(i).getSlotId(), minutes[i]));
-        }
-        return RespondConnectionRequestDTO.builder().action("ACCEPT").message("Hẹn gặp em").slotDurations(d).build();
+    private static RespondConnectionRequestDTO accept() {
+        return RespondConnectionRequestDTO.builder().action("ACCEPT").message("Hẹn gặp em").build();
     }
 
     private static RespondConnectionRequestDTO decline(String message) {
         return RespondConnectionRequestDTO.builder().action("DECLINE").message(message).build();
     }
 
+    private static RespondConnectionRequestDTO reschedule(String message) {
+        return RespondConnectionRequestDTO.builder().action("RESCHEDULE").message(message).build();
+    }
+
     // ---- UC-08.04 Accept ----
 
-    @Test @DisplayName("UTCID01: Đồng ý với độ dài 60 / 90 / 120 phút -> Accepted, giờ kết thúc từng ca được điền, báo học viên")
+    @Test @DisplayName("UTCID01: Đồng ý -> Accepted, giờ kết thúc từng ca để trống (chốt khi tạo lớp), báo học viên")
     void utcid01_accept() {
         asTutor();
         ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "18:00", 4, "18:00", 6, "18:00");
 
-        service.respond(TUTOR_EMAIL, REQUEST_ID, accept(cr, 60, 90, 120));
+        service.respond(TUTOR_EMAIL, REQUEST_ID, accept());
 
         assertEquals(ConnectionRequestStatus.ACCEPTED, cr.getStatus());
         assertEquals("Hẹn gặp em", cr.getResponseMessage());
-        assertEquals(List.of(LocalTime.of(19, 0), LocalTime.of(19, 30), LocalTime.of(20, 0)),
-                cr.getSlots().stream().map(ConnectionRequestSlot::getEndTime).toList());
+        assertTrue(cr.getSlots().stream().allMatch(s -> s.getEndTime() == null));
         verify(events).publish(contains(":accepted"), eq("CONNECTION"), any(), any(), any(), eq(List.of(learnerUser.getUserId())));
     }
 
@@ -66,58 +62,65 @@ class ConnectionRespondTest extends ConnectionUnitTestBase {
         when(trials.findByTutorTutorIdAndLearnerLearnerIdAndBookingStatusIn(eq(tutor.getTutorId()), eq(learner.getLearnerId()), any()))
                 .thenReturn(List.of(open));
 
-        service.respond(TUTOR_EMAIL, REQUEST_ID, accept(cr, 60));
+        service.respond(TUTOR_EMAIL, REQUEST_ID, accept());
 
         assertEquals(TrialBookingStatus.CANCELLED, open.getBookingStatus());
     }
 
-    @Test @DisplayName("UTCID03: Không chọn độ dài cho ca -> 400 'Vui lòng chọn độ dài cho ca Thứ hai 18:00'")
-    void utcid03_missingLength() {
+    @Test @DisplayName("UTCID03: Từ chối không có lý do -> 400, yêu cầu vẫn Pending")
+    void utcid03_declineWithoutReason() {
         asTutor();
         ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "18:00");
-        var ex = assertThrows(BadRequestException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept(cr, (Integer) null)));
-        assertEquals("Vui lòng chọn độ dài cho ca Thứ hai 18:00", ex.getMessage());
+        var ex = assertThrows(BadRequestException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, decline("  ")));
+        assertEquals("Vui lòng nhập lý do từ chối để học viên được biết.", ex.getMessage());
         assertEquals(ConnectionRequestStatus.PENDING, cr.getStatus());
     }
 
-    @Test @DisplayName("UTCID04: Độ dài 45 phút (không thuộc 60/90/120) -> 400")
-    void utcid04_invalidLength() {
+    @Test @DisplayName("UTCID04: Đề nghị đổi giờ kèm lý do -> RESCHEDULE_REQUESTED, lưu lý do, báo học viên")
+    void utcid04_reschedule() {
         asTutor();
         ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "18:00");
-        var ex = assertThrows(BadRequestException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept(cr, 45)));
-        assertEquals("Độ dài ca Thứ hai 18:00 chỉ có thể là 60, 90 hoặc 120 phút", ex.getMessage());
+
+        service.respond(TUTOR_EMAIL, REQUEST_ID, reschedule("Tối thứ hai mình bận, em chọn thứ ba nhé"));
+
+        assertEquals(ConnectionRequestStatus.RESCHEDULE_REQUESTED, cr.getStatus());
+        assertEquals("Tối thứ hai mình bận, em chọn thứ ba nhé", cr.getResponseMessage());
+        assertNotNull(cr.getRespondedAt());
+        verify(events).publish(contains(":reschedule"), any(), any(), contains("Lý do: Tối thứ hai mình bận"), any(),
+                eq(List.of(learnerUser.getUserId())));
     }
 
-    @Test @DisplayName("UTCID05: Ca 22:30 + 120 phút kết thúc sau 24:00 -> 400, yêu cầu vẫn Pending")
-    void utcid05_endsAfterMidnight() {
+    @Test @DisplayName("UTCID05: Đề nghị đổi giờ không có lý do -> 400, yêu cầu vẫn Pending")
+    void utcid05_rescheduleWithoutReason() {
         asTutor();
-        ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "22:30");
-        var ex = assertThrows(BadRequestException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept(cr, 120)));
-        assertEquals("Ca Thứ hai 22:30 phải kết thúc trước 24:00", ex.getMessage());
+        ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "18:00");
+        var ex = assertThrows(BadRequestException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, reschedule(null)));
+        assertEquals("Vui lòng nhập lý do đề nghị đổi giờ để học viên chọn giờ phù hợp hơn.", ex.getMessage());
         assertEquals(ConnectionRequestStatus.PENDING, cr.getStatus());
     }
 
-    @Test @DisplayName("UTCID06: Ca 22:30 + 60 phút kết thúc 23:30 -> Accepted")
-    void utcid06_endsBeforeMidnight() {
+    @Test @DisplayName("UTCID06: Ca 22:30 -> Accepted (độ dài ca chốt khi tạo lớp)")
+    void utcid06_lateSlot() {
         asTutor();
         ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "22:30");
-        service.respond(TUTOR_EMAIL, REQUEST_ID, accept(cr, 60));
+        service.respond(TUTOR_EMAIL, REQUEST_ID, accept());
         assertEquals(ConnectionRequestStatus.ACCEPTED, cr.getStatus());
     }
 
-    @Test @DisplayName("UTCID07: Ca 23:00 + 60 phút kết thúc đúng 24:00 (biên) -> 400 (phải kết thúc trước 24:00)")
-    void utcid07_endsExactlyMidnight() {
+    @Test @DisplayName("UTCID07: Ca 23:30 (biên, 30 phút đầu kết thúc 24:00) -> Accepted")
+    void utcid07_lastSlotOfDay() {
         asTutor();
-        ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "23:00");
-        assertThrows(BadRequestException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept(cr, 60)));
+        ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "23:30");
+        service.respond(TUTOR_EMAIL, REQUEST_ID, accept());
+        assertEquals(ConnectionRequestStatus.ACCEPTED, cr.getStatus());
     }
 
-    @Test @DisplayName("UTCID08: Hai ca cùng ngày chồng giờ (18:00 dài 120 phút và 19:00) -> 400")
-    void utcid08_overlappingSlots() {
+    @Test @DisplayName("UTCID08: Hai ca cùng ngày 18:00 và 19:00 -> Accepted (không còn chọn độ dài khi đồng ý)")
+    void utcid08_twoSlotsSameDay() {
         asTutor();
         ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "18:00", 2, "19:00");
-        var ex = assertThrows(BadRequestException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept(cr, 120, 60)));
-        assertTrue(ex.getMessage().startsWith("Ca Thứ hai 18:00") && ex.getMessage().contains("bị chồng giờ nhau"), ex.getMessage());
+        service.respond(TUTOR_EMAIL, REQUEST_ID, accept());
+        assertEquals(ConnectionRequestStatus.ACCEPTED, cr.getStatus());
     }
 
     @Test @DisplayName("UTCID09: Ca đã được nhận cho học viên khác -> 409, yêu cầu vẫn Pending")
@@ -125,7 +128,7 @@ class ConnectionRespondTest extends ConnectionUnitTestBase {
         asTutor();
         ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "18:00");
         when(slots.existsLockedSlotOverlap(eq(tutor.getTutorId()), eq(REQUEST_ID), eq(2), any(), any())).thenReturn(true);
-        var ex = assertThrows(ConflictException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept(cr, 60)));
+        var ex = assertThrows(ConflictException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept()));
         assertTrue(ex.getMessage().contains("đã được bạn nhận cho học viên khác"));
         assertEquals(ConnectionRequestStatus.PENDING, cr.getStatus());
     }
@@ -135,7 +138,7 @@ class ConnectionRespondTest extends ConnectionUnitTestBase {
         asTutor();
         ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "18:00");
         when(trials.existsTrialClashFrom(eq(tutor.getTutorId()), any(), any(), anyInt(), any(), any())).thenReturn(true);
-        var ex = assertThrows(ConflictException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept(cr, 60)));
+        var ex = assertThrows(ConflictException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept()));
         assertTrue(ex.getMessage().contains("trùng buổi học thử bạn đã nhận"));
     }
 
@@ -143,7 +146,7 @@ class ConnectionRespondTest extends ConnectionUnitTestBase {
     void utcid11_expired() {
         asTutor();
         ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 25, 2, "18:00");
-        var ex = assertThrows(BadRequestException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept(cr, 60)));
+        var ex = assertThrows(BadRequestException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept()));
         assertEquals("Yêu cầu kết nối này đã hết hạn phản hồi. Học viên có thể gửi lại yêu cầu mới.", ex.getMessage());
     }
 
@@ -151,7 +154,7 @@ class ConnectionRespondTest extends ConnectionUnitTestBase {
     void utcid12_acceptHandled() {
         asTutor();
         ConnectionRequest cr = request(ConnectionRequestStatus.ACCEPTED, 2, 2, "18:00");
-        var ex = assertThrows(BadRequestException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept(cr, 60)));
+        var ex = assertThrows(BadRequestException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept()));
         assertEquals("Yêu cầu kết nối này đã được xử lý trước đó", ex.getMessage());
     }
 
@@ -168,7 +171,7 @@ class ConnectionRespondTest extends ConnectionUnitTestBase {
         asTutor();
         ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "18:00");
         when(membership.hasActiveMembership(eq(tutor.getTutorId()), any())).thenReturn(false);
-        var ex = assertThrows(BadRequestException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept(cr, 60)));
+        var ex = assertThrows(BadRequestException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept()));
         assertEquals("Bạn chưa có gói hội viên còn hạn nên chưa thể nhận học viên mới. Vui lòng đăng ký hoặc gia hạn gói.", ex.getMessage());
     }
 
@@ -177,7 +180,7 @@ class ConnectionRespondTest extends ConnectionUnitTestBase {
         asTutor();
         ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "18:00");
         cr.setTutor(com.kizuna.core.entity.Tutor.builder().tutorId(UUID.randomUUID()).build());
-        assertThrows(AccessDeniedException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept(cr, 60)));
+        assertThrows(AccessDeniedException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept()));
     }
 
     // ---- UC-08.05 Decline ----
@@ -211,7 +214,7 @@ class ConnectionRespondTest extends ConnectionUnitTestBase {
         request(ConnectionRequestStatus.PENDING, 2, 2, "18:00");
         var req = RespondConnectionRequestDTO.builder().action("MAYBE").build();
         var ex = assertThrows(BadRequestException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, req));
-        assertEquals("Hành động không hợp lệ. Vui lòng chọn đồng ý hoặc từ chối.", ex.getMessage());
+        assertEquals("Hành động không hợp lệ. Vui lòng chọn đồng ý, đề nghị đổi giờ hoặc từ chối.", ex.getMessage());
     }
 
 }

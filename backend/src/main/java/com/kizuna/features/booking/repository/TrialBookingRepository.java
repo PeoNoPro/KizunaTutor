@@ -253,8 +253,8 @@ public interface TrialBookingRepository extends JpaRepository<TrialBooking, UUID
                                  @Param("endTime") java.time.LocalTime endTime);
 
     /** Cặp học viên - gia sư đang có buổi học thử ở một trong các trạng thái (dùng để chặn gửi trùng). */
-    /** Số yêu cầu học thử của học viên đang ở trạng thái cho trước (với mọi gia sư). */
-    long countByLearnerLearnerIdAndBookingStatus(UUID learnerId, TrialBookingStatus status);
+    /** Số buổi học thử của học viên đang ở một trong các trạng thái cho trước (với mọi gia sư). */
+    long countByLearnerLearnerIdAndBookingStatusIn(UUID learnerId, java.util.Collection<TrialBookingStatus> statuses);
 
     boolean existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(UUID learnerId, UUID tutorId,
                                                                        java.util.Collection<TrialBookingStatus> statuses);
@@ -280,5 +280,15 @@ public interface TrialBookingRepository extends JpaRepository<TrialBooking, UUID
     /** Khóa dòng (tác vụ tự hoàn thành): buổi vừa bị hủy / dời lịch thì không còn khớp và bị bỏ qua. */
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     List<TrialBooking> findByBookingStatusInAndScheduledEndTimeBefore(List<TrialBookingStatus> statuses, OffsetDateTime time);
+
+    /**
+     * Buổi học thử đã xong (status) trước mốc endedBefore mà yêu cầu kết nối của nó vẫn ở crStatus:
+     * học viên chưa quyết định học tiếp trong thời hạn. Trạng thái truyền bằng tham số (tránh Hibernate ép kiểu enum).
+     */
+    @Query("SELECT tb FROM TrialBooking tb JOIN tb.connectionRequest cr " +
+           "WHERE tb.bookingStatus = :status AND tb.scheduledEndTime < :endedBefore AND cr.status = :crStatus")
+    List<TrialBooking> findUndecidedAfterTrial(@Param("status") TrialBookingStatus status,
+                                               @Param("crStatus") com.kizuna.features.booking.entity.ConnectionRequestStatus crStatus,
+                                               @Param("endedBefore") OffsetDateTime endedBefore);
 }
 

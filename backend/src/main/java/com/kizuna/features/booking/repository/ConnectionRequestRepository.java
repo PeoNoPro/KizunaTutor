@@ -63,6 +63,9 @@ public interface ConnectionRequestRepository extends JpaRepository<ConnectionReq
     boolean existsActiveDirectConnection(@org.springframework.data.repository.query.Param("learnerId") UUID learnerId,
                                          @org.springframework.data.repository.query.Param("tutorId") UUID tutorId);
 
+    /** Cặp học viên - gia sư có (hoặc từng có) yêu cầu kết nối ở trạng thái cho trước, mọi loại yêu cầu. */
+    boolean existsByLearnerLearnerIdAndTutorTutorIdAndStatus(UUID learnerId, UUID tutorId, ConnectionRequestStatus status);
+
     boolean existsByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(UUID learnerId, UUID tutorId,
                                                                           ConnectionRequestType requestType,
                                                                           ConnectionRequestStatus status);

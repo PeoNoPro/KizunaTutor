@@ -331,17 +331,32 @@ function renderBookings() {
         </div>
       `;
     } else if (isCompleted) {
-      actionsHtml = `
+      // Học thử xong: học viên quyết định học tiếp (gửi yêu cầu kết nối, gia sư duyệt) hoặc không
+      const continueUrl = `/pages/tutor-profile/?id=${encodeURIComponent(item.tutorId || '')}&connect=direct`;
+      actionsHtml = item.awaitingDecision ? `
         <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 bg-sky-50/60 p-3.5 rounded-xl border border-sky-200">
           <div class="flex items-center gap-2 text-xs text-sky-800 font-medium">
             <span class="material-symbols-outlined text-[18px] text-sky-600">verified</span>
-            <span>Buổi học thử 1-1 đã hoàn tất! Hai bên có thể tiếp tục trao đổi để sắp xếp lịch học chính thức.</span>
+            <span>Buổi học thử đã hoàn tất! Bạn có muốn học tiếp với gia sư này không? Chọn lịch học hằng tuần để gửi yêu cầu kết nối.</span>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <a href="/pages/my-courses/" class="px-4 py-1.5 rounded-lg bg-[#006194] hover:bg-[#004b73] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-all no-underline">
-              <span class="material-symbols-outlined text-[15px]">school</span>
-              <span>Vào lớp học của tôi</span>
+            <a href="${continueUrl}" class="px-4 py-1.5 rounded-lg bg-[#006194] hover:bg-[#004b73] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-all no-underline">
+              <span class="material-symbols-outlined text-[15px]">handshake</span>
+              <span>Học tiếp với gia sư này</span>
             </a>
+            <button type="button" class="btn-decline-continue px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer" data-id="${item.bookingId}">
+              <span class="material-symbols-outlined text-[15px]">close</span>
+              <span>Không học tiếp</span>
+            </button>
+          </div>
+        </div>
+      ` : `
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 bg-sky-50/60 p-3.5 rounded-xl border border-sky-200">
+          <div class="flex items-center gap-2 text-xs text-sky-800 font-medium">
+            <span class="material-symbols-outlined text-[18px] text-sky-600">verified</span>
+            <span>Buổi học thử 1-1 đã hoàn tất.</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
             <a href="/pages/tutor-discovery/" class="px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-all no-underline">
               <span class="material-symbols-outlined text-[15px]">person_search</span>
               <span>Tìm gia sư khác</span>
@@ -450,6 +465,22 @@ function bindCardActionEvents() {
       const booking = bookingsList.find(b => String(b.bookingId) === String(id));
       if (!booking) return;
       openRescheduleModal(booking);
+    });
+  });
+
+  // Học viên không học tiếp sau buổi học thử
+  document.querySelectorAll('.btn-decline-continue').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Bạn chắc chắn không học tiếp với gia sư này?')) return;
+      btn.disabled = true;
+      try {
+        await API.trialBookings.declineContinue(btn.dataset.id);
+        showToast('Đã ghi nhận bạn không học tiếp với gia sư này.');
+        await loadBookings();
+      } catch (err) {
+        showToast(err.message || 'Không thể ghi nhận lựa chọn lúc này. Vui lòng thử lại.', 'error');
+        btn.disabled = false;
+      }
     });
   });
 
@@ -725,7 +756,7 @@ function initEvents() {
 // ====================================================================
 let directRequests = [];
 let directFilter = 'ALL';
-const DIRECT_HISTORY = ['DECLINED', 'CANCELLED', 'EXPIRED'];
+const DIRECT_HISTORY = ['DECLINED', 'CANCELLED', 'EXPIRED', 'RESCHEDULE_REQUESTED'];
 
 function directMatches(r) {
   if (directFilter === 'ALL') return true;
@@ -780,7 +811,8 @@ function renderDirect() {
     const avatarSrc = r.partnerAvatarUrl || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80';
     const badgeCls = r.status === 'PENDING' ? 'bg-amber-100 text-amber-800'
       : r.status === 'ACCEPTED' ? 'bg-emerald-100 text-emerald-800'
-      : r.status === 'DECLINED' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-600';
+      : r.status === 'DECLINED' ? 'bg-rose-100 text-rose-800'
+      : r.status === 'RESCHEDULE_REQUESTED' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600';
     const slots = (r.slots || []).map(s => `
       <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-100 text-[11px] font-semibold text-[#006194]">
         <span class="material-symbols-outlined text-[14px]">event_repeat</span>${escapeHtml(`${s.dayName} ${s.startTime}${s.durationMinutes ? ` · ${s.durationMinutes} phút` : ''}`)}
@@ -807,6 +839,15 @@ function renderDirect() {
           </div>
           <a href="/learner/connections" class="px-4 py-1.5 rounded-lg bg-[#006194] hover:bg-[#004b73] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs no-underline">
             <span class="material-symbols-outlined text-[15px]">calendar_month</span><span>Xem lịch học</span>
+          </a>
+        </div>`;
+    } else if (r.status === 'RESCHEDULE_REQUESTED') {
+      // Gia sư đề nghị đổi giờ: học viên đọc lý do rồi gửi lại yêu cầu với giờ khác (không bị thời gian chờ)
+      footer = `
+        <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900 bg-amber-50/70 border-amber-200 p-3 rounded-xl border">
+          <span class="min-w-0 [overflow-wrap:anywhere]">Lý do gia sư đề nghị đổi giờ: ${escapeHtml(r.responseMessage || '')}</span>
+          <a href="/pages/tutor-profile/?id=${encodeURIComponent(r.tutorId || '')}&connect=direct" class="px-3.5 py-1.5 rounded-lg bg-[#006194] hover:bg-[#004b73] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 no-underline">
+            <span class="material-symbols-outlined text-[15px]">edit_calendar</span><span>Chọn giờ khác</span>
           </a>
         </div>`;
     } else if (r.responseMessage) {

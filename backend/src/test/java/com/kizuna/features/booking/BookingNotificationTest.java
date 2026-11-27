@@ -224,20 +224,19 @@ class BookingNotificationTest {
     }
 
     @Test
-    @DisplayName("Gia sư đồng ý kết nối sau buổi học thử → học viên nhận thông báo nhóm CONNECTION")
-    void agreedAfterTrial_notifiesLearner() {
+    @DisplayName("Học viên không học tiếp sau buổi học thử → gia sư nhận thông báo nhóm TRIAL")
+    void notContinueAfterTrial_notifiesTutor() {
         ConnectionRequest trialConnection = ConnectionRequest.builder().requestId(UUID.randomUUID()).learner(learner).tutor(tutor)
                 .status(ConnectionRequestStatus.PENDING).build();
         TrialBooking completed = TrialBooking.builder().bookingId(UUID.randomUUID()).connectionRequest(trialConnection)
                 .learner(learner).tutor(tutor).scheduledStartTime(OffsetDateTime.now().minusDays(1))
                 .scheduledEndTime(OffsetDateTime.now().minusDays(1).plusMinutes(30)).bookingStatus(TrialBookingStatus.COMPLETED).build();
-        when(userRepository.findByEmail("tutor@test.com")).thenReturn(Optional.of(tutorUser));
-        when(tutorRepository.findByUser(tutorUser)).thenReturn(Optional.of(tutor));
+        when(userRepository.findByEmail(learnerUser.getEmail())).thenReturn(Optional.of(learnerUser));
         when(trialBookingRepository.findLockedById(completed.getBookingId())).thenReturn(Optional.of(completed));
 
-        trialService.agreeConnectionAfterTrial("tutor@test.com", completed.getBookingId());
+        trialService.declineContinueAfterTrial(learnerUser.getEmail(), completed.getBookingId());
 
-        verify(notificationEvents).publish(eq("trial:" + completed.getBookingId() + ":agreed"), eq("CONNECTION"),
-                eq("Gia sư đã đồng ý kết nối"), anyString(), eq("/pages/learner-requests/?tab=trial"), eq(List.of(learnerUser.getUserId())));
+        verify(notificationEvents).publish(eq("trial:" + completed.getBookingId() + ":not-continue"), eq("TRIAL"),
+                eq("Học viên không học tiếp"), anyString(), eq("/tutor/connections"), eq(List.of(tutorUser.getUserId())));
     }
 }

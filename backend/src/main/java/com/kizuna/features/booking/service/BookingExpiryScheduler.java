@@ -33,6 +33,11 @@ public class BookingExpiryScheduler {
             log.warn("Không thể tự hết hạn yêu cầu học thử: {}", e.getMessage());
         }
         try {
+            trialBookingService.expireUndecidedTrials();
+        } catch (Exception e) {
+            log.warn("Không thể đóng yêu cầu học thử chưa được học viên quyết định: {}", e.getMessage());
+        }
+        try {
             connectionRequestService.expireStaleDirectRequests();
         } catch (Exception e) {
             log.warn("Không thể tự hết hạn yêu cầu kết nối: {}", e.getMessage());

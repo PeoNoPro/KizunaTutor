@@ -350,15 +350,8 @@ function renderBookings() {
         <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-outline-variant/40 bg-sky-50/50 p-3 rounded-xl border border-sky-200/60">
           <div class="flex items-center gap-2 text-body-sm text-sky-900 font-medium">
             <span class="material-symbols-outlined text-sky-700 text-[20px] shrink-0">task_alt</span>
-            <span>Buổi học thử đã hoàn thành. Nếu muốn dạy chính thức học viên này, hãy đồng ý kết nối rồi tạo lớp học.</span>
+            <span>Buổi học thử đã hoàn thành. Nếu học viên muốn học tiếp, bạn sẽ nhận được yêu cầu kết nối ở tab Kết nối trực tiếp.</span>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <button type="button" class="btn-agree-connection px-4 py-2 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-label-md font-semibold inline-flex items-center gap-1.5 shadow-sm transition-all" data-id="${item.bookingId}">
-              <span class="material-symbols-outlined text-[18px]">handshake</span>
-              <span>Đồng ý kết nối</span>
-            </button>
-          </div>
-          <p class="w-full text-caption text-on-surface-variant">Đang thỏa thuận lịch học chính thức với học viên? Hãy tạm tắt khung giờ đó trong <a href="/tutor/schedule" class="text-primary font-semibold hover:underline">Lịch rảnh</a> để người khác không đặt mất trước khi bạn tạo lớp.</p>
         </div>
       `;
     } else if (isRejected) {
@@ -477,26 +470,6 @@ function bindCardActionEvents() {
     });
   });
 
-  // Nút đồng ý kết nối sau khi học thử xong → chuyển sang trang Lớp học (FE-06) để tạo lớp + lịch học
-  document.querySelectorAll('.btn-agree-connection').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const id = btn.dataset.id;
-      const booking = bookingsList.find(b => String(b.bookingId) === String(id));
-      if (!booking) return;
-      btn.disabled = true;
-      try {
-        await API.trialBookings.agreeConnection(id);
-        showToast('Đã đồng ý kết nối. Đang chuyển sang trang tạo lớp học...');
-        setTimeout(() => {
-          window.location.href = `/tutor/classrooms?taoLop=1&learnerId=${encodeURIComponent(booking.learnerId || '')}`;
-        }, 900);
-      } catch (err) {
-        showToast(err.message || 'Không thể đồng ý kết nối lúc này. Vui lòng thử lại.', 'error');
-        btn.disabled = false;
-      }
-    });
-  });
-
   // Nút xác nhận hoàn thành buổi học
   document.querySelectorAll('.btn-complete-booking').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -581,49 +554,16 @@ function closeModals() {
 let directRequests = [];
 let directFilter = 'PENDING';
 let activeDirect = null;
-let directAction = null; // 'ACCEPT' | 'DECLINE'
+let directAction = null; // 'ACCEPT' | 'RESCHEDULE' | 'DECLINE'
 let directLoaded = false;
 
-const DIRECT_HISTORY = ['DECLINED', 'CANCELLED', 'EXPIRED'];
+const DIRECT_HISTORY = ['DECLINED', 'CANCELLED', 'EXPIRED', 'RESCHEDULE_REQUESTED'];
 
 function slotText(s) {
-  // Yêu cầu đang chờ chưa có độ dài ca: gia sư chọn khi đồng ý
+  // Yêu cầu chưa có độ dài ca: gia sư chốt khi tạo lớp học
   return s.endTime
     ? `${s.dayName} ${s.startTime}–${s.endTime} (${s.durationMinutes} phút)`
     : `${s.dayName} ${s.startTime}`;
-}
-
-// ---- Độ dài ca: gia sư chọn khi đồng ý, gợi ý theo bảng học phí (môn học viên chọn) trong bài đăng của chính gia sư
-const SLOT_DURATIONS = [60, 90, 120];
-const priceItemsCache = new Map(); // tutorId -> Promise<priceItems[]>
-function myPriceItems(tutorId) {
-  if (!priceItemsCache.has(tutorId)) {
-    priceItemsCache.set(tutorId, API.tutors.getDetail(tutorId)
-      .then(t => (Array.isArray(t?.priceItems) ? t.priceItems : []))
-      .catch(() => []));
-  }
-  return priceItemsCache.get(tutorId);
-}
-/** Độ dài gợi ý: môn đầu tiên học viên chọn có trong bảng học phí; không khớp thì null (gia sư tự chọn). */
-function suggestedMinutes(priceItems, learningGoals) {
-  const goals = String(learningGoals || '').split(',').map(g => g.trim()).filter(Boolean);
-  for (const g of goals) {
-    const item = priceItems.find(p => p && String(p.levelLabel || p.level).trim() === g);
-    if (item && SLOT_DURATIONS.includes(Number(item.sessionMinutes))) return Number(item.sessionMinutes);
-  }
-  return null;
-}
-function durationPickerHtml(s) {
-  const options = SLOT_DURATIONS.map(m =>
-    `<option value="${m}" ${Number(s.durationMinutes) === m ? 'selected' : ''}>${m} phút</option>`).join('');
-  return `
-    <li class="flex flex-wrap items-center justify-between gap-2 list-none -ml-5">
-      <span class="font-semibold">${escapeHtml(`${s.dayName} ${s.startTime}`)}</span>
-      <select data-slot-duration="${s.slotId}" aria-label="Độ dài ca ${escapeHtml(`${s.dayName} ${s.startTime}`)}"
-        class="px-2.5 py-1.5 rounded-lg border border-outline-variant bg-surface text-body-sm">
-        <option value="" ${s.durationMinutes ? '' : 'selected'}>Chọn độ dài ca</option>${options}
-      </select>
-    </li>`;
 }
 
 function renderDirect() {
@@ -664,7 +604,8 @@ function renderDirect() {
     const avatarSrc = r.partnerAvatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80';
     const badgeCls = r.status === 'PENDING' ? 'bg-amber-100 text-amber-800'
       : r.status === 'ACCEPTED' ? 'bg-emerald-100 text-emerald-800'
-      : r.status === 'DECLINED' ? 'bg-error-container text-error' : 'bg-surface-container text-on-surface-variant';
+      : r.status === 'DECLINED' ? 'bg-error-container text-error'
+      : r.status === 'RESCHEDULE_REQUESTED' ? 'bg-amber-50 text-amber-800' : 'bg-surface-container text-on-surface-variant';
     const slotsHtml = (r.slots || []).map(s => `
       <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary-fixed text-primary text-caption font-semibold">
         <span class="material-symbols-outlined text-[14px]">event_repeat</span>${escapeHtml(slotText(s))}
@@ -676,6 +617,9 @@ function renderDirect() {
         <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-outline-variant/40">
           <button type="button" class="btn-direct-accept px-4 py-2 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-label-md font-semibold inline-flex items-center gap-1.5 shadow-sm transition-all" data-id="${r.requestId}">
             <span class="material-symbols-outlined text-[18px]">handshake</span><span>Đồng ý kết nối</span>
+          </button>
+          <button type="button" class="btn-direct-reschedule px-4 py-2 rounded-xl bg-surface-container hover:bg-amber-100 hover:text-amber-800 text-on-surface text-label-md font-semibold inline-flex items-center gap-1.5 transition-all" data-id="${r.requestId}">
+            <span class="material-symbols-outlined text-[18px]">edit_calendar</span><span>Đề nghị đổi giờ</span>
           </button>
           <button type="button" class="btn-direct-decline px-4 py-2 rounded-xl bg-surface-container hover:bg-error-container hover:text-error text-on-surface text-label-md font-semibold inline-flex items-center gap-1.5 transition-all" data-id="${r.requestId}">
             <span class="material-symbols-outlined text-[18px]">cancel</span><span>Từ chối</span>
@@ -732,78 +676,86 @@ function renderDirect() {
 
   listEl.querySelectorAll('.btn-direct-accept').forEach(btn =>
     btn.addEventListener('click', () => openDirectRespond(btn.dataset.id, 'ACCEPT')));
+  listEl.querySelectorAll('.btn-direct-reschedule').forEach(btn =>
+    btn.addEventListener('click', () => openDirectRespond(btn.dataset.id, 'RESCHEDULE')));
   listEl.querySelectorAll('.btn-direct-decline').forEach(btn =>
     btn.addEventListener('click', () => openDirectRespond(btn.dataset.id, 'DECLINE')));
 }
+
+const DIRECT_ACTION_TEXT = {
+  ACCEPT: {
+    title: 'Đồng ý kết nối', icon: 'handshake', iconCls: 'bg-primary-fixed text-primary',
+    subtitle: 'Học viên sẽ thấy số điện thoại, email của bạn. Độ dài ca và số buổi bạn chốt khi tạo lớp học.',
+    label: 'Lời nhắn gửi học viên (tùy chọn)',
+    placeholder: 'Ví dụ: Chào em, thầy sẽ tạo lớp và gửi tài liệu trước buổi đầu tiên.',
+    btnCls: 'bg-primary hover:bg-primary-container text-on-primary', btn: 'Xác nhận đồng ý',
+    done: 'Đã đồng ý kết nối. Bạn có thể tạo lớp học cho học viên.'
+  },
+  RESCHEDULE: {
+    title: 'Đề nghị đổi giờ', icon: 'edit_calendar', iconCls: 'bg-amber-100 text-amber-800',
+    subtitle: 'Học viên sẽ nhận được lý do và có thể gửi lại yêu cầu với giờ khác',
+    label: 'Lý do đề nghị đổi giờ (bắt buộc)',
+    placeholder: 'Ví dụ: Tối thứ hai thầy bận, em chọn tối thứ ba hoặc thứ năm giúp thầy nhé.',
+    btnCls: 'bg-amber-600 hover:bg-amber-700 text-white', btn: 'Gửi đề nghị đổi giờ',
+    done: 'Đã gửi đề nghị đổi giờ cho học viên.'
+  },
+  DECLINE: {
+    title: 'Từ chối yêu cầu kết nối', icon: 'cancel', iconCls: 'bg-error-container text-error',
+    subtitle: 'Học viên sẽ nhận được lý do bạn gửi',
+    label: 'Lý do từ chối (bắt buộc)',
+    placeholder: 'Ví dụ: Thầy hiện không nhận thêm học viên trình độ này.',
+    btnCls: 'bg-error hover:opacity-90 text-on-error', btn: 'Xác nhận từ chối',
+    done: 'Đã từ chối yêu cầu kết nối.'
+  }
+};
 
 function openDirectRespond(requestId, action) {
   activeDirect = directRequests.find(r => String(r.requestId) === String(requestId));
   if (!activeDirect) return;
   directAction = action;
-  const accept = action === 'ACCEPT';
-  $('directRespondTitle').textContent = accept ? 'Đồng ý kết nối' : 'Từ chối yêu cầu kết nối';
-  $('directRespondSubtitle').textContent = accept
-    ? 'Chọn độ dài từng ca. Các ca sẽ được giữ cho học viên này và học viên sẽ thấy số điện thoại, email của bạn.'
-    : 'Học viên sẽ nhận được lý do bạn gửi';
-  $('directRespondIcon').textContent = accept ? 'handshake' : 'cancel';
-  $('directRespondIconWrap').className = `w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${accept ? 'bg-primary-fixed text-primary' : 'bg-error-container text-error'}`;
+  const t = DIRECT_ACTION_TEXT[action];
+  $('directRespondTitle').textContent = t.title;
+  $('directRespondSubtitle').textContent = t.subtitle;
+  $('directRespondIcon').textContent = t.icon;
+  $('directRespondIconWrap').className = `w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${t.iconCls}`;
   $('directRespondLearner').textContent = activeDirect.partnerName || 'Học viên';
-  // Đồng ý yêu cầu chỉ có ca hằng tuần: gia sư chọn độ dài từng ca
-  const pickDurations = accept && !(activeDirect.sessions || []).length && (activeDirect.slots || []).length > 0;
-  if (pickDurations) {
-    const request = activeDirect;
-    myPriceItems(request.tutorId).then(items => {
-      const minutes = suggestedMinutes(items, request.learningGoals);
-      if (!minutes || activeDirect !== request) return;
-      document.querySelectorAll('#directRespondSlots [data-slot-duration]').forEach(sel => { if (!sel.value) sel.value = String(minutes); });
-    });
-  }
   $('directRespondSlots').innerHTML = (activeDirect.slots || [])
-    .map(s => pickDurations ? durationPickerHtml(s) : `<li>${escapeHtml(slotText(s))}</li>`).join('')
+    .map(s => `<li>${escapeHtml(slotText(s))}</li>`).join('')
     + ((activeDirect.sessions || []).length
       ? `<li class="font-semibold">${activeDirect.sessions.length} buổi: ${activeDirect.sessions.map(s => {
           const [, m, d] = String(s.date).split('-');
           return `${d}/${m}`;
         }).join(', ')}</li>`
       : '');
-  $('directRespondMessageLabel').textContent = accept ? 'Lời nhắn gửi học viên (tùy chọn)' : 'Lý do từ chối';
+  $('directRespondMessageLabel').textContent = t.label;
   const msg = $('directRespondMessage');
   msg.value = '';
-  msg.placeholder = accept ? 'Ví dụ: Chào em, thầy sẽ tạo lớp và gửi tài liệu trước buổi đầu tiên.' : 'Ví dụ: Ca này thầy vừa kín lịch, em có thể chọn ca khác giúp thầy nhé.';
+  msg.placeholder = t.placeholder;
   const btn = $('btnSubmitDirectRespond');
-  btn.className = `px-5 py-2.5 rounded-xl text-label-md font-semibold inline-flex items-center gap-2 shadow-sm transition-all ${accept ? 'bg-primary hover:bg-primary-container text-on-primary' : 'bg-error hover:opacity-90 text-on-error'}`;
-  $('btnSubmitDirectRespondText').textContent = accept ? 'Xác nhận đồng ý' : 'Xác nhận từ chối';
+  btn.className = `px-5 py-2.5 rounded-xl text-label-md font-semibold inline-flex items-center gap-2 shadow-sm transition-all ${t.btnCls}`;
+  $('btnSubmitDirectRespondText').textContent = t.btn;
   $('modalDirectRespond').classList.remove('hidden');
 }
 
 async function submitDirectRespond() {
   if (!activeDirect || !directAction) return;
   const message = $('directRespondMessage').value.trim();
-  if (directAction === 'DECLINE' && !message) {
-    showToast('Vui lòng nhập lý do từ chối để học viên biết.', 'error');
+  if (directAction !== 'ACCEPT' && !message) {
+    showToast(directAction === 'DECLINE' ? 'Vui lòng nhập lý do từ chối để học viên biết.'
+      : 'Vui lòng nhập lý do đề nghị đổi giờ để học viên chọn giờ phù hợp hơn.', 'error');
     $('directRespondMessage').focus();
     return;
   }
-  // Độ dài từng ca gia sư chọn (chỉ khi đồng ý yêu cầu có ca hằng tuần)
-  const pickers = [...document.querySelectorAll('#directRespondSlots [data-slot-duration]')];
-  if (directAction === 'ACCEPT' && pickers.some(sel => !sel.value)) {
-    showToast('Vui lòng chọn độ dài cho từng ca học.', 'error');
-    pickers.find(sel => !sel.value).focus();
-    return;
-  }
-  const slotDurations = directAction === 'ACCEPT' && pickers.length
-    ? pickers.map(sel => ({ slotId: sel.dataset.slotDuration, durationMinutes: Number(sel.value) }))
-    : null;
   const btn = $('btnSubmitDirectRespond');
   const btnText = $('btnSubmitDirectRespondText');
   const original = btnText.textContent;
   btn.disabled = true;
   btnText.textContent = 'Đang xử lý...';
   try {
-    await API.connectionRequests.respond(activeDirect.requestId, { action: directAction, message: message || null, slotDurations });
-    const accepted = directAction === 'ACCEPT';
+    await API.connectionRequests.respond(activeDirect.requestId, { action: directAction, message: message || null });
+    const done = DIRECT_ACTION_TEXT[directAction].done;
     closeModals();
-    showToast(accepted ? 'Đã đồng ý kết nối. Bạn có thể tạo lớp học cho học viên.' : 'Đã từ chối yêu cầu kết nối.');
+    showToast(done);
     await Promise.all([loadDirect(), loadBookings()]);
   } catch (err) {
     showToast(err.message || 'Không thể xử lý yêu cầu lúc này. Vui lòng thử lại.', 'error');

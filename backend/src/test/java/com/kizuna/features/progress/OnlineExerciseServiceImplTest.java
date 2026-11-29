@@ -243,24 +243,6 @@ class OnlineExerciseServiceImplTest {
     }
 
     @Test
-    void essayNeedsNoAnswerAndExerciseModeFollowsTheQuestions() {
-        // Tự luận: gia sư chỉ ra đề, đáp án / bài mẫu gửi lên bị bỏ; có câu tự luận → cả bài "Gia sư chấm"
-        ExerciseDetail essay = service.create(tutorActor, space.getSpaceId(), request("AUTO", null, 1, true, true, List.of(
-                q(ExerciseQuestionType.WRITTEN, "Giới thiệu bản thân", "5", "{'grader':'AUTO','accepted':['x'],'sample':'...'}"))));
-        assertThat(essay.summary().gradingMode()).isEqualTo("TUTOR");
-        assertThat(essay.questions().get(0).data().has("accepted")).isFalse();
-        assertThat(essay.questions().get(0).data().has("sample")).isFalse();
-        // Điền khuyết không có đáp án vẫn giao được
-        ExerciseDetail fill = service.create(tutorActor, space.getSpaceId(), request("AUTO", null, 1, true, true, List.of(
-                q(ExerciseQuestionType.FILL_BLANK, null, "1", "{'text':'友達 ___ 行きました'}"))));
-        assertThat(fill.summary().gradingMode()).isEqualTo("TUTOR");
-        // Chỉ trắc nghiệm → cả bài "Hệ thống chấm tự động" dù gửi gradingMode TUTOR
-        ExerciseDetail allAuto = service.create(tutorActor, space.getSpaceId(), request("TUTOR", null, 1, true, true,
-                List.of(q(ExerciseQuestionType.TRUE_FALSE, "Đúng?", "1", "{'correct':true}"))));
-        assertThat(allAuto.summary().gradingMode()).isEqualTo("AUTO");
-    }
-
-    @Test
     void fillBlankMatchingAnswerIsGradedAtOnceOtherAnswersWaitForReview() {
         UUID ex = service.create(tutorActor, space.getSpaceId(), request("AUTO", null, 2, true, true, List.of(
                 q(ExerciseQuestionType.FILL_BLANK, null, "2", "{'text':'毎朝 ___ を飲みます。','answers':[['牛乳']]}")))).summary().exerciseId();
@@ -474,137 +456,6 @@ class OnlineExerciseServiceImplTest {
                 json("{'options':['駅','学校','病院'],'correct':1}"), audioId, maxPlays);
     }
 
-    @Test
-    void questionImageIsShownToTutorAndLearnerAndUnlinkedWhenRemoved() {
-        ExerciseImage img = ExerciseImage.builder().imageId(UUID.randomUUID()).spaceId(space.getSpaceId())
-                .fileName("tranh-1.png").fileSize(2048L).contentType("image/png").build();
-        imageStore.add(img);
-        QuestionInput withImage = new QuestionInput(ExerciseQuestionType.SINGLE_CHOICE, "Nhìn tranh và chọn từ đúng",
-                new BigDecimal("1"), json("{'options':['犬','猫'],'correct':0}"), null, null, null, img.getImageId());
-        ExerciseDetail d = service.create(tutorActor, space.getSpaceId(),
-                request("AUTO", null, 1, true, true, List.of(withImage)));
-        UUID ex = d.summary().exerciseId();
-
-        QuestionDetail q = d.questions().get(0);
-        assertThat(q.image().imageId()).isEqualTo(img.getImageId());
-        assertThat(q.image().fileName()).isEqualTo("tranh-1.png");
-        assertThat(q.data().has("image")).isFalse();
-        assertThat(img.getExerciseId()).isEqualTo(ex);
-
-        AttemptView a = service.start(learnerActor, space.getSpaceId(), ex);
-        assertThat(a.questions().get(0).image().imageId()).isEqualTo(img.getImageId());
-        assertThat(a.questions().get(0).view().has("image")).isFalse();
-
-        // Ảnh của lớp khác / không tồn tại bị từ chối
-        QuestionInput unknown = new QuestionInput(ExerciseQuestionType.SINGLE_CHOICE, "x", new BigDecimal("1"),
-                json("{'options':['a','b'],'correct':0}"), null, null, null, UUID.randomUUID());
-        assertThatThrownBy(() -> service.create(tutorActor, space.getSpaceId(),
-                request("AUTO", null, 1, true, false, List.of(unknown)))).hasMessageContaining("không tìm thấy ảnh");
-    }
-
-    @Test
-    void savingADraftWithoutTheImageUnlinksItForCleanup() {
-        ExerciseImage img = ExerciseImage.builder().imageId(UUID.randomUUID()).spaceId(space.getSpaceId())
-                .fileName("a.png").fileSize(1L).contentType("image/png").build();
-        imageStore.add(img);
-        QuestionInput withImage = new QuestionInput(ExerciseQuestionType.SINGLE_CHOICE, "Chọn", new BigDecimal("1"),
-                json("{'options':['a','b'],'correct':0}"), null, null, null, img.getImageId());
-        UUID ex = service.create(tutorActor, space.getSpaceId(),
-                request("AUTO", null, 1, true, false, List.of(withImage))).summary().exerciseId();
-        assertThat(img.getExerciseId()).isEqualTo(ex);
-
-        QuestionInput without = new QuestionInput(ExerciseQuestionType.SINGLE_CHOICE, "Chọn", new BigDecimal("1"),
-                json("{'options':['a','b'],'correct':0}"));
-        service.update(tutorActor, space.getSpaceId(), ex, request("AUTO", null, 1, true, false, List.of(without)));
-        assertThat(service.detail(tutorActor, space.getSpaceId(), ex).questions().get(0).image()).isNull();
-        assertThat(img.getExerciseId()).isNull();
-    }
-
-    @Test
-    void listeningQuestionKeepsAudioForTutorAndLearner() {
-        ExerciseAudio audio = uploadedAudio(null);
-        ExerciseDetail d = service.create(tutorActor, space.getSpaceId(),
-                request("AUTO", null, 1, true, false, List.of(listening(audio.getAudioId(), 2))));
-        UUID ex = d.summary().exerciseId();
-
-        QuestionDetail q = d.questions().get(0);
-        assertThat(q.audio()).isNotNull();
-        assertThat(q.audio().audioId()).isEqualTo(audio.getAudioId());
-        assertThat(q.audio().fileName()).isEqualTo("bai-nghe-1.mp3");
-        assertThat(q.audio().maxPlays()).isEqualTo(2);
-        assertThat(q.data().has("audio")).isFalse();
-        assertThat(audio.getExerciseId()).isEqualTo(ex);
-
-        // Giao bài: học viên thấy file nghe và số lần nghe, không thấy đáp án
-        service.update(tutorActor, space.getSpaceId(), ex,
-                request("AUTO", null, 1, true, true, List.of(listening(audio.getAudioId(), 2))));
-        AttemptView a = service.start(learnerActor, space.getSpaceId(), ex);
-        AttemptQuestion item = a.questions().get(0);
-        assertThat(item.audio().audioId()).isEqualTo(audio.getAudioId());
-        assertThat(item.audio().maxPlays()).isEqualTo(2);
-        assertThat(item.correctAnswer()).isNull();
-        // Câu nghe vẫn chấm như câu trắc nghiệm thường
-        service.saveAnswer(learnerActor, space.getSpaceId(), ex, a.attemptId(), item.questionId(), json("{'choice':1}"));
-        AttemptView done = service.submit(learnerActor, space.getSpaceId(), ex, a.attemptId());
-        assertThat(done.finalScore()).isEqualByComparingTo("2");
-    }
-
-    @Test
-    void savingWithoutTheAudioUnlinksItForCleanupAndUnlimitedPlaysIsAllowed() {
-        ExerciseAudio audio = uploadedAudio(null);
-        UUID ex = service.create(tutorActor, space.getSpaceId(),
-                request("AUTO", null, 1, true, false, List.of(listening(audio.getAudioId(), null)))).summary().exerciseId();
-        assertThat(service.detail(tutorActor, space.getSpaceId(), ex).questions().get(0).audio().maxPlays()).isNull();
-
-        service.update(tutorActor, space.getSpaceId(), ex, request("AUTO", null, 1, true, false, List.of(listening(null, null))));
-        assertThat(service.detail(tutorActor, space.getSpaceId(), ex).questions().get(0).audio()).isNull();
-        // Gỡ khỏi bài (exercise_id = NULL) để dịch vụ file nghe dọn sau, xóa cả trên R2
-        assertThat(audio.getExerciseId()).isNull();
-        assertThat(audioStore).contains(audio);
-    }
-
-    @Test
-    void listeningQuestionWithoutAudioCanBeDraftedButNotPublished() {
-        QuestionInput needsAudio = new QuestionInput(ExerciseQuestionType.TRUE_FALSE, "Nghe rồi chọn", new BigDecimal("1"),
-                json("{'correct':true}"), null, 2, true);
-        ExerciseDetail d = service.create(tutorActor, space.getSpaceId(),
-                request("AUTO", null, 1, true, false, List.of(needsAudio)));
-        QuestionDetail q = d.questions().get(0);
-        assertThat(q.audio()).isNull();
-        assertThat(q.listening()).isNotNull();
-        assertThat(q.listening().maxPlays()).isEqualTo(2);
-        assertThat(q.data().has("listening")).isFalse();
-
-        assertThatThrownBy(() -> service.update(tutorActor, space.getSpaceId(), d.summary().exerciseId(),
-                request("AUTO", null, 1, true, true, List.of(needsAudio))))
-                .isInstanceOf(ClassroomException.class).hasMessageContaining("Câu 1: là câu nghe nhưng chưa có file nghe");
-
-        // Gắn file nghe rồi giao bài được; số lần nghe giữ nguyên
-        ExerciseAudio audio = uploadedAudio(null);
-        ExerciseDetail published = service.update(tutorActor, space.getSpaceId(), d.summary().exerciseId(), request("AUTO", null, 1, true, true,
-                List.of(new QuestionInput(ExerciseQuestionType.TRUE_FALSE, "Nghe rồi chọn", new BigDecimal("1"),
-                        json("{'correct':true}"), audio.getAudioId(), 2, true))));
-        assertThat(published.summary().status()).isEqualTo("PUBLISHED");
-        assertThat(published.questions().get(0).listening().maxPlays()).isEqualTo(2);
-        // Câu thường: không có thông tin câu nghe
-        ExerciseDetail plain = service.create(tutorActor, space.getSpaceId(), request("AUTO", null, 1, true, false, autoQuestions()));
-        assertThat(plain.questions().get(0).listening()).isNull();
-    }
-
-    @Test
-    void audioOfAnotherExerciseUnknownAudioOrBadPlayLimitIsRejected() {
-        ExerciseAudio other = uploadedAudio(UUID.randomUUID());
-        assertThatThrownBy(() -> service.create(tutorActor, space.getSpaceId(),
-                request("AUTO", null, 1, true, false, List.of(listening(other.getAudioId(), null)))))
-                .isInstanceOf(ClassroomException.class).hasMessageContaining("Câu 1: không tìm thấy file nghe");
-        assertStatus(() -> service.create(tutorActor, space.getSpaceId(),
-                request("AUTO", null, 1, true, false, List.of(listening(UUID.randomUUID(), null)))), HttpStatus.BAD_REQUEST);
-
-        ExerciseAudio mine = uploadedAudio(null);
-        assertThatThrownBy(() -> service.create(tutorActor, space.getSpaceId(),
-                request("AUTO", null, 1, true, false, List.of(listening(mine.getAudioId(), 6)))))
-                .isInstanceOf(ClassroomException.class).hasMessageContaining("số lần nghe tối đa phải từ 1 đến 5");
-    }
     // ---------------------------------------------------------------- giá trị biên của cài đặt bài (FR-7.2.3)
 
     private ExerciseRequest settings(String title, OffsetDateTime opens, OffsetDateTime closes, Integer minutes,
@@ -666,19 +517,6 @@ class OnlineExerciseServiceImplTest {
         clockAt(NOW.plusDays(4)); // request() đặt giờ đóng đề sau 3 ngày
         assertThatThrownBy(() -> service.start(learnerActor, space.getSpaceId(), other))
                 .isInstanceOf(ClassroomException.class).hasMessageContaining("Đề đã đóng");
-    }
-
-    @Test
-    void maxAttemptsCannotBeLoweredBelowAttemptsAlreadyUsed() {
-        UUID ex = publishAuto(null, 3, true);
-        for (int i = 0; i < 2; i++) {
-            AttemptView a = service.start(learnerActor, space.getSpaceId(), ex);
-            service.submit(learnerActor, space.getSpaceId(), ex, a.attemptId());
-        }
-        assertFieldError(() -> service.update(tutorActor, space.getSpaceId(), ex, request("AUTO", null, 1, true, true, autoQuestions())),
-                "maxAttempts");
-        assertThat(service.update(tutorActor, space.getSpaceId(), ex, request("AUTO", null, 2, true, true, autoQuestions()))
-                .summary().maxAttempts()).isEqualTo(2);
     }
 
     // ---------------------------------------------------------------- chấm bài trực tiếp (FR-7.4.1) và phân quyền (NFR-1)

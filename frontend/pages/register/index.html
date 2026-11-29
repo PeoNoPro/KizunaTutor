@@ -79,7 +79,16 @@
       <div class="w-full flex justify-center">
         <div class="w-full max-w-lg bg-surface-container-lowest rounded-2xl shadow-xl p-7 sm:p-10 relative">
 
-          <h2 class="text-headline-md text-on-surface font-bold text-center mb-6">Đăng ký</h2>
+  <!-- ==================== 2. MAIN CONTENT ==================== -->
+  <main class="w-full pt-28 pb-16 flex-1 flex flex-col items-center justify-center px-4">
+    <div class="w-full max-w-lg bg-white rounded-2xl border border-[#ECE8DE] shadow-sm p-6 sm:p-8">
+      
+      <!-- Header -->
+      <div class="text-center mb-6">
+        <h1 class="text-xl sm:text-2xl font-bold text-[#0F2545] tracking-tight">
+          Chào mừng người bạn mới
+        </h1>
+      </div>
 
           <!-- Nút Google OAuth2 (register.js gắn role đang chọn vào href) -->
           <a id="btnGoogleRegister" href="/oauth2/authorization/google?role=ROLE_LEARNER"
@@ -93,44 +102,25 @@
             <span>Đăng ký qua Google</span>
           </a>
 
-          <div class="relative my-6 text-center">
-            <div class="absolute inset-0 flex items-center"><div class="w-full bg-surface-container-high h-px"></div></div>
-            <div class="relative flex justify-center">
-              <span class="px-3 bg-surface-container-lowest text-body-md text-outline">Hoặc</span>
-            </div>
+      <!-- Form Đăng Ký -->
+      <form id="registrationForm" class="space-y-4">
+        <!-- Lựa chọn vai trò (Role Selector) -->
+        <div>
+          <label class="block text-xs font-bold text-[#0F2545] uppercase tracking-wider mb-2">
+            Bạn tham gia với vai trò nào?
+          </label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="relative flex items-center justify-center p-3 border-2 border-[#ECE8DE] rounded-xl cursor-pointer hover:border-[#CBD5E1] has-[:checked]:border-[#006194] has-[:checked]:bg-[#FAF8F2] transition">
+              <input type="radio" name="userRole" value="ROLE_LEARNER" checked class="sr-only">
+              <span class="text-sm font-bold text-[#0F2545]">Học viên</span>
+            </label>
+
+            <label class="relative flex items-center justify-center p-3 border-2 border-[#ECE8DE] rounded-xl cursor-pointer hover:border-[#CBD5E1] has-[:checked]:border-[#006194] has-[:checked]:bg-[#FAF8F2] transition">
+              <input type="radio" name="userRole" value="ROLE_TUTOR" class="sr-only">
+              <span class="text-sm font-bold text-[#0F2545]">Gia sư</span>
+            </label>
           </div>
-
-          <!-- Thông báo trạng thái (register.js điền nội dung) -->
-          <div id="registerAlertBox" class="hidden mb-4 p-3.5 rounded-xl text-xs sm:text-sm font-medium"></div>
-
-          <form id="registrationForm" class="space-y-5">
-            <fieldset>
-              <legend class="block text-title-sm text-on-surface font-bold mb-2">Bạn tham gia với vai trò</legend>
-              <div class="grid grid-cols-2 gap-3">
-                <label class="flex items-center gap-3 h-12 px-4 rounded-xl border border-[#d5dbe6] cursor-pointer transition-all hover:border-primary/50 has-[:checked]:border-primary has-[:checked]:bg-surface-container-low has-[:checked]:ring-2 has-[:checked]:ring-primary/15 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/40">
-                  <input type="radio" name="userRole" value="ROLE_LEARNER" checked class="sr-only">
-                  <span class="material-symbols-outlined text-xl text-primary" aria-hidden="true">school</span>
-                  <span class="text-title-sm text-on-surface font-semibold">Học viên</span>
-                </label>
-                <label class="flex items-center gap-3 h-12 px-4 rounded-xl border border-[#d5dbe6] cursor-pointer transition-all hover:border-primary/50 has-[:checked]:border-primary has-[:checked]:bg-surface-container-low has-[:checked]:ring-2 has-[:checked]:ring-primary/15 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/40">
-                  <input type="radio" name="userRole" value="ROLE_TUTOR" class="sr-only">
-                  <span class="material-symbols-outlined text-xl text-primary" aria-hidden="true">co_present</span>
-                  <span class="text-title-sm text-on-surface font-semibold">Gia sư</span>
-                </label>
-              </div>
-            </fieldset>
-
-            <div class="space-y-2">
-              <label for="regFullName" class="block text-title-sm text-on-surface font-bold">Họ và tên</label>
-              <div class="relative">
-                <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-on-surface-variant">
-                  <span class="material-symbols-outlined text-xl" aria-hidden="true">person</span>
-                </div>
-                <input type="text" id="regFullName" name="fullName" required autocomplete="name"
-                       placeholder="Nhập họ và tên tại đây"
-                       class="w-full h-12 pl-12 pr-4 rounded-xl bg-surface-container-lowest border border-[#d5dbe6] text-on-surface text-body-lg placeholder:text-outline/80 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all">
-              </div>
-            </div>
+        </div>
 
             <div class="space-y-2">
               <label for="regEmail" class="block text-title-sm text-on-surface font-bold">Email</label>
@@ -144,44 +134,42 @@
               </div>
             </div>
 
-            <div class="space-y-2">
-              <label for="regPassword" class="block text-title-sm text-on-surface font-bold">Mật khẩu</label>
-              <div class="relative">
-                <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-on-surface-variant">
-                  <span class="material-symbols-outlined text-xl" aria-hidden="true">lock</span>
-                </div>
-                <input type="password" id="regPassword" name="password" required minlength="6" autocomplete="new-password"
-                       placeholder="Tối thiểu 6 ký tự"
-                       class="w-full h-12 pl-12 pr-12 rounded-xl bg-surface-container-lowest border border-[#d5dbe6] text-on-surface text-body-lg placeholder:text-outline/80 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all">
-                <button type="button" data-toggle-password data-password-target="#regPassword"
-                        aria-label="Hiện mật khẩu" aria-pressed="false"
-                        class="absolute inset-y-0 right-0 pr-4 flex items-center text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer">
-                  <i class="fa-solid fa-eye text-sm pointer-events-none"></i>
-                </button>
-              </div>
-            </div>
+        <!-- Tài khoản -->
+        <div>
+          <label for="regEmail" class="block text-xs font-bold text-[#0F2545] uppercase tracking-wider mb-1.5">
+            Tài khoản
+          </label>
+          <div class="relative">
+            <input type="email"
+                   id="regEmail"
+                   name="email"
+                   required
+                   placeholder="vidu@gmail.com"
+                   class="w-full pl-3.5 pr-10 py-2.5 bg-[#FAF8F2] border border-[#ECE8DE] rounded-xl text-sm text-[#0F2545] focus:bg-white focus:outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15 transition">
+            <span class="absolute right-3.5 top-2.5 text-[#68737D] material-symbols-outlined text-[18px]">mail</span>
+          </div>
+        </div>
 
-            <div class="space-y-2">
-              <label for="regConfirmPassword" class="block text-title-sm text-on-surface font-bold">Nhập lại mật khẩu</label>
-              <div class="relative">
-                <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-on-surface-variant">
-                  <span class="material-symbols-outlined text-xl" aria-hidden="true">lock</span>
-                </div>
-                <input type="password" id="regConfirmPassword" name="confirmPassword" required minlength="6" autocomplete="new-password"
-                       placeholder="Nhập lại mật khẩu ở trên" aria-describedby="regConfirmPasswordError"
-                       class="w-full h-12 pl-12 pr-12 rounded-xl bg-surface-container-lowest border border-[#d5dbe6] text-on-surface text-body-lg placeholder:text-outline/80 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all aria-[invalid=true]:border-[#ba1a1a] aria-[invalid=true]:ring-[#ba1a1a]/15">
-                <button type="button" data-toggle-password data-password-target="#regConfirmPassword"
-                        aria-label="Hiện mật khẩu nhập lại" aria-pressed="false"
-                        class="absolute inset-y-0 right-0 pr-4 flex items-center text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer">
-                  <i class="fa-solid fa-eye text-sm pointer-events-none"></i>
-                </button>
-              </div>
-              <p id="regConfirmPasswordError" class="hidden text-body-sm text-[#ba1a1a]" role="alert">Mật khẩu nhập lại không khớp.</p>
-            </div>
-
-            <button type="submit" id="btnSubmitRegistration"
-                    class="w-full h-12 rounded-xl bg-primary hover:bg-[#004e77] text-on-primary text-title-sm font-bold uppercase tracking-wide flex items-center justify-center gap-2 shadow-md transition-all active:scale-[0.99] cursor-pointer disabled:opacity-70">
-              <span>Đăng ký</span>
+        <!-- Mật khẩu -->
+        <div>
+          <label for="regPassword" class="block text-xs font-bold text-[#0F2545] uppercase tracking-wider mb-1.5">
+            Mật khẩu
+          </label>
+          <div class="relative">
+            <input type="password"
+                   id="regPassword"
+                   name="password"
+                   required
+                   minlength="6"
+                   placeholder="Tối thiểu 6 ký tự bảo mật"
+                   class="w-full pl-3.5 pr-11 py-2.5 bg-[#FAF8F2] border border-[#ECE8DE] rounded-xl text-sm text-[#0F2545] focus:bg-white focus:outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15 transition">
+            <button type="button"
+                    data-toggle-password
+                    data-password-target="#regPassword"
+                    aria-label="Hiện mật khẩu"
+                    aria-pressed="false"
+                    class="absolute inset-y-0 right-0 flex items-center justify-center px-3.5 text-[#0F2545] hover:text-[#E0399A] transition-colors cursor-pointer focus:outline-none">
+              <i class="fa-solid fa-eye text-sm pointer-events-none"></i>
             </button>
           </form>
 
@@ -227,15 +215,23 @@
       <!-- Alert thông báo trong Modal -->
       <div id="otpModalAlertBox" class="hidden mb-4 p-3 rounded-xl text-xs font-semibold"></div>
 
-      <!-- 6 Ô NHẬP MÃ OTP ĐỘC LẬP -->
-      <div class="flex items-center justify-center gap-2 sm:gap-2.5 my-6" id="otpInputsContainer">
-        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="otp-digit-input w-11 h-14 sm:w-12 sm:h-16 text-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl focus:bg-white focus:outline-none focus:border-[#006194] transition" autocomplete="one-time-code">
-        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="otp-digit-input w-11 h-14 sm:w-12 sm:h-16 text-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl focus:bg-white focus:outline-none focus:border-[#006194] transition">
-        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="otp-digit-input w-11 h-14 sm:w-12 sm:h-16 text-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl focus:bg-white focus:outline-none focus:border-[#006194] transition">
-        <span class="text-[#CBD5E1] font-bold">-</span>
-        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="otp-digit-input w-11 h-14 sm:w-12 sm:h-16 text-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl focus:bg-white focus:outline-none focus:border-[#006194] transition">
-        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="otp-digit-input w-11 h-14 sm:w-12 sm:h-16 text-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl focus:bg-white focus:outline-none focus:border-[#006194] transition">
-        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="otp-digit-input w-11 h-14 sm:w-12 sm:h-16 text-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl focus:bg-white focus:outline-none focus:border-[#006194] transition">
+      <!-- 6 Ô NHẬP MÃ OTP (1 INPUT THẬT + 6 Ô HIỂN THỊ) -->
+      <div class="relative flex items-center justify-center gap-2 sm:gap-2.5 my-6" id="otpInputsContainer">
+        <input type="text"
+               id="otpSingleInput"
+               inputmode="numeric"
+               pattern="[0-9]*"
+               maxlength="6"
+               autocomplete="one-time-code"
+               aria-label="Nhập mã xác thực OTP gồm 6 chữ số"
+               class="absolute inset-0 w-full h-full opacity-0 cursor-text z-10">
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
+        <span class="text-[#CBD5E1] font-bold select-none">-</span>
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
       </div>
 
       <!-- Đồng hồ đếm ngược (Countdown Timer 05:00) -->
@@ -280,6 +276,7 @@
   <div id="footer-placeholder"></div>
 
   <script type="module" src="/js/main.js"></script>
+  <script type="module" src="/js/auth-stickers.js"></script>
   <script type="module" src="/pages/register/register.js"></script>
 </body>
 </html>

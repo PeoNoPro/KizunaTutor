@@ -669,9 +669,9 @@ export function injectGlobalLayoutStyles() {
 export function initLearnerShell(options = {}) {
   injectGlobalLayoutStyles();
   initSidebarRouter();
-  initLearningToolsGuard();
 
   if (document.getElementById('learnerSidebar')) {
+    initLearningToolsGuard();
     return;
   }
 
@@ -713,6 +713,7 @@ export function initLearnerShell(options = {}) {
     }
 
     bindLearnerLayoutEvents();
+    initLearningToolsGuard();
     return;
   }
 
@@ -736,6 +737,7 @@ export function initLearnerShell(options = {}) {
 
     targetEl.innerHTML = shellHtml;
     bindLearnerLayoutEvents();
+    initLearningToolsGuard();
   }
 }
 

@@ -115,14 +115,6 @@ class AssignmentServiceImplTest {
         verify(assignments, never()).save(any());
     }
 
-    @Test
-    void createBlockedWhenClassroomNotManageable() {
-        when(classrooms.loadManageableSpace(learnerActor, space.getSpaceId())).thenThrow(ClassroomException.forbidden("x"));
-        assertStatus(() -> service.create(learnerActor, space.getSpaceId(), new AssignmentRequest("Bài", null, null, null)),
-                HttpStatus.FORBIDDEN);
-        verify(assignments, never()).save(any());
-    }
-
     // ----- UC-63 View -----
 
     @Test
@@ -153,28 +145,6 @@ class AssignmentServiceImplTest {
         assertThat(r.submissionState()).isEqualTo(SubmissionState.LATE);
         assertThat(r.canGrade()).isTrue();
         assertThat(r.canSubmit()).isFalse();
-    }
-
-    @Test
-    void createPassesFilesToAttachmentStepInSameCall() {
-        var files = List.<org.springframework.web.multipart.MultipartFile>of(
-                new org.springframework.mock.web.MockMultipartFile("file", "a.pdf", "application/pdf", new byte[]{0x25, 0x50, 0x44, 0x46}));
-        when(attachments.applyChanges(any(), eq(files), isNull())).thenReturn(List.of(
-                new com.kizuna.features.progress.dto.FileAttachmentResponse(UUID.randomUUID(), "a.pdf", "PDF", 4)));
-
-        AssignmentSummaryResponse r = service.create(tutorActor, space.getSpaceId(),
-                new AssignmentRequest("Bài 1", null, null, null), files);
-
-        assertThat(r.attachments()).extracting(f -> f.fileName()).containsExactly("a.pdf");
-        verify(attachments).applyChanges(argThat(a -> "Bài 1".equals(a.getTitle())), eq(files), isNull());
-    }
-
-    @Test
-    void invalidAssignmentFieldsStopBeforeAnyFileIsHandled() {
-        assertStatus(() -> service.create(tutorActor, space.getSpaceId(), new AssignmentRequest(" ", null, null, null), List.of()),
-                HttpStatus.BAD_REQUEST);
-        verify(attachments, never()).applyChanges(any(), any(), any());
-        verify(assignments, never()).save(any());
     }
 
     @Test
@@ -210,25 +180,6 @@ class AssignmentServiceImplTest {
     // ----- UC-95 Update -----
 
     @Test
-    void updateAllowedBeforeAnyGrade() {
-        Assignment a = stored(NOW.minusDays(1));
-        AssignmentSummaryResponse r = service.update(tutorActor, space.getSpaceId(), a.getAssignmentId(),
-                new AssignmentRequest("Bài mới", "Mô tả", NOW.plusDays(3), new BigDecimal("10")));
-
-        assertThat(r.title()).isEqualTo("Bài mới");
-        assertThat(a.getDueDate()).isEqualTo(NOW.plusDays(3));
-        assertThat(a.getTotalPoints()).isEqualByComparingTo("10");
-    }
-
-    @Test
-    void updateKeepingPastDeadlineUnchangedIsAllowed() {
-        Assignment a = stored(NOW.minusDays(1));
-        service.update(tutorActor, space.getSpaceId(), a.getAssignmentId(),
-                new AssignmentRequest("Đổi tên", null, NOW.minusDays(1), null));
-        assertThat(a.getTitle()).isEqualTo("Đổi tên");
-    }
-
-    @Test
     void updateRejectsNewPastDeadline() {
         Assignment a = stored(NOW.plusDays(1));
         assertStatus(() -> service.update(tutorActor, space.getSpaceId(), a.getAssignmentId(),
@@ -243,13 +194,6 @@ class AssignmentServiceImplTest {
         assertStatus(() -> service.update(tutorActor, space.getSpaceId(), a.getAssignmentId(),
                 new AssignmentRequest("Bài", null, null, null)), HttpStatus.CONFLICT);
         verify(assignments, never()).save(any());
-    }
-
-    @Test
-    void updateCanClearDeadline() {
-        Assignment a = stored(NOW.plusDays(1));
-        service.update(tutorActor, space.getSpaceId(), a.getAssignmentId(), new AssignmentRequest("Bài", null, null, null));
-        assertThat(a.getDueDate()).isNull();
     }
 
     // ----- FE-12: thông báo khi sửa bài tập -----

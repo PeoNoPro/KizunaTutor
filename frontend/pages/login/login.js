@@ -191,7 +191,7 @@ async function handleLoginSubmit(event) {
 }
 
 // =========================================================================
-// 5. MODAL ĐỔI MẬT KHẨU LẦN ĐẦU (FIRST-TIME PASSWORD CHANGE)
+// 4. MODAL ĐỔI MẬT KHẨU LẦN ĐẦU (FIRST-TIME PASSWORD CHANGE)
 // =========================================================================
 function showFirstTimeChangePasswordModal(token, user, currentPassword) {
   firstTimeAuthData.token = token;

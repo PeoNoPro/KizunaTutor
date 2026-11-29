@@ -15,8 +15,12 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.sql.Types;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * FE-13: Ngân hàng đề của cán bộ học vụ — tạo đề từ Excel, xem/sửa câu, tải file nghe (phát cả file khi thi theo đề), đăng/ẩn.
@@ -30,13 +34,20 @@ public class PracticeAdminService {
     static final Map<String, String> STATUS_LABELS = Map.of("DRAFT", "Nháp", "PUBLISHED", "Đã đăng", "HIDDEN", "Đã ẩn");
     private static final Set<String> AUDIO_TYPES = Set.of("audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav", "audio/ogg", "audio/webm");
     private static final Map<String, String> IMAGE_TYPES = Map.of("image/png", "png", "image/jpeg", "jpg", "image/webp", "webp");
-    private static final long MAX_AUDIO = 200_000_000L, MAX_IMAGE = 5_000_000L, MAX_EXCEL = 5_000_000L;
+    private static final long MAX_AUDIO = 200_000_000L, MAX_IMAGE = 5_000_000L, MAX_EXCEL = 25_000_000L;   // Excel có thể chứa ảnh dán
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     private final PracticeFileStorage storage;
     private final PracticeMediaTokens tokens;
     private final PlatformTransactionManager transactions;
+    private final PracticeImageDownloader downloader;
+    private static final int MAX_LINKED_IMAGES = 100;
+    private static final int IMAGE_THREADS = 5;
+    private static final String FILE_INSERT = "INSERT INTO practice_files(file_id,exam_id,kind,storage_key,original_name,content_type,size_bytes,created_by) VALUES (?,?,?,?,?,?,?,?)";
+    private static final int[] FILE_TYPES = {Types.OTHER, Types.OTHER, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.BIGINT, Types.OTHER};
+    private static final java.time.Duration MAX_DOWNLOAD_TIME = java.time.Duration.ofSeconds(90);
+    private static final String USED_LOCK = "Đề đã có học viên làm nên chỉ sửa được phần Giải thích. Cần đổi nội dung khác thì hãy tạo đề mới.";
 
     /** File đã lưu vào kho, chờ ghi vào practice_files. */
     private record Staged(UUID fileId, String key, String name, String contentType, long size) { }
@@ -90,10 +101,10 @@ public class PracticeAdminService {
 
     // ------------------------------------------------------------------ tạo / nhập lại
 
-    public Map<String, Object> create(UUID actor, MultipartFile excel, List<MultipartFile> images) {
+    public Map<String, Object> create(UUID actor, MultipartFile excel) {
         var parsed = parse(excel);
         UUID examId = UUID.randomUUID();
-        var staged = stageImages(examId, parsed, images);   // lưu ảnh trước, ngoài transaction
+        var staged = stageImages(examId, parsed);   // tải và lưu ảnh trước, ngoài transaction
         writeOrDiscard(staged.values(), () -> {
             jdbc.update("""
                 INSERT INTO practice_exams(exam_id,title,level,exam_month,source,minutes_vocab,minutes_grammar,minutes_listening,status,created_by)
@@ -105,10 +116,10 @@ public class PracticeAdminService {
     }
 
     /** Nhập lại nội dung cho đề còn Nháp và chưa có ai làm: thay toàn bộ câu hỏi và ảnh (giữ file nghe). */
-    public Map<String, Object> reimport(UUID actor, UUID examId, MultipartFile excel, List<MultipartFile> images) {
+    public Map<String, Object> reimport(UUID actor, UUID examId, MultipartFile excel) {
         requireReimportable(exam(examId, false), examId);   // báo sớm, trước khi tải ảnh
         var parsed = parse(excel);
-        var staged = stageImages(examId, parsed, images);
+        var staged = stageImages(examId, parsed);
         writeOrDiscard(staged.values(), () -> {
             requireReimportable(exam(examId, true), examId);   // kiểm lại khi đã khóa dòng đề
             var oldImages = jdbc.queryForList("SELECT storage_key FROM practice_files WHERE exam_id=? AND kind='IMAGE'", String.class, examId);
@@ -131,7 +142,7 @@ public class PracticeAdminService {
 
     private PracticeExcel.Exam parse(MultipartFile excel) {
         if (excel == null || excel.isEmpty()) throw new BusinessException(400, "Vui lòng chọn tệp Excel đề.");
-        if (excel.getSize() > MAX_EXCEL) throw new BusinessException(413, "Tệp Excel tối đa 5 MB.");
+        if (excel.getSize() > MAX_EXCEL) throw new BusinessException(413, "Tệp Excel tối đa 25 MB.");
         try (InputStream in = excel.getInputStream()) {
             return PracticeExcel.read(in);
         } catch (PracticeExcel.InvalidFile invalid) {
@@ -147,47 +158,134 @@ public class PracticeAdminService {
         InvalidExam(List<PracticeExcel.Problem> problems) { super("Tệp đề còn lỗi."); this.problems = problems; }
     }
 
-    /** Lưu các ảnh được nhắc trong tệp Excel vào kho (ngoài transaction). Lỗi giữa chừng thì xóa các ảnh đã lưu. */
-    private Map<String, Staged> stageImages(UUID examId, PracticeExcel.Exam parsed, List<MultipartFile> images) {
-        // Ảnh: chỉ nhận đúng các tên được nhắc trong tệp Excel.
-        var byName = new HashMap<String, MultipartFile>();
-        for (var file : images == null ? List.<MultipartFile>of() : images) if (file != null && !file.isEmpty()) byName.put(baseName(file.getOriginalFilename()), file);
-        var missing = parsed.imageNames().stream().filter(name -> !byName.containsKey(baseName(name))).toList();
-        if (!missing.isEmpty()) throw new InvalidExam(missing.stream().map(n -> new PracticeExcel.Problem(0, "Chưa tải lên ảnh \"" + n + "\".")).toList());
-        var staged = new LinkedHashMap<String, Staged>();
-        try {
-            for (String name : parsed.imageNames()) staged.put(name, stageImage(examId, byName.get(baseName(name))));
-        } catch (RuntimeException exception) {
-            staged.values().forEach(f -> storage.delete(f.key()));
-            throw exception;
-        }
-        return staged;
+    /**
+     * Cột "Ảnh nhóm" / "Ảnh câu" là ảnh dán trong tệp hoặc link https (tải về): lưu từng ảnh vào kho (ngoài transaction).
+     * Gom lỗi theo dòng Excel; còn lỗi thì xóa các ảnh đã lưu và không tạo đề.
+     */
+    private Map<String, Staged> stageImages(UUID examId, PracticeExcel.Exam parsed) {
+        var links = parsed.imageNames();
+        var rows = imageRows(parsed);
+        var problems = new ArrayList<PracticeExcel.Problem>();
+        for (String link : links)
+            if (!parsed.embedded().containsKey(link) && !PracticeImageDownloader.isLink(link))
+                problems.add(new PracticeExcel.Problem(rows.getOrDefault(link, 0), "Cột ảnh phải là ảnh dán vào ô hoặc đường link bắt đầu bằng https:// (đang ghi \"" + limit(link, 80) + "\")."));
+        if (links.size() > MAX_LINKED_IMAGES) problems.add(new PracticeExcel.Problem(0, "Mỗi đề tối đa " + MAX_LINKED_IMAGES + " ảnh."));
+        if (!problems.isEmpty()) throw new InvalidExam(problems);
+
+        return stageInParallel(examId, parsed, links, rows);
     }
 
-    private void saveContent(UUID actor, UUID examId, PracticeExcel.Exam parsed, Map<String, Staged> staged) {
-        var imageIds = new HashMap<String, UUID>();
-        for (var entry : staged.entrySet()) imageIds.put(entry.getKey(), recordFile(actor, examId, "IMAGE", entry.getValue()));
+    /** Kết quả lưu một ảnh: đúng một trong ba trường khác null, hoặc cả ba null nếu bỏ qua vì đã có lỗi hệ thống. */
+    private record ImageResult(Staged staged, PracticeExcel.Problem problem, Throwable error) { }
 
+    /**
+     * Lưu tối đa {@value #IMAGE_THREADS} ảnh cùng lúc. Luôn chờ mọi luồng xong rồi mới quyết định, để khi có lỗi
+     * thì xóa được hết ảnh đã lưu, không sót tệp của luồng còn đang chạy.
+     */
+    private Map<String, Staged> stageInParallel(UUID examId, PracticeExcel.Exam parsed, Set<String> links, Map<String, Integer> rows) {
+        if (links.isEmpty()) return Map.of();
+        long deadline = System.nanoTime() + MAX_DOWNLOAD_TIME.toNanos();
+        var aborted = new AtomicBoolean();   // lỗi hệ thống (kho lưu trữ hỏng...) thì không làm tiếp các ảnh chưa bắt đầu
+        var tooSlow = new PracticeExcel.Problem(0, "Tải ảnh quá lâu. Hãy dùng nơi chứa ảnh nhanh hơn hoặc giảm dung lượng ảnh.");
+        var pending = new LinkedHashMap<String, CompletableFuture<ImageResult>>();
+        var pool = Executors.newFixedThreadPool(Math.min(IMAGE_THREADS, links.size()));
+        try {
+            for (String link : links)
+                pending.put(link, CompletableFuture.supplyAsync(() -> {
+                    if (aborted.get()) return new ImageResult(null, null, null);
+                    if (System.nanoTime() > deadline) return new ImageResult(null, tooSlow, null);
+                    try { return new ImageResult(stageExcelImage(examId, link, parsed.embedded().get(link)), null, null); }
+                    catch (PracticeImageDownloader.Failed failed) { return new ImageResult(null, new PracticeExcel.Problem(rows.getOrDefault(link, 0), failed.getMessage()), null); }
+                    catch (Throwable error) { aborted.set(true); return new ImageResult(null, null, error); }
+                }, pool));
+        } finally {
+            pool.shutdown();   // không nhận thêm việc; các việc đã giao vẫn chạy xong
+        }
+
+        var staged = new LinkedHashMap<String, Staged>();
+        var problems = new LinkedHashSet<PracticeExcel.Problem>();   // theo thứ tự ảnh trong đề; lỗi quá thời gian chỉ ghi một lần
+        Throwable error = null;
+        for (var entry : pending.entrySet()) {
+            var result = entry.getValue().join();
+            if (result.staged() != null) staged.put(entry.getKey(), result.staged());
+            if (result.problem() != null) problems.add(result.problem());
+            if (error == null) error = result.error();
+        }
+        if (error == null && problems.isEmpty()) return staged;
+        staged.values().forEach(f -> storage.delete(f.key()));
+        if (error instanceof Error fatal) throw fatal;
+        if (error != null) throw (RuntimeException) error;   // stageExcelImage không khai báo lỗi kiểm tra
+        throw new InvalidExam(new ArrayList<>(problems));
+    }
+
+    /** {@code pasted} là ảnh dán trong tệp Excel; null thì {@code reference} là link cần tải về. */
+    private Staged stageExcelImage(UUID examId, String reference, PracticeImageDownloader.Image pasted) {
+        var image = pasted != null ? pasted : downloader.download(reference, MAX_IMAGE);
+        String name = pasted != null ? "anh-" + reference.substring(reference.indexOf(':') + 1) + "." + image.extension()
+                : PracticeImageDownloader.fileName(reference, image.extension());
+        UUID fileId = UUID.randomUUID();
+        String key = "exam/" + examId + "/" + fileId + "." + image.extension();
+        long size = storage.save(key, new java.io.ByteArrayInputStream(image.bytes()), MAX_IMAGE);
+        return new Staged(fileId, key, limit(name, 255), image.contentType(), size);
+    }
+
+    /** Dòng Excel đầu tiên nhắc tới mỗi ảnh (ảnh nhóm tính theo dòng của câu đầu trong nhóm). */
+    private static Map<String, Integer> imageRows(PracticeExcel.Exam parsed) {
+        var rows = new HashMap<String, Integer>();
+        for (var m : parsed.mondai()) {
+            for (var g : m.groups())
+                if (g.imageName() != null) m.questions().stream().filter(q -> g.code().equals(q.groupCode())).findFirst()
+                        .ifPresent(q -> rows.putIfAbsent(g.imageName(), q.row()));
+            for (var q : m.questions()) if (q.imageName() != null) rows.putIfAbsent(q.imageName(), q.row());
+        }
+        return rows;
+    }
+
+    /** Ghi theo lô: mỗi bảng một lượt gửi tới DB thay vì mỗi dòng một lượt. Thứ tự các lô phải theo khóa ngoại. */
+    private void saveContent(UUID actor, UUID examId, PracticeExcel.Exam parsed, Map<String, Staged> staged) {
+        var files = new ArrayList<Object[]>();
+        var imageIds = new HashMap<String, UUID>();
+        for (var entry : staged.entrySet()) {
+            var f = entry.getValue();
+            files.add(fileRow(actor, examId, "IMAGE", f));
+            imageIds.put(entry.getKey(), f.fileId());
+        }
+
+        var mondaiRows = new ArrayList<Object[]>();
+        var groupRows = new ArrayList<Object[]>();
+        var questionRows = new ArrayList<Object[]>();
         int mondaiOrder = 0, questionOrder = 0;
         for (var m : parsed.mondai()) {
             UUID mondaiId = UUID.randomUUID();
-            jdbc.update("INSERT INTO practice_mondai(mondai_id,exam_id,section,number,instruction,sort_order) VALUES (?,?,?,?,?,?)",
-                    mondaiId, examId, m.section(), m.number(), m.instruction(), mondaiOrder++);
+            mondaiRows.add(new Object[]{mondaiId, examId, m.section(), m.number(), m.instruction(), mondaiOrder++});
             var groupIds = new HashMap<String, UUID>();
             int groupOrder = 0;
             for (var g : m.groups()) {
                 UUID groupId = UUID.randomUUID(); groupIds.put(g.code(), groupId);
-                jdbc.update("INSERT INTO practice_groups(group_id,mondai_id,code,passage,image_file_id,sort_order) VALUES (?,?,?,?,?,?)",
-                        groupId, mondaiId, g.code(), g.passage(), g.imageName() == null ? null : imageIds.get(g.imageName()), groupOrder++);
+                groupRows.add(new Object[]{groupId, mondaiId, g.code(), g.passage(), g.imageName() == null ? null : imageIds.get(g.imageName()), groupOrder++});
             }
             for (var q : m.questions()) {
-                jdbc.update("""
-                    INSERT INTO practice_questions(question_id,exam_id,mondai_id,group_id,number,stem,options,correct,explanation,script,image_file_id,sort_order)
-                    VALUES (?,?,?,?,?,?,CAST(? AS jsonb),?,?,?,?,?)""", UUID.randomUUID(), examId, mondaiId,
+                questionRows.add(new Object[]{UUID.randomUUID(), examId, mondaiId,
                         q.groupCode() == null ? null : groupIds.get(q.groupCode()), q.number(), q.stem(), toJson(q.options()), q.correct(),
-                        q.explanation(), q.script(), q.imageName() == null ? null : imageIds.get(q.imageName()), questionOrder++);
+                        q.explanation(), q.script(), q.imageName() == null ? null : imageIds.get(q.imageName()), questionOrder++});
             }
         }
+
+        insertAll(FILE_INSERT, files, FILE_TYPES);
+        insertAll("INSERT INTO practice_mondai(mondai_id,exam_id,section,number,instruction,sort_order) VALUES (?,?,?,?,?,?)",
+                mondaiRows, new int[]{Types.OTHER, Types.OTHER, Types.VARCHAR, Types.INTEGER, Types.VARCHAR, Types.INTEGER});
+        insertAll("INSERT INTO practice_groups(group_id,mondai_id,code,passage,image_file_id,sort_order) VALUES (?,?,?,?,?,?)",
+                groupRows, new int[]{Types.OTHER, Types.OTHER, Types.VARCHAR, Types.VARCHAR, Types.OTHER, Types.INTEGER});
+        insertAll("""
+                INSERT INTO practice_questions(question_id,exam_id,mondai_id,group_id,number,stem,options,correct,explanation,script,image_file_id,sort_order)
+                VALUES (?,?,?,?,?,?,CAST(? AS jsonb),?,?,?,?,?)""",
+                questionRows, new int[]{Types.OTHER, Types.OTHER, Types.OTHER, Types.OTHER, Types.INTEGER, Types.VARCHAR, Types.VARCHAR, Types.INTEGER,
+                        Types.VARCHAR, Types.VARCHAR, Types.OTHER, Types.INTEGER});
+    }
+
+    /** Khai báo kiểu cột để ô trống (null) không khiến driver phải hỏi DB kiểu của từng tham số. */
+    private void insertAll(String sql, List<Object[]> rows, int[] types) {
+        if (!rows.isEmpty()) jdbc.batchUpdate(sql, rows, types);
     }
 
     /** Kiểm tra ảnh (loại khai báo, dung lượng, chữ ký đầu tệp) rồi lưu vào kho. Không ghi DB. */
@@ -208,9 +306,12 @@ public class PracticeAdminService {
     }
 
     private UUID recordFile(UUID actor, UUID examId, String kind, Staged f) {
-        jdbc.update("INSERT INTO practice_files(file_id,exam_id,kind,storage_key,original_name,content_type,size_bytes,created_by) VALUES (?,?,?,?,?,?,?,?)",
-                f.fileId(), examId, kind, f.key(), f.name(), f.contentType(), f.size(), actor);
+        jdbc.update(FILE_INSERT, fileRow(actor, examId, kind, f));
         return f.fileId();
+    }
+
+    private static Object[] fileRow(UUID actor, UUID examId, String kind, Staged f) {
+        return new Object[]{f.fileId(), examId, kind, f.key(), f.name(), f.contentType(), f.size(), actor};
     }
 
     // ------------------------------------------------------------------ sửa
@@ -235,24 +336,26 @@ public class PracticeAdminService {
 
     /**
      * Sửa một câu. Phải gửi phiên bản đề đang xem (hai người sửa cùng lúc thì người sau nhận 409).
-     * Đề đã có học viên làm: chỉ sửa được chữ (câu hỏi, nội dung lựa chọn, giải thích, lời thoại); không đổi đáp án đúng
-     * hay số lựa chọn, vì bài đã nộp lưu kết quả chấm và lựa chọn theo đáp án cũ.
+     * Đề đã có học viên làm: chỉ sửa được phần Giải thích; câu hỏi, lựa chọn, đáp án đúng, lời thoại và ảnh giữ nguyên
+     * để bài đã nộp vẫn khớp với đề mà học viên đã làm.
      */
     @Transactional
     public Map<String, Object> updateQuestion(UUID examId, UUID questionId, Map<String, Object> body) {
         expectVersion(exam(examId, true), body);
-        var rows = jdbc.queryForList("SELECT question_id,correct,jsonb_array_length(options) AS option_count FROM practice_questions WHERE question_id=? AND exam_id=? FOR UPDATE", questionId, examId);
+        var rows = jdbc.queryForList("SELECT question_id,correct,stem,script,options::text AS options FROM practice_questions WHERE question_id=? AND exam_id=? FOR UPDATE", questionId, examId);
         if (rows.isEmpty()) throw BusinessException.missing();
         String stem = text(body.get("stem"), 5000, false);
         @SuppressWarnings("unchecked") var raw = body.get("options") instanceof List<?> list ? (List<Object>) list : List.of();
         var options = raw.stream().map(o -> o == null ? "" : String.valueOf(o).strip()).toList();
         if (options.size() < 2 || options.size() > 4 || options.stream().anyMatch(String::isEmpty)) throw new BusinessException(400, "Mỗi câu cần 2–4 lựa chọn, không để trống lựa chọn nào.");
+        if (options.stream().anyMatch(o -> o.codePointCount(0, o.length()) > PracticeExcel.MAX_OPTION)) throw new BusinessException(400, "Mỗi lựa chọn tối đa " + PracticeExcel.MAX_OPTION + " ký tự.");
         int correct = body.get("correct") instanceof Number n ? n.intValue() : -1;
         if (correct < 1 || correct > options.size()) throw new BusinessException(400, "Đáp án phải là số thứ tự của một lựa chọn.");
         var current = rows.get(0);
-        if (used(examId) && (correct != ((Number) current.get("correct")).intValue() || options.size() != ((Number) current.get("option_count")).intValue()))
-            throw new BusinessException(409, "Đề đã có học viên làm nên không đổi được đáp án đúng hoặc số lựa chọn (bài đã nộp sẽ bị chấm sai). Chỉ sửa được nội dung chữ; cần đổi đáp án thì hãy tạo đề mới.");
         String explanation = text(body.get("explanation"), 5000, false), script = text(body.get("script"), 10000, false);
+        if (used(examId) && (correct != ((Number) current.get("correct")).intValue() || !options.equals(storedOptions(current.get("options")))
+                || !Objects.equals(stem, current.get("stem")) || !Objects.equals(script, current.get("script"))))
+            throw new BusinessException(409, USED_LOCK);
         for (String value : concat(stem, explanation, script, options)) {
             String error = PracticeExcel.markup(value);
             if (error != null) throw new BusinessException(400, "Sai cú pháp: " + error);
@@ -265,11 +368,12 @@ public class PracticeAdminService {
 
     /**
      * Đổi / bỏ ảnh của một câu ({@code target=question}) hoặc ảnh dùng chung của đoạn đọc chứa câu đó ({@code target=group}).
-     * {@code file == null} là bỏ ảnh. Ảnh cũ chỉ xóa khỏi nơi lưu khi đề chưa có học viên làm.
+     * {@code file == null} là bỏ ảnh. Đề đã có học viên làm thì không đổi được ảnh.
      */
     public Map<String, Object> setImage(UUID actor, UUID examId, UUID questionId, String target, MultipartFile file) {
         if (!"group".equals(target) && !"question".equals(target)) throw BusinessException.invalid();
         exam(examId, false);
+        requireUnused(examId);
         Staged next = file == null || file.isEmpty() ? null : stageImage(examId, file);   // lưu ảnh trước, ngoài transaction
         writeOrDiscard(next == null ? List.of() : List.of(next), () -> replaceImage(actor, examId, questionId, "group".equals(target), next));
         return detail(examId);
@@ -277,6 +381,7 @@ public class PracticeAdminService {
 
     private void replaceImage(UUID actor, UUID examId, UUID questionId, boolean group, Staged staged) {
         exam(examId, true);
+        requireUnused(examId);   // kiểm lại khi đã khóa dòng đề
         var rows = jdbc.queryForList("SELECT group_id,image_file_id FROM practice_questions WHERE question_id=? AND exam_id=? FOR UPDATE", questionId, examId);
         if (rows.isEmpty()) throw BusinessException.missing();
         UUID groupId = (UUID) rows.get(0).get("group_id");
@@ -285,7 +390,7 @@ public class PracticeAdminService {
         UUID next = staged == null ? null : recordFile(actor, examId, "IMAGE", staged);
         if (group) jdbc.update("UPDATE practice_groups SET image_file_id=? WHERE group_id=?", next, groupId);
         else jdbc.update("UPDATE practice_questions SET image_file_id=? WHERE question_id=?", next, questionId);
-        if (previous != null && !used(examId)) {
+        if (previous != null) {
             String oldKey = jdbc.queryForObject("SELECT storage_key FROM practice_files WHERE file_id=?", String.class, previous);
             jdbc.update("DELETE FROM practice_files WHERE file_id=? AND NOT EXISTS (SELECT 1 FROM practice_questions WHERE image_file_id=?) AND NOT EXISTS (SELECT 1 FROM practice_groups WHERE image_file_id=?)",
                     previous, previous, previous);
@@ -372,7 +477,14 @@ public class PracticeAdminService {
         return count("SELECT count(*) FROM practice_attempt_answers a JOIN practice_questions q ON q.question_id=a.question_id WHERE q.exam_id=?", examId) > 0;
     }
 
-    private long count(String sql, Object... args) { Long n = jdbc.queryForObject(sql, Long.class, args); return n == null ? 0 : n; }
+    private void requireUnused(UUID examId) { if (used(examId)) throw new BusinessException(409, USED_LOCK); }
+
+    private List<?> storedOptions(Object value) {
+        try { return json.readValue(String.valueOf(value), List.class); }
+        catch (java.io.IOException exception) { throw new IllegalStateException(exception); }
+    }
+
+    private long count(String sql,Object... args) { Long n = jdbc.queryForObject(sql, Long.class, args); return n == null ? 0 : n; }
 
     private void touch(UUID examId) { jdbc.update("UPDATE practice_exams SET updated_at=now(),version=version+1 WHERE exam_id=?", examId); }
 
@@ -416,12 +528,6 @@ public class PracticeAdminService {
     }
 
     static String month(Object value) { return value == null ? null : value.toString().substring(0, 7); }
-
-    private static String baseName(String name) {
-        if (name == null) return "";
-        String n = name.replace('\\', '/'); n = n.substring(n.lastIndexOf('/') + 1);
-        return n.strip().toLowerCase(Locale.ROOT);
-    }
 
     private static String limit(String value, int max) { return value == null ? null : value.length() <= max ? value : value.substring(0, max); }
 

@@ -1,5 +1,7 @@
 # FE-13 — Luyện đề JLPT (Ngân hàng đề + Luyện đề)
 
+> **Ghi chú 2026-11-22**: "Làm lại câu sai" ở mục 2 dưới đây **chưa có trên giao diện** (backend có); xem `spec.md`.
+
 **Created**: 2026-11-17 · **Status**: Đã duyệt trong hội thoại, đang triển khai
 
 ## Mục tiêu

@@ -86,6 +86,17 @@
 .pr-field{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:var(--pr-navy)}
 .pr-field input,.pr-field select,.pr-field textarea{border:1px solid #c9d3dc;border-radius:10px;padding:9px 12px;font:inherit;font-weight:400;color:var(--pr-navy);background:#fff}
 .pr-field textarea{min-height:80px;resize:vertical}
+.pr-field input:disabled,.pr-field select:disabled,.pr-field textarea:disabled{background:#f1f3f5;color:var(--pr-muted);cursor:not-allowed}
+/* Dấu sao đỏ cho ô bắt buộc nhập. Nhãn và sao nằm trong một <span> để không bị tách thành hai dòng. */
+.pr-req{color:var(--pr-bad);font-weight:700}
+.pr-info{border-radius:12px;padding:10px 14px;font-size:14px;background:var(--pr-warn-bg);color:var(--pr-warn)}
+.pr-info[hidden]{display:none}
+/* Nút quay lại ở đầu trang chi tiết. */
+.pr-back{align-self:flex-start;gap:8px;min-height:46px;padding:8px 20px 8px 16px;border-radius:999px;font-size:15px;box-shadow:0 1px 3px rgba(15,37,69,.08);transition:background .15s,border-color .15s,box-shadow .15s}
+.pr-back:hover{border-color:var(--pr-primary);box-shadow:0 3px 10px rgba(15,37,69,.12)}
+.pr-back .material-symbols-outlined{font-size:20px;transition:transform .15s}
+.pr-back:hover .material-symbols-outlined{transform:translateX(-3px)}
+.pr-back:focus-visible{outline:2px solid var(--pr-primary);outline-offset:2px}
 .pr-choice-list{display:flex;flex-direction:column;gap:8px}
 .pr-choice{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid var(--pr-line);border-radius:12px;cursor:pointer;font-weight:500;font-size:14px}
 .pr-choice:has(input:checked){border-color:var(--pr-primary);background:var(--pr-primary-soft)}

@@ -17,6 +17,7 @@ public record LearnerProfileResponseDto(
         String targetLevel,
         String learningGoals,
         String province,
+        String ward,
         String address,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt) {

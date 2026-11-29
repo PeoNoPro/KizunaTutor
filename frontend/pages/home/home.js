@@ -245,9 +245,10 @@ function initTutorCarousel(container, tutors) {
     dragStartY = e.clientY;
     dragDx = 0;
     stop();
-    // Ở trang đầu thì đổi sang vị trí y hệt trong vùng bản sao, để kéo sang phải (về trang trước) vẫn có thẻ
+    // Ở trang đầu thì kéo từ vị trí y hệt trong vùng bản sao, để kéo sang phải (về trang trước) vẫn có thẻ.
+    // Chỉ dịch hàng khi bắt đầu kéo ngang (onPointerMove): dịch ngay lúc nhấn thì lúc nhả chuột nằm trên thẻ bản sao,
+    // khác thẻ lúc nhấn, trình duyệt không tính là bấm link → không mở được hồ sơ gia sư.
     dragBase = offset < perPage ? offset + count : offset;
-    moveTo(dragBase, false);
   };
 
   const onPointerMove = (e) => {
@@ -256,7 +257,10 @@ function initTutorCarousel(container, tutors) {
     const dy = e.clientY - dragStartY;
     if (horizontal === null && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
       horizontal = Math.abs(dx) > Math.abs(dy);
-      if (horizontal) container.setPointerCapture?.(e.pointerId);
+      if (horizontal) {
+        container.setPointerCapture?.(e.pointerId);
+        moveTo(dragBase, false);
+      }
     }
     if (!horizontal) return;
     dragMoved = true;
@@ -270,7 +274,7 @@ function initTutorCarousel(container, tutors) {
     if (dragDx <= -SWIPE_THRESHOLD) goTo(dragBase + perPage);
     else if (dragDx >= SWIPE_THRESHOLD) goTo(dragBase - perPage);
     else if (dragDx !== 0) goTo(dragBase);
-    else moveTo(offset, false); // chỉ chạm / bấm, không kéo: về đúng vị trí, không cần hiệu ứng
+    // chỉ chạm / bấm, không kéo: hàng chưa bị dịch nên giữ nguyên (để cú bấm mở hồ sơ gia sư)
     if (!hovering) start();
   };
 

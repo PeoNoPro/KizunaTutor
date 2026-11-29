@@ -410,11 +410,9 @@ public class AuthServiceImpl implements AuthService {
                     .build();
             tutorRepository.save(tutor);
         } else {
+            // Trình độ và mục tiêu để trống: học viên tự điền ở trang hồ sơ
             Learner learner = Learner.builder()
                     .user(user)
-                    .currentLevel("N5")
-                    .targetLevel(targetJlpt != null ? targetJlpt : "N3")
-                    .learningGoals("Chinh phục mục tiêu JLPT cùng KizunaTutor")
                     .updatedAt(OffsetDateTime.now())
                     .build();
             learnerRepository.save(learner);

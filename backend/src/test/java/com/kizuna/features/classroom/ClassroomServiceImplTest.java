@@ -22,6 +22,7 @@ import org.springframework.http.HttpStatus;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -150,21 +151,21 @@ class ClassroomServiceImplTest {
 
         var content = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(events).publish(argThat(k -> k.startsWith("classroom:") && k.endsWith(":created")), eq("CONNECTION"),
-                eq("Gia sư đã tạo lớp học cho bạn"), content.capture(), eq("/learner/connections"),
+                eq("Gia sư đã tạo lớp học, chờ bạn xác nhận"), content.capture(), eq("/pages/my-courses/"),
                 eq(List.of(learner.getUser().getUserId())));
         assertThat(content.getValue()).contains("Lớp N4").contains("24 buổi").contains("19:00–20:30");
     }
 
     @Test
-    void createsActiveClassroomForConnectedLearner() {
+    void createsPendingConfirmClassroomForConnectedLearner() {
         allowConnection();
 
         ClassroomSummaryResponse r = service.create(asTutor(tutor), req(learner.getLearnerId(), "  Lớp N4 cấp tốc  "));
 
         assertThat(r.title()).isEqualTo("Lớp N4 cấp tốc");
-        assertThat(r.status()).isEqualTo(LearningSpaceStatus.ACTIVE);
+        assertThat(r.status()).isEqualTo(LearningSpaceStatus.PENDING_CONFIRM);
         verify(spaces).save(argThat(s -> s.getTutor() == tutor && s.getLearner() == learner
-                && s.getStatus() == LearningSpaceStatus.ACTIVE));
+                && s.getStatus() == LearningSpaceStatus.PENDING_CONFIRM));
     }
 
     @Test
@@ -284,5 +285,70 @@ class ClassroomServiceImplTest {
         assertThat(service.loadManageableSpace(asTutor(tutor), active.getSpaceId())).isSameAs(active);
         assertStatus(() -> service.loadManageableSpace(asLearner(learner), active.getSpaceId()), HttpStatus.FORBIDDEN);
         assertStatus(() -> service.loadManageableSpace(asTutor(tutor), closed.getSpaceId()), HttpStatus.CONFLICT);
+    }
+
+    // ----- Học viên xác nhận lớp (PENDING_CONFIRM) -----
+
+    @Test
+    void createRejectsScheduleDifferentFromLearnerChosenSlots() {
+        allowConnection();
+        // Học viên chọn Thứ Ba 18:00 khi kết nối (truy vấn trả thứ theo quy ước lớp học); gia sư xếp Thứ Hai 19:00 → không được
+        when(spaces.findAcceptedConnectionSlots(eq(tutor.getTutorId()), any()))
+                .thenReturn(List.<Object[]>of(new Object[]{learner.getLearnerId(), 2, "18:00"}));
+        assertStatus(() -> service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp")), HttpStatus.BAD_REQUEST);
+        verify(spaces, never()).save(any());
+    }
+
+    @Test
+    void createAcceptsScheduleMatchingLearnerChosenSlots() {
+        allowConnection();
+        when(spaces.findAcceptedConnectionSlots(eq(tutor.getTutorId()), any()))
+                .thenReturn(List.<Object[]>of(new Object[]{learner.getLearnerId(), 1, "19:00"}));
+        assertThat(service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp")).status())
+                .isEqualTo(LearningSpaceStatus.PENDING_CONFIRM);
+    }
+
+    @Test
+    void learnerConfirmsPendingClass() {
+        LearningSpace s = space(tutor, learner, LearningSpaceStatus.PENDING_CONFIRM);
+        when(spaces.findWithParticipantsBySpaceId(s.getSpaceId())).thenReturn(Optional.of(s));
+        when(spaces.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(service.confirm(asLearner(learner), s.getSpaceId()).status()).isEqualTo(LearningSpaceStatus.ACTIVE);
+    }
+
+    @Test
+    void learnerDeclinesPendingClassWithReason() {
+        LearningSpace s = space(tutor, learner, LearningSpaceStatus.PENDING_CONFIRM);
+        when(spaces.findWithParticipantsBySpaceId(s.getSpaceId())).thenReturn(Optional.of(s));
+        when(spaces.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        assertStatus(() -> service.decline(asLearner(learner), s.getSpaceId(), "  "), HttpStatus.BAD_REQUEST);
+        ClassroomSummaryResponse r = service.decline(asLearner(learner), s.getSpaceId(), "Muốn mỗi buổi 60 phút");
+        assertThat(r.status()).isEqualTo(LearningSpaceStatus.CLOSED);
+        assertThat(r.statusNote()).isEqualTo("Muốn mỗi buổi 60 phút");
+    }
+
+    @Test
+    void onlyLearnerOfPendingClassCanConfirm() {
+        LearningSpace s = space(tutor, learner, LearningSpaceStatus.PENDING_CONFIRM);
+        when(spaces.findWithParticipantsBySpaceId(s.getSpaceId())).thenReturn(Optional.of(s));
+        assertStatus(() -> service.confirm(asTutor(tutor), s.getSpaceId()), HttpStatus.FORBIDDEN);
+        LearningSpace active = space(tutor, learner, LearningSpaceStatus.ACTIVE);
+        when(spaces.findWithParticipantsBySpaceId(active.getSpaceId())).thenReturn(Optional.of(active));
+        assertStatus(() -> service.confirm(asLearner(learner), active.getSpaceId()), HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void confirmAfter24HoursIsRejectedAndSchedulerClosesClass() {
+        LearningSpace s = space(tutor, learner, LearningSpaceStatus.PENDING_CONFIRM);
+        s.setCreatedAt(OffsetDateTime.now().minusHours(25));
+        when(spaces.findWithParticipantsBySpaceId(s.getSpaceId())).thenReturn(Optional.of(s));
+        assertStatus(() -> service.confirm(asLearner(learner), s.getSpaceId()), HttpStatus.CONFLICT);
+
+        when(spaces.findByStatusAndCreatedAtBefore(eq(LearningSpaceStatus.PENDING_CONFIRM), any())).thenReturn(List.of(s));
+        assertThat(service.closeUnconfirmed()).isEqualTo(1);
+        assertThat(s.getStatus()).isEqualTo(LearningSpaceStatus.CLOSED);
+        assertThat(s.getStatusNote()).contains("24 giờ");
     }
 }

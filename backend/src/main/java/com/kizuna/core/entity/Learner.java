@@ -42,7 +42,11 @@ public class Learner {
     @Column(name = "province", length = 100)
     private String province;
 
-    /** Địa chỉ chi tiết: số nhà, đường, phường/xã, quận/huyện. Chỉ học viên xem được. */
+    /** Phường/Xã thuộc province (database/migrations/039_learner_ward.sql). */
+    @Column(name = "ward", length = 100)
+    private String ward;
+
+    /** Địa chỉ chi tiết: số nhà, đường. Chỉ học viên xem được. */
     @Column(name = "address", length = 255)
     private String address;
 

@@ -34,12 +34,6 @@
             <h1 class="text-headline-md font-bold text-on-surface tracking-tight">Yêu cầu kết nối</h1>
             <p class="text-body-sm text-on-surface-variant mt-1">Duyệt các yêu cầu kết nối trực tiếp theo ca hằng tuần và các yêu cầu học thử do học viên tự chọn thời gian.</p>
           </div>
-
-          <!-- Nút làm mới dữ liệu -->
-          <button id="btnRefresh" type="button" class="self-start md:self-center px-4 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-label-md flex items-center gap-2 transition-all">
-            <span class="material-symbols-outlined text-[18px]">refresh</span>
-            <span>Làm mới</span>
-          </button>
         </div>
 
         <!-- CHỌN LOẠI YÊU CẦU (giống trang "Yêu cầu của tôi" của học viên) -->
@@ -58,13 +52,24 @@
 
         <!-- ===== KẾT NỐI TRỰC TIẾP (học viên chọn ca hằng tuần, không cần học thử) ===== -->
         <section id="directPanel" class="hidden space-y-4">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p class="text-body-sm text-on-surface-variant">Học viên muốn học chính thức theo các ca hằng tuần trong lịch rảnh của bạn, không qua học thử.</p>
-            <div id="directTabs" class="flex items-center gap-1.5 text-label-md font-semibold">
-              <button type="button" class="direct-tab-btn px-3 py-1.5 rounded-xl bg-primary text-on-primary transition-all" data-status="PENDING">Chờ phản hồi</button>
-              <button type="button" class="direct-tab-btn px-3 py-1.5 rounded-xl text-on-surface-variant hover:bg-surface-container transition-all" data-status="ACCEPTED">Đã kết nối</button>
-              <button type="button" class="direct-tab-btn px-3 py-1.5 rounded-xl text-on-surface-variant hover:bg-surface-container transition-all" data-status="HISTORY">Lịch sử</button>
-            </div>
+          <!-- Tabs chuyển trạng thái (cùng kiểu với tab Học thử) -->
+          <div id="directTabs" class="flex items-center gap-2 overflow-x-auto pb-2 border-b border-outline-variant/50 text-label-md font-semibold">
+            <button type="button" class="direct-tab-btn px-4 py-2 rounded-xl bg-primary text-on-primary shadow-xs transition-all flex items-center gap-1.5" data-status="ALL">
+              <span>Tất cả</span>
+              <span id="directCountAll" class="px-1.5 py-0.2 rounded-full text-caption bg-white/20">0</span>
+            </button>
+            <button type="button" class="direct-tab-btn px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all flex items-center gap-1.5" data-status="PENDING">
+              <span>Chờ phản hồi</span>
+              <span id="directCountPending" class="px-1.5 py-0.2 rounded-full text-caption bg-amber-100 text-amber-800">0</span>
+            </button>
+            <button type="button" class="direct-tab-btn px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all flex items-center gap-1.5" data-status="ACCEPTED">
+              <span>Đã kết nối</span>
+              <span id="directCountAccepted" class="px-1.5 py-0.2 rounded-full text-caption bg-surface-container text-primary">0</span>
+            </button>
+            <button type="button" class="direct-tab-btn px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all flex items-center gap-1.5" data-status="HISTORY">
+              <span>Lịch sử</span>
+              <span id="directCountHistory" class="px-1.5 py-0.2 rounded-full text-caption bg-surface-container text-on-surface-variant">0</span>
+            </button>
           </div>
           <div id="directList" class="space-y-4">
             <!-- Render động từ tutor-connections.js -->
@@ -325,6 +330,8 @@
           <span>Học viên: <strong id="directRespondLearner" class="font-bold">—</strong></span>
         </div>
         <ul id="directRespondSlots" class="space-y-1 pl-7 list-disc text-on-surface"></ul>
+        <!-- Thông tin học viên đã gửi kèm yêu cầu: hình thức học, trình độ, mục tiêu, lời nhắn, liên hệ -->
+        <div id="directRespondDetails" class="space-y-1.5 pt-2 border-t border-outline-variant/40"></div>
       </div>
 
       <div class="space-y-2">

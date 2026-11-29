@@ -267,14 +267,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Render nội dung hồ sơ
     container.innerHTML = `
-      <!-- Breadcrumb -->
-      <nav class="flex items-center gap-2 text-xs text-on-surface-variant mb-6">
-        <a href="/pages/home/" class="hover:text-primary transition-colors">Trang chủ</a>
-        <span class="material-symbols-outlined text-[14px]">chevron_right</span>
-        <a href="/pages/tutor-discovery/" class="hover:text-primary transition-colors">Tìm gia sư</a>
-        <span class="material-symbols-outlined text-[14px]">chevron_right</span>
-        <span class="font-semibold text-on-surface truncate">${tutor.fullName}</span>
-      </nav>
+      <!-- Quay lại danh sách tìm gia sư -->
+      <div class="mb-6">
+        <a href="/pages/tutor-discovery/" class="inline-flex items-center gap-1.5 text-xs text-on-surface-variant hover:text-primary font-semibold transition-colors">
+          <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+          Quay lại danh sách tìm kiếm gia sư
+        </a>
+      </div>
 
       <!-- Layout 2 Cột -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
@@ -401,7 +400,8 @@ document.addEventListener('DOMContentLoaded', async () => {
               </h3>
             </div>
 
-            <!-- Hộp tổng quan điểm đánh giá & Biểu đồ sao -->
+            <!-- Hộp tổng quan điểm đánh giá & Biểu đồ sao: chỉ hiện khi đã có đánh giá -->
+            ${totalReviews > 0 ? `
             <div class="bg-[#F9FAFB] border border-[#E5E7EB] rounded-2xl p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
               <!-- Cột trái: Điểm số trung bình -->
               <div class="md:col-span-4 flex flex-col items-center justify-center text-center space-y-2 border-b md:border-b-0 md:border-r border-[#E5E7EB] pb-4 md:pb-0 md:pr-4">
@@ -458,7 +458,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                   <span class="w-6 text-right font-medium text-slate-400">0</span>
                 </div>
               </div>
-            </div>
+            </div>` : ''}
 
             <!-- Danh sách các nhận xét -->
             <div class="space-y-3.5" id="reviews-list-container">
@@ -498,13 +498,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <span>Hồ sơ, bằng cấp JLPT đã được kiểm tra nghiêm ngặt</span>
               </div>
             </div>
-          </div>
-
-          <div class="text-center">
-            <a href="/pages/tutor-discovery/" class="inline-flex items-center gap-1.5 text-xs text-on-surface-variant hover:text-primary font-semibold transition-colors">
-              <span class="material-symbols-outlined text-[16px]">arrow_back</span>
-              Quay lại danh sách tìm kiếm gia sư
-            </a>
           </div>
         </div>
 

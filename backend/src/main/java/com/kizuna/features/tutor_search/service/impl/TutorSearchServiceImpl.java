@@ -346,7 +346,7 @@ public class TutorSearchServiceImpl implements TutorSearchService {
             .append("UNION ALL ")
             .append("SELECT 'CS', ls.tutor_id, NULL, (c.day_of_week % 7) + 1, c.start_time::text, c.end_time::text, NULL, NULL ")
             .append("FROM class_schedules c JOIN learning_spaces ls ON ls.space_id = c.space_id ")
-            .append("WHERE ls.tutor_id IN (").append(in).append(") AND ls.status IN ('ACTIVE', 'PAUSED') ");
+            .append("WHERE ls.tutor_id IN (").append(in).append(") AND ls.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM') ");
         if (includeDetails) {
             sql.append("UNION ALL ")
                .append("SELECT 'BK', tb.tutor_id, NULL, NULL, ")
@@ -358,13 +358,13 @@ public class TutorSearchServiceImpl implements TutorSearchService {
                .append("UNION ALL ")
                // Ca được nhả khi cặp gia sư - học viên chỉ còn lớp đã kết thúc (cùng điều kiện với
                // ConnectionRequestSlotRepository.existsLockedSlotOverlap)
-               .append("SELECT 'LK', cr.tutor_id, NULL, sl.day_of_week, sl.start_time::text, sl.end_time::text, NULL, NULL ")
+               .append("SELECT 'LK', cr.tutor_id, NULL, sl.day_of_week, sl.start_time::text, COALESCE(sl.end_time, sl.start_time + INTERVAL '30 minutes')::text, NULL, NULL ")
                .append("FROM connection_request_slots sl JOIN connection_requests cr ON cr.request_id = sl.request_id ")
                .append("WHERE cr.tutor_id IN (").append(in).append(") AND cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED' ")
                // Yêu cầu đã có buổi cụ thể chỉ khóa đúng những ngày đó (xem ConnectionBusyLoader), không khóa cả ca hằng tuần
                .append("  AND NOT EXISTS (SELECT 1 FROM connection_request_sessions x WHERE x.request_id = cr.request_id) ")
                .append("  AND (EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id ")
-               .append("               AND x.status IN ('ACTIVE', 'PAUSED')) ")
+               .append("               AND x.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM')) ")
                .append("       OR NOT EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id)) ");
         }
         sql.append("ORDER BY kind, tutor_id, ts NULLS FIRST, day_of_week, s");

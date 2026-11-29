@@ -16,14 +16,16 @@ const STATUS_LABELS = {
   ACTIVE: 'Đang hoạt động',
   PAUSED: 'Tạm dừng',
   COMPLETED: 'Đã hoàn thành',
-  CLOSED: 'Đã đóng'
+  CLOSED: 'Đã đóng',
+  PENDING_CONFIRM: 'Chờ học viên xác nhận'
 };
 
 const STATUS_TONES = {
   ACTIVE: 'active',
   PAUSED: 'paused',
   COMPLETED: 'done',
-  CLOSED: 'done'
+  CLOSED: 'done',
+  PENDING_CONFIRM: 'paused'
 };
 
 const FILE_TYPE_LABELS = {
@@ -488,6 +490,15 @@ export function clearSessionAndGoToLogin() {
   }
   document.cookie = 'access_token=; Max-Age=0; path=/';
   window.location.href = '/login';
+}
+
+/** Hạn xác nhận lớp: "14:30 30/11/2026" (giờ máy người dùng). */
+export function formatDeadline(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())} ${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
 /** Lỗi 403 "cần gói hội viên" do CurrentUserResolver trả về khi gia sư hết gói / chưa có gói. */

@@ -51,6 +51,10 @@ public class LearningSpace extends BaseEntity {
     @Builder.Default
     private LearningSpaceStatus status = LearningSpaceStatus.ACTIVE;
 
+    /** Migration 039: lý do lớp đóng khi chưa bắt đầu (học viên từ chối / quá hạn xác nhận). */
+    @Column(name = "status_note", columnDefinition = "TEXT")
+    private String statusNote;
+
     /** FE-06 (migration 016): ngày bắt đầu khóa học do gia sư chọn khi tạo lớp. */
     @Column(name = "course_start_date")
     private LocalDate courseStartDate;

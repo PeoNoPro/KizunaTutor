@@ -8,5 +8,7 @@ import com.kizuna.core.entity.User;
 import com.kizuna.core.entity.Learner;
 import com.kizuna.core.entity.Tutor;
 public enum LearningSpaceStatus {
-    ACTIVE, PAUSED, COMPLETED, CLOSED
+    ACTIVE, PAUSED, COMPLETED, CLOSED,
+    /** Gia sư vừa tạo lớp, chờ học viên xác nhận (24 giờ) rồi mới thành ACTIVE. */
+    PENDING_CONFIRM
 }

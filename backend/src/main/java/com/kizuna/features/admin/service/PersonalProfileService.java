@@ -18,6 +18,7 @@ public class PersonalProfileService {
     private final EntityManager em;
     private final OperationsActorResolver actors;
     private final Clock operationsClock;
+    private final com.kizuna.core.repository.UserRepository users;
 
     public record ProfileUpdate(
         @NotBlank(message="Vui lòng nhập họ và tên.") @Size(max=100,message="Họ và tên tối đa 100 ký tự.") String fullName,
@@ -32,6 +33,8 @@ public class PersonalProfileService {
     public Map<String,Object> update(ProfileUpdate r) {
         var actor=actors.requireStaff();
         var phone=r.phone()==null||r.phone().isBlank()?null:r.phone().replace(" ","");
+        // Bảng users không có ràng buộc UNIQUE cho phone nên phải tự kiểm tra (quy tắc chung PhoneNumbers)
+        if(com.kizuna.core.util.PhoneNumbers.isUsedByOther(users,phone,actor.userId()))throw new BusinessException(409,com.kizuna.core.util.PhoneNumbers.TAKEN_MESSAGE);
         try {
             em.createNativeQuery("UPDATE users SET full_name=:name,phone=:phone,updated_at=:now WHERE user_id=:id AND deleted_at IS NULL")
                 .setParameter("name",r.fullName().trim()).setParameter("phone",phone).setParameter("now",OffsetDateTime.now(operationsClock)).setParameter("id",actor.userId()).executeUpdate();

@@ -125,15 +125,15 @@ class BookingAntiSpamTest {
     }
 
     @Test
-    @DisplayName("Đang chờ 2 gia sư phản hồi học thử thì không gửi thêm yêu cầu học thử thứ 3 được")
-    void trial_blockWhenTwoPendingElsewhere() {
+    @DisplayName("Đang có 3 buổi học thử đang mở thì không đăng ký thêm buổi thứ 4 được")
+    void trial_blockWhenThreeActiveElsewhere() {
         stubLearnerCreate();
-        when(trialBookingRepository.countByLearnerLearnerIdAndBookingStatus(learner.getLearnerId(), TrialBookingStatus.PENDING))
-                .thenReturn(2L);
+        when(trialBookingRepository.countByLearnerLearnerIdAndBookingStatusIn(learner.getLearnerId(), com.kizuna.features.booking.service.BookingLimits.OPEN_TRIAL_STATUSES))
+                .thenReturn(3L);
 
         ConflictException ex = assertThrows(ConflictException.class,
                 () -> trialService.createTrialBooking("learner@test.com", trialRequest()));
-        assertTrue(ex.getMessage().contains("đang chờ 2 gia sư"));
+        assertTrue(ex.getMessage().contains("đang có 3 buổi học thử"));
         verify(trialBookingRepository, never()).save(any());
     }
 

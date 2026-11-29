@@ -8,7 +8,9 @@
 
 import { initLearnerShell } from '/components/learner-layout/learner-layout.js';
 import { API, ApiError } from '/js/api.js';
-import { contactHtml, learningModeHtml } from '/js/contact-card.js';
+import { contactHtml } from '/js/contact-card.js';
+import { createBookingPickers } from '/js/booking-pickers.js';
+import { buildBookingQuery } from '/js/booking-form.js';
 // Sắp xếp theo từng nhóm: chờ phản hồi (buổi học gần nhất) → đã chấp nhận (buổi gần nhất) → lịch sử (mới nhất)
 import { sortTrials, sortDirect } from '/js/request-sorting.js';
 
@@ -331,17 +333,31 @@ function renderBookings() {
         </div>
       `;
     } else if (isCompleted) {
-      actionsHtml = `
+      // Học thử xong: học viên quyết định học tiếp (gửi yêu cầu kết nối, gia sư duyệt) hoặc không
+      actionsHtml = item.awaitingDecision ? `
         <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 bg-sky-50/60 p-3.5 rounded-xl border border-sky-200">
           <div class="flex items-center gap-2 text-xs text-sky-800 font-medium">
             <span class="material-symbols-outlined text-[18px] text-sky-600">verified</span>
-            <span>Buổi học thử 1-1 đã hoàn tất! Hai bên có thể tiếp tục trao đổi để sắp xếp lịch học chính thức.</span>
+            <span>Buổi học thử đã hoàn tất! Bạn có muốn học tiếp với gia sư này không? Chọn lịch học hằng tuần để gửi yêu cầu kết nối.</span>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <a href="/pages/my-courses/" class="px-4 py-1.5 rounded-lg bg-[#006194] hover:bg-[#004b73] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-all no-underline">
-              <span class="material-symbols-outlined text-[15px]">school</span>
-              <span>Vào lớp học của tôi</span>
-            </a>
+            <button type="button" class="btn-open-connect px-4 py-1.5 rounded-lg bg-[#006194] hover:bg-[#004b73] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer" data-tutor-id="${escapeHtml(item.tutorId || '')}">
+              <span class="material-symbols-outlined text-[15px]">handshake</span>
+              <span>Học tiếp với gia sư này</span>
+            </button>
+            <button type="button" class="btn-decline-continue px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer" data-id="${item.bookingId}">
+              <span class="material-symbols-outlined text-[15px]">close</span>
+              <span>Không học tiếp</span>
+            </button>
+          </div>
+        </div>
+      ` : `
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 bg-sky-50/60 p-3.5 rounded-xl border border-sky-200">
+          <div class="flex items-center gap-2 text-xs text-sky-800 font-medium">
+            <span class="material-symbols-outlined text-[18px] text-sky-600">verified</span>
+            <span>Buổi học thử 1-1 đã hoàn tất.</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
             <a href="/pages/tutor-discovery/" class="px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-all no-underline">
               <span class="material-symbols-outlined text-[15px]">person_search</span>
               <span>Tìm gia sư khác</span>
@@ -450,6 +466,22 @@ function bindCardActionEvents() {
       const booking = bookingsList.find(b => String(b.bookingId) === String(id));
       if (!booking) return;
       openRescheduleModal(booking);
+    });
+  });
+
+  // Học viên không học tiếp sau buổi học thử
+  document.querySelectorAll('.btn-decline-continue').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Bạn chắc chắn không học tiếp với gia sư này?')) return;
+      btn.disabled = true;
+      try {
+        await API.trialBookings.declineContinue(btn.dataset.id);
+        showToast('Đã ghi nhận bạn không học tiếp với gia sư này.');
+        await loadBookings();
+      } catch (err) {
+        showToast(err.message || 'Không thể ghi nhận lựa chọn lúc này. Vui lòng thử lại.', 'error');
+        btn.disabled = false;
+      }
     });
   });
 
@@ -725,7 +757,7 @@ function initEvents() {
 // ====================================================================
 let directRequests = [];
 let directFilter = 'ALL';
-const DIRECT_HISTORY = ['DECLINED', 'CANCELLED', 'EXPIRED'];
+const DIRECT_HISTORY = ['DECLINED', 'CANCELLED', 'EXPIRED', 'RESCHEDULE_REQUESTED'];
 
 function directMatches(r) {
   if (directFilter === 'ALL') return true;
@@ -778,13 +810,32 @@ function renderDirect() {
   listEl.innerHTML = paged.items.map(r => {
     const tutorName = escapeHtml(r.partnerName || 'Gia sư');
     const avatarSrc = r.partnerAvatarUrl || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80';
-    const badgeCls = r.status === 'PENDING' ? 'bg-amber-100 text-amber-800'
-      : r.status === 'ACCEPTED' ? 'bg-emerald-100 text-emerald-800'
-      : r.status === 'DECLINED' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-600';
-    const slots = (r.slots || []).map(s => `
-      <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-100 text-[11px] font-semibold text-[#006194]">
-        <span class="material-symbols-outlined text-[14px]">event_repeat</span>${escapeHtml(`${s.dayName} ${s.startTime}${s.durationMinutes ? ` · ${s.durationMinutes} phút` : ''}`)}
-      </span>`).join('');
+    // Badge cùng kiểu với card học thử: màu + icon theo trạng thái
+    const badge = {
+      PENDING: ['bg-amber-100 text-amber-800', 'hourglass_top'],
+      ACCEPTED: ['bg-emerald-100 text-emerald-800', 'check_circle'],
+      DECLINED: ['bg-rose-100 text-rose-800', 'cancel'],
+      RESCHEDULE_REQUESTED: ['bg-amber-100 text-amber-800', 'edit_calendar'],
+      CANCELLED: ['bg-slate-100 text-slate-600', 'close'],
+      EXPIRED: ['bg-slate-100 text-slate-600', 'timer_off']
+    }[r.status] || ['bg-slate-100 text-slate-600', 'info'];
+    const badgeHtml = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${badge[0]} flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">${badge[1]}</span>${escapeHtml(r.statusLabel || '')}</span>`;
+    const slotsText = (r.slots || []).map(s => `${s.dayName} ${s.startTime}${s.durationMinutes ? ` (${s.durationMinutes} phút)` : ''}`).join(', ');
+    const isOffline = r.learningMode === 'OFFLINE';
+    // Khung hành động cùng kiểu với card học thử: icon + nội dung bên trái, nút bên phải
+    const box = (tone, icon, text, buttons = '') => `
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 ${tone} p-3.5 rounded-xl border">
+          <div class="flex items-center gap-2 text-xs font-medium min-w-0">
+            <span class="material-symbols-outlined text-[18px] shrink-0">${icon}</span>
+            <span class="[overflow-wrap:anywhere]">${text}</span>
+          </div>
+          ${buttons ? `<div class="flex items-center gap-2 shrink-0">${buttons}</div>` : ''}
+        </div>`;
+    const reason = r.responseMessage ? ` Lý do: "${escapeHtml(r.responseMessage)}".` : '';
+    const findTutorBtn = `
+            <a href="/pages/tutor-discovery/" class="px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-all no-underline">
+              <span class="material-symbols-outlined text-[15px]">person_search</span><span>Tìm gia sư khác</span>
+            </a>`;
 
     let footer = '';
     if (r.status === 'PENDING') {
@@ -799,26 +850,34 @@ function renderDirect() {
           </button>
         </div>`;
     } else if (r.status === 'ACCEPTED') {
-      footer = `
-        <div class="flex flex-wrap items-center justify-between gap-3 bg-emerald-50/60 p-3 rounded-xl border border-emerald-200">
-          <div class="text-xs text-emerald-800 font-medium">
-            Gia sư đã đồng ý kết nối. Lớp học chính thức sẽ xuất hiện trong Lịch học khi gia sư tạo lớp.
-            ${r.responseMessage ? `<span class="block italic mt-1">"${escapeHtml(r.responseMessage)}"</span>` : ''}
-          </div>
-          <a href="/learner/connections" class="px-4 py-1.5 rounded-lg bg-[#006194] hover:bg-[#004b73] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs no-underline">
-            <span class="material-symbols-outlined text-[15px]">calendar_month</span><span>Xem lịch học</span>
-          </a>
-        </div>`;
-    } else if (r.responseMessage) {
-      const declined = r.status === 'DECLINED';
-      footer = `
-        <div class="text-xs ${declined ? 'text-rose-700 bg-rose-50/60 border-rose-200' : 'text-slate-600 bg-slate-50 border-slate-200'} p-3 rounded-xl border">
-          ${declined ? 'Lý do từ chối: ' : ''}${escapeHtml(r.responseMessage)}
-        </div>`;
+      footer = box('bg-emerald-50/60 border-emerald-200 text-emerald-800', 'handshake',
+        `Gia sư đã đồng ý kết nối. Lớp học chính thức sẽ xuất hiện trong Lịch học khi gia sư tạo lớp.${r.responseMessage ? ` Lời nhắn: "${escapeHtml(r.responseMessage)}".` : ''}`, `
+            <a href="/learner/connections" class="px-4 py-1.5 rounded-lg bg-[#006194] hover:bg-[#004b73] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-all no-underline">
+              <span class="material-symbols-outlined text-[15px]">calendar_month</span><span>Xem lịch học</span>
+            </a>`);
+    } else if (r.status === 'RESCHEDULE_REQUESTED') {
+      // Gia sư đề nghị đổi giờ: học viên chọn giờ khác (gửi lại, không bị thời gian chờ) hoặc không đổi (đóng yêu cầu)
+      footer = box('bg-sky-50/60 border-sky-200 text-sky-800', 'edit_calendar',
+        `Gia sư đề nghị đổi giờ: "${escapeHtml(r.responseMessage || '')}". Bạn có muốn chọn giờ khác không?`, `
+            <button type="button" class="btn-open-connect px-4 py-1.5 rounded-lg bg-[#006194] hover:bg-[#004b73] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer" data-tutor-id="${escapeHtml(r.tutorId || '')}" data-request-id="${escapeHtml(r.requestId || '')}">
+              <span class="material-symbols-outlined text-[15px]">edit_calendar</span><span>Chọn giờ khác</span>
+            </button>
+            <button type="button" class="btn-cancel-direct px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer" data-id="${escapeHtml(r.requestId || '')}" data-reschedule="1">
+              <span class="material-symbols-outlined text-[15px]">close</span><span>Không đổi giờ</span>
+            </button>`);
+    } else if (r.status === 'DECLINED') {
+      footer = box('bg-rose-50/60 border-rose-200 text-rose-700', 'info',
+        `Gia sư đã từ chối yêu cầu kết nối.${reason}`, findTutorBtn);
+    } else if (r.status === 'EXPIRED') {
+      footer = box('bg-slate-50 border-slate-200 text-slate-600', 'info',
+        `Yêu cầu đã hết hạn.${reason}`, findTutorBtn);
+    } else if (r.status === 'CANCELLED') {
+      footer = box('bg-slate-50 border-slate-200 text-slate-600', 'info', `Yêu cầu đã đóng.${reason}`);
     }
 
     return `
       <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-xs border border-[#E2E8F0] hover:border-[#006194]/40 transition-all space-y-4">
+        <!-- Hàng đầu: Thông tin gia sư + Trạng thái -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex items-center gap-3">
             <img src="${avatarSrc}" alt="${tutorName}" class="w-12 h-12 rounded-2xl object-cover ring-2 ring-slate-100 shrink-0">
@@ -827,14 +886,43 @@ function renderDirect() {
                 <h3 class="text-base font-bold text-[#0F172A]">${tutorName}</h3>
                 <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-[#006194]">Kết nối trực tiếp</span>
               </div>
-              <p class="text-xs text-[#64748B] mt-0.5">${(r.slots || []).length} ca mỗi tuần${courseRangeText(r)} • Không qua học thử</p>
+              <p class="text-xs text-[#64748B] mt-0.5">${(r.slots || []).length} ca mỗi tuần${courseRangeText(r)} • Học chính thức</p>
             </div>
           </div>
-          <span class="self-start sm:self-center px-2.5 py-1 rounded-full text-[11px] font-bold ${badgeCls}">${escapeHtml(r.statusLabel || '')}</span>
+          <div class="self-start sm:self-center">
+            ${badgeHtml}
+          </div>
         </div>
-        <div class="flex flex-wrap gap-2">${slots}</div>
-        ${learningModeHtml(r)}
-        ${r.initialMessage ? `<div class="text-xs text-[#64748B] bg-[#F8FAFC] p-3 rounded-xl border border-[#E2E8F0] italic">"Lời nhắn: ${escapeHtml(r.initialMessage)}"</div>` : ''}
+
+        <!-- Khối chi tiết lịch học -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs">
+          <div class="flex items-center gap-2 text-[#0F172A] font-medium">
+            <span class="material-symbols-outlined text-[18px] text-[#006194] shrink-0">event_repeat</span>
+            <span>${escapeHtml(slotsText || 'Chưa có ca học')} • hằng tuần</span>
+          </div>
+          <div class="flex items-center gap-2 text-[#64748B]">
+            <span class="material-symbols-outlined text-[18px] text-[#006194] shrink-0">${isOffline ? 'pin_drop' : 'laptop_chromebook'}</span>
+            <span>${isOffline ? `Trực tiếp tại ${escapeHtml(r.locationDetails || 'địa điểm thỏa thuận')}` : 'Trực tuyến (Google Meet)'}</span>
+          </div>
+          ${r.currentLevel ? `
+            <div class="flex items-center gap-2 text-[#64748B]">
+              <span class="material-symbols-outlined text-[18px] text-amber-600 shrink-0">school</span>
+              <span>Trình độ đã chọn: <strong class="text-[#0F172A] font-semibold">${escapeHtml(r.currentLevel)}</strong></span>
+            </div>` : ''}
+          ${r.learningGoals ? `
+            <div class="flex items-center gap-2 text-[#64748B]">
+              <span class="material-symbols-outlined text-[18px] text-[#006194] shrink-0">flag</span>
+              <span>Mục tiêu: <span class="text-[#0F172A] font-medium">${escapeHtml(r.learningGoals)}</span></span>
+            </div>` : ''}
+        </div>
+
+        <!-- Lời nhắn ban đầu gửi cho gia sư -->
+        ${(r.initialMessage && r.initialMessage.trim()) ? `
+          <div class="text-xs text-[#64748B] bg-[#F8FAFC] p-3 rounded-xl border border-[#E2E8F0] italic">
+            "Lời nhắn: ${escapeHtml(r.initialMessage)}"
+          </div>` : ''}
+
+        <!-- Hàng nút hành động -->
         ${contactHtml(r, 'Liên hệ gia sư')}
         ${footer}
       </div>`;
@@ -842,11 +930,15 @@ function renderDirect() {
 
   listEl.querySelectorAll('.btn-cancel-direct').forEach(btn => {
     btn.addEventListener('click', async () => {
-      if (!window.confirm('Bạn chắc chắn muốn hủy yêu cầu kết nối này?')) return;
+      // "Không đổi giờ" sau đề nghị đổi giờ của gia sư cũng là đóng yêu cầu (gia sư được báo)
+      const afterReschedule = btn.dataset.reschedule === '1';
+      if (!window.confirm(afterReschedule
+        ? 'Bạn không muốn chọn giờ khác? Yêu cầu kết nối này sẽ đóng và gia sư được báo.'
+        : 'Bạn chắc chắn muốn hủy yêu cầu kết nối này?')) return;
       btn.disabled = true;
       try {
         await API.connectionRequests.cancel(btn.dataset.id);
-        showToast('Đã hủy yêu cầu kết nối.');
+        showToast(afterReschedule ? 'Đã đóng yêu cầu kết nối.' : 'Đã hủy yêu cầu kết nối.');
         await loadDirect();
       } catch (err) {
         showToast(err.message || 'Không thể hủy yêu cầu lúc này. Vui lòng thử lại.', 'error');
@@ -904,6 +996,41 @@ function initDirectEvents() {
   });
 }
 
+
+// ---- "Học tiếp với gia sư này" / "Chọn giờ khác": mở ngay popup chọn ca hằng tuần (dùng chung với trang hồ sơ gia sư).
+// Chọn xong → trang xác nhận /pages/booking-confirm/ nhập liên hệ, lời nhắn rồi gửi yêu cầu kết nối (backend kiểm tra lại).
+async function openConnectPopup(btn) {
+  const tutorId = btn.dataset.tutorId;
+  if (!tutorId || btn.disabled) return;
+  const label = btn.querySelector('span:last-child');
+  const original = label?.textContent;
+  btn.disabled = true;
+  if (label) label.textContent = 'Đang tải lịch rảnh...';
+  try {
+    const tutor = await API.tutors.getDetail(tutorId);
+    // Mỗi lần mở là một gia sư khác nhau: bỏ popup cũ để không trùng id
+    document.getElementById('connect-modal')?.remove();
+    document.getElementById('direct-connect-modal')?.remove();
+    const pickers = createBookingPickers(tutor, {
+      onContinue: (sel) => { window.location.href = `/pages/booking-confirm/?${buildBookingQuery(sel)}`; },
+      onWeekError: (err) => showToast(err?.message || 'Không tải được lịch rảnh của gia sư. Vui lòng thử lại.', 'error')
+    });
+    // "Chọn giờ khác": nạp sẵn các ca của yêu cầu cũ để học viên sửa
+    const previous = btn.dataset.requestId
+      ? directRequests.find(r => String(r.requestId) === btn.dataset.requestId) : null;
+    pickers.openDirectModal(null, previous ? { slots: previous.slots || [] } : null);
+  } catch (err) {
+    showToast(err.message || 'Không tải được lịch rảnh của gia sư. Vui lòng thử lại.', 'error');
+  } finally {
+    btn.disabled = false;
+    if (label) label.textContent = original;
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('.btn-open-connect');
+  if (btn) openConnectPopup(btn);
+});
 document.addEventListener('DOMContentLoaded', () => {
   initEvents();
   initDirectEvents();

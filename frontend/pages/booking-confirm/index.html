@@ -31,13 +31,14 @@
   <link rel="stylesheet" href="/styles/components.css">
   <link rel="stylesheet" href="/styles/utilities.css">
 </head>
-<!-- Màn hình rộng: khóa cả trang vừa một màn hình, chỉ form bên phải cuộn trong khung của nó -->
-<body class="bg-[#FCFBF7] font-sans text-[#0F2545] min-h-screen md:h-screen md:overflow-hidden flex flex-col antialiased">
+<!-- Cả trang cuộn; cột trái (gia sư + giờ đã chọn) bám dính khi cuộn -->
+<body class="bg-[#FCFBF7] font-sans text-[#0F2545] min-h-screen flex flex-col antialiased">
 
-  <div id="header-placeholder"></div>
+  <!-- Header tối giản: chỉ logo, giữ học viên trong luồng đặt lịch (js/main.js) -->
+  <div id="header-placeholder" data-header-variant="minimal"></div>
 
-  <main class="w-full pt-28 pb-16 md:pb-5 flex-1 md:min-h-0 flex flex-col">
-    <div class="w-full max-w-[1040px] mx-auto px-4 md:px-8 md:flex-1 md:min-h-0 flex flex-col">
+  <main class="w-full pt-20 pb-16 md:pb-5 flex-1 flex flex-col">
+    <div class="w-full max-w-[1040px] mx-auto px-4 md:px-8 flex flex-col">
 
       <button type="button" id="bc-back" class="self-start shrink-0 mb-2 inline-flex items-center gap-1.5 px-3 py-1.5 -ml-3 rounded-xl text-sm font-semibold text-slate-600 hover:text-[#006194] hover:bg-white transition-colors cursor-pointer">
         <span class="material-symbols-outlined text-[20px]">arrow_back</span>Quay lại
@@ -49,10 +50,10 @@
         <p class="text-sm font-medium mt-3 text-slate-500">Đang tải thông tin đặt lịch...</p>
       </div>
 
-      <div id="bc-content" class="hidden grid grid-cols-1 md:grid-cols-[320px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:flex-1 md:min-h-0 gap-5 md:gap-6">
+      <div id="bc-content" class="hidden grid grid-cols-1 md:grid-cols-[320px_minmax(0,1fr)] md:items-start gap-5 md:gap-6">
 
         <!-- Cột trái: gia sư + giờ đã chọn -->
-        <aside class="space-y-4">
+        <aside class="space-y-4 md:sticky md:top-20">
           <div class="bg-white rounded-2xl border border-[#E5DECB] p-5">
             <div class="text-sm font-bold mb-3">Gia sư của bạn</div>
             <div class="flex items-center justify-between gap-3">
@@ -79,14 +80,14 @@
         </aside>
 
         <!-- Cột phải: form thông tin -->
-        <div class="bg-white rounded-3xl border border-[#E5DECB] shadow-sm overflow-hidden flex flex-col md:min-h-0">
+        <div class="bg-white rounded-3xl border border-[#E5DECB] shadow-sm overflow-hidden flex flex-col">
         <div class="shrink-0 px-5 md:px-6 py-4 border-b border-[#ECE8DE]">
           <h1 id="bc-title" class="text-lg md:text-xl font-bold leading-tight">Xác nhận đặt lịch</h1>
           <p class="text-xs text-slate-500 font-medium mt-0.5">Điền thông tin để gia sư liên hệ với bạn</p>
         </div>
 
         <!-- Thanh cuộn ẩn: form gọn vừa khung; màn hình thấp vẫn cuộn được bằng chuột -->
-        <div id="bc-body" class="divide-y divide-[#ECE8DE] md:flex-1 md:min-h-0 md:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div id="bc-body" class="divide-y divide-[#ECE8DE]">
           <!-- Thông tin học viên -->
           <div class="px-5 md:px-6 py-4 space-y-3">
 

@@ -252,7 +252,12 @@ export function mountAdminShell() {
     identity.before(avatar);
     // Thẻ tài khoản ở góc dưới trái sidebar
     document.getElementById('sidebarAccountName').textContent = account.displayName;
-    document.getElementById('sidebarAccountRole').textContent = identity.querySelector('small').textContent;
+    // Dòng chữ xám dưới tên hiện email (giống mọi sidebar); /admin/operations/me không trả email nên lấy từ phiên đăng nhập
+    let sidebarEmail = '';
+    try { sidebarEmail = String(JSON.parse(localStorage.getItem('kizuna_user') || 'null')?.email || '').trim(); } catch { /* phiên hỏng: hiện vai trò */ }
+    const sidebarRole = document.getElementById('sidebarAccountRole');
+    sidebarRole.textContent = sidebarEmail || identity.querySelector('small').textContent;
+    if (sidebarEmail) sidebarRole.title = sidebarEmail;
     const sidebarAvatar = avatar.cloneNode(true); sidebarAvatar.id = 'sidebarAccountAvatar';
     document.getElementById('sidebarAccountAvatar').replaceWith(sidebarAvatar);
   }).catch(error => {

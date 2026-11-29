@@ -6,6 +6,7 @@
 import { showToast } from '/js/main.js';
 import { setAuthSession } from '/pages/login/login.js';
 import { initPasswordVisibilityToggles } from '/js/auth-features.js';
+import { buildGoogleOAuthUrl } from '/js/auth-oauth-helpers.js';
 
 // =========================================================================
 // 1. TRẠNG THÁI QUẢN LÝ LUỒNG OTP
@@ -19,7 +20,8 @@ const otpState = {
   countdownInterval: null,
   totalSecondsLeft: 300, // 5 phút (300 giây)
   resendInterval: null,
-  resendSecondsLeft: 60  // 60 giây Cooldown
+  resendSecondsLeft: 60, // 60 giây Cooldown
+  isVerifying: false
 };
 
 const DASHBOARD_ROUTES = {
@@ -145,66 +147,82 @@ function hideRegisterAlert() {
 }
 
 // =========================================================================
-// 3. KHỞI TẠO 6 Ô NHẬP MÃ OTP ĐỘC LẬP
+// 3. KHỞI TẠO 6 Ô NHẬP MÃ OTP (1 INPUT THẬT + 6 Ô HIỂN THỊ)
 // =========================================================================
+function renderOtpBoxes(digits, isFocused) {
+  const boxes = document.querySelectorAll('.otp-digit-box');
+  if (!boxes || boxes.length === 0) return;
+
+  const activeIndex = Math.min(digits.length, boxes.length - 1);
+
+  boxes.forEach((box, idx) => {
+    const char = digits[idx] || '';
+    box.textContent = char;
+
+    box.classList.remove(
+      'border-[#ECE8DE]', 'border-[#006194]', 'border-[#CBD5E1]',
+      'bg-[#FAF8F2]', 'bg-white', 'ring-2', 'ring-[#006194]/15'
+    );
+
+    if (isFocused && idx === activeIndex) {
+      box.classList.add('border-[#006194]', 'bg-white', 'ring-2', 'ring-[#006194]/15');
+    } else if (char) {
+      box.classList.add('border-[#CBD5E1]', 'bg-white');
+    } else {
+      box.classList.add('border-[#ECE8DE]', 'bg-[#FAF8F2]');
+    }
+  });
+}
+
 function initOtpInputs() {
-  const inputs = document.querySelectorAll('.otp-digit-input');
-  if (!inputs || inputs.length === 0) return;
+  const singleInput = document.getElementById('otpSingleInput');
+  if (!singleInput) return;
+  if (singleInput.dataset.otpBound === 'true') return;
+  singleInput.dataset.otpBound = 'true';
 
-  inputs.forEach((input, index) => {
-    // 1. Nhập số -> tự động nhảy sang ô tiếp theo
-    input.addEventListener('input', function (e) {
-      const val = this.value.replace(/[^0-9]/g, '');
-      this.value = val ? val[0] : '';
-
-      if (this.value && index < inputs.length - 1) {
-        inputs[index + 1].focus();
-      }
+  const syncValue = (raw) => {
+    const digits = String(raw || '').replace(/[^0-9]/g, '').slice(0, 6);
+    if (singleInput.value !== digits) {
+      singleInput.value = digits;
+    }
+    const isFocused = document.activeElement === singleInput;
+    renderOtpBoxes(digits, isFocused);
+    if (digits.length === 6) {
       checkAutoSubmitOtp();
-    });
+    }
+  };
 
-    // 2. Phím Backspace -> lùi về ô trước
-    input.addEventListener('keydown', function (e) {
-      if (e.key === 'Backspace' && !this.value && index > 0) {
-        inputs[index - 1].focus();
-      }
-    });
+  singleInput.addEventListener('input', function () {
+    syncValue(this.value);
+  });
 
-    // 3. Dán chuỗi 6 số từ Clipboard
-    input.addEventListener('paste', function (e) {
-      e.preventDefault();
-      const pasteData = (e.clipboardData || window.clipboardData).getData('text');
-      const numbers = pasteData.replace(/[^0-9]/g, '').slice(0, inputs.length);
+  const keepCaretAtEnd = () => {
+    const len = singleInput.value.length;
+    try {
+      singleInput.setSelectionRange(len, len);
+    } catch (e) {}
+    renderOtpBoxes(singleInput.value, true);
+  };
 
-      for (let i = 0; i < numbers.length; i++) {
-        inputs[i].value = numbers[i];
-      }
-
-      if (numbers.length < inputs.length) {
-        inputs[numbers.length].focus();
-      } else {
-        inputs[inputs.length - 1].focus();
-        checkAutoSubmitOtp();
-      }
-    });
+  singleInput.addEventListener('focus', keepCaretAtEnd);
+  singleInput.addEventListener('click', keepCaretAtEnd);
+  singleInput.addEventListener('blur', function () {
+    renderOtpBoxes(this.value, false);
   });
 }
 
 function getEnteredOtp() {
-  const inputs = document.querySelectorAll('.otp-digit-input');
-  let otp = '';
-  inputs.forEach(input => {
-    otp += (input.value || '').trim();
-  });
-  return otp;
+  const singleInput = document.getElementById('otpSingleInput');
+  if (!singleInput) return '';
+  return String(singleInput.value || '').replace(/[^0-9]/g, '').slice(0, 6);
 }
 
 function clearOtpInputs() {
-  const inputs = document.querySelectorAll('.otp-digit-input');
-  inputs.forEach(input => {
-    input.value = '';
-  });
-  if (inputs.length > 0) inputs[0].focus();
+  const singleInput = document.getElementById('otpSingleInput');
+  if (!singleInput) return;
+  singleInput.value = '';
+  renderOtpBoxes('', true);
+  singleInput.focus();
 }
 
 function checkAutoSubmitOtp() {
@@ -236,9 +254,12 @@ function openOtpModal(email) {
   startCountdownTimer();
   startResendCooldownTimer();
 
-  const firstInput = document.querySelector('.otp-digit-input');
-  if (firstInput) {
-    setTimeout(() => firstInput.focus(), 150);
+  const singleInput = document.getElementById('otpSingleInput');
+  if (singleInput) {
+    setTimeout(() => {
+      singleInput.focus();
+      renderOtpBoxes(singleInput.value, true);
+    }, 150);
   }
 }
 
@@ -325,9 +346,8 @@ function startResendCooldownTimer() {
 }
 
 function disableOtpInputs(disabled) {
-  document.querySelectorAll('.otp-digit-input').forEach(input => {
-    input.disabled = disabled;
-  });
+  const singleInput = document.getElementById('otpSingleInput');
+  if (singleInput) singleInput.disabled = disabled;
   const btn = document.getElementById('btnConfirmOtp');
   if (btn) btn.disabled = disabled;
 }
@@ -359,6 +379,8 @@ function hideOtpAlert() {
 // 5. XÁC THỰC MÃ OTP (BƯỚC 2: VERIFY OTP)
 // =========================================================================
 async function handleVerifyOtp() {
+  if (otpState.isVerifying) return;
+
   const otpCode = getEnteredOtp();
   const confirmBtn = document.getElementById('btnConfirmOtp');
 
@@ -367,6 +389,7 @@ async function handleVerifyOtp() {
     return;
   }
 
+  otpState.isVerifying = true;
   if (confirmBtn) {
     confirmBtn.disabled = true;
     confirmBtn.innerHTML = `
@@ -415,6 +438,7 @@ async function handleVerifyOtp() {
     console.debug('Lỗi kết nối khi xác thực OTP:', err);
     showOtpAlert('Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại kết nối mạng.', 'danger');
   } finally {
+    otpState.isVerifying = false;
     if (confirmBtn) {
       confirmBtn.disabled = false;
       confirmBtn.innerHTML = `
@@ -485,6 +509,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const tutorRole = document.querySelector('input[name="userRole"][value="ROLE_TUTOR"]');
     if (tutorRole) tutorRole.checked = true;
   }
+  const googleRegisterBtn = document.getElementById('btnGoogleRegister');
+  const syncGoogleRegisterHref = () => {
+    if (!googleRegisterBtn) return;
+    const selectedRole = document.querySelector('input[name="userRole"]:checked')?.value || 'ROLE_LEARNER';
+    googleRegisterBtn.setAttribute('href', buildGoogleOAuthUrl(selectedRole));
+  };
+  syncGoogleRegisterHref();
+  document.querySelectorAll('input[name="userRole"]').forEach(radio => {
+    radio.addEventListener('change', syncGoogleRegisterHref);
+  });
+  googleRegisterBtn?.addEventListener('click', syncGoogleRegisterHref);
   initRegistrationForm();
   initPasswordVisibilityToggles();
   initOtpInputs();

@@ -5,6 +5,7 @@
 
 import { showToast } from '/js/main.js';
 import { initPasswordVisibilityToggles, initForgotPasswordModal } from '/js/auth-features.js';
+import { resolveLoginErrorMessage } from '/js/auth-oauth-helpers.js';
 
 // =========================================================================
 // 1. CẤU HÌNH & KHÓA LƯU TRỮ PHIÊN
@@ -22,15 +23,6 @@ const DASHBOARD_ROUTES = {
   ROLE_TUTOR: '/tutor/dashboard',
   ROLE_LEARNER: '/pages/home/',
   ROLE_STUDENT: '/pages/home/'
-};
-
-const DEMO_ACCOUNTS = {
-  admin: { email: 'admin@kizuna.vn', pass: 'admin123', role: 'ROLE_ADMIN', fullName: 'Quản Trị Viên (Admin)' },
-  manager: { email: 'manager@kizuna.vn', pass: '123456', role: 'ROLE_MANAGER', fullName: 'Quản Lý Vận Hành' },
-  cs: { email: 'cs@kizuna.vn', pass: '123456', role: 'ROLE_CS_STAFF', fullName: 'Chăm Sóc Khách Hàng (CS)' },
-  academic: { email: 'academic@kizuna.vn', pass: '123456', role: 'ROLE_ACADEMIC_OFFICER', fullName: 'Cán Bộ Học Vụ' },
-  tutor: { email: 'tutor@kizuna.vn', pass: '123456', role: 'ROLE_TUTOR', fullName: 'Giảng Viên Kizuna' },
-  learner: { email: 'learner@kizuna.vn', pass: '123456', role: 'ROLE_LEARNER', fullName: 'Học Viên Kizuna' }
 };
 
 let firstTimeAuthData = {
@@ -199,28 +191,7 @@ async function handleLoginSubmit(event) {
 }
 
 // =========================================================================
-// 4. KIỂM THỬ NHANH 6 VAI TRÒ (QUICK LOGIN HELPER)
-// =========================================================================
-function setupQuickLoginButtons() {
-  document.querySelectorAll('.btn-quick-login').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const roleKey = btn.dataset.role;
-      const account = DEMO_ACCOUNTS[roleKey];
-      if (account) {
-        const emailInput = document.getElementById('loginEmail');
-        const passwordInput = document.getElementById('loginPassword');
-        if (emailInput && passwordInput) {
-          emailInput.value = account.email;
-          passwordInput.value = account.pass;
-          handleLoginSubmit();
-        }
-      }
-    });
-  });
-}
-
-// =========================================================================
-// 5. MODAL ĐỔI MẬT KHẨU LẦN ĐẦU (FIRST-TIME PASSWORD CHANGE)
+// 4. MODAL ĐỔI MẬT KHẨU LẦN ĐẦU (FIRST-TIME PASSWORD CHANGE)
 // =========================================================================
 function showFirstTimeChangePasswordModal(token, user, currentPassword) {
   firstTimeAuthData.token = token;
@@ -339,9 +310,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // Form submit
   document.getElementById('loginForm')?.addEventListener('submit', handleLoginSubmit);
 
-  // Quick login buttons
-  setupQuickLoginButtons();
-
   // First time password form
   // Tính năng Ẩn/Hiện mật khẩu & Modal Quên mật khẩu (Zero-Reload)
   initPasswordVisibilityToggles();
@@ -371,11 +339,6 @@ document.addEventListener('DOMContentLoaded', () => {
   if (registered === 'true') {
     showLoginAlert('Tài khoản đã tạo thành công! Hãy đăng nhập để bắt đầu.', 'success');
   } else if (error) {
-    let msg = 'Đăng nhập không thành công. Vui lòng kiểm tra lại.';
-    if (error === 'email_not_provided') msg = 'Dịch vụ xác thực không cung cấp thông tin email của bạn.';
-    if (error === 'oauth2_failure') msg = 'Đăng nhập bằng tài khoản Google thất bại hoặc bạn đã hủy ủy quyền.';
-    if (error === 'oauth2_process_error') msg = 'Lỗi xử lý tài khoản Google phía máy chủ.';
-    if (error === 'oauth2_not_configured') msg = 'Đăng nhập bằng Google chưa được cấu hình Client ID trên máy chủ.';
-    showLoginAlert(msg, 'danger');
+    showLoginAlert(resolveLoginErrorMessage(error), 'danger');
   }
 });

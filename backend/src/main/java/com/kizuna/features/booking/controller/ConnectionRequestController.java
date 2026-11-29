@@ -62,9 +62,11 @@ public class ConnectionRequestController {
             @PathVariable UUID requestId,
             @Valid @RequestBody RespondConnectionRequestDTO request) {
         ConnectionRequestResponseDTO body = connectionRequestService.respond(currentEmail(), requestId, request);
-        String message = "ACCEPTED".equals(body.getStatus())
-                ? "Đã đồng ý kết nối với học viên. Bạn có thể tạo lớp học chính thức."
-                : "Đã từ chối yêu cầu kết nối.";
+        String message = switch (body.getStatus()) {
+            case "ACCEPTED" -> "Đã đồng ý kết nối với học viên. Bạn có thể tạo lớp học chính thức.";
+            case "RESCHEDULE_REQUESTED" -> "Đã gửi đề nghị đổi giờ cho học viên.";
+            default -> "Đã từ chối yêu cầu kết nối.";
+        };
         return ResponseEntity.ok(ApiResponse.ok(message, body));
     }
 

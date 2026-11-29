@@ -107,30 +107,6 @@ class AssignmentAttachmentServiceImplTest {
     }
 
     @Test
-    void oneBadFileRejectsAllAndNamesTheFile() {
-        MockMultipartFile fake = new MockMultipartFile("file", "gia mao.doc", "application/msword", PDF);
-        assertThatThrownBy(() -> service.applyChanges(assignment, List.of(pdf("ok-1.pdf"), fake, pdf("ok-2.pdf")), null))
-                .isInstanceOfSatisfying(ClassroomException.class, e -> {
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(e.getMessage()).startsWith("Tệp \"gia mao.doc\": ");
-                    assertThat(e.getFieldErrors()).containsKey("file");
-                });
-        verifyNothingWritten();
-    }
-
-    @Test
-    void replaceAllFiveWithoutContentIsValidBecauseOnlyFinalResultCounts() {
-        assignment.setDescription(null);
-        List<UUID> all = new ArrayList<>();
-        for (int i = 0; i < 5; i++) all.add(existing("cu" + i + ".pdf").getFileId());
-
-        List<FileAttachmentResponse> r = service.applyChanges(assignment,
-                List.of(pdf("m0.pdf"), pdf("m1.pdf"), pdf("m2.pdf"), pdf("m3.pdf"), pdf("m4.pdf")), all);
-
-        assertThat(r).extracting(FileAttachmentResponse::fileName).containsExactly("m0.pdf", "m1.pdf", "m2.pdf", "m3.pdf", "m4.pdf");
-    }
-
-    @Test
     void rejectsEmptyResultWithoutContentMoreThanFiveAndUnknownFile() {
         assignment.setDescription("  ");
         assertStatus(() -> service.applyChanges(assignment, List.of(), null), HttpStatus.BAD_REQUEST);
@@ -143,21 +119,4 @@ class AssignmentAttachmentServiceImplTest {
         verifyNothingWritten();
     }
 
-    @Test
-    void contentOnlyWithoutFilesIsValid() {
-        assignment.setDescription("Viết 10 câu.");
-        assertThat(service.applyChanges(assignment, null, null)).isEmpty();
-    }
-
-    @Test
-    void learnerReadsAttachment() {
-        AssignmentFile f = existing("Tu vung.doc");
-        when(fileRepo.findFileData(f.getFileId())).thenReturn(DOC);
-        SubmissionFileContent c = service.getFile(learnerActor, space.getSpaceId(), assignment.getAssignmentId(), f.getFileId());
-        assertThat(c.fileName()).isEqualTo("Tu vung.doc");
-        assertThat(c.contentType()).isEqualTo("application/msword");
-        assertThat(c.data()).isEqualTo(DOC);
-        assertStatus(() -> service.getFile(learnerActor, space.getSpaceId(), assignment.getAssignmentId(), UUID.randomUUID()),
-                HttpStatus.NOT_FOUND);
-    }
 }

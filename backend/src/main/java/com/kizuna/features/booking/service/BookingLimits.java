@@ -42,10 +42,16 @@ public final class BookingLimits {
     public static final int DECLINE_COOLDOWN_HOURS = 24;
 
     /**
-     * Một học viên chỉ được có tối đa chừng này yêu cầu học thử ĐANG CHỜ gia sư phản hồi (với các gia sư khác nhau)
-     * cùng lúc, để không giữ chỗ bừa nhiều gia sư. Buổi học thử đã được nhận không tính.
+     * Một học viên chỉ được có tối đa chừng này buổi học thử ĐANG MỞ (OPEN_TRIAL_STATUSES, với các gia sư khác nhau)
+     * cùng lúc. Buổi đã hoàn thành / hủy / từ chối / hết hạn không tính.
      */
-    public static final int MAX_PENDING_TRIALS_PER_LEARNER = 2;
+    public static final int MAX_ACTIVE_TRIALS_PER_LEARNER = 3;
+
+    /** Gia sư đề nghị đổi giờ: học viên có chừng này giờ để chọn giờ khác; quá hạn thì yêu cầu đóng và báo gia sư. */
+    public static final int RESCHEDULE_CHOICE_HOURS = 24;
+
+    /** Học thử xong, học viên có chừng này ngày để quyết định học tiếp (gửi yêu cầu kết nối); quá hạn thì yêu cầu học thử đóng. */
+    public static final int TRIAL_DECISION_DEADLINE_DAYS = 7;
 
     /** Trình độ trong hồ sơ học viên (BEGINNER, N5..N1) → nhãn hiển thị cho gia sư; null nếu chưa có. */
     public static String levelLabel(String currentLevel) {

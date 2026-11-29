@@ -47,10 +47,16 @@ public interface TrialBookingService {
     TrialBookingResponseDTO completeTrialBooking(String userEmail, UUID bookingId);
 
     /**
-     * Gia sư đồng ý kết nối với học viên sau khi buổi học thử đã hoàn thành (COMPLETED):
-     * đặt yêu cầu kết nối ACCEPTED và official_arrangement_agreed = true. Sau đó gia sư tạo lớp + lịch học ở FE-06.
+     * Học viên quyết định KHÔNG học tiếp sau buổi học thử đã hoàn thành: đóng yêu cầu của buổi học thử.
+     * (Học tiếp = học viên gửi yêu cầu kết nối trực tiếp, gia sư chấp nhận.)
      */
-    TrialBookingResponseDTO agreeConnectionAfterTrial(String userEmail, UUID bookingId);
+    TrialBookingResponseDTO declineContinueAfterTrial(String userEmail, UUID bookingId);
+
+    /**
+     * Đóng yêu cầu của các buổi học thử đã xong quá TRIAL_DECISION_DEADLINE_DAYS ngày mà học viên chưa quyết định (tác vụ nền).
+     * @return số yêu cầu vừa đóng
+     */
+    int expireUndecidedTrials();
 
     /**
      * Chuyển các yêu cầu học thử đang chờ đã quá hạn sang EXPIRED (gia sư chưa phản hồi sau 48 giờ, hoặc đã tới giờ học).

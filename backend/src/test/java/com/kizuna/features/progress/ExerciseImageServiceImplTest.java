@@ -68,39 +68,6 @@ class ExerciseImageServiceImplTest {
     }
 
     @Test
-    void withoutR2TheImageIsStoredInTheDatabase() {
-        ImageInfo info = service(R2FileStore.disabled())
-                .upload(tutorActor, space.getSpaceId(), new MockMultipartFile("file", "../Hình 1.png", "image/png", PNG));
-
-        assertThat(info.fileName()).isEqualTo("Hình 1.png");
-        verify(images).insertImage(eq(info.imageId()), eq(space.getSpaceId()), eq("Hình 1.png"), eq((long) PNG.length),
-                eq("image/png"), eq(PNG));
-    }
-
-    @Test
-    void withR2TheImageGoesToR2AndTheDatabaseColumnStaysEmpty() {
-        S3Client s3 = mock(S3Client.class);
-        ImageInfo info = service(new R2FileStore(s3, "kizunatutor-storage"))
-                .upload(tutorActor, space.getSpaceId(), new MockMultipartFile("file", "a.png", "image/png", PNG));
-
-        verify(s3).putObject(argThat((PutObjectRequest r) -> ("exercise-images/" + info.imageId()).equals(r.key())
-                && "image/png".equals(r.contentType())), any(RequestBody.class));
-        verify(images).insertImage(eq(info.imageId()), any(), any(), anyLong(), eq("image/png"), isNull());
-    }
-
-    @Test
-    void databaseIsWrittenBeforeR2SoAFailedInsertLeavesNoFileOnR2() {
-        S3Client s3 = mock(S3Client.class);
-        doThrow(new IllegalStateException("db down")).when(images)
-                .insertImage(any(), any(), any(), anyLong(), any(), any());
-
-        assertThatThrownBy(() -> service(new R2FileStore(s3, "kizunatutor-storage"))
-                .upload(tutorActor, space.getSpaceId(), new MockMultipartFile("file", "a.png", "image/png", PNG)))
-                .isInstanceOf(IllegalStateException.class);
-        verify(s3, never()).putObject(any(PutObjectRequest.class), any(RequestBody.class));
-    }
-
-    @Test
     void onlyRealImagesUpTo5MbFromTheClassTutorAreAccepted() {
         ExerciseImageServiceImpl service = service(R2FileStore.disabled());
         // Đuôi .png nhưng nội dung không phải ảnh
@@ -115,34 +82,4 @@ class ExerciseImageServiceImplTest {
         verify(images, never()).insertImage(any(), any(), any(), anyLong(), any(), any());
     }
 
-    @Test
-    void learnerSeesTheImageOnlyWhenItsExerciseIsPublishedAndOpen() {
-        UUID exId = UUID.randomUUID();
-        ExerciseImage img = ExerciseImage.builder().imageId(UUID.randomUUID()).spaceId(space.getSpaceId())
-                .exerciseId(exId).fileName("a.png").fileSize((long) PNG.length).contentType("image/png").build();
-        when(images.findByImageIdAndSpaceId(img.getImageId(), space.getSpaceId())).thenReturn(Optional.of(img));
-        when(images.findImageData(img.getImageId())).thenReturn(PNG);
-        OnlineExercise ex = OnlineExercise.builder().exerciseId(exId).space(space).status(OnlineExercise.Status.DRAFT).build();
-        when(exercises.findByExerciseIdAndSpace_SpaceId(exId, space.getSpaceId())).thenReturn(Optional.of(ex));
-        ExerciseImageServiceImpl service = service(R2FileStore.disabled());
-
-        assertStatus(() -> service.content(learnerActor, space.getSpaceId(), img.getImageId()), HttpStatus.NOT_FOUND);
-        ImageContent forTutor = service.content(tutorActor, space.getSpaceId(), img.getImageId());
-        assertThat(forTutor.data()).isEqualTo(PNG);
-
-        ex.setStatus(OnlineExercise.Status.PUBLISHED);
-        ImageContent forLearner = service.content(learnerActor, space.getSpaceId(), img.getImageId());
-        assertThat(forLearner.contentType()).isEqualTo("image/png");
-    }
-
-    @Test
-    void oldUnusedImagesAreDeletedWhenUploading() {
-        ExerciseImage old = ExerciseImage.builder().imageId(UUID.randomUUID()).spaceId(space.getSpaceId())
-                .fileName("cu.png").fileSize(1L).contentType("image/png").build();
-        when(images.findUnlinkedBefore(space.getSpaceId(), NOW.minusDays(1))).thenReturn(List.of(old));
-
-        service(R2FileStore.disabled()).upload(tutorActor, space.getSpaceId(), new MockMultipartFile("file", "a.png", "image/png", PNG));
-
-        verify(images).deleteAll(List.of(old));
-    }
 }

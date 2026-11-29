@@ -36,7 +36,9 @@ public class ClassScheduleRules {
     /** Một buổi học dài 60 – 120 phút (áp dụng cho lịch hằng tuần, dời buổi và thêm buổi). */
     static final Duration MIN_DURATION = Duration.ofMinutes(60);
     static final Duration MAX_DURATION = Duration.ofMinutes(120);
-    static final List<LearningSpaceStatus> OPEN_STATUSES = List.of(LearningSpaceStatus.ACTIVE, LearningSpaceStatus.PAUSED);
+    // Lớp chờ học viên xác nhận cũng giữ ca và chặn mở thêm lớp với cùng học viên
+    static final List<LearningSpaceStatus> OPEN_STATUSES = List.of(LearningSpaceStatus.ACTIVE, LearningSpaceStatus.PAUSED,
+            LearningSpaceStatus.PENDING_CONFIRM);
     /** Khoảng thời gian tới để kiểm tra các buổi dời / thêm riêng khi đặt lịch hằng tuần. */
     static final int LOOKAHEAD_WEEKS = 26;
     private static final String[] DAY_LABELS = {"Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"};

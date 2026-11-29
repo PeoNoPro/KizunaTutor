@@ -36,8 +36,9 @@ class StaffAccountServiceCreateTest {
     /** Mật khẩu tạm sinh sẵn trước khi lưu; hash được ghi cùng lúc với tài khoản. */
     private static final StaffCredentialService.Issued ISSUED = new StaffCredentialService.Issued("TamThoi@2026", "$2a$10$hashcuamatkhautam");
     private final StaffCredentialRepository emails = mock(StaffCredentialRepository.class);
+    private final com.kizuna.core.repository.UserRepository users = mock(com.kizuna.core.repository.UserRepository.class);
     private final StaffAccountService service = new StaffAccountService(staff, actors, locks, credentials, emails,
-            Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
+            Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), users);
     private static final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
     @BeforeEach

@@ -13,7 +13,8 @@ import java.util.*;
 import static org.mockito.Mockito.mock;
 
 @org.springframework.boot.test.context.TestConfiguration @EnableWebMvc @EnableTransactionManagement(proxyTargetClass=true)
-@ComponentScan(basePackages={"com.kizuna.features.admin.service","com.kizuna.features.admin.repository","com.kizuna.features.admin.controller"})
+@ComponentScan(basePackages={"com.kizuna.features.admin.service","com.kizuna.features.admin.repository","com.kizuna.features.admin.controller","com.kizuna.features.booking.service"})
+// core.repository: StaffAccountService / PersonalProfileService kiểm tra trùng số điện thoại qua UserRepository (PhoneNumbers)
 @EnableJpaRepositories(basePackages={"com.kizuna.features.admin.repository","com.kizuna.core.repository"})
 @Import({com.kizuna.core.security.SecurityConfig.class,com.kizuna.features.admin.config.OperationsWebConfig.class,com.kizuna.core.exception.GlobalExceptionHandler.class,
     com.kizuna.features.tutor_search.service.impl.ConnectionActivityReportServiceImpl.class,com.kizuna.features.tutor_search.repository.ConnectionActivityReportRepository.class,

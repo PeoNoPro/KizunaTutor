@@ -2,15 +2,15 @@
 
 /* 1. Khóa ổn định diện tích thanh cuộn - Chống giật khung ngang khi đổi trang */
 html {
-  scrollbar-gutter: stable both-edges;
+  scrollbar-gutter: stable; /* chỉ mép phải: both-edges chừa thêm rãnh mép trái, đẩy sidebar lệch 6px */
   box-sizing: border-box;
 }
 
 /* 2. Dự trù kích thước cho khung Sidebar để triệt tiêu hoàn toàn Layout Shift */
 #learnerSidebarContainer {
-  width: 270px;
-  min-width: 260px;
-  max-width: 280px;
+  width: 288px; /* = w-72, bằng sidebar gia sư */
+  min-width: 288px;
+  max-width: 288px;
   flex-shrink: 0;
   height: 100vh;
 }

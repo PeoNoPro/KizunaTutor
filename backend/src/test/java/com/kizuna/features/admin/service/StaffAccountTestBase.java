@@ -38,8 +38,10 @@ abstract class StaffAccountTestBase {
     final OperationsCommandExecutor locks = mock(OperationsCommandExecutor.class);
     final StaffCredentialService credentials = mock(StaffCredentialService.class);
     static final StaffCredentialService.Issued ISSUED = new StaffCredentialService.Issued("TamThoi@2026", "$2a$10$hashcuamatkhautam");
+    /** Kiểm tra trùng số điện thoại (dev thêm vào StaffAccountService); mặc định mock trả "chưa ai dùng". */
+    final com.kizuna.core.repository.UserRepository users = mock(com.kizuna.core.repository.UserRepository.class);
     final StaffAccountService service = new StaffAccountService(staff, actors, locks, credentials, mock(StaffCredentialRepository.class),
-            Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
+            Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), users);
 
     {
         when(actors.requireAdmin()).thenReturn(new OperationsActor(ADMIN, "ROLE_ADMIN", "Quản trị viên", "admin@test.invalid", false));

@@ -65,6 +65,26 @@ public class ClassroomController extends ClassroomExceptionHandler {
                 "Tạo lớp học thành công.", classroomService.create(actor, request)));
     }
 
+    /** Học viên đồng ý lớp gia sư vừa tạo (lịch, thời lượng ca, số buổi). */
+    @PutMapping("/{spaceId}/confirm")
+    public ClassroomApiResponse<ClassroomSummaryResponse> confirm(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable UUID spaceId) {
+        CurrentActor actor = currentUserResolver.resolve(auth);
+        return ClassroomApiResponse.ok("Đã xác nhận lớp học.", classroomService.confirm(actor, spaceId));
+    }
+
+    /** Học viên từ chối lớp gia sư vừa tạo, body: {"reason": "..."} (bắt buộc). */
+    @PutMapping("/{spaceId}/decline")
+    public ClassroomApiResponse<ClassroomSummaryResponse> decline(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable UUID spaceId,
+            @RequestBody(required = false) java.util.Map<String, String> body) {
+        CurrentActor actor = currentUserResolver.resolve(auth);
+        return ClassroomApiResponse.ok("Đã từ chối lớp học.",
+                classroomService.decline(actor, spaceId, body == null ? null : body.get("reason")));
+    }
+
     @GetMapping("/{spaceId}")
     public ClassroomApiResponse<ClassroomSummaryResponse> detail(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,

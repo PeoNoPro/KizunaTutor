@@ -89,7 +89,7 @@
    2. KHÓA ỔN ĐỊNH BỐ CỤC TOÀN CỤC (LAYOUT & SCROLL STABILITY)
    ============================================================================== */
 html {
-  scrollbar-gutter: stable both-edges;
+  scrollbar-gutter: stable; /* chỉ mép phải: both-edges chừa thêm rãnh mép trái, đẩy sidebar lệch 6px */
   box-sizing: border-box;
 }
 

@@ -2,14 +2,17 @@
  * KizunaTutor - Hồ sơ cá nhân của học viên (FE-02, User Story 1), mở từ menu tài khoản trong dashboard học viên.
  * Đặc tả: specs/002-profile-management/. Dữ liệu từ GET/PUT /api/profile/learner/me.
  *
- * Trang chia thành các hàng (thông tin cá nhân, địa chỉ, trình độ & mục tiêu, số điện thoại, mật khẩu); mỗi hàng lưu riêng.
- * PUT cần đủ trường nên mỗi lần lưu ghép giá trị mới của hàng với hồ sơ hiện tại.
+ * Trang chia thành các hàng (thông tin cá nhân, địa chỉ, trình độ & mục tiêu, số điện thoại, mật khẩu).
+ * Ba hàng đầu dùng chung một nút "Lưu thay đổi" (#profileSaveBar); số điện thoại và mật khẩu lưu riêng.
+ * PUT cần đủ trường nên mỗi lần lưu ghép giá trị mới với hồ sơ hiện tại.
  * Trang có thể được nạp lại bởi sidebarRouter (thay <main> rồi import lại module) nên khởi tạo ngay khi module chạy.
  */
 
 import { API, ApiError } from '/js/api.js';
 import { API_CONFIG } from '/js/config/api.config.js';
 import { mountChangePasswordForm } from '/components/change-password/change-password.js';
+import { plainText } from '/js/address-helpers.js';
+import { mountSearchableSelect } from '/js/searchable-select.js';
 
 const MAX_AVATAR_SIZE = 5 * 1024 * 1024;
 const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -21,6 +24,9 @@ const API_ORIGIN = new URL(API_CONFIG.BASE_URL).origin;
 const $ = (id) => document.getElementById(id);
 let profile = null;
 let avatarUrl = '';
+let vnProvinces = []; // [mã, tên tỉnh, [[mã, tên phường/xã]]] từ /js/vn-address-data.js
+let provinceSelect = null;
+let wardSelect = null;
 
 function errorText(err) {
   return err instanceof ApiError ? err.message : DEFAULT_ERROR;
@@ -108,14 +114,14 @@ function fillPersonal() {
   $('avatarUrl').value = avatarUrl;
   $('btnRemoveAvatar').classList.toggle('hidden', !avatarUrl);
   renderAvatar($('avatarPreview'), avatarUrl, profile.fullName);
-  updatePersonalDirty();
+  updateProfileDirty();
 }
 
 function fillLearning() {
   $('currentLevel').value = profile.currentLevel || '';
   $('targetLevel').value = profile.targetLevel || '';
   $('learningGoals').value = profile.learningGoals || '';
-  updateLearningDirty();
+  updateProfileDirty();
 }
 
 function fillPhone() {
@@ -126,21 +132,54 @@ function fillPhone() {
 }
 
 function fillAddress() {
-  $('province').value = profile.province || '';
+  const province = matchName(provinceNames(), profile.province);
+  provinceSelect.setOptions(withExtra(provinceNames(), province));
+  provinceSelect.setValue(province);
+  refreshWardOptions(province);
+  wardSelect.setValue(matchName(wardNames(province), profile.ward));
+  // Giá trị cũ không có trong danh mục (gõ tự do trước đây) vẫn giữ để không mất khi lưu
+  wardSelect.setOptions(withExtra(wardNames(province), wardSelect.getValue()));
   $('address').value = profile.address || '';
-  updateAddressDirty();
+  updateProfileDirty();
 }
 
-/** Gợi ý Tỉnh/Thành phố từ danh sách khu vực có gia sư; học viên vẫn gõ tự do được. */
-async function loadProvinceOptions() {
-  const locations = await API.tutors.getLocations();
-  const list = $('provinceOptions');
-  if (!list || !Array.isArray(locations)) return;
-  list.replaceChildren(...locations.map((loc) => {
-    const opt = document.createElement('option');
-    opt.value = loc;
-    return opt;
-  }));
+/** Danh mục 34 tỉnh / phường xã (sau 01/07/2025), tải động một lần; lỗi tải → danh sách rỗng. */
+function loadVnProvinces() {
+  return import('/js/vn-address-data.js')
+    .then((m) => { vnProvinces = m.VN_PROVINCES; })
+    .catch(() => { vnProvinces = []; });
+}
+
+/** "Thành phố Hà Nội" → "Hà Nội", "Tỉnh Bắc Ninh" → "Bắc Ninh" (tên ngắn, khớp dữ liệu cũ và khu vực gia sư). */
+function shortProvinceName(name) {
+  return String(name).replace(/^(Tỉnh|Thành phố)\s+/, '');
+}
+
+function provinceNames() {
+  return vnProvinces.map((p) => shortProvinceName(p[1]));
+}
+
+function wardNames(province) {
+  const p = vnProvinces.find((item) => shortProvinceName(item[1]) === province);
+  return p ? p[2].map((w) => w[1]) : [];
+}
+
+/** Tìm tên trong danh mục khớp giá trị đã lưu, bỏ qua dấu / hoa thường / tiền tố "TP.", "Tỉnh"; không khớp → giữ nguyên. */
+function matchName(names, saved) {
+  const key = (s) => plainText(s).replace(/^(tp\.?|thanh pho|tinh)\s+/, '');
+  const raw = String(saved || '').trim();
+  if (!raw) return '';
+  return names.find((n) => key(n) === key(raw)) || raw;
+}
+
+function withExtra(names, value) {
+  return value && !names.includes(value) ? [value, ...names] : names;
+}
+
+/** Đổi tỉnh → nạp phường/xã của tỉnh đó; chưa chọn tỉnh thì khóa ô phường/xã. */
+function refreshWardOptions(province) {
+  wardSelect.setOptions(wardNames(province));
+  wardSelect.setDisabled(!province);
 }
 
 function renderUpdatedAt() {
@@ -156,22 +195,17 @@ function renderAll() {
   renderUpdatedAt();
 }
 
-function updatePersonalDirty() {
-  const dirty = $('fullName').value.trim() !== (profile.fullName || '') || avatarUrl !== (profile.avatarUrl || '');
-  $('personalForm').querySelector('[data-save]').disabled = !dirty;
-}
-
-function updateLearningDirty() {
-  const dirty = $('currentLevel').value !== (profile.currentLevel || '')
+/** Nút lưu chung chỉ bật khi có ít nhất một thay đổi ở thông tin cá nhân, địa chỉ hoặc trình độ & mục tiêu. */
+function updateProfileDirty() {
+  const dirty = $('fullName').value.trim() !== (profile.fullName || '')
+    || avatarUrl !== (profile.avatarUrl || '')
+    || provinceSelect.getValue() !== (profile.province || '')
+    || wardSelect.getValue() !== (profile.ward || '')
+    || $('address').value.trim() !== (profile.address || '')
+    || $('currentLevel').value !== (profile.currentLevel || '')
     || $('targetLevel').value !== (profile.targetLevel || '')
     || $('learningGoals').value.trim() !== (profile.learningGoals || '');
-  $('learningForm').querySelector('[data-save]').disabled = !dirty;
-}
-
-function updateAddressDirty() {
-  const dirty = $('province').value.trim() !== (profile.province || '')
-    || $('address').value.trim() !== (profile.address || '');
-  $('addressForm').querySelector('[data-save]').disabled = !dirty;
+  $('btnSaveProfile').disabled = !dirty;
 }
 
 function setPhoneEditing(editing) {
@@ -195,6 +229,7 @@ async function save(form, overrides, label) {
     targetLevel: profile.targetLevel || null,
     learningGoals: profile.learningGoals || '',
     province: profile.province || '',
+    ward: profile.ward || '',
     address: profile.address || '',
     ...overrides
   };
@@ -213,37 +248,47 @@ async function save(form, overrides, label) {
   }
 }
 
-async function handlePersonalSubmit(event) {
+/** Lưu chung thông tin cá nhân, địa chỉ, trình độ & mục tiêu trong một lần PUT; báo lỗi từng ô trước khi gửi. */
+async function handleProfileSave(event) {
   event.preventDefault();
-  const form = event.currentTarget;
+  const bar = $('profileSaveBar');
   const fullName = $('fullName').value.trim();
-  setFieldError('fullName', '');
-  setFieldError('avatarUrl', '');
-  if (!fullName) return setFieldError('fullName', 'Vui lòng nhập họ và tên.');
-  if (fullName.length > 100) return setFieldError('fullName', 'Họ và tên tối đa 100 ký tự.');
-  if (!AVATAR_URL_PATTERN.test(avatarUrl)) {
-    return setFieldError('avatarUrl', 'Đường dẫn ảnh đại diện phải bắt đầu bằng http:// hoặc https://.');
-  }
-  if (await save(form, { fullName, avatarUrl }, 'Lưu thay đổi')) {
-    fillPersonal();
-    setFormMessage(form, 'Cập nhật hồ sơ thành công.', 'success');
-  }
-}
-
-async function handleLearningSubmit(event) {
-  event.preventDefault();
-  const form = event.currentTarget;
+  const province = provinceSelect.getValue();
+  const ward = wardSelect.getValue();
+  const address = $('address').value.trim();
   const learningGoals = $('learningGoals').value.trim();
-  setFieldError('learningGoals', '');
-  if (learningGoals.length > 2000) return setFieldError('learningGoals', 'Mục tiêu học tập tối đa 2000 ký tự.');
+
+  const errors = {
+    fullName: !fullName ? 'Vui lòng nhập họ và tên.'
+      : fullName.length > 100 ? 'Họ và tên tối đa 100 ký tự.' : '',
+    avatarUrl: AVATAR_URL_PATTERN.test(avatarUrl) ? '' : 'Đường dẫn ảnh đại diện phải bắt đầu bằng http:// hoặc https://.',
+    province: province.length > 100 ? 'Tỉnh/Thành phố tối đa 100 ký tự.' : '',
+    address: address.length > 255 ? 'Địa chỉ chi tiết tối đa 255 ký tự.' : '',
+    learningGoals: learningGoals.length > 2000 ? 'Mục tiêu học tập tối đa 2000 ký tự.' : ''
+  };
+  Object.entries(errors).forEach(([field, message]) => setFieldError(field, message));
+  const firstError = Object.keys(errors).find((field) => errors[field]);
+  if (firstError) {
+    setFormMessage(bar, 'Vui lòng kiểm tra lại các ô được đánh dấu đỏ.');
+    if (firstError !== 'avatarUrl') $(firstError).focus();
+    return;
+  }
+
   const overrides = {
+    fullName,
+    avatarUrl,
+    province,
+    ward,
+    address,
     currentLevel: $('currentLevel').value || null,
     targetLevel: $('targetLevel').value || null,
     learningGoals
   };
-  if (await save(form, overrides, 'Lưu thay đổi')) {
+  if (await save(bar, overrides, 'Lưu thay đổi')) {
+    fillPersonal();
+    fillAddress();
     fillLearning();
-    setFormMessage(form, 'Cập nhật hồ sơ thành công.', 'success');
+    setFormMessage(bar, 'Cập nhật hồ sơ thành công.', 'success');
   }
 }
 
@@ -260,21 +305,6 @@ async function handlePhoneSubmit(event) {
   }
 }
 
-async function handleAddressSubmit(event) {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const province = $('province').value.trim();
-  const address = $('address').value.trim();
-  setFieldError('province', '');
-  setFieldError('address', '');
-  if (province.length > 100) return setFieldError('province', 'Tỉnh/Thành phố tối đa 100 ký tự.');
-  if (address.length > 255) return setFieldError('address', 'Địa chỉ chi tiết tối đa 255 ký tự.');
-  if (await save(form, { province, address }, 'Lưu thay đổi')) {
-    fillAddress();
-    setFormMessage(form, 'Cập nhật địa chỉ thành công.', 'success');
-  }
-}
-
 // ----------------------------------------------------------------- Ảnh đại diện
 
 function setAvatar(url) {
@@ -282,7 +312,7 @@ function setAvatar(url) {
   $('avatarUrl').value = url;
   $('btnRemoveAvatar').classList.toggle('hidden', !url);
   renderAvatar($('avatarPreview'), url, $('fullName').value);
-  updatePersonalDirty();
+  updateProfileDirty();
 }
 
 async function handleAvatarFile(event) {
@@ -312,7 +342,8 @@ async function handleAvatarFile(event) {
 async function loadProfile() {
   showState('profileLoading');
   try {
-    profile = await API.profile.getLearnerProfile();
+    // Cần danh mục tỉnh / phường xã trước khi đổ địa chỉ vào ô chọn
+    [profile] = await Promise.all([API.profile.getLearnerProfile(), provincesReady]);
     renderAll();
     showState('profileContent');
   } catch (err) {
@@ -324,14 +355,20 @@ async function loadProfile() {
 function bindEvents() {
   $('btnRetryProfile').addEventListener('click', loadProfile);
 
-  $('personalForm').addEventListener('submit', handlePersonalSubmit);
-  $('fullName').addEventListener('input', updatePersonalDirty);
+  // Một nút lưu chung; Enter trong ô nhập của 3 khối cũng lưu chung
+  $('btnSaveProfile').addEventListener('click', handleProfileSave);
+  ['personalForm', 'addressForm', 'learningForm'].forEach((id) => $(id).addEventListener('submit', handleProfileSave));
+  ['fullName', 'address', 'learningGoals'].forEach((id) => $(id).addEventListener('input', updateProfileDirty));
+  provinceSelect.onChange((province) => {
+    refreshWardOptions(province);
+    wardSelect.setValue(''); // đổi tỉnh thì phải chọn lại phường/xã
+    setFieldError('ward', '');
+    updateProfileDirty();
+  });
+  wardSelect.onChange(() => { setFieldError('ward', ''); updateProfileDirty(); });
+  ['currentLevel', 'targetLevel'].forEach((id) => $(id).addEventListener('change', updateProfileDirty));
   $('avatarFile').addEventListener('change', handleAvatarFile);
   $('btnRemoveAvatar').addEventListener('click', () => setAvatar(''));
-
-  $('learningForm').addEventListener('submit', handleLearningSubmit);
-  ['currentLevel', 'targetLevel'].forEach((id) => $(id).addEventListener('change', updateLearningDirty));
-  $('learningGoals').addEventListener('input', updateLearningDirty);
 
   $('phoneForm').addEventListener('submit', handlePhoneSubmit);
   $('btnEditPhone').addEventListener('click', () => {
@@ -340,13 +377,16 @@ function bindEvents() {
   });
   $('btnCancelPhone').addEventListener('click', () => setPhoneEditing(false));
 
-  $('addressForm').addEventListener('submit', handleAddressSubmit);
-  ['province', 'address'].forEach((id) => $(id).addEventListener('input', updateAddressDirty));
 }
 
+let provincesReady = Promise.resolve();
+
 if ($('profileContent')) {
+  provinceSelect = mountSearchableSelect($('provinceSelect'), { id: 'province', placeholder: 'Chọn tỉnh/thành phố', label: 'tỉnh / thành phố' });
+  wardSelect = mountSearchableSelect($('wardSelect'), { id: 'ward', placeholder: 'Chọn phường/xã', label: 'phường / xã' });
+  wardSelect.setDisabled(true);
+  provincesReady = loadVnProvinces();
   bindEvents();
   mountChangePasswordForm($('changePasswordSection'));
   loadProfile();
-  loadProvinceOptions();
 }

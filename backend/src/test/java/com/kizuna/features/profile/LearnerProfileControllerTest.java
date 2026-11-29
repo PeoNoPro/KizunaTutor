@@ -72,7 +72,7 @@ class LearnerProfileControllerTest {
 
     private static LearnerProfileResponseDto sample() {
         return new LearnerProfileResponseDto(UUID.randomUUID(), EMAIL, "Nguyễn Văn An", "0987654321", null,
-                "N5", "N3", "Luyện ngữ pháp N3", "Hà Nội", "Cầu Giấy", OffsetDateTime.now(), OffsetDateTime.now());
+                "N5", "N3", "Luyện ngữ pháp N3", "Hà Nội", "Phường Cầu Giấy", "Số 12 ngõ 34", OffsetDateTime.now(), OffsetDateTime.now());
     }
 
     @Test
@@ -85,6 +85,18 @@ class LearnerProfileControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.email").value(EMAIL))
                 .andExpect(jsonPath("$.data.currentLevel").value("N5"));
+    }
+
+    @Test
+    @DisplayName("TC-02-002: Gửi kèm userId của học viên khác -> bỏ qua, chỉ trả hồ sơ theo email trong phiên đăng nhập")
+    void tc02_002_userIdInRequestIsIgnored() throws Exception {
+        when(learnerProfileService.getMyProfile(EMAIL)).thenReturn(sample());
+
+        mockMvc.perform(get("/api/profile/learner/me").param("userId", UUID.randomUUID().toString())
+                        .with(as("ROLE_LEARNER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.email").value(EMAIL));
+        verify(learnerProfileService).getMyProfile(EMAIL);
     }
 
     @Test

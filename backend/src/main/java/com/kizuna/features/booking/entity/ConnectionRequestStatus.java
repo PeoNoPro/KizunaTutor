@@ -8,6 +8,8 @@ public enum ConnectionRequestStatus {
     ACCEPTED,
     DECLINED,
     CANCELLED,
-    EXPIRED
+    EXPIRED,
+    /** Gia sư đề nghị học viên chọn giờ khác (kèm lý do); yêu cầu này đóng, học viên gửi yêu cầu mới. */
+    RESCHEDULE_REQUESTED
 }
 

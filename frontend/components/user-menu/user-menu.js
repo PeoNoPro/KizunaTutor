@@ -18,6 +18,15 @@ export function initialsOf(name, fallback = 'KZ') {
   return ((parts[0][0] || '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
 }
 
+/** Email của tài khoản đang đăng nhập (login.js lưu trong 'kizuna_user'); '' nếu không có. */
+export function storedUserEmail() {
+  try {
+    return String(JSON.parse(localStorage.getItem('kizuna_user') || 'null')?.email || '').trim();
+  } catch (e) {
+    return '';
+  }
+}
+
 export function logout() {
   try {
     localStorage.removeItem('kizuna_token');
@@ -92,7 +101,13 @@ function sidebarUserMenuHtml({ prefix, name, roleLabel, showHome, cardClass = 'b
         <span id="${prefix}TopbarAvatar" class="w-10 h-10 shrink-0 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center text-label-sm ring-2 ring-primary/20">${escapeHtml(initialsOf(name))}</span>
         <span class="min-w-0 flex-1">
           <span id="${prefix}TopbarName" class="block text-label-md font-semibold text-on-surface leading-tight truncate">${escapeHtml(name)}</span>
-          <span id="${prefix}TopbarRole" class="block text-caption text-on-surface-variant truncate">${escapeHtml(roleLabel)}</span>
+          ${(() => {
+            // Dòng chữ xám dưới tên hiện email (mọi sidebar); chưa có email thì hiện vai trò như trước
+            const email = storedUserEmail();
+            return email
+              ? `<span id="${prefix}TopbarRole" data-shows-email class="block text-caption text-on-surface-variant truncate" title="${escapeHtml(email).replace(/"/g, '&quot;')}">${escapeHtml(email)}</span>`
+              : `<span id="${prefix}TopbarRole" class="block text-caption text-on-surface-variant truncate">${escapeHtml(roleLabel)}</span>`;
+          })()}
           <span id="${prefix}TopbarStatus" class="hidden text-caption text-primary truncate"></span>
         </span>
         <span class="material-symbols-outlined text-[18px] text-outline transition-transform" data-chevron>expand_less</span>
@@ -103,7 +118,8 @@ function sidebarUserMenuHtml({ prefix, name, roleLabel, showHome, cardClass = 'b
 /** Cập nhật dòng vai trò và dòng trạng thái (chỉ có ở biến thể sidebar). */
 export function setUserMenuDetails(prefix, { roleLabel, statusLabel } = {}) {
   const role = document.getElementById(`${prefix}TopbarRole`);
-  if (role && roleLabel) role.textContent = roleLabel;
+  // Dòng đang hiện email thì giữ email, không ghi đè bằng vai trò
+  if (role && roleLabel && !role.hasAttribute('data-shows-email')) role.textContent = roleLabel;
   const status = document.getElementById(`${prefix}TopbarStatus`);
   if (status) {
     status.textContent = statusLabel || '';

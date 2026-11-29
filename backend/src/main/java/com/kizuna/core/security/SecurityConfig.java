@@ -134,7 +134,6 @@ public class SecurityConfig {
                 .requestMatchers("/api/manager/tutor-memberships/**").hasAuthority("ROLE_MANAGER")
                 // FE-14: Quản lý vận hành xem và đổi trạng thái tài khoản gia sư, học viên (UC-12, UC-20, UC-21)
                 .requestMatchers("/api/manager/users", "/api/manager/users/**").hasAuthority("ROLE_MANAGER")
-                .requestMatchers("/api/admin/payment-transactions/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/api/tutors/**").permitAll()
                 .requestMatchers("/api/auth/**").permitAll()
                 .anyRequest().permitAll()
@@ -159,7 +158,7 @@ public class SecurityConfig {
     private CorsConfigurationSource corsConfigurationSource(String origins) {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(Arrays.stream(origins.split(",")).map(String::trim).toList());
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Content-Type", "Authorization", "X-CSRF-TOKEN"));
         config.setAllowCredentials(true);
         config.setMaxAge(600L);

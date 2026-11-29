@@ -66,7 +66,7 @@ public interface LearningSpaceRepository extends JpaRepository<LearningSpace, UU
                   SELECT 1 FROM learning_spaces ls
                   WHERE ls.tutor_id = cr.tutor_id
                     AND ls.learner_id = cr.learner_id
-                    AND ls.status IN ('ACTIVE', 'PAUSED'))
+                    AND ls.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM'))
             """, nativeQuery = true)
     List<UUID> findEligibleLearnerIds(@Param("tutorId") UUID tutorId);
 
@@ -98,4 +98,26 @@ public interface LearningSpaceRepository extends JpaRepository<LearningSpace, UU
             ORDER BY cr.learner_id, cr.responded_at DESC NULLS LAST
             """, nativeQuery = true)
     List<Object[]> findAcceptedConnectionDeliveries(@Param("tutorId") UUID tutorId, @Param("learnerIds") Collection<UUID> learnerIds);
+
+    /**
+     * Ca hằng tuần học viên đã chọn trong yêu cầu kết nối được nhận gần nhất của từng học viên:
+     * [learner_id, day_of_week, start_time 'HH:MM'], thứ đã đổi sang quy ước của lớp học (1 = Thứ Hai ... 7 = Chủ nhật;
+     * ca kết nối lưu 1 = Chủ nhật ... 7 = Thứ Bảy). Lớp tạo cho học viên phải theo đúng các ca này.
+     */
+    @Query(value = """
+            SELECT latest.learner_id,
+                   CASE WHEN s.day_of_week = 1 THEN 7 ELSE s.day_of_week - 1 END,
+                   to_char(s.start_time, 'HH24:MI')
+            FROM (SELECT DISTINCT ON (cr.learner_id) cr.learner_id, cr.request_id
+                  FROM connection_requests cr
+                  WHERE cr.tutor_id = :tutorId AND cr.learner_id IN (:learnerIds)
+                    AND cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED'
+                  ORDER BY cr.learner_id, cr.responded_at DESC NULLS LAST) latest
+            JOIN connection_request_slots s ON s.request_id = latest.request_id
+            ORDER BY latest.learner_id, s.day_of_week, s.start_time
+            """, nativeQuery = true)
+    List<Object[]> findAcceptedConnectionSlots(@Param("tutorId") UUID tutorId, @Param("learnerIds") Collection<UUID> learnerIds);
+
+    /** Lớp ở trạng thái cho trước được tạo trước mốc thời gian (lớp chờ học viên xác nhận đã quá hạn). */
+    List<LearningSpace> findByStatusAndCreatedAtBefore(LearningSpaceStatus status, java.time.OffsetDateTime before);
 }

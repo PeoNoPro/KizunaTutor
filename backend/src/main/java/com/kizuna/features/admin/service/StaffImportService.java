@@ -101,7 +101,7 @@ public class StaffImportService {
     private Map<Integer,List<Map<String,String>>> check(List<Row> rows) {
         var existing=staff.existingEmails(rows.stream().map(Row::email).filter(Objects::nonNull).filter(email->!email.isEmpty()).distinct().toList());
         var locked=staff.lockedStaffEmails(existing);
-        var seen=new HashMap<String,Integer>();var result=new TreeMap<Integer,List<Map<String,String>>>();
+        var seen=new HashMap<String,Integer>();var seenPhones=new HashMap<String,Integer>();var result=new TreeMap<Integer,List<Map<String,String>>>();
         for(var row:rows){
             var errors=new ArrayList<Map<String,String>>();
             VALIDATOR.validate(row).forEach(violation->errors.add(Map.of("field",violation.getPropertyPath().toString(),"message",violation.getMessage())));
@@ -110,6 +110,13 @@ public class StaffImportService {
                 var first=seen.putIfAbsent(row.email(),row.rowNumber());
                 if(first!=null)errors.add(Map.of("field","email","message","Email trùng với dòng "+first+" trong tệp."));
                 else if(existing.contains(row.email()))errors.add(Map.of("field","email","message",locked.contains(row.email())?StaffAccountService.LOCKED_EMAIL_MESSAGE:"Email này đã được sử dụng."));
+            }
+            // Số điện thoại: không trùng dòng khác trong tệp (so số đã chuẩn hóa) và không thuộc tài khoản khác
+            String phone=com.kizuna.core.util.PhoneNumbers.normalize(row.phone());
+            if(phone!=null){
+                var firstPhone=seenPhones.putIfAbsent(phone,row.rowNumber());
+                if(firstPhone!=null)errors.add(Map.of("field","phone","message","Số điện thoại trùng với dòng "+firstPhone+" trong tệp."));
+                else if(accounts.phoneTaken(row.phone(),null))errors.add(Map.of("field","phone","message",com.kizuna.core.util.PhoneNumbers.TAKEN_MESSAGE));
             }
             if(!errors.isEmpty())result.put(row.rowNumber(),errors);
         }

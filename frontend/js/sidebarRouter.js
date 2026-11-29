@@ -230,6 +230,7 @@ export async function navigateTo(targetUrl, activeLink = null, pushHistory = tru
     // 7. Thay thế phần ruột <main>
     currentMain.innerHTML = newMain.innerHTML;
     currentMain.className = newMain.className;
+    window.dispatchEvent(new CustomEvent('kizuna:spa-navigated', { detail: { pathname: currentPathname } }));
 
     // 8. Đồng bộ các Modal ngoài <main> nếu trang mới có định nghĩa
     document.querySelectorAll('[data-spa-modal="true"]').forEach(el => el.remove());

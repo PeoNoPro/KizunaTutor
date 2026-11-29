@@ -78,6 +78,7 @@ $aliases = @{
     "/learner"                 = "/pages/learner-dashboard/index.html"
     "/learner/"                = "/pages/learner-dashboard/index.html"
     "/dashboard"               = "/pages/learner-dashboard/index.html"
+    "/oauth2/redirect"         = "/pages/login/index.html"
     "/dashboard/"              = "/pages/learner-dashboard/index.html"
     "/learner/practice-canvas" = "/pages/shodo-practice/index.html"
     "/learner/shodo"           = "/pages/shodo-practice/index.html"
@@ -126,7 +127,7 @@ while ($listener.IsListening) {
         $response = $context.Response
 
         $rawUrl = $request.RawUrl
-        $pathPart = $rawUrl.Split('?')[0]
+        $pathPart = [System.Uri]::UnescapeDataString($rawUrl.Split('?')[0])
 
         # 1. Neu la API Grammar -> Phuc vu truc tiep tu du lieu Database
         if ($pathPart.StartsWith("/api/learner/grammar")) {
@@ -365,12 +366,13 @@ while ($listener.IsListening) {
             continue
         }
 
-        # 1b. Neu la API khac -> Proxy chuyen tiep den Backend Spring Boot
-        if ($pathPart.StartsWith("/api/")) {
+        # 1b. Neu la API hoac OAuth2 -> Proxy chuyen tiep den Backend Spring Boot
+        if ($pathPart.StartsWith("/api/") -or ($pathPart.StartsWith("/oauth2/") -and $pathPart -ne "/oauth2/redirect") -or $pathPart.StartsWith("/login/oauth2/")) {
             $targetUri = "$BackendUrl$rawUrl"
             $webRequest = [System.Net.HttpWebRequest]::Create($targetUri)
             $webRequest.Method = $request.HttpMethod
             $webRequest.ContentType = $request.ContentType
+            $webRequest.AllowAutoRedirect = $false
             if ($request.Headers["Accept"]) { $webRequest.Accept = $request.Headers["Accept"] }
             $webRequest.Timeout = 15000
             $webRequest.ReadWriteTimeout = 15000
@@ -394,7 +396,10 @@ while ($listener.IsListening) {
 
                 $webResponse = $webRequest.GetResponse()
                 $response.StatusCode = [int]$webResponse.StatusCode
-                $response.ContentType = $webResponse.ContentType
+                if ($webResponse.ContentType) { $response.ContentType = $webResponse.ContentType }
+                if ($webResponse.Headers["Location"]) {
+                    $response.Headers.Add("Location", $webResponse.Headers["Location"])
+                }
                 $setCookies = $webResponse.Headers.GetValues("Set-Cookie")
                 if ($setCookies) {
                     foreach ($sc in $setCookies) {
@@ -408,7 +413,16 @@ while ($listener.IsListening) {
                 if ($_.Exception.Response) {
                     $errRes = $_.Exception.Response
                     $response.StatusCode = [int]$errRes.StatusCode
-                    $response.ContentType = $errRes.ContentType
+                    if ($errRes.ContentType) { $response.ContentType = $errRes.ContentType }
+                    if ($errRes.Headers["Location"]) {
+                        $response.Headers.Add("Location", $errRes.Headers["Location"])
+                    }
+                    $errCookies = $errRes.Headers.GetValues("Set-Cookie")
+                    if ($errCookies) {
+                        foreach ($sc in $errCookies) {
+                            $response.Headers.Add("Set-Cookie", $sc)
+                        }
+                    }
                     $errRes.GetResponseStream().CopyTo($response.OutputStream)
                 } else {
                     $response.StatusCode = 502

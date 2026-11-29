@@ -47,6 +47,9 @@ public final class BookingLimits {
      */
     public static final int MAX_ACTIVE_TRIALS_PER_LEARNER = 3;
 
+    /** Gia sư đề nghị đổi giờ: học viên có chừng này giờ để chọn giờ khác; quá hạn thì yêu cầu đóng và báo gia sư. */
+    public static final int RESCHEDULE_CHOICE_HOURS = 24;
+
     /** Học thử xong, học viên có chừng này ngày để quyết định học tiếp (gửi yêu cầu kết nối); quá hạn thì yêu cầu học thử đóng. */
     public static final int TRIAL_DECISION_DEADLINE_DAYS = 7;
 

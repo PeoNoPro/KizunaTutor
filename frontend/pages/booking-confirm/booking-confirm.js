@@ -222,9 +222,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       submitBtn.disabled = false;
       submitBtn.innerHTML = original;
       if (err && err.status === 409) {
-        // Giờ vừa có người nhận: tải lại lịch rồi mở popup để chọn giờ khác
-        showError('Giờ bạn chọn vừa có người đặt hoặc không còn trống. Hãy chọn giờ khác.');
-        pickers.reloadWeek().then(() => $('bc-change-time').click());
+        // 409 có nhiều lý do (giờ vừa bị nhận, đang có yêu cầu chờ, vừa bị từ chối, đã học thử...):
+        // hiện đúng lý do backend trả về; tải lại lịch để nếu học viên bấm "Đổi giờ" thì thấy giờ trống mới nhất
+        showError(err.message || 'Giờ bạn chọn vừa có người đặt hoặc không còn trống. Hãy chọn giờ khác.');
+        pickers.reloadWeek();
         return;
       }
       showError(friendlyError(err, 'Không thể gửi yêu cầu lúc này. Vui lòng thử lại sau.'));

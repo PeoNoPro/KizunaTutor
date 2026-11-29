@@ -115,7 +115,10 @@ Là một Học viên, sau khi buổi học thử hoàn thành, tôi muốn tự
 2. **Given** buổi học thử đã `COMPLETED`, **When** học viên chọn không học tiếp hoặc không quyết định trong thời hạn 7 ngày (`TRIAL_DECISION_DEADLINE_DAYS`), **Then** yêu cầu kết nối gắn với buổi học thử được đóng và luồng kết thúc.
 3. **Given** khung giờ học viên chọn không hợp lệ (đã có người đặt, ngoài lịch rảnh), **Then** hệ thống báo lỗi và cho học viên chọn lại.
 4. **Given** yêu cầu kết nối `PENDING`, **When** gia sư **Chấp nhận**, **Then** yêu cầu chuyển `ACCEPTED`, cả hai bên được báo "đã kết nối" và luồng FE-05 kết thúc (tạo lớp ở FE-06).
-5. **Given** yêu cầu kết nối `PENDING`, **When** gia sư chọn **Đề nghị đổi giờ** và nhập lý do, **Then** yêu cầu đóng ở trạng thái `RESCHEDULE_REQUESTED`, học viên được báo kèm lý do và có nút "Chọn giờ khác" để gửi yêu cầu mới (không bị thời gian chờ như khi bị từ chối). Học viên không gửi lại thì luồng kết thúc.
+5. **Given** yêu cầu kết nối `PENDING`, **When** gia sư chọn **Đề nghị đổi giờ** và nhập lý do, **Then** yêu cầu chuyển `RESCHEDULE_REQUESTED`, học viên được báo kèm lý do và chọn:
+   - **Chọn giờ khác**: gửi yêu cầu mới (không bị thời gian chờ); yêu cầu cũ chuyển `CANCELLED`.
+   - **Không đổi giờ**: yêu cầu chuyển `CANCELLED`, gia sư được báo.
+   - Không chọn trong 24 giờ (`RESCHEDULE_CHOICE_HOURS`): yêu cầu chuyển `EXPIRED`, gia sư được báo.
 6. **Given** yêu cầu kết nối `PENDING`, **When** gia sư chọn **Từ chối kết nối** và nhập lý do, **Then** yêu cầu chuyển `DECLINED`, học viên được báo kèm lý do và luồng kết thúc.
 7. **Given** gia sư không phản hồi trong thời hạn (`DIRECT_RESPONSE_HOURS`), **Then** yêu cầu chuyển `EXPIRED`, học viên được báo và luồng kết thúc.
 
@@ -151,7 +154,7 @@ Là một Học viên, sau khi buổi học thử hoàn thành, tôi muốn tự
 - **FR-013** *(2026-11-28)*: Sau khi buổi học thử `COMPLETED`, CHỈ học viên quyết định học tiếp. Hệ thống PHẢI cho học viên gửi yêu cầu kết nối tới đúng gia sư đó ngay từ thẻ buổi học thử. Gia sư KHÔNG được tự xác lập kết nối sau học thử (bỏ endpoint `agree-connection`).
 - **FR-014** *(2026-11-28)*: Yêu cầu kết nối chỉ chứa thứ + giờ bắt đầu do học viên chọn trong khung giờ rảnh của gia sư; số buổi và thời lượng do gia sư chốt khi tạo lớp (FE-06).
 - **FR-015** *(2026-11-28)*: Gia sư phản hồi yêu cầu kết nối bằng một trong ba lựa chọn: Chấp nhận (`ACCEPTED`), Đề nghị đổi giờ (bắt buộc lý do, học viên chọn lại hoặc bỏ), Từ chối kết nối (bắt buộc lý do, `DECLINED`). Học viên luôn nhận được lý do.
-- **FR-016** *(2026-11-28)*: Hệ thống PHẢI tự đóng các yêu cầu quá hạn: gia sư không phản hồi (`EXPIRED`); học viên không quyết định trong 7 ngày sau buổi học thử (`EXPIRED`). Yêu cầu đã được đề nghị đổi giờ đóng ngay ở `RESCHEDULE_REQUESTED` nên không cần hạn.
+- **FR-016** *(2026-11-28)*: Hệ thống PHẢI tự đóng các yêu cầu quá hạn: gia sư không phản hồi (`EXPIRED`); học viên không quyết định trong 7 ngày sau buổi học thử (`EXPIRED`); học viên không chọn giờ khác trong 24 giờ sau đề nghị đổi giờ (`EXPIRED`, báo gia sư).
 - **FR-017** *(2026-11-28)*: Luồng FE-05 kết thúc khi yêu cầu kết nối `ACCEPTED` và cả hai bên được thông báo; tạo lớp thuộc FE-06 và chỉ thực hiện được khi đã có kết nối `ACCEPTED`.
 - **FR-018** *(2026-11-28)*: Điều kiện đăng ký học thử:
   - Mỗi học viên có tối đa **3** buổi học thử đang mở (`PENDING`, `CONFIRMED`, `RESCHEDULED`) cùng lúc (`MAX_ACTIVE_TRIALS_PER_LEARNER`).

@@ -39,4 +39,16 @@ class ConnectionAutoExpireTest extends ConnectionUnitTestBase {
         verify(events).publish(endsWith(":expired:learner"), any(), any(), any(), any(), eq(List.of(learnerUser.getUserId())));
         verify(events).publish(endsWith(":expired:tutor"), any(), any(), any(), any(), eq(List.of(tutorUser.getUserId())));
     }
+
+    @Test @DisplayName("UTCID02: Đề nghị đổi giờ quá 24 giờ mà học viên chưa chọn giờ khác -> Expired, báo gia sư")
+    void utcid02_rescheduleNoNewTime() {
+        ConnectionRequest cr = request(ConnectionRequestStatus.RESCHEDULE_REQUESTED, 30, 2, "18:00");
+        when(requests.findByRequestTypeAndStatusAndRespondedAtBefore(eq(ConnectionRequestType.DIRECT),
+                eq(ConnectionRequestStatus.RESCHEDULE_REQUESTED), any())).thenReturn(List.of(cr));
+
+        service.expireStaleDirectRequests();
+
+        assertEquals(ConnectionRequestStatus.EXPIRED, cr.getStatus());
+        verify(events).publish(endsWith(":reschedule-expired"), any(), any(), any(), any(), eq(List.of(tutorUser.getUserId())));
+    }
 }

@@ -56,4 +56,17 @@ class ConnectionCancelTest extends ConnectionUnitTestBase {
         assertEquals("Bạn không có quyền hủy yêu cầu kết nối này", ex.getMessage());
         assertEquals(ConnectionRequestStatus.PENDING, cr.getStatus());
     }
+
+    @Test @DisplayName("UTCID04: Gia sư đề nghị đổi giờ, học viên chọn 'Không đổi giờ' -> Cancelled, giữ lý do của gia sư, báo gia sư")
+    void utcid04_declineReschedule() {
+        asLearner();
+        ConnectionRequest cr = request(ConnectionRequestStatus.RESCHEDULE_REQUESTED, 3, 2, "18:00");
+        cr.setResponseMessage("Tối thứ hai thầy bận");
+
+        service.cancel(LEARNER_EMAIL, REQUEST_ID);
+
+        assertEquals(ConnectionRequestStatus.CANCELLED, cr.getStatus());
+        assertEquals("Tối thứ hai thầy bận", cr.getResponseMessage());
+        verify(events).publish(contains(":reschedule-declined"), eq("CONNECTION"), any(), any(), any(), eq(List.of(tutorUser.getUserId())));
+    }
 }

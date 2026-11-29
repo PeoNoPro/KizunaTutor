@@ -140,6 +140,24 @@ class ConnectionRequestServiceTest {
         assertNull(res.getSlots().get(0).getDurationMinutes());
         assertNull(res.getSlots().get(0).getEndTime());
     }
+    @Test
+    @DisplayName("Gia sư đề nghị đổi giờ rồi học viên chọn giờ khác: yêu cầu cũ chuyển Đã hủy, gửi được ngay (không bị thời gian chờ)")
+    void create_afterReschedule_closesOldRequest() {
+        stubLearnerAndTutor();
+        when(tutorScheduleService.isSlotAvailable(eq(tutorId), anyInt(), any(), any())).thenReturn(true);
+        ConnectionRequest old = ConnectionRequest.builder().requestId(UUID.randomUUID()).learner(learner).tutor(tutor)
+                .requestType(ConnectionRequestType.DIRECT).status(ConnectionRequestStatus.RESCHEDULE_REQUESTED)
+                .responseMessage("Tối thứ hai thầy bận").build();
+        when(connectionRequestRepository.findByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(
+                learner.getLearnerId(), tutorId, ConnectionRequestType.DIRECT, ConnectionRequestStatus.RESCHEDULE_REQUESTED))
+                .thenReturn(List.of(old));
+
+        service.createDirectRequest("learner@test.com", request(slot(3, "19:00", 60)));
+
+        assertEquals(ConnectionRequestStatus.CANCELLED, old.getStatus());
+        assertEquals("Tối thứ hai thầy bận", old.getResponseMessage());
+    }
+
 
     @Test
     @DisplayName("Học thử xong rồi gửi yêu cầu kết nối: yêu cầu của buổi học thử đã xong (đang chờ) chuyển Đã hủy")

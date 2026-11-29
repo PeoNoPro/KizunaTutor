@@ -217,4 +217,14 @@ class ConnectionRespondTest extends ConnectionUnitTestBase {
         assertEquals("Hành động không hợp lệ. Vui lòng chọn đồng ý, đề nghị đổi giờ hoặc từ chối.", ex.getMessage());
     }
 
+
+    @Test @DisplayName("UTCID20: Gia sư đồng ý khi đang học với học viên này (lớp đang mở / đã kết nối) -> 409, yêu cầu vẫn Pending")
+    void utcid20_alreadyConnected() {
+        asTutor();
+        ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "18:00");
+        when(requests.existsActiveDirectConnection(learner.getLearnerId(), tutor.getTutorId())).thenReturn(true);
+        var ex = assertThrows(ConflictException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept()));
+        assertTrue(ex.getMessage().startsWith("Bạn đang kết nối với học viên này"));
+        assertEquals(ConnectionRequestStatus.PENDING, cr.getStatus());
+    }
 }

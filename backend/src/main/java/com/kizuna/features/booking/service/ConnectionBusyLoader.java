@@ -46,7 +46,7 @@ public class ConnectionBusyLoader {
                 + "WHERE ls.status IN ('ACTIVE', 'PAUSED') AND (ls.tutor_id = ? OR ls.learner_id = ?) "
                 + "UNION ALL "
                 // Ca hằng tuần kiểu cũ (yêu cầu đã đồng ý nhưng chưa có buổi cụ thể): khóa mọi tuần
-                + "SELECT 'LK', sl.day_of_week, NULL, sl.start_time::text, sl.end_time::text "
+                + "SELECT 'LK', sl.day_of_week, NULL, sl.start_time::text, COALESCE(sl.end_time, sl.start_time + INTERVAL '30 minutes')::text "
                 + "FROM connection_request_slots sl JOIN connection_requests cr ON cr.request_id = sl.request_id "
                 + "WHERE cr.tutor_id = ? AND cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED' AND cr.request_id <> ? "
                 + "  AND NOT EXISTS (SELECT 1 FROM connection_request_sessions x WHERE x.request_id = cr.request_id) "
@@ -82,7 +82,7 @@ public class ConnectionBusyLoader {
                 + "  AND s.session_date BETWEEN ? AND ? "
                 + "UNION ALL "
                 // Ca hằng tuần kiểu cũ của khóa học đã được gia sư khác đồng ý (chưa có buổi cụ thể)
-                + "SELECT 'LW', sl.day_of_week, NULL, sl.start_time::text, sl.end_time::text "
+                + "SELECT 'LW', sl.day_of_week, NULL, sl.start_time::text, COALESCE(sl.end_time, sl.start_time + INTERVAL '30 minutes')::text "
                 + "FROM connection_request_slots sl JOIN connection_requests cr ON cr.request_id = sl.request_id "
                 + "WHERE cr.learner_id = ? AND cr.tutor_id <> ? AND cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED' "
                 + "  AND NOT EXISTS (SELECT 1 FROM connection_request_sessions x WHERE x.request_id = cr.request_id) "

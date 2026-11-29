@@ -250,6 +250,8 @@ const server = http.createServer((req, res) => {
       proxyRes.pipe(res, { end: true });
     });
     proxyReq.on('error', () => {
+      // Lỗi giữa chừng khi đã gửi header (client hủy / backend ngắt) thì không fallback được nữa, ghi tiếp sẽ làm sập server
+      if (res.headersSent) { res.destroy(); return; }
       // Thử fallback sang cổng 8080 nếu 8085 chưa phản hồi
       const fallbackOptions = { ...options, port: 8080, headers: { ...req.headers, host: '127.0.0.1:8080' } };
       const fallbackReq = http.request(fallbackOptions, (fallbackRes) => {
@@ -257,7 +259,8 @@ const server = http.createServer((req, res) => {
         fallbackRes.pipe(res, { end: true });
       });
       fallbackReq.on('error', () => {
-        res.writeHead(502, { 'Content-Type': 'application/json' });
+        if (res.headersSent) { res.destroy(); return; }
+        res.writeHead(502,{ 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
           status: 502,
           success: false,

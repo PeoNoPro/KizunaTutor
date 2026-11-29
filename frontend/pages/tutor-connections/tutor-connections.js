@@ -4,7 +4,7 @@
  */
 
 import { API, ApiError } from '/js/api.js';
-import { contactHtml, learningModeHtml } from '/js/contact-card.js';
+import { contactHtml } from '/js/contact-card.js';
 import { mountTutorLayout, setTutorIdentity } from '/components/tutor-layout/tutor-layout.js';
 // Sắp xếp theo từng nhóm: chờ phản hồi (hạn phản hồi gần nhất) → đã xác nhận (buổi gần nhất) → lịch sử (mới nhất)
 import { sortTrials, sortDirect, trialDeadline, directDeadline, responseDeadlineHtml } from '/js/request-sorting.js';
@@ -552,7 +552,7 @@ function closeModals() {
 // Kết nối trực tiếp (không học thử): học viên chọn ca hằng tuần, gia sư đồng ý / từ chối
 // ====================================================================
 let directRequests = [];
-let directFilter = 'PENDING';
+let directFilter = 'ALL';
 let activeDirect = null;
 let directAction = null; // 'ACCEPT' | 'RESCHEDULE' | 'DECLINE'
 let directLoaded = false;
@@ -577,9 +577,15 @@ function renderDirect() {
     badge.title = `${pending} yêu cầu kết nối đang chờ bạn phản hồi`;
     badge.classList.toggle('hidden', pending === 0);
   }
+  // Số đếm từng tab (cùng kiểu với tab Học thử)
+  const countOf = (pred) => directRequests.filter(pred).length;
+  if ($('directCountAll')) $('directCountAll').textContent = directRequests.length;
+  if ($('directCountPending')) $('directCountPending').textContent = pending;
+  if ($('directCountAccepted')) $('directCountAccepted').textContent = countOf(r => r.status === 'ACCEPTED');
+  if ($('directCountHistory')) $('directCountHistory').textContent = countOf(r => DIRECT_HISTORY.includes(r.status));
 
   const filtered = directRequests.filter(r =>
-    directFilter === 'HISTORY' ? DIRECT_HISTORY.includes(r.status) : r.status === directFilter);
+    directFilter === 'ALL' || (directFilter === 'HISTORY' ? DIRECT_HISTORY.includes(r.status) : r.status === directFilter));
   const paged = pageSlice(filtered, directPage);
   directPage = paged.page;
   renderPager('directPager', filtered.length, directPage, (p) => {
@@ -591,7 +597,8 @@ function renderDirect() {
   if (!filtered.length) {
     const emptyText = directFilter === 'PENDING'
       ? 'Chưa có yêu cầu kết nối nào đang chờ bạn phản hồi.'
-      : directFilter === 'ACCEPTED' ? 'Bạn chưa đồng ý kết nối trực tiếp với học viên nào.' : 'Chưa có yêu cầu nào trong mục này.';
+      : directFilter === 'ACCEPTED' ? 'Bạn chưa đồng ý kết nối trực tiếp với học viên nào.'
+      : directFilter === 'ALL' ? 'Chưa có yêu cầu kết nối nào.' : 'Chưa có yêu cầu nào trong mục này.';
     listEl.innerHTML = `
       <div class="bg-surface-container-lowest rounded-2xl p-6 text-center shadow-sm border border-outline-variant/30 text-body-sm text-on-surface-variant">
         ${emptyText}
@@ -602,14 +609,25 @@ function renderDirect() {
   listEl.innerHTML = paged.items.map(r => {
     const name = escapeHtml(r.partnerName || 'Học viên');
     const avatarSrc = r.partnerAvatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80';
-    const badgeCls = r.status === 'PENDING' ? 'bg-amber-100 text-amber-800'
-      : r.status === 'ACCEPTED' ? 'bg-emerald-100 text-emerald-800'
-      : r.status === 'DECLINED' ? 'bg-error-container text-error'
-      : r.status === 'RESCHEDULE_REQUESTED' ? 'bg-amber-50 text-amber-800' : 'bg-surface-container text-on-surface-variant';
-    const slotsHtml = (r.slots || []).map(s => `
-      <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary-fixed text-primary text-caption font-semibold">
-        <span class="material-symbols-outlined text-[14px]">event_repeat</span>${escapeHtml(slotText(s))}
-      </span>`).join('');
+    // Badge cùng kiểu với card học thử: màu + icon theo trạng thái
+    const badge = {
+      PENDING: ['bg-amber-100 text-amber-800', 'hourglass_top'],
+      ACCEPTED: ['bg-emerald-100 text-emerald-800', 'check_circle'],
+      DECLINED: ['bg-error-container text-error', 'cancel'],
+      RESCHEDULE_REQUESTED: ['bg-amber-100 text-amber-800', 'edit_calendar'],
+      CANCELLED: ['bg-surface-container text-on-surface-variant', 'close'],
+      EXPIRED: ['bg-surface-container text-on-surface-variant', 'timer_off']
+    }[r.status] || ['bg-surface-container text-on-surface-variant', 'info'];
+    const badgeHtml = `<span class="px-2.5 py-1 rounded-full text-caption font-bold ${badge[0]} flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">${badge[1]}</span>${escapeHtml(r.statusLabel || '')}</span>`;
+    const slotsText = (r.slots || []).map(slotText).join(', ');
+    const isOffline = r.learningMode === 'OFFLINE';
+    const reason = r.responseMessage ? ` Lý do: "${escapeHtml(r.responseMessage)}".` : '';
+    // Dòng trạng thái của yêu cầu đã đóng: cùng kiểu với card học thử đã từ chối / quá hạn
+    const closedLine = (cls, text) => `
+        <div class="pt-2 text-caption ${cls} flex items-center gap-1">
+          <span class="material-symbols-outlined text-[16px] shrink-0">info</span>
+          <span class="[overflow-wrap:anywhere]">${text}</span>
+        </div>`;
 
     let actionsHtml = '';
     if (r.status === 'PENDING') {
@@ -628,25 +646,34 @@ function renderDirect() {
         </div>`;
     } else if (r.status === 'ACCEPTED') {
       const openClass = openClassByLearner.get(String(r.learnerId));
-      actionsHtml = openClass ? `
-        <div class="flex flex-wrap items-center justify-between gap-3 bg-emerald-50/50 p-3 rounded-xl border border-emerald-200/60">
-          <span class="text-body-sm text-emerald-900 font-medium [overflow-wrap:anywhere]">Đã tạo lớp học <strong>${escapeHtml(openClass.title || '')}</strong> với học viên này.</span>
-          <a href="/tutor/classrooms?space=${encodeURIComponent(openClass.spaceId)}" class="px-4 py-2 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-label-md font-semibold inline-flex items-center gap-1.5 shadow-sm no-underline">
-            <span class="material-symbols-outlined text-[18px]">arrow_forward</span><span>Vào lớp học</span>
-          </a>
-        </div>` : `
-        <div class="flex flex-wrap items-center justify-between gap-3 bg-emerald-50/50 p-3 rounded-xl border border-emerald-200/60">
-          <span class="text-body-sm text-emerald-900 font-medium">Đã kết nối. Hãy tạo lớp học và xếp lịch theo các ca học viên đã chọn.</span>
-          <a href="/tutor/classrooms?taoLop=1&learnerId=${encodeURIComponent(r.learnerId || '')}" class="px-4 py-2 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-label-md font-semibold inline-flex items-center gap-1.5 shadow-sm no-underline">
-            <span class="material-symbols-outlined text-[18px]">add_circle</span><span>Tạo lớp học</span>
-          </a>
+      actionsHtml = `
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-outline-variant/40 bg-emerald-50/50 p-3 rounded-xl border border-emerald-200/60">
+          <div class="flex items-center gap-2 text-body-sm text-emerald-900 font-medium min-w-0">
+            <span class="material-symbols-outlined text-emerald-700 text-[20px] shrink-0">${openClass ? 'school' : 'handshake'}</span>
+            <span class="min-w-0 [overflow-wrap:anywhere]">${openClass
+              ? `Đã tạo lớp học <strong>${escapeHtml(openClass.title || '')}</strong> với học viên này.`
+              : 'Đã kết nối. Hãy tạo lớp học và chốt độ dài ca, số buổi theo các ca học viên đã chọn.'}</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <a href="${openClass ? `/tutor/classrooms?space=${encodeURIComponent(openClass.spaceId)}` : `/tutor/classrooms?taoLop=1&learnerId=${encodeURIComponent(r.learnerId || '')}`}" class="px-4 py-2 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-label-md font-semibold inline-flex items-center gap-1.5 shadow-sm transition-all no-underline">
+              <span class="material-symbols-outlined text-[18px]">${openClass ? 'arrow_forward' : 'add_circle'}</span>
+              <span>${openClass ? 'Vào lớp học' : 'Tạo lớp học'}</span>
+            </a>
+          </div>
         </div>`;
-    } else if (r.responseMessage) {
-      actionsHtml = `<div class="text-caption text-on-surface-variant">Lý do: ${escapeHtml(r.responseMessage)}</div>`;
+    } else if (r.status === 'RESCHEDULE_REQUESTED') {
+      actionsHtml = closedLine('text-amber-800', `Bạn đã đề nghị học viên đổi giờ.${reason} Đang chờ học viên chọn giờ khác.`);
+    } else if (r.status === 'DECLINED') {
+      actionsHtml = closedLine('text-error', `Yêu cầu kết nối này đã được từ chối.${reason}`);
+    } else if (r.status === 'EXPIRED') {
+      actionsHtml = closedLine('text-on-surface-variant', `Yêu cầu kết nối này đã quá hạn.${reason}`);
+    } else if (r.status === 'CANCELLED') {
+      actionsHtml = closedLine('text-on-surface-variant', `Yêu cầu kết nối này đã đóng.${reason}`);
     }
 
     return `
       <div class="bg-surface-container-lowest rounded-2xl p-5 sm:p-6 shadow-sm border border-outline-variant/40 hover:border-primary/40 transition-all space-y-4">
+        <!-- Hàng đầu: Thông tin học viên + Trạng thái -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex items-center gap-3">
             <img src="${avatarSrc}" alt="${name}" class="w-12 h-12 rounded-2xl object-cover ring-2 ring-surface-container shrink-0">
@@ -655,20 +682,44 @@ function renderDirect() {
                 <h3 class="text-title-md font-bold text-on-surface">${name}</h3>
                 <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-primary-fixed text-primary">Kết nối trực tiếp</span>
               </div>
-              <p class="text-caption text-on-surface-variant mt-0.5">${(r.slots || []).length} ca mỗi tuần${courseRangeText(r)} • Không qua học thử</p>
+              <p class="text-caption text-on-surface-variant mt-0.5">${(r.slots || []).length} ca mỗi tuần${courseRangeText(r)} • Học chính thức</p>
             </div>
           </div>
-          <span class="self-start sm:self-center px-2.5 py-1 rounded-full text-caption font-bold ${badgeCls}">${escapeHtml(r.statusLabel || '')}</span>
+          <div class="self-start sm:self-center">
+            ${badgeHtml}
+          </div>
         </div>
-        <div class="flex flex-wrap gap-2">${slotsHtml}</div>
-        ${(r.currentLevel || r.learningGoals) ? `
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/30 text-body-sm">
-            ${r.currentLevel ? `<div class="text-on-surface-variant">Trình độ hiện tại: <strong class="text-on-surface">${escapeHtml(r.currentLevel)}</strong></div>` : ''}
-            ${r.learningGoals ? `<div class="text-on-surface-variant">Mục tiêu: <span class="text-on-surface font-medium">${escapeHtml(r.learningGoals)}</span></div>` : ''}
+
+        <!-- Khối chi tiết lịch học -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/30 text-body-sm">
+          <div class="flex items-center gap-2 text-on-surface font-medium">
+            <span class="material-symbols-outlined text-[20px] text-primary shrink-0">event_repeat</span>
+            <span>${escapeHtml(slotsText || 'Chưa có ca học')} • hằng tuần</span>
+          </div>
+          <div class="flex items-center gap-2 text-on-surface-variant">
+            <span class="material-symbols-outlined text-[20px] text-primary shrink-0">${isOffline ? 'pin_drop' : 'laptop_chromebook'}</span>
+            <span>${isOffline ? `Trực tiếp tại ${escapeHtml(r.locationDetails || 'địa điểm thỏa thuận')}` : 'Trực tuyến (Google Meet)'}</span>
+          </div>
+          ${r.currentLevel ? `
+            <div class="flex items-center gap-2 text-on-surface-variant">
+              <span class="material-symbols-outlined text-[20px] text-amber-700 shrink-0">school</span>
+              <span>Trình độ hiện tại: <strong class="text-on-surface font-semibold">${escapeHtml(r.currentLevel)}</strong></span>
+            </div>` : ''}
+          ${r.learningGoals ? `
+            <div class="flex items-center gap-2 text-on-surface-variant">
+              <span class="material-symbols-outlined text-[20px] text-primary shrink-0">flag</span>
+              <span>Mục tiêu: <span class="text-on-surface font-medium">${escapeHtml(r.learningGoals)}</span></span>
+            </div>` : ''}
+        </div>
+
+        <!-- Lời nhắn ban đầu của học viên -->
+        ${(r.initialMessage && r.initialMessage.trim()) ? `
+          <div class="text-body-sm text-on-surface-variant bg-surface-container-low/60 p-3 rounded-xl border border-outline-variant/30 italic">
+            "${escapeHtml(r.initialMessage)}"
           </div>` : ''}
-        ${r.initialMessage ? `<div class="text-body-sm text-on-surface-variant bg-surface-container-low/60 p-3 rounded-xl border border-outline-variant/30 italic">"${escapeHtml(r.initialMessage)}"</div>` : ''}
         ${r.slotWarning ? `<div class="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-body-sm text-amber-900"><span class="material-symbols-outlined text-[18px] text-amber-600 shrink-0">warning</span><span>${escapeHtml(r.slotWarning)}</span></div>` : ''}
-        ${learningModeHtml(r)}
+
+        <!-- Hàng nút hành động -->
         ${contactHtml(r, 'Liên hệ học viên')}
         ${actionsHtml}
       </div>`;
@@ -788,16 +839,15 @@ function initDirectEvents() {
   tabBtns.forEach(btn => {
     btn.addEventListener('click', () => {
       tabBtns.forEach(b => {
-        b.className = 'direct-tab-btn px-3 py-1.5 rounded-xl text-on-surface-variant hover:bg-surface-container transition-all';
+        b.className = 'direct-tab-btn px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all flex items-center gap-1.5';
       });
-      btn.className = 'direct-tab-btn px-3 py-1.5 rounded-xl bg-primary text-on-primary transition-all';
+      btn.className = 'direct-tab-btn px-4 py-2 rounded-xl bg-primary text-on-primary shadow-xs transition-all flex items-center gap-1.5';
       directFilter = btn.dataset.status;
       directPage = 0;
       renderDirect();
     });
   });
   $('btnSubmitDirectRespond')?.addEventListener('click', submitDirectRespond);
-  $('btnRefresh')?.addEventListener('click', loadDirect);
 }
 
 /**
@@ -851,7 +901,6 @@ function initEvents() {
   });
 
   // Nút làm mới & thử lại
-  $('btnRefresh')?.addEventListener('click', loadBookings);
   $('btnRetry')?.addEventListener('click', loadBookings);
 
   // Đóng modal

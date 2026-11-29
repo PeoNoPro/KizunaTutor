@@ -200,7 +200,9 @@ public interface TrialBookingRepository extends JpaRepository<TrialBooking, UUID
                 JOIN connection_requests cr ON cr.request_id = sl.request_id
                 WHERE cr.tutor_id = :tutorId AND cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED'
                   AND NOT EXISTS (SELECT 1 FROM connection_request_sessions x WHERE x.request_id = cr.request_id)
-                  AND sl.day_of_week = :pgDow + 1 AND sl.start_time < :endTime AND sl.end_time > :startTime
+                  AND sl.day_of_week = :pgDow + 1 AND sl.start_time < :endTime
+                  -- Ca chưa có giờ kết thúc (độ dài chốt khi tạo lớp FE-06) tính 30 phút đầu
+                  AND COALESCE(sl.end_time, sl.start_time + INTERVAL '30 minutes') > :startTime
                   AND (EXISTS (SELECT 1 FROM learning_spaces ls WHERE ls.tutor_id = cr.tutor_id
                                AND ls.learner_id = cr.learner_id AND ls.status IN ('ACTIVE', 'PAUSED'))
                        OR NOT EXISTS (SELECT 1 FROM learning_spaces ls WHERE ls.tutor_id = cr.tutor_id

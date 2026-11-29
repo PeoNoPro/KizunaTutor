@@ -232,6 +232,14 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
             }
         }
 
+        // Gia sư đề nghị đổi giờ và học viên đã chọn giờ khác: yêu cầu cũ được thay bằng yêu cầu này (giữ lý do của gia sư)
+        for (ConnectionRequest old : connectionRequestRepository.findByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(
+                learnerId, tutorId, ConnectionRequestType.DIRECT, ConnectionRequestStatus.RESCHEDULE_REQUESTED)) {
+            old.setStatus(ConnectionRequestStatus.CANCELLED);
+            old.setRespondedAt(checkedAt);
+            connectionRequestRepository.save(old);
+        }
+
         ConnectionRequest connection = ConnectionRequest.builder()
                 .learner(learner)
                 .tutor(tutor)
@@ -331,6 +339,10 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
         if ("ACCEPT".equals(action)) {
             requireActiveMembership(tutor, TUTOR_NO_MEMBERSHIP_FOR_TUTOR);
             UUID learnerId = connection.getLearner().getLearnerId();
+            // Đang học với nhau (lớp đang mở hoặc đã kết nối chờ tạo lớp): không nhận thêm kết nối thứ hai
+            if (connectionRequestRepository.existsActiveDirectConnection(learnerId, tutor.getTutorId())) {
+                throw new ConflictException("Bạn đang kết nối với học viên này. Hãy từ chối yêu cầu này và trao đổi lịch học trong lớp hiện tại.");
+            }
             if (!connection.getSessions().isEmpty()) {
                 ensureSessionsFreeForAccept(connection, learnerId);
             } else {
@@ -399,15 +411,23 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
         if (!connection.getLearner().getUser().getUserId().equals(user.getUserId())) {
             throw new AccessDeniedException("Bạn không có quyền hủy yêu cầu kết nối này");
         }
-        if (connection.getStatus() != ConnectionRequestStatus.PENDING) {
+        // Hủy khi đang chờ gia sư, hoặc không chọn giờ khác sau khi gia sư đề nghị đổi giờ (giữ lý do của gia sư)
+        boolean afterReschedule = connection.getStatus() == ConnectionRequestStatus.RESCHEDULE_REQUESTED;
+        if (connection.getStatus() != ConnectionRequestStatus.PENDING && !afterReschedule) {
             throw new BadRequestException("Chỉ có thể hủy yêu cầu kết nối đang chờ gia sư phản hồi");
         }
         connection.setStatus(ConnectionRequestStatus.CANCELLED);
         connection.setRespondedAt(OffsetDateTime.now());
         connection = connectionRequestRepository.save(connection);
-        notify("connection:" + connection.getRequestId() + ":cancelled", "Học viên đã hủy yêu cầu kết nối",
-                user.getFullName() + " đã hủy yêu cầu kết nối" + courseSummary(connection) + " gửi tới bạn.",
-                TUTOR_DIRECT_PATH, connection.getTutor().getUser());
+        if (afterReschedule) {
+            notify("connection:" + connection.getRequestId() + ":reschedule-declined", "Học viên không đổi giờ học",
+                    user.getFullName() + " không chọn giờ khác sau đề nghị đổi giờ của bạn nên yêu cầu kết nối đã đóng.",
+                    TUTOR_DIRECT_PATH, connection.getTutor().getUser());
+        } else {
+            notify("connection:" + connection.getRequestId() + ":cancelled", "Học viên đã hủy yêu cầu kết nối",
+                    user.getFullName() + " đã hủy yêu cầu kết nối" + courseSummary(connection) + " gửi tới bạn.",
+                    TUTOR_DIRECT_PATH, connection.getTutor().getUser());
+        }
         log.info("Learner {} cancelled direct connection request {}", user.getEmail(), requestId);
         return toDTO(connection, user);
     }
@@ -459,6 +479,22 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
         }
         for (ConnectionRequest cr : stale.values()) {
             expireDirect(cr, reasons.get(cr.getRequestId()), now);
+        }
+        // 3) Gia sư đề nghị đổi giờ mà học viên không chọn giờ khác trong RESCHEDULE_CHOICE_HOURS giờ → đóng, báo gia sư
+        List<ConnectionRequest> noNewTime = connectionRequestRepository.findByRequestTypeAndStatusAndRespondedAtBefore(
+                ConnectionRequestType.DIRECT, ConnectionRequestStatus.RESCHEDULE_REQUESTED,
+                now.minusHours(BookingLimits.RESCHEDULE_CHOICE_HOURS));
+        for (ConnectionRequest cr : noNewTime) {
+            cr.setStatus(ConnectionRequestStatus.EXPIRED);
+            cr.setRespondedAt(now);
+            connectionRequestRepository.save(cr); // giữ lý do đổi giờ của gia sư
+            notify("connection:" + cr.getRequestId() + ":reschedule-expired", "Học viên chưa chọn giờ khác",
+                    cr.getLearner().getUser().getFullName() + " chưa chọn giờ khác trong " + BookingLimits.RESCHEDULE_CHOICE_HOURS
+                            + " giờ sau đề nghị đổi giờ của bạn nên yêu cầu kết nối đã đóng.",
+                    TUTOR_DIRECT_PATH, cr.getTutor().getUser());
+        }
+        if (!noNewTime.isEmpty()) {
+            log.info("Closed {} reschedule-requested connection request(s) without a new time", noNewTime.size());
         }
         if (!stale.isEmpty()) {
             log.info("Auto-expired {} pending direct connection request(s)", stale.size());

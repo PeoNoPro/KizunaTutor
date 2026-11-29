@@ -358,7 +358,7 @@ public class TutorSearchServiceImpl implements TutorSearchService {
                .append("UNION ALL ")
                // Ca được nhả khi cặp gia sư - học viên chỉ còn lớp đã kết thúc (cùng điều kiện với
                // ConnectionRequestSlotRepository.existsLockedSlotOverlap)
-               .append("SELECT 'LK', cr.tutor_id, NULL, sl.day_of_week, sl.start_time::text, sl.end_time::text, NULL, NULL ")
+               .append("SELECT 'LK', cr.tutor_id, NULL, sl.day_of_week, sl.start_time::text, COALESCE(sl.end_time, sl.start_time + INTERVAL '30 minutes')::text, NULL, NULL ")
                .append("FROM connection_request_slots sl JOIN connection_requests cr ON cr.request_id = sl.request_id ")
                .append("WHERE cr.tutor_id IN (").append(in).append(") AND cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED' ")
                // Yêu cầu đã có buổi cụ thể chỉ khóa đúng những ngày đó (xem ConnectionBusyLoader), không khóa cả ca hằng tuần

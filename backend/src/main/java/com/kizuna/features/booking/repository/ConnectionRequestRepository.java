@@ -49,19 +49,41 @@ public interface ConnectionRequestRepository extends JpaRepository<ConnectionReq
     Optional<ConnectionRequest> findFirstByLearnerLearnerIdAndTutorTutorIdAndStatus(UUID learnerId, UUID tutorId, ConnectionRequestStatus status);
 
     /**
-     * Học viên và gia sư ĐANG kết nối: có yêu cầu kết nối trực tiếp (DIRECT) đã được nhận và còn buổi học chưa kết thúc.
-     * Yêu cầu học thử (TRIAL) đã nhận / đã học xong KHÔNG tính là đã kết nối.
+     * Học viên và gia sư ĐANG học với nhau (không cho gửi thêm yêu cầu kết nối), khi có một trong:
+     *  - lớp học đang mở (ACTIVE / PAUSED) giữa hai người;
+     *  - kết nối trực tiếp đã được nhận mà gia sư chưa tạo lớp (không có lớp nào tạo từ lúc nhận trở đi);
+     *  - kết nối kiểu cũ (buổi theo ngày) còn buổi chưa kết thúc.
+     * Lớp đã kết thúc (COMPLETED) thì được đăng ký học tiếp. Yêu cầu học thử (TRIAL) không tính.
      */
     @org.springframework.data.jpa.repository.Query(value = """
             SELECT EXISTS (
+                SELECT 1 FROM learning_spaces ls
+                WHERE ls.learner_id = :learnerId AND ls.tutor_id = :tutorId AND ls.status IN ('ACTIVE', 'PAUSED'))
+            OR EXISTS (
                 SELECT 1 FROM connection_requests cr
-                JOIN connection_request_sessions s ON s.request_id = cr.request_id
                 WHERE cr.learner_id = :learnerId AND cr.tutor_id = :tutorId
                   AND cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED'
-                  AND (s.session_date + s.end_time) > (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh'))
+                  AND (
+                      NOT EXISTS (SELECT 1 FROM learning_spaces ls
+                                  WHERE ls.learner_id = cr.learner_id AND ls.tutor_id = cr.tutor_id
+                                    AND ls.created_at >= COALESCE(cr.responded_at, cr.created_at))
+                      OR EXISTS (SELECT 1 FROM connection_request_sessions s
+                                 WHERE s.request_id = cr.request_id
+                                   AND (s.session_date + s.end_time) > (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh'))))
             """, nativeQuery = true)
     boolean existsActiveDirectConnection(@org.springframework.data.repository.query.Param("learnerId") UUID learnerId,
                                          @org.springframework.data.repository.query.Param("tutorId") UUID tutorId);
+
+    /** Yêu cầu loại / trạng thái cho trước được phản hồi trước mốc thời gian (vd. đề nghị đổi giờ quá hạn). Khóa dòng. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    java.util.List<ConnectionRequest> findByRequestTypeAndStatusAndRespondedAtBefore(ConnectionRequestType requestType,
+                                                                                    ConnectionRequestStatus status,
+                                                                                    java.time.OffsetDateTime before);
+
+    /** Yêu cầu của một cặp học viên - gia sư theo loại và trạng thái. */
+    java.util.List<ConnectionRequest> findByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(UUID learnerId, UUID tutorId,
+                                                                                                  ConnectionRequestType requestType,
+                                                                                                  ConnectionRequestStatus status);
 
     /** Cặp học viên - gia sư có (hoặc từng có) yêu cầu kết nối ở trạng thái cho trước, mọi loại yêu cầu. */
     boolean existsByLearnerLearnerIdAndTutorTutorIdAndStatus(UUID learnerId, UUID tutorId, ConnectionRequestStatus status);

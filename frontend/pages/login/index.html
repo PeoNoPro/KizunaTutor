@@ -52,17 +52,11 @@
   <main class="w-full pt-28 pb-16 flex-1 flex flex-col items-center justify-center px-4">
     <div class="w-full max-w-md bg-white rounded-2xl border border-[#ECE8DE] shadow-sm p-6 sm:p-8">
       
-      <!-- Brand Icon & Header -->
+      <!-- Header -->
       <div class="text-center mb-6">
-        <div class="w-12 h-12 rounded-xl bg-[#0F2545] text-white font-bold flex items-center justify-center font-japanese text-2xl mx-auto mb-3 shadow-xs">
-          絆
-        </div>
         <h1 class="text-xl sm:text-2xl font-bold text-[#0F2545] tracking-tight">
-          Đăng nhập tài khoản
+          Chào mừng trở lại
         </h1>
-        <p class="text-xs sm:text-sm text-[#68737D] mt-1">
-          Đăng nhập để điều hướng vào Không gian làm việc tương ứng
-        </p>
       </div>
 
       <!-- Alert Box thông báo trạng thái -->
@@ -72,7 +66,7 @@
       <form id="loginForm" class="space-y-4">
         <div>
           <label for="loginEmail" class="block text-xs font-bold text-[#0F2545] uppercase tracking-wider mb-1.5">
-            Địa chỉ email / Tài khoản
+            Tài khoản
           </label>
           <input type="text"
                  id="loginEmail"
@@ -113,103 +107,28 @@
           </div>
         </div>
 
-        <button type="submit"
-                id="btnLoginSubmit"
-                class="w-full py-3 px-4 rounded-xl bg-[#006194] hover:bg-[#004B73] text-white text-sm font-bold shadow-xs transition flex items-center justify-center gap-2 cursor-pointer mt-2">
-          <span>Đăng nhập</span>
-          <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
-        </button>
+        <div class="flex items-center gap-2.5 mt-2">
+          <button type="submit"
+                  id="btnLoginSubmit"
+                  class="flex-1 py-3 px-4 rounded-xl bg-[#006194] hover:bg-[#004B73] text-white text-sm font-bold shadow-xs transition flex items-center justify-center gap-2 cursor-pointer">
+            <span>Đăng nhập</span>
+            <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+          </button>
+
+          <!-- Nút Đăng nhập bằng Google (chỉ logo) -->
+          <a href="/oauth2/authorization/google"
+             title="Đăng nhập với Google"
+             aria-label="Đăng nhập với Google"
+             class="shrink-0 w-12 h-[44px] rounded-xl border border-[#ECE8DE] hover:border-[#CBD5E1] bg-[#FAF8F2] hover:bg-[#F2EFE6] transition flex items-center justify-center no-underline group">
+            <svg class="w-5 h-5 transition-transform group-hover:scale-110" viewBox="0 0 24 24">
+              <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"/>
+              <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/>
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
+            </svg>
+          </a>
+        </div>
       </form>
-
-      <!-- Phân cách hoặc tiếp tục với Google -->
-      <div class="my-5 flex items-center gap-3">
-        <div class="h-px bg-[#ECE8DE] flex-1"></div>
-        <span class="text-[11px] font-bold uppercase tracking-wider text-[#68737D]">Hoặc tiếp tục với</span>
-        <div class="h-px bg-[#ECE8DE] flex-1"></div>
-      </div>
-
-      <!-- Nút Đăng nhập bằng Google -->
-      <a href="/oauth2/authorization/google"
-         class="w-full py-2.5 px-4 rounded-xl border border-[#ECE8DE] hover:border-[#CBD5E1] bg-[#FAF8F2] hover:bg-[#F2EFE6] text-[#0F2545] text-sm font-semibold transition flex items-center justify-center gap-3 no-underline group">
-        <svg class="w-4 h-4 transition-transform group-hover:scale-110" viewBox="0 0 24 24">
-          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
-          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"/>
-          <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/>
-          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
-        </svg>
-        <span>Đăng nhập với Google</span>
-      </a>
-
-      <!-- Kiểm thử nhanh 6 vai trò (1-Click Demo) -->
-      <div class="mt-6 pt-5 border-t border-[#ECE8DE]">
-        <div class="text-center mb-3">
-          <span class="text-[11px] font-bold uppercase tracking-wider text-[#68737D] bg-white px-2">
-            Kiểm thử nhanh 6 vai trò hệ thống
-          </span>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2 text-xs">
-          <button type="button"
-                  data-role="admin"
-                  class="btn-quick-login p-2 text-left rounded-xl border border-[#ECE8DE] hover:border-[#0F2545] hover:bg-[#FAF8F2] transition cursor-pointer">
-            <div class="font-bold text-[#0F2545] flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-[#0F2545]"></span>
-              <span>Quản trị viên</span>
-            </div>
-            <div class="text-[10px] text-[#68737D]">admin@kizuna.vn</div>
-          </button>
-
-          <button type="button"
-                  data-role="manager"
-                  class="btn-quick-login p-2 text-left rounded-xl border border-[#ECE8DE] hover:border-indigo-600 hover:bg-indigo-50/40 transition cursor-pointer">
-            <div class="font-bold text-indigo-700 flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-indigo-600"></span>
-              <span>Quản lý vận hành</span>
-            </div>
-            <div class="text-[10px] text-[#68737D]">manager@kizuna.vn</div>
-          </button>
-
-          <button type="button"
-                  data-role="cs"
-                  class="btn-quick-login p-2 text-left rounded-xl border border-[#ECE8DE] hover:border-sky-600 hover:bg-sky-50/40 transition cursor-pointer">
-            <div class="font-bold text-sky-700 flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-sky-600"></span>
-              <span>Chăm sóc học viên</span>
-            </div>
-            <div class="text-[10px] text-[#68737D]">cs@kizuna.vn</div>
-          </button>
-
-          <button type="button"
-                  data-role="academic"
-                  class="btn-quick-login p-2 text-left rounded-xl border border-[#ECE8DE] hover:border-teal-600 hover:bg-teal-50/40 transition cursor-pointer">
-            <div class="font-bold text-teal-700 flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-teal-600"></span>
-              <span>Cán bộ học vụ</span>
-            </div>
-            <div class="text-[10px] text-[#68737D]">academic@kizuna.vn</div>
-          </button>
-
-          <button type="button"
-                  data-role="tutor"
-                  class="btn-quick-login p-2 text-left rounded-xl border border-[#ECE8DE] hover:border-amber-600 hover:bg-amber-50/40 transition cursor-pointer">
-            <div class="font-bold text-amber-700 flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-amber-600"></span>
-              <span>Gia sư Kizuna</span>
-            </div>
-            <div class="text-[10px] text-[#68737D]">tutor@kizuna.vn</div>
-          </button>
-
-          <button type="button"
-                  data-role="learner"
-                  class="btn-quick-login p-2 text-left rounded-xl border border-[#ECE8DE] hover:border-emerald-600 hover:bg-emerald-50/40 transition cursor-pointer">
-            <div class="font-bold text-emerald-700 flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
-              <span>Học viên</span>
-            </div>
-            <div class="text-[10px] text-[#68737D]">learner@kizuna.vn</div>
-          </button>
-        </div>
-      </div>
 
       <!-- Điều hướng sang trang Đăng ký -->
       <p class="text-center mt-6 text-xs text-[#68737D]">
@@ -466,6 +385,7 @@
   <div id="footer-placeholder"></div>
 
   <script type="module" src="/js/main.js"></script>
+  <script type="module" src="/js/auth-stickers.js"></script>
   <script type="module" src="/pages/login/login.js"></script>
 </body>
 </html>

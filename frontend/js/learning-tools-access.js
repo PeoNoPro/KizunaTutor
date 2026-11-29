@@ -39,6 +39,7 @@ const CACHE_MS = 60 * 1000;
 
 let cached = null;
 let cachedAt = 0;
+let inflightPromise = null;
 let installed = false;
 
 /**
@@ -47,14 +48,20 @@ let installed = false;
  */
 export async function getLearningToolAccess({ refresh = false } = {}) {
   if (!refresh && cached && Date.now() - cachedAt < CACHE_MS) return cached;
-  try {
-    cached = await API.learningTools.getAccess();
-    cachedAt = Date.now();
-  } catch (err) {
-    cached = { allowed: true, openClassCount: 0, loginRequired: false };
-    cachedAt = 0;
-  }
-  return cached;
+  if (!refresh && inflightPromise) return inflightPromise;
+  inflightPromise = (async () => {
+    try {
+      cached = await API.learningTools.getAccess();
+      cachedAt = Date.now();
+    } catch (err) {
+      cached = { allowed: true, openClassCount: 0, loginRequired: false };
+      cachedAt = 0;
+    } finally {
+      inflightPromise = null;
+    }
+    return cached;
+  })();
+  return inflightPromise;
 }
 
 // ----------------------------------------------------------------- Giao diện
@@ -201,14 +208,28 @@ async function handleLockedLinkClick(event) {
     return;
   }
   if (url.origin !== window.location.origin || !isLockedToolPath(url.pathname)) return;
-  // Khách chưa đăng nhập: biết ngay, không cần chờ API.
-  const access = hasToken() ? cached : { allowed: false, loginRequired: true };
-  // Đã đăng nhập: chỉ chặn khi đã có kết quả "bị khóa" trong bộ nhớ tạm; nếu lọt qua,
-  // trang đích vẫn tự hiện màn hình khóa và backend vẫn trả 403.
-  if (access && access.allowed === false) {
+  // Chặn điều hướng trước để kiểm tra chắc chắn kể cả khi cached chưa kịp tải xong.
+  if (!hasToken()) {
     event.preventDefault();
     event.stopImmediatePropagation();
-    showLockModal(access);
+    showLockModal({ allowed: false, loginRequired: true });
+    return;
+  }
+  if (cached && cached.allowed === false) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    showLockModal(cached);
+    return;
+  }
+  if (!cached || Date.now() - cachedAt >= CACHE_MS) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const access = await getLearningToolAccess();
+    if (access && access.allowed === false) {
+      showLockModal(access);
+    } else {
+      window.location.href = url.href;
+    }
   }
 }
 
@@ -227,6 +248,7 @@ export function initLearningToolsGuard() {
     installed = true;
     document.addEventListener('click', handleLockedLinkClick, true);
     window.addEventListener('popstate', () => { guardCurrentPage(); });
+    window.addEventListener('kizuna:spa-navigated', () => { guardCurrentPage(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLockModal(); });
   }
   return guardCurrentPage();

@@ -7,7 +7,7 @@
 
 /** Key menu sidebar (components/learner-layout) của các công cụ bị khóa. */
 export const LOCKED_MENU_KEYS = [
-  'kanji-dictionary', 'handwriting', 'learning-support', 'grammar', 'shodo', 'kana', 'ai-writing', 'ai-reading', 'flashcards',
+  'kanji-dictionary', 'handwriting', 'learning-support', 'grammar', 'shodo', 'kana', 'kanji-game', 'ai-writing', 'ai-reading', 'flashcards',
   // FE-13 Luyện đề JLPT (thêm 2026-11-19): chỉ học viên đã có gia sư (đã vào lớp) mới làm được.
   'practice'
 ];

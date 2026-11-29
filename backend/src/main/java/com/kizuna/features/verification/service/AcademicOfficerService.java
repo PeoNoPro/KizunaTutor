@@ -2,6 +2,7 @@ package com.kizuna.features.verification.service;
 
 import com.kizuna.core.entity.User;
 import com.kizuna.core.repository.UserRepository;
+import com.kizuna.core.util.PhoneNumbers;
 import com.kizuna.features.verification.dto.request.UpdateOfficerProfileRequest;
 import com.kizuna.features.verification.dto.response.OfficerProfileResponse;
 import com.kizuna.features.verification.dto.response.PageResponse;
@@ -76,6 +77,8 @@ public class AcademicOfficerService {
         }
         if (!phone.isEmpty() && !phone.matches("^(\\+84|0)\\d{9,10}$")) {
             errors.put("phone", "Số điện thoại không hợp lệ (ví dụ 0912345678).");
+        } else if (!phone.isEmpty() && PhoneNumbers.isUsedByOther(userRepository, phone, user.getUserId())) {
+            errors.put("phone", PhoneNumbers.TAKEN_MESSAGE);
         }
         if (!errors.isEmpty()) {
             throw VerificationException.validation(null, errors);

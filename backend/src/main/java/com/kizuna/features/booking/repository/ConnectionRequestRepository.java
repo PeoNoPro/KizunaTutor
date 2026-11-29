@@ -58,7 +58,7 @@ public interface ConnectionRequestRepository extends JpaRepository<ConnectionReq
     @org.springframework.data.jpa.repository.Query(value = """
             SELECT EXISTS (
                 SELECT 1 FROM learning_spaces ls
-                WHERE ls.learner_id = :learnerId AND ls.tutor_id = :tutorId AND ls.status IN ('ACTIVE', 'PAUSED'))
+                WHERE ls.learner_id = :learnerId AND ls.tutor_id = :tutorId AND ls.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM'))
             OR EXISTS (
                 SELECT 1 FROM connection_requests cr
                 WHERE cr.learner_id = :learnerId AND cr.tutor_id = :tutorId

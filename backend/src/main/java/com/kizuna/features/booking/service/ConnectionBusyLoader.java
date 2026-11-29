@@ -43,7 +43,7 @@ public class ConnectionBusyLoader {
                 + "SELECT CASE WHEN ls.tutor_id = ? THEN 'CT' ELSE 'CL' END AS kind, (c.day_of_week % 7) + 1 AS dow, "
                 + "       NULL::date AS d, c.start_time::text AS s, c.end_time::text AS e "
                 + "FROM class_schedules c JOIN learning_spaces ls ON ls.space_id = c.space_id "
-                + "WHERE ls.status IN ('ACTIVE', 'PAUSED') AND (ls.tutor_id = ? OR ls.learner_id = ?) "
+                + "WHERE ls.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM') AND (ls.tutor_id = ? OR ls.learner_id = ?) "
                 + "UNION ALL "
                 // Ca hằng tuần kiểu cũ (yêu cầu đã đồng ý nhưng chưa có buổi cụ thể): khóa mọi tuần
                 + "SELECT 'LK', sl.day_of_week, NULL, sl.start_time::text, COALESCE(sl.end_time, sl.start_time + INTERVAL '30 minutes')::text "
@@ -51,7 +51,7 @@ public class ConnectionBusyLoader {
                 + "WHERE cr.tutor_id = ? AND cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED' AND cr.request_id <> ? "
                 + "  AND NOT EXISTS (SELECT 1 FROM connection_request_sessions x WHERE x.request_id = cr.request_id) "
                 + "  AND (EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id "
-                + "               AND x.status IN ('ACTIVE', 'PAUSED')) "
+                + "               AND x.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM')) "
                 + "       OR NOT EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id)) "
                 + "UNION ALL "
                 // Buổi học cụ thể của các yêu cầu kết nối khác
@@ -87,7 +87,7 @@ public class ConnectionBusyLoader {
                 + "WHERE cr.learner_id = ? AND cr.tutor_id <> ? AND cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED' "
                 + "  AND NOT EXISTS (SELECT 1 FROM connection_request_sessions x WHERE x.request_id = cr.request_id) "
                 + "  AND (EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id "
-                + "               AND x.status IN ('ACTIVE', 'PAUSED')) "
+                + "               AND x.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM')) "
                 + "       OR NOT EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id)) "
                 + "UNION ALL "
                 // Buổi học thử đã được gia sư khác xác nhận (kể cả gia sư đã dời lịch)

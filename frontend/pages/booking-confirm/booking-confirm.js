@@ -9,7 +9,7 @@ import {
   isLoggedIn, friendlyError, renderGoalPickers, renderLearnerLevel,
   selectedGoals, readContact, parseBookingParams, buildBookingQuery
 } from '../../js/booking-form.js';
-import { createBookingPickers, TRIAL_DURATION_MINUTES, toMinutes } from '../../js/booking-pickers.js';
+import { createBookingPickers, TRIAL_DURATION_MINUTES, toMinutes, toHHMM } from '../../js/booking-pickers.js';
 
 const DAY_NAMES = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
 // dayOfWeek của server: 1 = Chủ nhật ... 7 = Thứ bảy
@@ -112,17 +112,21 @@ document.addEventListener('DOMContentLoaded', async () => {
       const [date, time] = params.start.split('T');
       const [y, mo, d] = date.split('-').map(Number);
       const weekday = DAY_NAMES[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()];
-      // Chỉ hiện giờ bắt đầu (không hiện giờ kết thúc)
+      // Học thử luôn dài cố định TRIAL_DURATION_MINUTES nên hiện được cả giờ kết thúc
+      // (buổi học kết nối thì không: gia sư mới quyết định độ dài ca)
+      const startMin = toMinutes(time);
+      const endTime = toHHMM((startMin + TRIAL_DURATION_MINUTES) % (24 * 60));
       $('bc-summary').innerHTML = `
         <div class="flex items-center gap-4">
           ${dateBadge(MONTHS[mo - 1], d)}
           <div>
-            <div class="text-base font-bold">Bắt đầu lúc ${time}</div>
+            <div class="text-base font-bold">${toHHMM(startMin)} – ${endTime}</div>
             <div class="text-xs text-slate-500">${weekday}, ${d}/${mo}/${y} · giờ Việt Nam</div>
           </div>
         </div>
         <div class="pt-2 space-y-1.5">
           ${params.offSchedule ? row('Loại yêu cầu:', '<span class="text-amber-700">Đề xuất ngoài lịch rảnh</span>') : ''}
+          ${row('Thời lượng:', `${TRIAL_DURATION_MINUTES} phút`)}
           ${row('Hình thức:', 'Trực tuyến (Google Meet)')}
           ${row('Học phí:', '<span class="text-emerald-600">0 VNĐ</span>')}
         </div>`;

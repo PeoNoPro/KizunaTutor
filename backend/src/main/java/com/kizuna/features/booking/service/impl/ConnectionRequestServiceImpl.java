@@ -250,7 +250,7 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
                 .initialMessage(composeInitialMessage(BookingLimits.levelLabel(learner.getCurrentLevel()), goals, trimToNull(request.getInitialMessage())))
                 .build();
         // Học viên đồng ý gửi hồ sơ + email + số điện thoại cho gia sư
-        com.kizuna.features.booking.service.ContactShare.attachLearnerContact(connection, learnerUser,
+        com.kizuna.features.booking.service.ContactShare.attachLearnerContact(userRepository, connection, learnerUser,
                 request.getContactEmail(), request.getContactPhone(), request.getShareContact());
         for (SlotRange r : ranges) {
             connection.getSlots().add(ConnectionRequestSlot.builder()

@@ -651,7 +651,7 @@ function renderDirect() {
           <div class="flex items-center gap-2 text-body-sm text-emerald-900 font-medium min-w-0">
             <span class="material-symbols-outlined text-emerald-700 text-[20px] shrink-0">${openClass ? 'school' : 'handshake'}</span>
             <span class="min-w-0 [overflow-wrap:anywhere]">${openClass
-              ? `Đã tạo lớp học <strong>${escapeHtml(openClass.title || '')}</strong> với học viên này.`
+              ? `Đã tạo lớp học <strong>${escapeHtml(openClass.title || '')}</strong> với học viên này${openClass.status === 'PENDING_CONFIRM' ? ', đang chờ học viên xác nhận' : ''}.`
               : 'Đã kết nối. Hãy tạo lớp học và chốt độ dài ca, số buổi theo các ca học viên đã chọn.'}</span>
           </div>
           <div class="flex items-center gap-2 shrink-0">
@@ -866,7 +866,7 @@ async function loadBookings() {
     ]);
     bookingsList = sortTrials(res?.items || res?.content || res?.data?.items || res?.data?.content || (Array.isArray(res) ? res : []), 'tutor');
     openClassByLearner = new Map((Array.isArray(classrooms) ? classrooms : [])
-      .filter(c => c.status === 'ACTIVE' || c.status === 'PAUSED')
+      .filter(c => c.status === 'ACTIVE' || c.status === 'PAUSED' || c.status === 'PENDING_CONFIRM')
       .map(c => [String(c.learnerId), c]));
 
     updateCounts();

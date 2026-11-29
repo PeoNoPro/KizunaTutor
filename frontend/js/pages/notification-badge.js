@@ -8,7 +8,7 @@ import {fetchAPI} from '../api.js';
 const BASE = '/v1/notifications';
 const STYLE = `
 .kz-bell{position:relative}
-.learner-frame #learnerSidebar [data-notification-bell],#learnerSidebar [data-notification-bell]{border:0;padding:6px;background:transparent}
+.learner-frame #learnerSidebar [data-notification-bell],#learnerSidebar [data-notification-bell]{border:0;padding:8px;background:transparent}
 .kz-bell-count{position:absolute;top:-4px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#b42318;color:#fff;font:700 11px/18px 'Plus Jakarta Sans',system-ui,sans-serif;text-align:center;pointer-events:none;box-shadow:0 0 0 2px #fff}
 .kz-bell-count[hidden],.kz-link-count[hidden]{display:none!important}
 .kz-link-count{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#b42318;color:#fff;font:700 11px/20px 'Plus Jakarta Sans',system-ui,sans-serif;text-align:center}

@@ -190,11 +190,9 @@ public class AuthController {
 
             user = userRepository.save(user);
 
+            // Trình độ và mục tiêu để trống: học viên tự điền ở trang hồ sơ
             Learner learner = Learner.builder()
                     .user(user)
-                    .currentLevel("N5")
-                    .targetLevel("N3")
-                    .learningGoals("Luyện Kanji & Ngữ pháp cùng KizunaTutor qua Gmail")
                     .updatedAt(OffsetDateTime.now())
                     .build();
             learnerRepository.save(learner);

@@ -230,7 +230,7 @@ public class TrialBookingServiceImpl implements TrialBookingService {
                 .status(ConnectionRequestStatus.PENDING)
                 .build();
         // Học viên đồng ý gửi hồ sơ + email + số điện thoại cho gia sư
-        com.kizuna.features.booking.service.ContactShare.attachLearnerContact(connectionRequest, learnerUser,
+        com.kizuna.features.booking.service.ContactShare.attachLearnerContact(userRepository, connectionRequest, learnerUser,
                 request.getContactEmail(), request.getContactPhone(), request.getShareContact());
         connectionRequest = connectionRequestRepository.save(connectionRequest);
 

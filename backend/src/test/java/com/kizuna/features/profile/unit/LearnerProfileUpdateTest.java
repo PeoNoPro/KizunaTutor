@@ -24,7 +24,7 @@ class LearnerProfileUpdateTest extends ProfileUnitTestBase {
 
     private static UpdateLearnerProfileRequest req(String fullName, String phone, String avatar, String current,
                                                    String target, String goals, String province, String address) {
-        return new UpdateLearnerProfileRequest(fullName, phone, avatar, current, target, goals, province, address);
+        return new UpdateLearnerProfileRequest(fullName, phone, avatar, current, target, goals, province, null, address);
     }
 
     private static UpdateLearnerProfileRequest valid() {
@@ -67,7 +67,7 @@ class LearnerProfileUpdateTest extends ProfileUnitTestBase {
         service.updateMyProfile(EMAIL, req("Nguyen Van B", "", null, null, null, null, null, null));
 
         assertNull(u.getPhone());
-        verify(users, never()).exists(any(org.springframework.data.jpa.domain.Specification.class));
+        verify(users, never()).existsOtherActiveUserWithPhone(any(), any());
     }
 
     @Test @DisplayName("UTCID03: SĐT đã thuộc tài khoản khác -> 409, không lưu")
@@ -192,6 +192,12 @@ class LearnerProfileUpdateTest extends ProfileUnitTestBase {
     @Test @DisplayName("UTCID20: Tỉnh/Thành 101 ký tự -> 'Tỉnh/Thành phố tối đa 100 ký tự.'")
     void utcid20_province101() {
         assertTrue(hasError(req("A", null, null, null, null, null, chars(101), null), "province", "Tỉnh/Thành phố tối đa 100 ký tự."));
+    }
+
+    @Test
+    void ward101() {
+        UpdateLearnerProfileRequest tooLong = new UpdateLearnerProfileRequest("A", null, null, null, null, null, "Hà Nội", chars(101), null);
+        assertTrue(hasError(tooLong, "ward", "Phường/Xã tối đa 100 ký tự."));
     }
 
     @Test @DisplayName("UTCID21: Địa chỉ 256 ký tự -> 'Địa chỉ chi tiết tối đa 255 ký tự.'")

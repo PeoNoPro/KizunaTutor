@@ -15,7 +15,6 @@ const otpState = {
   email: '',
   fullName: '',
   role: 'ROLE_LEARNER',
-  targetJlpt: 'N3',
   password: '',
   countdownInterval: null,
   totalSecondsLeft: 300, // 5 phút (300 giây)
@@ -64,6 +63,12 @@ function initRegistrationForm() {
       return;
     }
 
+    if (!checkConfirmPassword(true)) {
+      showRegisterAlert('Mật khẩu nhập lại không khớp với mật khẩu ở trên.', 'danger');
+      document.getElementById('regConfirmPassword')?.focus();
+      return;
+    }
+
     // Lưu state tạm
     otpState.fullName = fullName;
     otpState.email = email;
@@ -91,8 +96,7 @@ function initRegistrationForm() {
           fullName: fullName,
           email: email,
           password: password,
-          role: role,
-          targetJlpt: otpState.targetJlpt
+          role: role
         })
       });
 
@@ -113,13 +117,31 @@ function initRegistrationForm() {
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = `
-          <span>Nhận mã xác thực OTP</span>
-          <span class="material-symbols-outlined text-[18px]">send</span>
-        `;
+        submitBtn.innerHTML = `<span>Đăng ký</span>`;
       }
     }
   });
+
+  // Báo lỗi ngay khi đang gõ ô nhập lại, nhưng chỉ sau khi người dùng đã gõ vào ô đó
+  const confirmInput = document.getElementById('regConfirmPassword');
+  confirmInput?.addEventListener('input', () => checkConfirmPassword(false));
+  document.getElementById('regPassword')?.addEventListener('input', () => {
+    if (confirmInput?.value) checkConfirmPassword(false);
+  });
+}
+
+/** Ô "Nhập lại mật khẩu" có khớp ô mật khẩu không; hiện/ẩn lỗi dưới ô. force=true báo cả khi ô còn trống. */
+function checkConfirmPassword(force) {
+  const password = document.getElementById('regPassword')?.value || '';
+  const confirmInput = document.getElementById('regConfirmPassword');
+  const errorEl = document.getElementById('regConfirmPasswordError');
+  if (!confirmInput) return true;
+  const confirm = confirmInput.value;
+  const matches = confirm === password;
+  const showError = !matches && (force || confirm.length > 0);
+  errorEl?.classList.toggle('hidden', !showError);
+  confirmInput.setAttribute('aria-invalid', String(showError));
+  return matches;
 }
 
 function showRegisterAlert(message, type = 'danger') {

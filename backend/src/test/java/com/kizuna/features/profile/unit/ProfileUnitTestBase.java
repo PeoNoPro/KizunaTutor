@@ -53,7 +53,7 @@ abstract class ProfileUnitTestBase {
     /** SĐT đã thuộc tài khoản khác hay chưa (truy vấn exists theo Specification). */
     @SuppressWarnings("unchecked")
     void phoneTaken(boolean value) {
-        when(users.exists(any(org.springframework.data.jpa.domain.Specification.class))).thenReturn(value);
+        when(users.existsOtherActiveUserWithPhone(any(), any())).thenReturn(value);
     }
 
     /** Các lỗi Bean Validation trên DTO (rỗng = hợp lệ). */

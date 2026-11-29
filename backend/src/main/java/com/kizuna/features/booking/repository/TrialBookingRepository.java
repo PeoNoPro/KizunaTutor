@@ -104,7 +104,7 @@ public interface TrialBookingRepository extends JpaRepository<TrialBooking, UUID
                            JOIN class_schedules cs2 ON cs2.schedule_id = ch.schedule_id
                            WHERE cs2.space_id = ls.space_id), CAST(:date AS date))) AS horizon
                 FROM learning_spaces ls
-                WHERE ls.status IN ('ACTIVE', 'PAUSED')
+                WHERE ls.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM')
                   AND (ls.tutor_id = :tutorId OR ls.learner_id = :learnerId)
                   AND :dayOfWeek BETWEEN 1 AND 7
             ),
@@ -204,7 +204,7 @@ public interface TrialBookingRepository extends JpaRepository<TrialBooking, UUID
                   -- Ca chưa có giờ kết thúc (độ dài chốt khi tạo lớp FE-06) tính 30 phút đầu
                   AND COALESCE(sl.end_time, sl.start_time + INTERVAL '30 minutes') > :startTime
                   AND (EXISTS (SELECT 1 FROM learning_spaces ls WHERE ls.tutor_id = cr.tutor_id
-                               AND ls.learner_id = cr.learner_id AND ls.status IN ('ACTIVE', 'PAUSED'))
+                               AND ls.learner_id = cr.learner_id AND ls.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM'))
                        OR NOT EXISTS (SELECT 1 FROM learning_spaces ls WHERE ls.tutor_id = cr.tutor_id
                                       AND ls.learner_id = cr.learner_id))
             )

@@ -301,17 +301,31 @@ function escapeAttr(text) {
   return String(text || '').replace(/"/g, '&quot;');
 }
 
+function escapeHtml(text) {
+  return String(text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 // =========================================================================
 // 4. TỰ ĐỘNG NẠP ASSETS
 // =========================================================================
 function ensureLearnerLayoutAssets() {
   if (typeof document === 'undefined') return;
 
-  if (!document.querySelector('link[href*="material-symbols"]')) {
+  // Không phân biệt hoa/thường (URL là "Material+Symbols+Outlined"): nếu chèn trùng, CSS Google nạp sau Tailwind
+  // sẽ ép mọi biểu tượng về 24px, đè class text-[20px] làm sidebar học viên to hơn sidebar gia sư
+  if (!document.querySelector('link[href*="material+symbols" i]')) {
     const iconLink = document.createElement('link');
     iconLink.rel = 'stylesheet';
     iconLink.href = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200';
     document.head.appendChild(iconLink);
+  }
+
+  // Sidebar dùng Plus Jakarta Sans như khung gia sư, kể cả trang học viên không tự nạp font này
+  if (!document.querySelector('link[href*="plus+jakarta+sans" i]')) {
+    const fontLink = document.createElement('link');
+    fontLink.rel = 'stylesheet';
+    fontLink.href = 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap';
+    document.head.appendChild(fontLink);
   }
 
   if (!document.querySelector('script[src*="tailwindcss"]') && !window.tailwind) {
@@ -352,11 +366,11 @@ export function getLearnerSidebarHtml(activeKey) {
         return `
           <div class="nav-dropdown-group flex flex-col gap-0.5" data-dropdown-key="${item.key}">
             <button type="button"
-                    class="nav-dropdown-toggle w-full flex items-center justify-between px-3 py-2 rounded-lg text-[13.5px] leading-5 font-semibold transition-colors cursor-pointer select-none text-left ${isGroupOpen ? 'text-[#007bb9] bg-[#f0f4ff]' : 'text-[#3f4850] hover:bg-[#e2e7ff] hover:text-[#131b2e]'}"
+                    class="nav-dropdown-toggle w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-[14px] leading-5 font-medium transition-colors cursor-pointer select-none text-left ${isGroupOpen ? 'text-[#007bb9] bg-[#f0f4ff]' : 'text-[#3f4850] hover:bg-[#e2e7ff] hover:text-[#131b2e]'}"
                     aria-expanded="${isGroupOpen ? 'true' : 'false'}"
                     aria-controls="menu-${item.key}">
-              <span class="flex items-center gap-2.5 truncate">
-                <span class="material-symbols-outlined text-[19px] shrink-0 ${isGroupOpen ? 'text-[#007bb9]' : 'text-[#555f6d]'}">${item.icon}</span>
+              <span class="flex items-center gap-3 truncate">
+                <span class="material-symbols-outlined text-[20px] shrink-0 ${isGroupOpen ? 'text-[#007bb9]' : 'text-[#555f6d]'}">${item.icon}</span>
                 <span class="truncate">${item.title}</span>
               </span>
               <span class="material-symbols-outlined text-[18px] text-[#707881] transition-transform duration-200 shrink-0 ${isGroupOpen ? 'rotate-180' : ''}" data-chevron>expand_more</span>
@@ -393,15 +407,15 @@ export function getLearnerSidebarHtml(activeKey) {
 
   return `
     <aside id="learnerSidebar"
-           class="w-64 bg-[#f8f9ff] border-r border-[#d9e3f6] flex flex-col shrink-0 fixed inset-y-0 left-0 z-40
+           class="w-72 bg-white shadow-[0_1px_8px_rgba(0,0,0,0.04)] flex flex-col shrink-0 fixed inset-y-0 left-0 z-40 font-['Plus_Jakarta_Sans',system-ui,sans-serif]
                   transition-transform duration-200 md:static md:translate-x-0 -translate-x-full"
            aria-label="Thanh điều hướng chính">
       <div class="flex flex-col min-h-0 flex-1">
         <!-- Logo -->
-        <div class="px-6 pt-6 pb-4 flex items-start justify-between">
+        <div class="px-6 pt-6 pb-4 flex items-center justify-between gap-2">
           ${brandLogoHtml({ href: '/home', subtitle: 'Không gian học viên', className: 'min-w-0' })}
-          <div class="flex items-center gap-1">
-            <button type="button" data-notification-bell class="p-1.5 rounded-lg text-[#3f4850] hover:text-[#131b2e] hover:bg-[#eaedff] transition-colors" aria-label="Thông báo"><span class="material-symbols-outlined text-[22px]">notifications</span></button>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" data-notification-bell class="w-10 h-10 p-2 inline-flex items-center justify-center text-[14px] rounded-lg text-[#3f4850] hover:text-[#131b2e] hover:bg-[#eaedff] transition-colors" aria-label="Thông báo"><span class="material-symbols-outlined text-[22px]">notifications</span></button>
             <button type="button" id="btnCloseSidebarMobile" class="md:hidden p-1.5 rounded-lg text-[#707881] hover:text-[#131b2e] hover:bg-[#eaedff] transition-colors" title="Đóng menu" aria-label="Đóng menu">
               <span class="material-symbols-outlined text-[20px]">close</span>
             </button>
@@ -409,7 +423,8 @@ export function getLearnerSidebarHtml(activeKey) {
         </div>
 
         <!-- Danh sách menu -->
-        <nav class="flex-1 px-4 py-2 overflow-y-auto space-y-4">
+        <!-- Vẫn cuộn được khi menu dài nhưng ẩn thanh cuộn, giống sidebar gia sư -->
+        <nav class="flex-1 px-4 py-2 overflow-y-auto space-y-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           ${menuSectionsHtml}
         </nav>
       </div>
@@ -432,20 +447,20 @@ export function getLearnerSidebarHtml(activeKey) {
         </div>
 
         <button type="button" id="btnUserMenuToggle" aria-haspopup="menu" aria-expanded="false"
-                class="w-full flex items-center justify-between p-2 rounded-xl hover:bg-[#eaedff] transition-colors text-left">
-          <div class="flex items-center gap-3 min-w-0">
-            <div class="relative w-10 h-10 rounded-full bg-[#007bb9] flex items-center justify-center text-white font-semibold text-sm shrink-0 overflow-hidden">
-              ${escapeAttr(profile.initials)}
-              ${profile.avatarUrl
-                ? `<img src="${escapeAttr(profile.avatarUrl)}" alt="" class="absolute inset-0 w-full h-full object-cover" onerror="this.remove()">`
-                : ''}
-            </div>
-            <div class="min-w-0">
-              <p class="text-[14px] font-semibold text-[#131b2e] truncate">${escapeAttr(profile.name)}</p>
-              <p class="text-[12px] text-[#707881] truncate">${escapeAttr(profile.roleName)}</p>
-            </div>
-          </div>
-          <span class="material-symbols-outlined text-[20px] text-[#707881] shrink-0" data-user-menu-chevron>unfold_more</span>
+                class="w-full flex items-center gap-3 p-3 text-[14px] rounded-xl bg-[#f2f3ff] hover:bg-[#eaedff] transition-colors text-left">
+          <!-- Cùng thông số thẻ tài khoản sidebar gia sư (components/user-menu/user-menu.js, biến thể sidebar) -->
+          <span class="relative w-10 h-10 shrink-0 rounded-full bg-[#cce5ff] text-[#004b73] flex items-center justify-center text-[12px] leading-4 font-semibold tracking-[0.02em] ring-2 ring-[#006194]/20 overflow-hidden">
+            ${escapeAttr(profile.initials)}
+            ${profile.avatarUrl
+              ? `<img src="${escapeAttr(profile.avatarUrl)}" alt="" class="absolute inset-0 w-full h-full object-cover" onerror="this.remove()">`
+              : ''}
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block text-[14px] leading-tight font-semibold text-[#131b2e] truncate">${escapeAttr(profile.name)}</span>
+            <!-- Dòng chữ xám hiện email (giống mọi sidebar); chưa có email thì hiện vai trò -->
+            <span class="block text-[11px] leading-[14px] font-medium text-[#3f4850] truncate" title="${escapeAttr(profile.email || profile.roleName)}">${escapeHtml(profile.email || profile.roleName)}</span>
+          </span>
+          <span class="material-symbols-outlined text-[18px] text-[#707881] shrink-0" data-user-menu-chevron>expand_less</span>
         </button>
       </div>
     </aside>
@@ -595,7 +610,7 @@ export function injectGlobalLayoutStyles() {
   styleEl.id = 'kizunaGlobalLayoutStyles';
   styleEl.textContent = `
     html {
-      scrollbar-gutter: stable both-edges;
+      scrollbar-gutter: stable; /* chỉ mép phải: both-edges chừa thêm rãnh mép trái, đẩy sidebar lệch 6px */
       box-sizing: border-box;
     }
     *, *::before, *::after {
@@ -610,9 +625,10 @@ export function injectGlobalLayoutStyles() {
     }
 
     #learnerSidebarContainer {
-      width: 270px;
-      min-width: 260px;
-      max-width: 280px;
+      /* = w-72 của sidebar, bằng chiều rộng sidebar gia sư */
+      width: 288px;
+      min-width: 288px;
+      max-width: 288px;
       flex-shrink: 0;
       height: 100vh;
     }

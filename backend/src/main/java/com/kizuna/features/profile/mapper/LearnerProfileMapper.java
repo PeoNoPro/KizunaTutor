@@ -27,6 +27,7 @@ public final class LearnerProfileMapper {
                 learner == null ? null : learner.getTargetLevel(),
                 learner == null ? null : learner.getLearningGoals(),
                 learner == null ? null : learner.getProvince(),
+                learner == null ? null : learner.getWard(),
                 learner == null ? null : learner.getAddress(),
                 user.getCreatedAt(),
                 latest(user.getUpdatedAt(), learner == null ? null : learner.getUpdatedAt()));
@@ -41,6 +42,7 @@ public final class LearnerProfileMapper {
         learner.setTargetLevel(blankToNull(request.targetLevel()));
         learner.setLearningGoals(blankToNull(request.learningGoals()));
         learner.setProvince(blankToNull(request.province()));
+        learner.setWard(blankToNull(request.ward()));
         learner.setAddress(blankToNull(request.address()));
     }
 

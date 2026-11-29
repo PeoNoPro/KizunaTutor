@@ -38,7 +38,8 @@ import {
   ROLE_TUTOR,
   getCurrentRole,
   roleDeniedHtml,
-  clearSessionAndGoToLogin
+  clearSessionAndGoToLogin,
+  formatDeadline
 } from '../../js/classroom-helpers.js';
 import {
   initTutorAssignments,
@@ -268,7 +269,11 @@ function renderClassrooms() {
         <div>Lịch học: ${c.schedules?.length ? escapeHtml(summarizeSchedules(c.schedules)) : '<span class="text-tertiary">Chưa có lịch học</span>'}</div>
         <div>Tài liệu: ${Number(c.materialCount) || 0}</div>
       </dl>
-      ${c.readOnly ? '<p class="font-caption text-caption text-tertiary">Chế độ chỉ xem</p>' : ''}
+      ${c.status === 'PENDING_CONFIRM'
+        ? `<p class="font-caption text-caption text-tertiary">Đang chờ học viên xác nhận lịch, thời lượng và số buổi${c.confirmDeadline ? ` (hạn ${escapeHtml(formatDeadline(c.confirmDeadline))})` : ''}.</p>`
+        : c.status === 'CLOSED' && c.statusNote
+          ? `<p class="font-caption text-caption text-error [overflow-wrap:anywhere]">Lớp đã đóng: ${escapeHtml(c.statusNote)}</p>`
+          : c.readOnly ? '<p class="font-caption text-caption text-tertiary">Chế độ chỉ xem</p>' : ''}
       <button type="button" class="kz-btn kz-btn-primary mt-auto" data-open-space="${escapeHtml(c.spaceId)}">Vào lớp học</button>
     </article>`;
   }).join('');
@@ -293,22 +298,44 @@ function scheduleRowHtml() {
 function refreshScheduleRows() {
   const rows = $('scheduleRows').querySelectorAll('[data-schedule-row]');
   rows.forEach((row) => {
-    row.querySelector('[data-remove-row]').classList.toggle('invisible', rows.length <= 1);
+    row.querySelector('[data-remove-row]').classList.toggle('invisible', rows.length <= 1 || row.dataset.fixed === '1');
   });
   $('addScheduleRowBtn').disabled = rows.length >= MAX_SCHEDULE_SLOTS;
 }
 
-function addScheduleRow() {
+/**
+ * fixed = {dayOfWeek, startTime}: ca học viên đã chọn khi kết nối → khóa thứ + giờ bắt đầu, gia sư chỉ chọn giờ kết thúc.
+ */
+function addScheduleRow(fixed = null) {
   const container = $('scheduleRows');
-  if (container.querySelectorAll('[data-schedule-row]').length >= MAX_SCHEDULE_SLOTS) return;
+  if (!fixed && container.querySelectorAll('[data-schedule-row]').length >= MAX_SCHEDULE_SLOTS) return;
   container.insertAdjacentHTML('beforeend', scheduleRowHtml());
   const row = container.lastElementChild;
-  bindSessionTimeSelects(row.querySelector('[data-field="startTime"]'), row.querySelector('[data-field="endTime"]'));
+  const startEl = row.querySelector('[data-field="startTime"]');
+  bindSessionTimeSelects(startEl, row.querySelector('[data-field="endTime"]'), fixed ? { start: fixed.startTime } : {});
+  if (fixed) {
+    const dayEl = row.querySelector('[data-field="dayOfWeek"]');
+    dayEl.value = String(fixed.dayOfWeek);
+    dayEl.disabled = true;
+    startEl.disabled = true;
+    row.dataset.fixed = '1';
+  }
   row.querySelector('[data-remove-row]').addEventListener('click', () => {
     row.remove();
     refreshScheduleRows();
   });
   refreshScheduleRows();
+}
+
+/** Lịch theo ca học viên đã chọn (nếu có): không thêm / bỏ buổi được; không có thì gia sư tự xếp như cũ. */
+function prefillScheduleRows(slots) {
+  const fixed = Array.isArray(slots) && slots.length > 0;
+  $('scheduleRows').innerHTML = '';
+  if (fixed) slots.forEach((s) => addScheduleRow(s));
+  else addScheduleRow();
+  $('scheduleFixedNote').classList.toggle('hidden', !fixed);
+  $('addScheduleRowBtn').classList.toggle('hidden', fixed);
+  if (fixed) $('scheduleRows').querySelectorAll('[data-remove-row]').forEach((b) => b.classList.add('invisible'));
 }
 
 function collectScheduleRows() {
@@ -340,6 +367,7 @@ function syncCreateMode() {
 /** Chọn học viên → điền sẵn hình thức học + địa điểm theo yêu cầu kết nối học viên đã gửi. */
 function prefillCreateMode() {
   const learner = eligibleLearners.find((l) => String(l.learnerId) === $('learnerSelect').value);
+  prefillScheduleRows(learner?.slots);
   const note = $('createModeNote');
   const mode = learner?.learningMode === 'OFFLINE' ? 'OFFLINE' : 'ONLINE';
   setMode('createMode', mode);
@@ -388,8 +416,7 @@ async function openAddLearner(preselectLearnerId = null) {
   $('courseTotalInput').value = '';
   setFieldError('courseStartError', '');
   setFieldError('courseTotalError', '');
-  $('scheduleRows').innerHTML = '';
-  addScheduleRow();
+  prefillScheduleRows(null);
   eligibleLearners = [];
   setMode('createMode', 'ONLINE');
   $('createLinkInput').value = '';
@@ -457,7 +484,7 @@ async function submitAddLearner(event) {
       learnerId, title: title.trim(), schedules, startDate, totalSessions: Number(totalSessions), ...delivery.payload
     });
     closeModal('addLearnerModal');
-    showToast('Tạo lớp học thành công.');
+    showToast('Đã tạo lớp học. Học viên có 24 giờ để xác nhận lớp.');
     await loadClassrooms();
   } catch (err) {
     const fe = err.fieldErrors || {};
@@ -1372,7 +1399,7 @@ function init() {
   document.querySelectorAll('input[name="createMode"]').forEach((r) => r.addEventListener('change', syncCreateMode));
   $('openAddLearnerBtn').addEventListener('click', () => openAddLearner());
   $('addLearnerForm').addEventListener('submit', submitAddLearner);
-  $('addScheduleRowBtn').addEventListener('click', addScheduleRow);
+  $('addScheduleRowBtn').addEventListener('click', () => addScheduleRow());
   $('openAddScheduleBtn').addEventListener('click', () => openScheduleForm(null));
   $('scheduleForm').addEventListener('submit', submitSchedule);
   $('openRenameBtn').addEventListener('click', openRename);

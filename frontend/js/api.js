@@ -1109,8 +1109,21 @@ API.classrooms = {
    * Gia sư tạo lớp: học viên, tên lớp, lịch hằng tuần, ngày bắt đầu khóa ("yyyy-MM-dd") và tổng số buổi của khóa.
    * Lịch tự sinh cho đủ số buổi rồi dừng.
    */
-  create({ learnerId, title, schedules, startDate, totalSessions }) {
-    return classroomRequest('', { method: 'POST', body: { learnerId, title, schedules, startDate, totalSessions } });
+  create({ learnerId, title, schedules, startDate, totalSessions, learningMode, meetingLink, locationDetails }) {
+    return classroomRequest('', {
+      method: 'POST',
+      body: { learnerId, title, schedules, startDate, totalSessions, learningMode, meetingLink, locationDetails }
+    });
+  },
+
+  /** Học viên đồng ý lớp gia sư vừa tạo (Chờ học viên xác nhận → Đang hoạt động) */
+  confirm(spaceId) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/confirm`, { method: 'PUT' });
+  },
+
+  /** Học viên từ chối lớp gia sư vừa tạo, kèm lý do (bắt buộc) */
+  decline(spaceId, reason) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/decline`, { method: 'PUT', body: { reason } });
   },
 
   /** Gia sư sửa khóa học: tổng số buổi (không nhỏ hơn số buổi đã học), ngày bắt đầu (khi chưa có buổi nào diễn ra) */

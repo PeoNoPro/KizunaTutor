@@ -34,7 +34,7 @@ public interface ConnectionRequestSlotRepository extends JpaRepository<Connectio
                   AND (
                       EXISTS (SELECT 1 FROM learning_spaces ls
                               WHERE ls.tutor_id = cr.tutor_id AND ls.learner_id = cr.learner_id
-                                AND ls.status IN ('ACTIVE', 'PAUSED'))
+                                AND ls.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM'))
                       OR NOT EXISTS (SELECT 1 FROM learning_spaces ls
                                      WHERE ls.tutor_id = cr.tutor_id AND ls.learner_id = cr.learner_id)
                   ))

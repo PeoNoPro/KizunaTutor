@@ -10,7 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 
-class StaffAccountManagementTest extends OperationsIntegrationBase {
+class StaffAccountManagementIntegrationTest extends OperationsIntegrationBase {
     @Test void catalogShowsSixRolesButOnlyThreeAreAssignableAtCreation() throws Exception {
         var roles=data(mvc.perform(get("/api/admin/operations/roles").with(admin())).andExpect(status().isOk()).andReturn());
         assertEquals(6,roles.size());int assignable=0;
@@ -19,14 +19,23 @@ class StaffAccountManagementTest extends OperationsIntegrationBase {
     }
     private final List<UUID> created=new ArrayList<>();
     @org.springframework.beans.factory.annotation.Autowired org.springframework.mail.javamail.JavaMailSender mail;
-    private String emailedPassword(String to) throws Exception {
-        var captor=org.mockito.ArgumentCaptor.forClass(jakarta.mail.internet.MimeMessage.class);
-        org.mockito.Mockito.verify(mail,org.mockito.Mockito.timeout(3000).atLeastOnce()).send(captor.capture());
-        for(var message:captor.getAllValues())if(message.getAllRecipients()[0].toString().equals(to)){
-            var matcher=java.util.regex.Pattern.compile("data-temporary-password>([^<]+)<").matcher(message.getContent().toString());
-            if(matcher.find())return org.springframework.web.util.HtmlUtils.htmlUnescape(matcher.group(1));
+    private String emailedPassword(String to) throws Exception { return emailedPassword(to,null); }
+    /** Mật khẩu trong thư mới nhất gửi tới {@code to}; nếu có {@code previous} thì chờ thư mới hơn với mật khẩu khác. */
+    private String emailedPassword(String to,String previous) throws Exception {
+        // Thư được gửi ở luồng nền và bộ gửi giả dùng chung cho mọi test: chờ đến khi có thư gửi đúng người này.
+        long deadline=System.currentTimeMillis()+5000;
+        while(true){
+            var captor=org.mockito.ArgumentCaptor.forClass(jakarta.mail.internet.MimeMessage.class);
+            org.mockito.Mockito.verify(mail,org.mockito.Mockito.atLeast(0)).send(captor.capture());
+            String latest=null;
+            for(var message:captor.getAllValues())if(message.getAllRecipients()[0].toString().equals(to)){
+                var matcher=java.util.regex.Pattern.compile("data-temporary-password>([^<]+)<").matcher(message.getContent().toString());
+                if(matcher.find())latest=org.springframework.web.util.HtmlUtils.htmlUnescape(matcher.group(1));
+            }
+            if(latest!=null && !latest.equals(previous))return latest;
+            if(System.currentTimeMillis()>deadline)throw new AssertionError("Không có thư gửi tới "+to);
+            Thread.sleep(100);
         }
-        throw new AssertionError("Không có thư gửi tới "+to);
     }
     @BeforeEach void schema() throws Exception {
         jdbc.execute(Files.readString(Path.of("../database/seeds/fe11_operations_schema.sql")));
@@ -82,7 +91,7 @@ class StaffAccountManagementTest extends OperationsIntegrationBase {
         org.mockito.Mockito.clearInvocations(mail);
         mvc.perform(post(path).with(user("ROLE_MANAGER@test.invalid")).with(csrf()).contentType("application/json").content(body(Map.of("expectedUpdatedAt",account.get("updatedAt").asText())))).andExpect(status().isForbidden());
         var updated=data(mvc.perform(post(path).with(admin()).with(csrf()).contentType("application/json").content(body(Map.of("expectedUpdatedAt",account.get("updatedAt").asText())))).andExpect(status().isOk()).andReturn());
-        String second=emailedPassword(account.get("email").asText());assertNotEquals(first,second);
+        String second=emailedPassword(account.get("email").asText(),first);assertNotEquals(first,second);
         String hash=jdbc.queryForObject("SELECT password_hash FROM users WHERE user_id=?",String.class,id);
         assertTrue(new BCryptPasswordEncoder().matches(second,hash));assertFalse(new BCryptPasswordEncoder().matches(first,hash));
         jdbc.update("UPDATE users SET must_change_password=false WHERE user_id=?",id);

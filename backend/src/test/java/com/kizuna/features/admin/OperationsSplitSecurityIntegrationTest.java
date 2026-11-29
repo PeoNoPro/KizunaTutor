@@ -2,7 +2,7 @@ package com.kizuna.features.admin;
 import org.junit.jupiter.api.Test;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-class OperationsSplitSecurityTest extends OperationsIntegrationBase {
+class OperationsSplitSecurityIntegrationTest extends OperationsIntegrationBase {
     @Test void credentialedCorsIsLimitedToFrontendOrigin() throws Exception {
         mvc.perform(options("/api/admin/operations/booking-policy").header("Origin","http://localhost:3000")
             .header("Access-Control-Request-Method","PUT").header("Access-Control-Request-Headers","content-type,x-csrf-token"))

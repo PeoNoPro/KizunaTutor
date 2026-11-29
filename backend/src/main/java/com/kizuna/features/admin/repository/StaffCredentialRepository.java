@@ -22,8 +22,13 @@ public class StaffCredentialRepository {
         var rows=(List<Object[]>)em.createNativeQuery("SELECT u.user_id,u.email,u.full_name FROM staff_credential_emails e JOIN users u ON u.user_id=e.user_id WHERE e.user_id=:user AND e.status='PENDING'"+DELIVERABLE+" FOR UPDATE OF e").setParameter("user",user).getResultList();
         return rows.stream().findFirst().map(r->new Recipient((UUID)r[0],(String)r[1],(String)r[2]));
     }
+    /** Cấp mật khẩu mới (chỉ dùng khi tiếp tục thư sau khởi động lại, lúc mật khẩu cũ trong bộ nhớ đã mất). */
     public void issue(UUID user,String hash,OffsetDateTime now) {
         em.createNativeQuery("UPDATE users SET password_hash=:hash WHERE user_id=:user").setParameter("hash",hash).setParameter("user",user).executeUpdate();
+        attempt(user,now);
+    }
+    /** Ghi nhận một lần gửi; không chạm bảng users. */
+    public void attempt(UUID user,OffsetDateTime now) {
         em.createNativeQuery("UPDATE staff_credential_emails SET attempts=attempts+1,updated_at=:now WHERE user_id=:user").setParameter("now",now).setParameter("user",user).executeUpdate();
     }
     public void finish(UUID user,String status,OffsetDateTime now) {

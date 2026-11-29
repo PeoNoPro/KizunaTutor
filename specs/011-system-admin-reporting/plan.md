@@ -1,5 +1,11 @@
 # Implementation Plan: FE-11 — System Administration & Operational Reporting
 
+> **Rà soát 2026-11-22 (đối chiếu mã)**: Quy ước nhãn: **[HẾT HIỆU LỰC]** = chức năng đã xóa/bỏ, không dùng làm tiêu chí; **[LỊCH SỬ]** = giữ để truy vết; **[CHƯA CÓ MÃ]** = còn là yêu cầu nhưng chưa triển khai. Thứ tự ưu tiên: bảng "Hiệu lực hiện hành" trong `spec.md` rồi các mục mới nhất. Không chạy DB hoặc migration trong lượt rà này.
+> - Bước 2 của kế hoạch hiện hành (thông tin nền tảng, API công khai, footer) **chưa có mã**; bước 5 (tự nhận/trả lại sự cố) **hết hiệu lực** vì sự cố đã xóa 2026-11-16; bước 3 (giới hạn đính kèm) và bước 6 (email bền vững, chặn đổi mật khẩu lần đầu) **đã có mã**; bước 7 chỉ xác minh được phần bỏ hoàn tiền.
+> - Phạm vi thêm sau đó (FR-030–034: quản lý người dùng, AI, email gửi thư, kho đám mây) chưa có mục kế hoạch riêng; xem `spec.md`.
+> - Tích hợp booking với cấu hình FE-11 (FR-004) **chưa làm**: `TrialBookingServiceImpl` chưa gọi `BookingPolicySnapshotProvider`.
+
+
 **Branch**: `huyendtt` thực tế; feature context `011-system-admin-reporting` do setup-plan trả về | **Date**: 2026-10-30 | **Spec**: [spec.md](spec.md)
 
 **Input**: `specs/011-system-admin-reporting/spec.md`, 18 FR, 7 SC, 5 câu trả lời đã xác nhận.
@@ -12,14 +18,14 @@
 
 1. Rà consumer cấu hình và schema hiện tại; giữ thay đổi chưa commit của người dùng, không chạy migration/DB trong lượt chỉnh tài liệu.
 2. Bổ sung thông tin nền tảng: tên hiển thị/email/số hỗ trợ; API Admin, API công khai chỉ chứa trường được phép, form xác nhận/lý do/version, lịch sử nguyên tử. Tích hợp các vị trí thông tin chung/footer hiện có; không tạo trang mới chỉ để dùng cấu hình. Dữ liệu ban đầu do nhóm cung cấp, không seed liên hệ giả.
-3. Giữ giới hạn đính kèm hỗ trợ 1–10 MB (1 MB = 1.048.576 byte); cùng nguồn cho UI/backend. Chưa mở ảnh đại diện/tài liệu hồ sơ khi thiếu upload API. Không làm mất tệp cũ.
+3. Giữ giới hạn đính kèm hỗ trợ 1–10 MB (1 MB = 1.000.000 byte); cùng nguồn cho UI/backend. Chưa mở ảnh đại diện/tài liệu hồ sơ khi thiếu upload API. Không làm mất tệp cũ.
 4. **Hoãn banner bảo trì cho tới khi người dùng tải code mới**, sau đó rà tích hợp trước khi làm; chưa thêm API/schema/banner trong đợt này.
 5. Bỏ phân công/phân công lại sự cố, giữ tự nhận và trả lại danh sách chờ theo FR-027; event cũ giữ nguyên. Kiểm tranh chấp nhận phiếu và quyền người phụ trách.
 6. Đồng bộ email bền vững, chặn mật khẩu lần đầu trong API FE-11 và căn cứ bổ nhiệm Manager; chưa đổi API feature khác thay FE-01.
 7. Báo cáo học thử offline theo dữ liệu thật, mua gói không có chỉ số hoàn tiền; chỉnh gói thuộc feature khác. Kiểm bàn giao công việc chờ hợp đồng liên feature.
 8. Kiểm theo T077–T084, ghi bằng chứng mới tách khỏi nghiệm thu lịch sử. Khi chưa chạy giữ trạng thái chưa kiểm chứng. Không xóa cấu hình học thử cũ hoặc bộ đo sức khỏe trước khi rà phụ thuộc.
 
-### Điều chỉnh phạm vi theo người dùng — 2026-11-03
+### [LỊCH SỬ] Điều chỉnh phạm vi theo người dùng — 2026-11-03
 
 Áp dụng Clarifications 2026-11-03 trong spec.md trước mô tả lịch sử bên dưới. Lượt này chỉ chỉnh tài liệu, không sửa ứng dụng/schema hoặc chạy database.
 

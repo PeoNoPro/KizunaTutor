@@ -8,7 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.junit.jupiter.api.Assertions.*;
-class OperationsAuditLogTest extends OperationsIntegrationBase {
+class OperationsAuditLogIntegrationTest extends OperationsIntegrationBase {
     static final String LOG="/api/admin/operations/audit-log";
     @BeforeEach void schema() throws Exception { jdbc.execute(Files.readString(Path.of("../database/seeds/fe11_operations_schema.sql"))); }
     JsonNode read(String query) throws Exception { return data(mvc.perform(get(LOG+query).with(admin())).andExpect(status().isOk()).andReturn()); }

@@ -8,7 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 
-class ManagementReportProfileTest extends OperationsIntegrationBase {
+class ManagementReportProfileIntegrationTest extends OperationsIntegrationBase {
     private final List<UUID> connections=new ArrayList<>(),bookings=new ArrayList<>();
     private final LocalDate day=LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).minusDays(2);
     @BeforeEach void reportSchema(){

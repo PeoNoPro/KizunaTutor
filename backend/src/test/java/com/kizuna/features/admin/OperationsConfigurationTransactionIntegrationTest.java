@@ -7,7 +7,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.*;
 import java.util.concurrent.*;
-class OperationsConfigurationTransactionTest extends OperationsIntegrationBase {
+class OperationsConfigurationTransactionIntegrationTest extends OperationsIntegrationBase {
     String body(long version,String reason) {return "{\"expectedVersion\":"+version+",\"durationMinutes\":60,\"minAdvanceHours\":24,\"reason\":\""+reason+"\"}";}
     @Test void auditFailureRollsBackRevisionStateAndLegacyValues() throws Exception {
         var before=data(mvc.perform(get("/api/admin/operations/booking-policy").with(admin())).andReturn());

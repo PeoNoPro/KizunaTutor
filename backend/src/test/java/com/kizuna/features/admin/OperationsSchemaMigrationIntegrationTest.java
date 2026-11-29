@@ -6,7 +6,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Consolidated SQL works on a fresh feature schema and preserves existing data when reapplied. */
-class OperationsSchemaMigrationTest {
+class OperationsSchemaMigrationIntegrationTest {
  private String sql()throws Exception{return OperationsTestEnvironment.fe11Schema().replace("BEGIN;","").replace("COMMIT;","");}
  private void core(Connection c,String schema)throws Exception{
   c.createStatement().execute("CREATE SCHEMA "+schema+";SET LOCAL search_path TO "+schema+",public;"+

@@ -12,7 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 
-class StaffImportTest extends OperationsIntegrationBase {
+class StaffImportIntegrationTest extends OperationsIntegrationBase {
     private static final String BASE="/api/admin/operations/staff/import";
     @org.springframework.beans.factory.annotation.Autowired org.springframework.mail.javamail.JavaMailSender mail;
     private static final String ACADEMIC="Cán bộ học vụ",SERVICE="Chăm sóc khách hàng";

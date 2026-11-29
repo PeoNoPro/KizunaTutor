@@ -4,7 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import org.springframework.http.MediaType;
-class OperationsAuthorizationTest extends OperationsIntegrationBase {
+class OperationsAuthorizationIntegrationTest extends OperationsIntegrationBase {
     @Test void rolesAndCurrentAccountAreEnforced() throws Exception {
         mvc.perform(get("/api/admin/operations/dashboard/accounts")).andExpect(status().isUnauthorized());
         for(String role:new String[]{"LEARNER","TUTOR","MANAGER","CS_STAFF","ACADEMIC_OFFICER"}) {

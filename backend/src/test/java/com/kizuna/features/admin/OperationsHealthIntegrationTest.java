@@ -8,7 +8,7 @@ import java.time.*;
 import java.util.*;
 import static org.mockito.Mockito.*;
 import static org.junit.jupiter.api.Assertions.*;
-class OperationsHealthTest {
+class OperationsHealthIntegrationTest {
     @Test void probesRealSourceAndDoesNotRefreshTimestampOnRead() {
         var jdbc=mock(JdbcTemplate.class); var actors=mock(OperationsActorResolver.class);
         var clock=mock(Clock.class); when(clock.getZone()).thenReturn(ZoneOffset.UTC);

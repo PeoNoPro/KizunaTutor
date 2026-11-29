@@ -33,6 +33,8 @@ class StaffAccountServiceCreateTest {
     private final OperationsActorResolver actors = mock(OperationsActorResolver.class);
     private final OperationsCommandExecutor locks = mock(OperationsCommandExecutor.class);
     private final StaffCredentialService credentials = mock(StaffCredentialService.class);
+    /** Mật khẩu tạm sinh sẵn trước khi lưu; hash được ghi cùng lúc với tài khoản. */
+    private static final StaffCredentialService.Issued ISSUED = new StaffCredentialService.Issued("TamThoi@2026", "$2a$10$hashcuamatkhautam");
     private final StaffCredentialRepository emails = mock(StaffCredentialRepository.class);
     private final StaffAccountService service = new StaffAccountService(staff, actors, locks, credentials, emails,
             Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
@@ -42,6 +44,7 @@ class StaffAccountServiceCreateTest {
     void setUp() {
         when(actors.requireAdmin()).thenReturn(new OperationsActor(ADMIN, "ROLE_ADMIN", "Admin", "admin@kizuna.vn", false));
         when(staff.emailExists(anyString(), any())).thenReturn(false);
+        when(credentials.prepare()).thenReturn(ISSUED);
         when(staff.activeRole(ROLE_CS)).thenReturn("ROLE_CS_STAFF");
         when(staff.activeRole(ROLE_ACADEMIC)).thenReturn("ROLE_ACADEMIC_OFFICER");
         when(staff.activeRole(ROLE_MANAGER)).thenReturn("ROLE_MANAGER");
@@ -62,31 +65,31 @@ class StaffAccountServiceCreateTest {
 
     private void nothingSaved() {
         verify(staff, never()).create(any(), any(), any(), any(), anyInt(), any(), any());
-        verify(credentials, never()).enqueue(any(), any(), any());
+        verify(credentials, never()).enqueue(any(), any(), any(), any());
     }
 
     // ---------- Thành công (N) ----------
 
-    @Test @DisplayName("UTCID01: CS Staff, dữ liệu hợp lệ, có SĐT -> tạo tài khoản, ghi nhật ký, xếp email mật khẩu tạm")
+    @Test @DisplayName("UTCID01: CS Staff, valid data with phone -> account created, audit logged, temporary-password email queued")
     void utcid01_createCsStaff() {
         var result = service.create(req("Nguyễn Minh Anh", "nhanvien.test01@example.com", "0901000001", ROLE_CS, null));
 
         verify(staff).create(any(), eq("Nguyễn Minh Anh"), eq("nhanvien.test01@example.com"), eq("0901000001"), eq(ROLE_CS),
-                eq(StaffCredentialService.UNUSABLE_HASH), eq(NOW));
+                eq(ISSUED.hash()), eq(NOW));
         verify(staff).audit(eq(ADMIN), any(), eq("CREATE"), eq("Tạo tài khoản nhân viên"), eq(NOW));
-        verify(credentials).enqueue(any(), eq(ADMIN), eq(NOW));
+        verify(credentials).enqueue(any(), eq(ADMIN), eq(NOW), eq(ISSUED));
         assertEquals("ACTIVE", result.get("status"));
         assertEquals(true, result.get("mustChangePassword"));
     }
 
-    @Test @DisplayName("UTCID02: Cán bộ học vụ, không nhập SĐT -> tạo thành công, SĐT = null")
+    @Test @DisplayName("UTCID02: Academic Officer without phone -> created, phone = null")
     void utcid02_createAcademicWithoutPhone() {
         service.create(req("Đỗ Hải Nam", "nhanvien.test09@example.com", null, ROLE_ACADEMIC, null));
 
         verify(staff).create(any(), eq("Đỗ Hải Nam"), eq("nhanvien.test09@example.com"), isNull(), eq(ROLE_ACADEMIC), any(), any());
     }
 
-    @Test @DisplayName("UTCID03: Email viết hoa + khoảng trắng, họ tên/SĐT có khoảng trắng -> được chuẩn hóa trước khi lưu")
+    @Test @DisplayName("UTCID03: Upper-case email with spaces, name/phone with spaces -> normalized before saving")
     void utcid03_normalizeInput() {
         service.create(req("  Trần Thu Hà  ", "  NhanVien.Test02@Example.COM ", " 0901000002 ", ROLE_CS, null));
 
@@ -94,17 +97,17 @@ class StaffAccountServiceCreateTest {
         verify(staff).create(any(), eq("Trần Thu Hà"), eq("nhanvien.test02@example.com"), eq("0901000002"), eq(ROLE_CS), any(), any());
     }
 
-    @Test @DisplayName("UTCID04: Quản lý có căn cứ bổ nhiệm -> tạo thành công, nhật ký ghi căn cứ")
+    @Test @DisplayName("UTCID04: Manager with appointment reason -> created, audit records the reason")
     void utcid04_createManagerWithReason() {
         service.create(req("Lê Quốc Bảo", "nhanvien.test03@example.com", "0901000003", ROLE_MANAGER, "Quyết định bổ nhiệm số 12/QĐ"));
 
         verify(staff).audit(eq(ADMIN), any(), eq("CREATE"), eq("Tạo tài khoản Quản lý. Căn cứ: Quyết định bổ nhiệm số 12/QĐ"), any());
-        verify(credentials).enqueue(any(), eq(ADMIN), any());
+        verify(credentials).enqueue(any(), eq(ADMIN), any(), eq(ISSUED));
     }
 
     // ---------- Lỗi nghiệp vụ (A) ----------
 
-    @Test @DisplayName("UTCID05: Quản lý nhưng căn cứ bổ nhiệm để trống -> 400")
+    @Test @DisplayName("UTCID05: Manager with empty appointment reason -> 400")
     void utcid05_managerWithoutReason() {
         var ex = fails(req("Lê Quốc Bảo", "nhanvien.test03@example.com", null, ROLE_MANAGER, "   "));
 
@@ -113,7 +116,7 @@ class StaffAccountServiceCreateTest {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID06: Email đã tồn tại (tài khoản đang hoạt động) -> 400 email đã được sử dụng")
+    @Test @DisplayName("UTCID06: Email already used (active account) -> 400 email already in use")
     void utcid06_emailUsed() {
         when(staff.emailExists(eq("cs@kizuna.vn"), any())).thenReturn(true);
         when(staff.lockedStaffEmails(List.of("cs@kizuna.vn"))).thenReturn(Set.of());
@@ -125,7 +128,7 @@ class StaffAccountServiceCreateTest {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID07: Email thuộc nhân viên đang bị khóa -> 400, gợi ý mở lại tài khoản cũ")
+    @Test @DisplayName("UTCID07: Email belongs to a locked staff account -> 400, suggests reactivating the old account")
     void utcid07_emailOfLockedStaff() {
         when(staff.emailExists(eq("locked@kizuna.vn"), any())).thenReturn(true);
         when(staff.lockedStaffEmails(List.of("locked@kizuna.vn"))).thenReturn(Set.of("locked@kizuna.vn"));
@@ -137,7 +140,7 @@ class StaffAccountServiceCreateTest {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID08: Chọn vai trò Quản trị viên -> 400 không cấp quyền Admin")
+    @Test @DisplayName("UTCID08: Admin role selected -> 400 Admin role cannot be granted")
     void utcid08_adminRoleRejected() {
         var ex = fails(req("Hoàng Đức Huy", "nhanvien.test05@example.com", null, ROLE_ADMIN, null));
 
@@ -146,7 +149,7 @@ class StaffAccountServiceCreateTest {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID09: Vai trò ngừng sử dụng / không phải vai trò nội bộ -> 400")
+    @Test @DisplayName("UTCID09: Inactive role / not an internal role -> 400")
     void utcid09_inactiveRole() {
         var ex = fails(req("Hoàng Đức Huy", "nhanvien.test05@example.com", null, ROLE_INACTIVE, null));
 
@@ -155,7 +158,7 @@ class StaffAccountServiceCreateTest {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID10: Người gọi không phải Admin -> 403")
+    @Test @DisplayName("UTCID10: Caller is not Admin -> 403")
     void utcid10_notAdmin() {
         when(actors.requireAdmin()).thenThrow(new BusinessException(403, "Bạn không có quyền sử dụng chức năng này."));
 
@@ -173,26 +176,38 @@ class StaffAccountServiceCreateTest {
         return set;
     }
 
-    @Test @DisplayName("UTCID11: Họ tên trống -> 'Vui lòng nhập họ tên.'")
+    @Test @DisplayName("UTCID11: Empty full name -> 'Vui lòng nhập họ tên.'")
     void utcid11_blankName() {
         assertTrue(errors(req(" ", "a@example.com", null, ROLE_CS, null)).contains("Vui lòng nhập họ tên."));
     }
 
-    @Test @DisplayName("UTCID12: Họ tên 100 ký tự hợp lệ (biên), 101 ký tự bị chặn")
-    void utcid12_nameBoundary() {
+    @Test @DisplayName("UTCID12: Full name exactly 100 characters (upper boundary) -> valid")
+    void utcid12_name100() {
         assertTrue(errors(req("A".repeat(100), "a@example.com", null, ROLE_CS, null)).isEmpty());
+    }
+
+    @Test @DisplayName("UTCID13: Full name 101 characters (over boundary) -> 'Họ tên tối đa 100 ký tự.'")
+    void utcid13_name101() {
         assertTrue(errors(req("A".repeat(101), "a@example.com", null, ROLE_CS, null)).contains("Họ tên tối đa 100 ký tự."));
     }
 
-    @Test @DisplayName("UTCID13: Email sai định dạng -> 'Email chưa hợp lệ.'")
-    void utcid13_invalidEmail() {
+    @Test @DisplayName("UTCID14: Invalid email format -> 'Email chưa hợp lệ.'")
+    void utcid14_invalidEmail() {
         assertTrue(errors(req("Ngô Bảo Châu", "nhanvien.test10", null, ROLE_CS, null)).contains("Email chưa hợp lệ."));
     }
 
-    @Test @DisplayName("UTCID14: SĐT 20 ký tự hợp lệ (biên), 21 ký tự bị chặn; chưa chọn vai trò bị chặn")
-    void utcid14_phoneBoundaryAndMissingRole() {
+    @Test @DisplayName("UTCID15: Phone exactly 20 characters (upper boundary) -> valid")
+    void utcid15_phone20() {
         assertTrue(errors(req("Ngô Bảo Châu", "a@example.com", "0".repeat(20), ROLE_CS, null)).isEmpty());
+    }
+
+    @Test @DisplayName("UTCID16: Phone 21 characters (over boundary) -> 'Số điện thoại tối đa 20 ký tự.'")
+    void utcid16_phone21() {
         assertTrue(errors(req("Ngô Bảo Châu", "a@example.com", "0".repeat(21), ROLE_CS, null)).contains("Số điện thoại tối đa 20 ký tự."));
+    }
+
+    @Test @DisplayName("UTCID17: No role selected -> 'Vui lòng chọn vai trò.'")
+    void utcid17_missingRole() {
         assertTrue(errors(req("Ngô Bảo Châu", "a@example.com", null, null, null)).contains("Vui lòng chọn vai trò."));
     }
 }

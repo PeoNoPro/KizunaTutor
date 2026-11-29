@@ -4,7 +4,7 @@ import org.springframework.http.MediaType;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-class OperationsBookingPolicyContractTest extends OperationsIntegrationBase {
+class OperationsBookingPolicyContractIntegrationTest extends OperationsIntegrationBase {
     @Test void boundariesVersionAndHistory() throws Exception {
         var current=data(mvc.perform(get("/api/admin/operations/booking-policy").with(admin())).andExpect(status().isOk()).andReturn());
         long version=current.get("version").asLong();

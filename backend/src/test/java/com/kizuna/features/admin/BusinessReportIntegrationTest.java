@@ -10,7 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
-class BusinessReportTest extends OperationsIntegrationBase {
+class BusinessReportIntegrationTest extends OperationsIntegrationBase {
     private static final String BASE="/api/admin/operations/reports/business";
     private static final String PERIOD="?startDate=2026-03-10&endDate=2026-03-11";
     private UUID learner() {return UUID.nameUUIDFromBytes("ROLE_LEARNER".getBytes(java.nio.charset.StandardCharsets.UTF_8));}

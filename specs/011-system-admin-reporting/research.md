@@ -1,5 +1,9 @@
 # Research: FE-11
 
+> **Rà soát 2026-11-22**: Quy ước nhãn: **[HẾT HIỆU LỰC]** = chức năng đã xóa/bỏ, không dùng làm tiêu chí; **[LỊCH SỬ]** = giữ để truy vết; **[CHƯA CÓ MÃ]** = còn là yêu cầu nhưng chưa triển khai. Thứ tự ưu tiên: bảng "Hiệu lực hiện hành" trong `spec.md` rồi các mục mới nhất. Không chạy DB hoặc migration trong lượt rà này.
+> Mục 3 (quan sát sức khỏe) hết hiệu lực; mục 4 (sự cố, lịch sử, báo cáo) hết hiệu lực phần sự cố, còn phần báo cáo theo khoảng ngày.
+
+
 ## Quyết định thay thế — 2026-11-05
 
 Áp dụng spec.md FR-023–029 và hợp đồng hiện hành. Cấu hình dùng chung gồm thông tin nền tảng và giới hạn đính kèm hỗ trợ; không chỉnh gói hoặc thêm loại upload chưa có consumer. Bảo trì chờ code mới. Sự cố bỏ phân công/phân công lại, giữ tự nhận/trả lại và event cũ. Học thử offline; không làm hoàn tiền. Các quyết định booking/health/assignment bên dưới được giữ làm lịch sử, không dùng để triển khai trái phạm vi hiện hành. Chưa có bằng chứng triển khai mới trong lượt đồng bộ tài liệu.
@@ -20,7 +24,7 @@ Ngày 2026-10-30. Căn cứ: spec với năm quyết định được chốt, co
 - **Integration gap**: TrialBookingController, TrialBookingServiceImpl và TrialBookingRequest đều là stub. Không tuyên bố US1 hoàn tất chỉ từ kiểm thử evaluator. Khi triển khai phải xác định hoặc bổ sung điểm gọi thật trong luồng tạo booking được dự án cho phép; phần nhận lịch/tutor/ownership/availability nếu chưa có là phụ thuộc của module đặt học thử, phải được ghi blocker trong tasks và validation. Không tự thiết kế thanh toán hoặc toàn bộ đặt lịch trong FE-11 để che phụ thuộc.
 - **Alternatives considered**: Chỉ ghi hai dòng cấu hình không chứng minh FR-004; thay mọi booking cũ vi phạm snapshot. Giao dịch đặt booking và đổi config khóa cùng active revision để xác định thứ tự hiệu lực bằng commit, tránh race theo đồng hồ.
 
-## 3. Quan sát có căn cứ
+## [HẾT HIỆU LỰC] 3. Quan sát có căn cứ
 
 - **Decision**: Không dùng `/api/test/health` hoặc serverStatus hardcode làm bằng chứng sức khỏe. Quan sát ứng dụng là heartbeat của tiến trình đang chạy, DB là query probe qua pool riêng/read-only với timeout, dịch vụ bộ nhớ AI chỉ có probe khi deployment cung cấp hợp đồng health đã kiểm chứng. Nếu thiếu hợp đồng thì UNKNOWN kèm lý do “Chưa có nguồn kiểm tra”, không tự đoán URL hoặc trạng thái khỏe.
 - **Rationale**: TestController hiện trả UP cố định; AdminController gán serverStatus “Đang hoạt động”. AgentMemoryService có cấu hình base-url nhưng chưa xác minh health endpoint. Heartbeat không chứng minh website khả dụng từ Internet; UI phải ghi phạm vi “Tiến trình ứng dụng”.
@@ -28,7 +32,7 @@ Ngày 2026-10-30. Căn cứ: spec với năm quyết định được chốt, co
 - **Rationale**: Có thể trả DB unavailable ngay cả khi DB không phục vụ truy vấn nghiệp vụ. Khi tiến trình web tự chết, chính trang này không thể phục vụ; theo dõi từ bên ngoài không thuộc FE-11 và không được hứa là đã có.
 - **Alternatives considered**: Chỉ kiểm JDBC lúc mỗi request làm treo UI và cạn pool; tổng hợp mọi lỗi thành UP tạo dữ liệu giả. Không cần thêm hệ thống metrics ngoài dự án cho ba nguồn đã nêu.
 
-## 4. Sự cố, lịch sử và báo cáo
+## [HẾT HIỆU LỰC phần sự cố] 4. Sự cố, lịch sử và báo cáo
 
 - **Decision**: Sự cố tạo thủ công, event append-only có seq tăng trong mỗi sự cố, snapshot mức độ/thành phần/phân công/trạng thái tại event. Ticket FE-10 và technical incident độc lập; không tự tạo incident từ probe.
 - **Rationale**: Báo cáo quá khứ không thể tính đúng từ trạng thái hiện tại. Ngày dùng Asia/Ho_Chi_Minh với khoảng nửa mở: đầu ngày start tới đầu ngày sau end; ngày hiện tại chốt tại thời điểm báo cáo. Query state as-of cutoff, không dùng updated_at hiện tại để đoán trạng thái quá khứ.

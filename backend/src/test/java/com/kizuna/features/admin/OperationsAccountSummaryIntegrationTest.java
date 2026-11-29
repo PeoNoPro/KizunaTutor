@@ -6,7 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
-class OperationsAccountSummaryTest extends OperationsIntegrationBase {
+class OperationsAccountSummaryIntegrationTest extends OperationsIntegrationBase {
     @Test void currentAdministratorUsesDatabaseIdentityAndRequiresAdmin() throws Exception {
         mvc.perform(get("/api/admin/operations/me").with(admin())).andExpect(status().isOk())
             .andExpect(jsonPath("$.data.displayName").value("Người kiểm thử 0"))

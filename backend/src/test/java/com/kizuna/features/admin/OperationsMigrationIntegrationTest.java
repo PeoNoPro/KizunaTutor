@@ -7,7 +7,7 @@ import java.sql.Connection;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
-class OperationsMigrationTest {
+class OperationsMigrationIntegrationTest {
     @Test
     void migrationPreservesLegacyAndIsRepeatable() throws Exception {
         var ds = OperationsTestEnvironment.dataSource();

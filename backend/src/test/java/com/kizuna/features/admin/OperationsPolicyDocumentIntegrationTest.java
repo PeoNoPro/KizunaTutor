@@ -5,7 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-class OperationsPolicyDocumentTest extends OperationsIntegrationBase {
+class OperationsPolicyDocumentIntegrationTest extends OperationsIntegrationBase {
     void insert(String state,String from,String to,String version) {
         jdbc.update("INSERT INTO policy_document_versions(document_version_id,document_type,title,version_label,approved_content,publication_state,effective_from,effective_to,source_reference,approved_at) VALUES (?,'terms','Điều khoản kiểm thử',?,'<script>không được thực thi</script>',?,?::timestamptz,?::timestamptz,'test fixture only',now())",UUID.randomUUID(),version,state,from,to);
     }

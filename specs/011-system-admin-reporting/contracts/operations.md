@@ -1,5 +1,12 @@
 # Interface Contracts: FE-11
 
+> **Rà soát 2026-11-22 (đối chiếu mã)**: Quy ước nhãn: **[HẾT HIỆU LỰC]** = chức năng đã xóa/bỏ, không dùng làm tiêu chí; **[LỊCH SỬ]** = giữ để truy vết; **[CHƯA CÓ MÃ]** = còn là yêu cầu nhưng chưa triển khai. Thứ tự ưu tiên: bảng "Hiệu lực hiện hành" trong `spec.md` rồi các mục mới nhất. Không chạy DB hoặc migration trong lượt rà này.
+> - **Chưa có mã**: `GET/PUT /settings/platform-info` và `GET /api/platform-info` (FR-023/024) không tồn tại trong backend.
+> - **Đã xóa (2026-11-16)**: toàn bộ `/incidents/**`, `/reported-incidents/**`, `/reports/incidents`, `/incidents/export`; luồng `/role-changes`, `/promotions`. `GET /health` cũng không còn controller (bộ đo `OperationsHealthCollector` và trang `operations-health` còn sót, trang gọi API không tồn tại).
+> - **Thay thế**: đổi vai trò nay là `PUT /staff/{id}` với `roleId` (Admin).
+> - **Còn hiệu lực, có mã**: `/settings/attachment-limit|mail-sender|ai|cloud-storage|history`, `/booking-policy`, `/staff*`, `/staff/import/*`, `/users*`, `/reports/business/*`, `/management-report`, `/profile`, `/me`, `/audit-log`, `/dashboard/*`, `/api/policies/{type}`.
+
+
 ## Hợp đồng hiện hành — đồng bộ 2026-11-05
 
 Áp dụng FR-023–029/SC-012–014 trong spec.md trước các hợp đồng lịch sử bên dưới. Bổ sung thông tin nền tảng dưới đây là **thiết kế cần triển khai**, không khẳng định endpoint đã tồn tại. Banner bảo trì hoãn đến khi người dùng tải code mới; không thêm API bảo trì trong đợt này.
@@ -12,7 +19,7 @@ Tiền tố quản trị `/api/admin/operations`, Admin ACTIVE, đã đổi mậ
 | `PUT /settings/platform-info` | Body `displayName,supportEmail,supportPhone,expectedVersion,reason`; ràng buộc FR-023/026; lưu cả nhóm và audit trong cùng transaction |
 | `GET /api/platform-info` | Công khai, chỉ trả tên hiển thị/email/số hỗ trợ; không có audit, tác giả, khóa cấu hình hoặc bí mật. Thiếu cấu hình và lỗi nguồn có kết quả phân biệt |
 | `GET /settings/attachment-limit` | Trả giới hạn hiện hành cùng phiên bản |
-| `PUT /settings/attachment-limit` | `maxMegabytes` số nguyên 1–10, `expectedVersion,reason`; 1 MB = 1.048.576 byte |
+| `PUT /settings/attachment-limit` | `maxMegabytes` số nguyên 1–10, `expectedVersion,reason`; 1 MB = 1.000.000 byte (khớp mã và FE-10; mặc định 10 MB = 10.000.000 byte) |
 | `GET /settings/history?page&size` | Lịch sử hai nhóm cấu hình; mặc định 20, tối đa 50; tác giả, thời điểm, lý do, trước/sau; chỉ đọc |
 
 ### Email gửi thư và AI — bổ sung 2026-11-07
@@ -49,7 +56,7 @@ Bộ S3 dùng chung (`CloudStorageConfiguration`, bean `@Primary S3Client`/`S3Pr
 
 Bộ gửi thư dùng chung (`AdminMailConfiguration`, bean `@Primary JavaMailSender`): mọi thư của hệ thống (mật khẩu nhân viên, OTP, xác minh gia sư, thanh toán) gửi bằng tài khoản Admin đã cấu hình; chưa cấu hình thì dùng `spring.mail.*`. Nếu tài khoản Admin không đăng nhập hoặc không kết nối được lúc gửi, thư được gửi lại bằng `spring.mail.*` và ghi cảnh báo vào log máy chủ, để thư của các phân hệ khác không bị chặn.
 
-### Quản lý báo sự cố cho Admin — bổ sung 2026-11-08
+### [HẾT HIỆU LỰC] Quản lý báo sự cố cho Admin — bổ sung 2026-11-08
 
 Lý do: lỗi do người dùng báo đi theo yêu cầu hỗ trợ (FE-10) tới CS rồi Quản lý, nhưng không có đường nào tới Admin, trong khi hệ thống không tự tạo sự cố. Quản lý được **báo** sự cố; nhận và xử lý vẫn chỉ Admin. Không thêm bảng/cột: dùng `technical_incidents.reporter_id` và event `CREATE` hiện có.
 
@@ -68,7 +75,7 @@ Sự cố chỉ có tự nhận và trả lại: `POST /incidents/{id}/release` 
 
 Tạo/nhập tài khoản không nhận `initialPassword`; email được gửi sau lưu qua hàng đợi DB, không lưu mật khẩu rõ. Kết quả gửi là chờ/đã gửi/thất bại, không khẳng định thư đã được đọc. FE-11 chỉ báo cáo mua gói, không sửa gói; không xuất chỉ số hoàn tiền. Các mô tả sức khỏe/cấu hình học thử cũ dưới đây là lịch sử, không yêu cầu triển khai tiếp.
 
-## Cảnh báo chuyển đổi phạm vi — 2026-11-03
+## [LỊCH SỬ] Cảnh báo chuyển đổi phạm vi — 2026-11-03
 
 Clarifications 2026-11-03 trong [spec.md](../spec.md) là yêu cầu mới. Các endpoint/quyền bên dưới mô tả hợp đồng bản đã triển khai, **chưa được chuyển đổi**: không được dùng quyền Admin đổi vai trò cũ làm tiêu chí nghiệm thu mới, cũng không tự mở toàn bộ operations cho Manager.
 
@@ -77,7 +84,7 @@ Clarifications 2026-11-03 trong [spec.md](../spec.md) là yêu cầu mới. Các
 - T072–T073 đã định nghĩa và triển khai hợp đồng xuất Excel sự cố theo FR-021, xem mục bên dưới.
 - Health không còn nằm trong phạm vi Admin sẽ nghiệm thu; không xóa endpoint/code chỉ bằng chỉnh tài liệu này. Chính sách và AI tiếp tục hoãn. Các hợp đồng lịch sử được giữ để đối chiếu tác động khi triển khai.
 
-### Đã triển khai theo phạm vi mới — 2026-11-04
+### [LỊCH SỬ; xuất sự cố đã xóa, account-statistics còn] Đã triển khai theo phạm vi mới — 2026-11-04
 
 Chỉ Admin còn hoạt động; kiểm quyền DB trên mọi request; không đổi schema.
 
@@ -85,7 +92,7 @@ Chỉ Admin còn hoạt động; kiểm quyền DB trên mọi request; không �
 - `GET /api/admin/operations/dashboard/account-statistics?startDate&endDate`: cùng quy tắc kỳ với báo cáo sự cố (mặc định 7 ngày, tối đa 366 ngày). Trả `roles`, `statuses` tại thời điểm truy vấn và `newAccounts` theo từng ngày tạo; không gồm tài khoản đã xóa. 503 khi lỗi nguồn, giao diện không thay bằng 0.
 - Menu/dashboard Admin không còn sức khỏe và không gọi `/health`; endpoint, probe và trang `/pages/operations-health/` được giữ nguyên, chưa xóa.
 
-### Thay đổi phạm vi — 2026-11-05
+### [LỊCH SỬ; phần sự cố/health đã xóa] Thay đổi phạm vi — 2026-11-05
 
 Cần chạy `database/seeds/fe11_operations_schema.sql` trước khi dùng bản này, nếu không danh sách nhân viên và nhật ký sẽ lỗi.
 
@@ -155,7 +162,7 @@ Mọi endpoint quản lý nhân sự dưới `/api/admin/operations` yêu cầu 
 - `GET /roles`: danh mục đủ 6 vai trò từ DB `{roleId,label,active,staffAssignable,accountCount,capabilities}`. Chỉ 4 vai trò nội bộ có staffAssignable=true; learner/tutor hiển thị để tra cứu, không gán trong biểu mẫu nhân viên. Quyền mô tả quyền quản trị thực được backend FE-11 kiểm tra, không hứa quyền của module chưa triển khai.
 - `POST /staff`: `{fullName,email,phone?,roleId,appointmentReason?}`. Tên1..100, email hợp lệ tối đa254, phone<=20; Manager bắt buộc căn cứ bổ nhiệm. Không nhận mật khẩu. Tài khoản mới ACTIVE, `must_change_password=true`; gửi mật khẩu tạm riêng qua hàng đợi email sau khi lưu. Không trả mật khẩu; chỉ gán Manager/Cán bộ học vụ/CS còn hoạt động, không cấp Admin.
 - `PUT /staff/{id}`: `{fullName,email,phone?,roleId?,expectedUpdatedAt,reason}`. `roleId` tùy chọn để đổi vai trò nội bộ (không Admin, không tự đổi). Lý do1..2000, timestamp phải khớp; email người đang thao tác không đổi để giữ phiên hiện tại. Chỉ đổi vai trò qua `roleId` này.
-- `PUT /staff/{id}/role` cũ của Admin đã bỏ. Đổi vai trò chỉ qua hợp đồng `/role-changes` hiện hành; không nhầm với endpoint Manager dưới tiền tố đó.
+- `PUT /staff/{id}/role` cũ đã bỏ. **Hiện hành (2026-11-16)**: đổi vai trò qua `PUT /staff/{id}` với `roleId` (xem trên); hợp đồng `/role-changes` đã bị xóa cùng luồng Manager đề xuất.
 - `PUT /staff/{id}/status`: `{status:ACTIVE|SUSPENDED,expectedUpdatedAt,reason}`. Khóa/mở tài khoản, không khóa chính mình hoặc quản trị viên cuối; trạng thái khác bị từ chối.
 - `POST /staff/{id}/delete` *(bổ sung 2026-11-10)*: `{expectedUpdatedAt,reason}` (lý do 1..2000). Chỉ Admin; xóa mềm (`deleted_at` + `SUSPENDED`), không xóa chính mình và tài khoản Quản trị viên (400), 409 nếu timestamp lệch. Gỡ ca CS từ hôm nay (ghi `REMOVE` vào `support_shift_events`), nhật ký `STATUS` với lý do "Xóa tài khoản: …". Trả `{userId,deleted:true}`. Danh sách `GET /staff` thêm `deletable` (false với chính mình và Quản trị viên).
 - `GET /staff/history?page&size`: lịch sử thao tác với nhãn Việt, tên người thực hiện, tên đối tượng, lý do, thời gian. Không trả JSON audit thô, mật khẩu hoặc hash.
@@ -190,7 +197,7 @@ Không tạo một API đặt booking giả ở FE-11. Điểm tích hợp là T
 
 `GET ?source=CONFIG|STAFF|INCIDENT&actor&fromDate&toDate&page&size`: quản trị viên đang hoạt động; hợp nhất lịch sử cấu hình, nhân sự và sự cố, chỉ đọc. Trả `{items,page,size,totalElements}`; item `{eventId,occurredAt,actorDisplayName,sourceLabel,actionLabel,targetLabel,resultLabel,reason?,incidentId?}`, mới nhất trước. Ngày theo Asia/Ho_Chi_Minh. Không trả mô tả, diễn biến hoặc xác minh sự cố; nội dung đó xem ở chi tiết sự cố. `incidentId` chỉ dùng để mở liên kết, UI không hiển thị. Tham số sai 400; vai trò khác 403.
 
-## Health and reports — `/api/admin/operations`
+## [MỘT PHẦN HẾT HIỆU LỰC: /health, /reports/incidents; tổng quan tài khoản còn] Health and reports — `/api/admin/operations`
 
 ### Bổ sung tổng quan tài khoản theo yêu cầu ngày 2026-11-01
 
@@ -203,7 +210,7 @@ Không tạo một API đặt booking giả ở FE-11. Điểm tích hợp là T
 
 GET health không tự tạo incident hoặc kích hoạt probe từ URL người dùng. Poll 30 giây, data >60 giây stale. Nhấn refresh đọc snapshot, hiển thị lần đo thực tế. Không khẳng định heartbeat ứng dụng đo khả dụng từ Internet. Không thêm báo cáo usage/finance/export hoặc guest/manager access.
 
-## Incidents — `/api/admin/operations/incidents`
+## [HẾT HIỆU LỰC] Incidents — `/api/admin/operations/incidents`
 
 | Method/path | Request | Điều kiện và kết quả |
 | --- | --- | --- |
@@ -236,7 +243,7 @@ Không có tài liệu: danh sách rỗng, chi tiết404; chồng lấn:409 thô
 - `/learner/policies`, `/tutor/policies`, cùng `/{type}`: menu dẫn tới danh mục/chính sách, version/effective date, text escaped. Không editor.
 - Admin theo DESIGN chung/shell hiện có; learner/tutor mục7 DESIGN. Mọi trạng thái/nhãn Việt đúng dấu, không all-caps ngoài từ viết tắt được duyệt; focus/error/keyboard và loading/empty/error riêng; không mock khi nguồn thiếu.
 
-## Bổ sung 2026-11-11 (review PR #21)
+## [điểm đầu về /reported-incidents đã hết hiệu lực] Bổ sung 2026-11-11 (review PR #21)
 
 - `POST /reported-incidents` nhận thêm `supportTicketId` (không bắt buộc); phải là yêu cầu đang/đã chuyển lên cho chính Quản lý đó, sai thì 400. Lưu vào cột `technical_incidents.support_ticket_id`; `GET /reported-incidents?ticket=` lọc theo cột này (không dò chuỗi trong mô tả). Sự cố cũ được điền cột từ mô tả khi chạy SQL.
 - Xóa nhân viên ghi nhật ký hành động `DELETE` ("Xóa tài khoản"), lý do không còn tiền tố. Phiên đăng nhập cũ của người bị xóa bị từ chối ngay ở request kế tiếp vì mỗi request đọc lại `deleted_at`/trạng thái từ DB.

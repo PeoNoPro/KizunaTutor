@@ -222,3 +222,10 @@ Original load/human acceptance tasks T055 and T057 remain open; this dashboard e
 
 - 2026-11-10 — Bàn giao tay khi CS nghỉ (FR-022, theo quyết định người dùng): bỏ tự bàn giao trong `SupportShiftService.dispatch`; thêm `notifyHandoversNeeded` (60 giây) và `SupportTicketNotifier.handoverNeeded`; quyền Manager đọc/`assignment` phiếu cần bàn giao (`SupportTicketAccessPolicy.needsHandover`); `handover=true` cho list/counts; GET `/handover-candidates`; giao diện khung "Bàn giao yêu cầu" và mục sidebar "Cần bàn giao". `SupportShiftWorkflowTest` đã viết lại cho luồng mới nhưng **chưa chạy** (cần DB `*_ticket_test` cục bộ); đã kiểm giao diện bằng trình duyệt với tài khoản Quản lý, chưa bấm bàn giao trên dữ liệu thật.
 - 2026-11-10 — Xếp ca: lượt tự giao sau POST `/shifts` chạy nền; bỏ đoạn mô tả quy tắc trên trang xếp ca.
+
+## Đối chiếu hiện trạng mã (2026-11-22)
+
+- 58 task `[X]`, 2 task mở: **T055** (tải 100 trình duyệt/10 phút, SC-005) và **T057** (nghiệm thu 10 người, SC-001). Cả hai cần môi trường/người thật, **vẫn mở**.
+- Các task nhắc phân công lại / assignment (T027, T028, T030, T032 và phần liên quan) và các mục "2026-11-10" về bàn giao tay/xếp ca là **lịch sử**: đã thay bằng quyết định 2026-11-16 (bỏ phân ca, mọi CS xử lý mọi yêu cầu). Mã tương ứng đã xóa.
+- Mã nằm ở `backend/src/main/java/com/kizuna/features/ticket`; test ở `backend/src/test/java/com/kizuna/features/ticket` (không phải `.../support` như một số task ghi).
+- Bằng chứng chạy lại 2026-11-22: xem `validation.md`.

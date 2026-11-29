@@ -14,7 +14,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
 @SpringJUnitConfig(SupportTicketIntegrationConfig.class) @WebAppConfiguration
-class SupportTicketConcurrencyTest {
+class SupportTicketConcurrencyIntegrationTest {
  @Autowired SupportTicketService service;@Autowired DataSource ds;
  void as(String email){SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(email,null,List.of()));}
  @org.junit.jupiter.api.BeforeEach void prepareActors()throws Exception{

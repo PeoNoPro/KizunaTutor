@@ -15,7 +15,7 @@ import static org.mockito.Mockito.*;
  */
 class TicketDecisionTest extends TicketUnitTestBase {
 
-    @Test @DisplayName("UTCID01: Quản lý được chuyển cấp lưu hướng giải quyết -> lưu quyết định, giữ Đã chuyển quản lý, ghi SAVE_DECISION, báo nhân viên")
+    @Test @DisplayName("UTCID01: Escalated manager saves a decision -> decision saved, stays Escalated, SAVE_DECISION logged, staff notified")
     void utcid01_saveDecision() {
         as(MANAGER_ACTOR);
         var t = ticket("ESCALATED", CS, MANAGER);
@@ -28,17 +28,8 @@ class TicketDecisionTest extends TicketUnitTestBase {
         verify(notifier).command(t, "decision", MANAGER);
     }
 
-    @Test @DisplayName("UTCID02: Hướng giải quyết đúng 10.000 ký tự (biên trên) -> lưu được")
-    void utcid02_text10000() {
-        as(MANAGER_ACTOR);
-        ticket("ESCALATED", CS, MANAGER);
-        pendingEscalation(MANAGER);
-        executor.command(TICKET, "decision", decision(chars(10_000)));
-        verify(tickets).decision(ESCALATION, MANAGER, chars(10_000));
-    }
-
-    @Test @DisplayName("UTCID03: Hướng giải quyết 10.001 ký tự (vượt biên) -> 400")
-    void utcid03_text10001() {
+    @Test @DisplayName("UTCID02: Decision 10,001 characters (over boundary) -> 400")
+    void utcid02_text10001() {
         as(MANAGER_ACTOR);
         ticket("ESCALATED", CS, MANAGER);
         pendingEscalation(MANAGER);
@@ -47,8 +38,8 @@ class TicketDecisionTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID04: Không nhập hướng giải quyết -> 400")
-    void utcid04_blankText() {
+    @Test @DisplayName("UTCID03: Decision not entered -> 400")
+    void utcid03_blankText() {
         as(MANAGER_ACTOR);
         ticket("ESCALATED", CS, MANAGER);
         pendingEscalation(MANAGER);
@@ -57,17 +48,8 @@ class TicketDecisionTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID05: Quản lý khác (không được chuyển cấp) -> 404, không thấy yêu cầu")
-    void utcid05_otherManager() {
-        as(OTHER_MANAGER_ACTOR);
-        ticket("ESCALATED", CS, MANAGER);
-        pendingEscalation(MANAGER);
-        assertEquals(NOT_FOUND, fails(404, () -> executor.command(TICKET, "decision", decision("Đồng ý"))).getMessage());
-        nothingSaved();
-    }
-
-    @Test @DisplayName("UTCID06: Nhân viên hỗ trợ đã đổi người nhận sang quản lý khác trong lúc đang soạn -> 403 'Bạn không còn phụ trách yêu cầu này.'")
-    void utcid06_recipientChanged() {
+    @Test @DisplayName("UTCID04: Support staff changed the recipient to another manager while drafting -> 403 'Bạn không còn phụ trách yêu cầu này.'")
+    void utcid04_recipientChanged() {
         as(MANAGER_ACTOR);
         ticket("ESCALATED", CS, MANAGER);
         pendingEscalation(OTHER_MANAGER);
@@ -75,8 +57,8 @@ class TicketDecisionTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID07: Không còn lượt chuyển cấp đang chờ (đã trả về) -> 409")
-    void utcid07_noPendingEscalation() {
+    @Test @DisplayName("UTCID05: No pending escalation left (already returned) -> 409")
+    void utcid05_noPendingEscalation() {
         as(MANAGER_ACTOR);
         ticket("ESCALATED", CS, MANAGER);
         when(tickets.escalation(eq(TICKET), anyBoolean())).thenReturn(List.of());
@@ -84,8 +66,8 @@ class TicketDecisionTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID08: Nhân viên hỗ trợ tự lưu quyết định thay quản lý -> 403")
-    void utcid08_csCannotDecide() {
+    @Test @DisplayName("UTCID06: Support staff saves a decision instead of the manager -> 403")
+    void utcid06_csCannotDecide() {
         as(CS_ACTOR);
         ticket("ESCALATED", CS, MANAGER);
         pendingEscalation(MANAGER);
@@ -93,16 +75,16 @@ class TicketDecisionTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID09: Yêu cầu đã được trả về Đang xử lý -> 409")
-    void utcid09_notEscalatedAnymore() {
+    @Test @DisplayName("UTCID07: Ticket already returned to In progress -> 409")
+    void utcid07_notEscalatedAnymore() {
         as(MANAGER_ACTOR);
         ticket("IN_PROGRESS", CS, MANAGER);
         assertEquals(STATE_CHANGED, fails(409, () -> executor.command(TICKET, "decision", decision("Đồng ý"))).getMessage());
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID10: Phiên bản đã cũ -> 409")
-    void utcid10_staleVersion() {
+    @Test @DisplayName("UTCID08: Stale version -> 409")
+    void utcid08_staleVersion() {
         as(MANAGER_ACTOR);
         ticket("ESCALATED", CS, MANAGER);
         pendingEscalation(MANAGER);

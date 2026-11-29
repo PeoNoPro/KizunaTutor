@@ -3,7 +3,7 @@ import org.junit.jupiter.api.Test;
 import java.nio.file.*;
 import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
-class SupportTicketParserIsolationTest {
+class SupportTicketParserIsolationIntegrationTest {
  @Test void osCapRejectsNativeMemoryAndTimeoutKillsWorker()throws Exception{
    Path script=Files.createTempFile("ticket-job-test-",".ps1"),output=Files.createTempFile("ticket-job-probe-",".txt");
    try{

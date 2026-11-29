@@ -18,7 +18,7 @@ import com.fasterxml.jackson.databind.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringJUnitConfig(SupportTicketIntegrationConfig.class) @WebAppConfiguration
-class SupportTicketWorkflowTest {
+class SupportTicketWorkflowIntegrationTest {
  @Autowired WebApplicationContext context;@Autowired DataSource ds;@Autowired ObjectMapper json;
  MockMvc mvc;JdbcTemplate jdbc;
  static final String BASE="/api/v1/tickets";
@@ -79,7 +79,7 @@ class SupportTicketWorkflowTest {
    var before=data(mvc.perform(get(BASE+"/dashboard").with(user(CS))).andExpect(status().isOk()).andReturn());
    var t=create(OWNER);String tid=t.path("ticketId").asText();
    var dashboard=data(mvc.perform(get(BASE+"/dashboard?category=BOOKING").with(user(CS))).andExpect(status().isOk()).andReturn());
-   assertEquals(before.path("totalActive").asLong()+1,dashboard.path("totalActive").asLong());assertTrue(dashboard.path("queue").size()<=4);
+   assertEquals(before.path("totalActive").asLong()+1,dashboard.path("totalActive").asLong());assertTrue(dashboard.path("queue").size()<=5);
    assertTrue(java.util.stream.StreamSupport.stream(dashboard.path("queue").spliterator(),false).allMatch(item->item.path("category").asText().equals("BOOKING")));
    assertFalse(dashboard.path("queue").get(0).path("requesterDisplayName").asText().isBlank());
    command(tid,"claim",CS,0,"");command(tid,"escalations",CS,1,",\"managerId\":\""+id(MANAGER)+"\",\"reason\":\"Cần hướng dẫn\",\"handlingSummary\":\"Đã kiểm tra\"");

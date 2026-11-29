@@ -6,7 +6,7 @@ import java.sql.*;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
-class SupportTicketMigrationTest {
+class SupportTicketMigrationIntegrationTest {
     @Test void refusesOrphanAndUnverifiableEscalation()throws Exception{
         for(String invalid:java.util.List.of("INSERT INTO ticket_messages(message_id,ticket_id,sender_id,message_text) VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'Orphan')","INSERT INTO support_tickets(ticket_id,user_id,subject,is_escalated,status) VALUES(gen_random_uuid(),gen_random_uuid(),'Legacy',true,'ESCALATED')")){
             try(var c=SupportTicketTestEnvironment.dataSource().getConnection()){

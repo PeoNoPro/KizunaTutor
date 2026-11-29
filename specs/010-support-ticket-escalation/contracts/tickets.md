@@ -1,5 +1,10 @@
 # Interface Contracts: FE-10
 
+> **Rà soát 2026-11-22**: Quy ước nhãn: **[HẾT HIỆU LỰC]** = đã bỏ/thay thế, không dùng làm tiêu chí; **[LỊCH SỬ]** = giữ để truy vết. Căn cứ ưu tiên: mục "Session 2026-11-16 — Bỏ phân ca" trong `spec.md`. Không chạy DB hoặc migration trong lượt rà này.
+> **Hiện trạng mã (đối chiếu 2026-11-22)**: không còn mã phân ca (`SupportShift*`), không còn endpoint `/shifts`, `/{id}/assignment`, `/handover-candidates`; các lệnh còn lại: `claim|priority|resolve|close`, `escalations` (tạo, `recipient`, `decision`, `return`), `messages`, `notes`, `history`, `counts`, `overview`, `dashboard`. Mọi CS đang hoạt động xử lý được mọi yêu cầu. Bảng `support_shifts`, `support_shift_events` giữ trong DB để đọc lịch sử.
+> - Hai mục cuối (lịch ca, bàn giao khi CS nghỉ) và dòng `/{id}/assignment`, dòng CS "phân công lại" trong UI contract là lịch sử.
+
+
 API base `/api/v1/tickets`. UUID và enum chỉ là dữ liệu giao tiếp nội bộ; UI dùng nhãn tiếng Việt, không render mã thô. Mọi request xác thực bằng cơ chế hiện có và kiểm lại user ACTIVE, chưa deleted, role DB hiện tại. Role admin/academic không tự được quyền ticket.
 
 Implementation alignment: JSON responses use the project's shared `{success,message,data,timestamp}` envelope; response shapes below describe `data`. The split static frontend replaces SSR token injection with authenticated GET `/csrf` returning `{headerName,token}` and GET `/me` returning `{displayName,viewRole,canCreate,canHandle,canDecide}`. Both endpoints use the same four-role/current-account policy. Existing ticket permissions and role routes are unchanged.
@@ -22,7 +27,7 @@ CS dashboard extension requested from Figma 1113:39: GET `/dashboard?category=..
 | GET `/{ticketId}` | Policy theo role. Trả projection tương ứng bên dưới |
 | GET `/{ticketId}/messages?page&size` | Cùng quyền đọc phiếu; trang trao đổi công khai, sequenceNo tăng dần; sentAt chỉ hiển thị. Mỗi mục có senderRoleLabel (vai trò hiện tại của người gửi) và fromRequester; không trả sender ID |
 | GET `/{ticketId}/history?page&size` | Chỉ CS và manager nhận hiện tại; audit nội bộ, không owner |
-| GET `/assignees` | Chỉ CS; danh sách ID/tên CS hoạt động để nhận chuyển phân công |
+| GET `/assignees` | Chỉ CS; danh sách ID/tên CS hoạt động. *(Còn endpoint nhưng không còn chức năng phân công dùng đến, 2026-11-22.)* |
 | GET `/managers` | Chỉ CS; danh sách ID/tên manager hoạt động để chuyển cấp |
 | GET `/related-contexts?type=booking\|membership\|payment&page&size` | Chỉ learner/tutor; trả context thuộc quyền người gửi; payment chỉ thanh toán hội viên |
 | GET `/{ticketId}/related-context` | Người có quyền trên phiếu; projection tối thiểu, không password/bank/raw gateway response |
@@ -38,16 +43,16 @@ allowedActions chỉ phục vụ UI, server vẫn kiểm quyền từng lệnh. 
 
 | POST path | Request | Điều kiện / hiệu ứng |
 | --- | --- | --- |
-| `/` | multipart payload `{subject,category,message,relatedBookingId?,relatedMembershipId?,relatedTransactionId?}`, files lặp 0..5 | Learner/tutor; tạo ticket OPEN, MEDIUM, first message và attachments; 201 + detail/version, Location |
+| `/` | multipart payload `{subject,category,message,relatedBookingId?,relatedMembershipId?,relatedTransactionId?}`, files lặp 0..5 | Learner/tutor; tạo ticket OPEN, ưu tiên ban đầu do hệ thống đặt theo nhóm/buổi học (`SupportTicketPriorityRule`; không còn mặc định MEDIUM), first message và attachments; 201 + detail/version, Location |
 | `/{id}/claim` | `{expectedVersion}` | CS, chưa assignee, OPEN → IN_PROGRESS |
-| `/{id}/assignment` | `{expectedVersion,assigneeId}` | Mọi CS, có assignee, chưa CLOSED; người nhận CS active khác người phụ trách cũ |
-| `/{id}/priority` | `{expectedVersion,priority}` | Assignee, chưa CLOSED |
-| `/{id}/messages` | multipart payload `{expectedVersion,message}`, files 0..5 | Owner/assignee, chưa CLOSED; owner bổ sung RESOLVED → IN_PROGRESS |
-| `/{id}/escalations` | `{expectedVersion,managerId,reason,handlingSummary}` | Assignee, IN_PROGRESS → ESCALATED; không pending khác |
-| `/{id}/escalations/current/recipient` | `{expectedVersion,managerId,reason}` | Assignee, ESCALATED; manager mới active, lý do bắt buộc; revision tăng, bỏ quyết định hiện hành vào lịch sử |
+| [HẾT HIỆU LỰC] `/{id}/assignment` | `{expectedVersion,assigneeId}` | Mọi CS, có assignee, chưa CLOSED; người nhận CS active khác người phụ trách cũ |
+| `/{id}/priority` | `{expectedVersion,priority}` | Mọi CS đang hoạt động, chưa CLOSED *(sửa 2026-11-22; trước ghi "Assignee")* |
+| `/{id}/messages` | multipart payload `{expectedVersion,message}`, files 0..5 | Owner hoặc mọi CS đang hoạt động, chưa CLOSED; owner bổ sung RESOLVED → IN_PROGRESS; CS trả lời phiếu OPEN thì tự nhận xử lý *(sửa 2026-11-22)* |
+| `/{id}/escalations` | `{expectedVersion,managerId,reason,handlingSummary}` | Mọi CS đang hoạt động, IN_PROGRESS → ESCALATED; không pending khác *(sửa 2026-11-22)* |
+| `/{id}/escalations/current/recipient` | `{expectedVersion,managerId,reason}` | Mọi CS đang hoạt động, ESCALATED *(sửa 2026-11-22)*; manager mới active, lý do bắt buộc; revision tăng, bỏ quyết định hiện hành vào lịch sử |
 | `/{id}/escalations/current/decision` | `{expectedVersion,decisionText}` | Current manager, ESCALATED; lưu decision riêng theo recipient revision |
 | `/{id}/escalations/current/return` | `{expectedVersion}` | Current manager, có decision đúng revision; ESCALATED → IN_PROGRESS |
-| `/{id}/resolve` | `{expectedVersion,resolutionText}` | Assignee, IN_PROGRESS; ghi public message kết luận + RESOLVED nguyên tử |
+| `/{id}/resolve` | `{expectedVersion,resolutionText}` | Mọi CS đang hoạt động, IN_PROGRESS *(sửa 2026-11-22)*; ghi public message kết luận + RESOLVED nguyên tử |
 | `/{id}/close` | `{expectedVersion}` | Chỉ owner, RESOLVED → CLOSED |
 
 Mọi mutation trừ create trả 200 với projection chi tiết và version mới; messages có attachment metadata. Không có PATCH/DELETE message, file, audit hoặc ticket; không generic endpoint thay status. Resolve chỉ text; nếu cần tệp kết luận, gửi public message kèm tệp trước, rồi resolve bằng văn bản.
@@ -62,10 +67,10 @@ Tối đa 5 files; mỗi file 1..10.000.000 byte; JPG/JPEG/PNG/PDF với extensi
 
 - Giao diện theo Figma `KizunaTutor · Dashboard` (bộ MỚI) và FRONTEND_RULES. Tab danh sách chỉ gom trạng thái có sẵn: người gửi “Đang theo dõi” (OPEN, IN_PROGRESS, ESCALATED), “Đã giải quyết” (RESOLVED, CLOSED); CS “Cần xử lý” (OPEN, IN_PROGRESS), “Chờ phản hồi” (RESOLVED), “Đã chuyển Quản lý” (ESCALATED), “Đã đóng” (CLOSED); quản lý “Chờ xem xét” (ESCALATED), “Đã phản hồi” (IN_PROGRESS, RESOLVED, CLOSED). Chi tiết vẫn là trang có URL riêng, trình bày theo khung hộp thoại của Figma; chuyển quản lý và ghi nhận kết quả của CS là hộp thoại thật.
 
-- CS/manager detail has two tabs: “Trao đổi với người gửi” (default) and “Xử lý nội bộ”. Ticket acceptance and public replies/resolution stay in the first tab; reassignment, priority, escalation and private decisions stay in the second. History is collapsed initially, loads only on expansion and remains paginated. Requesters have no internal tab or internal history request. Tab changes preserve draft text and support arrow/Home/End keyboard navigation.
+- CS/manager detail has two tabs: “Trao đổi với người gửi” (default) and “Xử lý nội bộ”. Ticket acceptance and public replies/resolution stay in the first tab; priority, escalation and private decisions stay in the second. History is collapsed initially, loads only on expansion and remains paginated. Requesters have no internal tab or internal history request. Tab changes preserve draft text and support arrow/Home/End keyboard navigation.
 
 - GET `/learner/support/tickets`, `/tutor/support/tickets`: danh sách của mình, tạo phiếu, mở chi tiết `/{id}`; xác nhận trước khi đóng, không có nút đóng cho staff.
-- GET `/cs/support/tickets` và `/{id}`: filter, nhận phiếu, phân công lại, trao đổi, ưu tiên, chuyển cấp, giải quyết. Mọi CS có thể phân công lại nhưng các nút ghi khác chỉ assignee.
+- GET `/cs/support/tickets` và `/{id}`: filter, nhận phiếu, trao đổi, ưu tiên, chuyển cấp, giải quyết. Mọi CS đang hoạt động dùng được mọi nút (sửa 2026-11-22; không còn phân công lại).
 - GET `/manager/support/tickets` và `/{id}`: danh sách riêng, chi tiết nội bộ, lưu quyết định, trả kết quả; không phản hồi công khai/đóng thay người gửi.
 - Tái sử dụng fragments theo phân hệ, learner/tutor theo DESIGN mục 7; labels tiếng Việt, không all-caps. Trạng thái loading/empty/error khác nhau; lỗi tệp giữ text nhưng hướng dẫn chọn lại file nếu browser không giữ được.
 - Không tự tạo phiếu mẫu hay dữ liệu dự phòng khi API thất bại. Form được gắn nhãn và lỗi liên kết trường nhập; hỗ trợ bàn phím, focus về thông báo lỗi sau thất bại.
@@ -82,7 +87,7 @@ SC-005: 100 người dùng đồng thời trong 10 phút, 1.000 phiếu có trao
 
 Menu learner và tutor có mục “Yêu cầu hỗ trợ”, dẫn lần lượt tới /learner/support/tickets và /tutor/support/tickets; danh sách cá nhân có nút tạo phiếu. Kiểm thử điều hướng và quyền cả hai vai trò, kể cả truy cập trực tiếp/đổi route.
 
-## Lịch ca nhân viên hỗ trợ và tự giao yêu cầu — bổ sung 2026-11-07
+## [HẾT HIỆU LỰC 2026-11-16] Lịch ca nhân viên hỗ trợ và tự giao yêu cầu — bổ sung 2026-11-07
 
 Nhóm đã thống nhất bổ sung sau cuộc họp. Bảng `support_shifts` khai báo trong `database/seeds/fe10_support_ticket.sql` (`CREATE TABLE IF NOT EXISTS`). Ca cố định theo giờ Asia/Ho_Chi_Minh: `MORNING` 08:00–12:00, `AFTERNOON` 13:00–17:00, `EVENING` 18:00–22:00. Mã ca chỉ dùng nội bộ; giao diện hiện "Ca sáng/chiều/tối".
 
@@ -107,7 +112,7 @@ Quy tắc tự giao (không có endpoint riêng; cập nhật 2026-11-09 theo y�
 - Hết ca vẫn giữ việc đang làm; kết quả Quản lý trả về luôn về người phụ trách cũ, có thể vượt mức 3 yêu cầu. CS bàn giao cho CS khác chỉ được khi người nhận đang trong ca và còn chỗ (409 nếu không); Quản lý bàn giao (FR-022) không bị giới hạn này.
 - POST `/shifts` (2026-11-10): lượt tự giao sau khi xếp ca chạy nền sau commit, không giữ request của Quản lý (trước đây request vượt thời gian chờ của trình duyệt dù ca đã lưu). Trang xếp ca không còn hiện đoạn chữ mô tả quy tắc tự giao.
 
-## Bàn giao khi CS nghỉ — bổ sung 2026-11-10 (FR-022)
+## [HẾT HIỆU LỰC 2026-11-16] Bàn giao khi CS nghỉ — bổ sung 2026-11-10 (FR-022)
 
 Phiếu "cần bàn giao": `assigned_to` khác rỗng, trạng thái `IN_PROGRESS`/`ESCALATED`/`RESOLVED`, và người phụ trách không còn là CS hoạt động (khóa, xóa hoặc đổi vai trò). Hệ thống không tự chuyển.
 
@@ -126,3 +131,31 @@ Thông báo FE-12: tác vụ định kỳ 60 giây tìm phiếu cần bàn giao 
 Giao diện Manager: sidebar "Yêu cầu chuyển lên" có thêm mục con "Cần bàn giao" (`?group=2`) kèm số đếm; danh sách hiện nhãn đỏ "Cần bàn giao". Mở phiếu cần bàn giao tự chuyển sang tab "Xử lý nội bộ" với khung "Bàn giao yêu cầu": người phụ trách cũ (nhãn "Không còn hoạt động"), chọn người nhận dạng thẻ (đang trong ca/ngoài ca, số phiếu đang xử lý trên 3), ghi chú bàn giao tùy chọn, nút "Bàn giao cho …".
 
 GET `/dashboard` (CS) bổ sung `shift: {current,next,activeTickets,maxActive}`; `current`/`next` là `{code,label,start,end,date}` hoặc `null`.
+
+## Bổ sung: endpoint/tham số có trong mã nhưng chưa có trong hợp đồng ban đầu (đối chiếu 2026-11-22)
+
+| Method/path | Ghi chú |
+| --- | --- |
+| GET `/attachment-limit` | Trả `{maxBytes}` cho người đã đăng nhập; giới hạn do Admin cấu hình (FE-11, 1–10 MB, 1 MB = 1.000.000 byte). `maxBytes` mặc định 10.000.000. |
+| GET `/counts` | Số đếm theo bộ lọc `category,priority,assignedTo,q,overdue` cho tab danh sách. |
+| GET `/overview` | Tổng quan số liệu yêu cầu cho Admin/CS (dùng chung `SupportTicketSla`). |
+| GET `/dashboard?category&view&priority` | Ngoài `category`, nhận thêm `view` và `priority`. |
+| GET `/` | Ngoài `status,category,priority,assignedTo`, nhận thêm `q` (tìm kiếm) và `overdue` (chỉ phiếu quá thời hạn phản hồi). |
+| GET/POST `/{id}/notes` | Xem mục "Ghi chú nội bộ" ngay dưới bảng này. |
+
+Thời hạn phản hồi (`SupportTicketSla`, bổ sung 2026-11-12): khẩn cấp 1 giờ, cao 4 giờ, bình thường 8 giờ, thấp 24 giờ; tính từ tin nhắn đầu của người gửi mà nhân viên chưa trả lời; áp cho phiếu OPEN/IN_PROGRESS/ESCALATED.
+
+### Ghi chú nội bộ — `/api/v1/tickets/{id}/notes` (bổ sung 2026-11-12, hợp đồng viết 2026-11-22 từ mã)
+
+Bảng `ticket_internal_notes`, tách hẳn khỏi `ticket_messages` nên không lộ cho người gửi qua danh sách tin nhắn, xem trước, thông báo, email hay tính thời hạn phản hồi.
+
+| Method | Quyền | Request | Kết quả / lỗi |
+| --- | --- | --- | --- |
+| GET | Người đọc được phiếu và không phải người gửi: mọi CS đang hoạt động; Quản lý chỉ khi phiếu đang chuyển cho mình (`escalated_to`) | — | 200 `data` = danh sách, cũ trước mới sau, tối đa 300 ghi chú: `{noteId,note,createdAt,authorId,authorDisplayName,authorRoleLabel}`. Người gửi 403 "Ghi chú nội bộ chỉ dành cho bộ phận xử lý."; phiếu không tồn tại hoặc không có quyền đọc 404 |
+| POST | Như GET; cần CSRF | `{note}` bắt buộc, 1–5.000 ký tự không chỉ khoảng trắng (Unicode code points; ràng buộc DB `btrim` 1–5.000) | 200 `data={items:[...]}` là danh sách ghi chú mới nhất. Phiếu CLOSED → 409 "Yêu cầu đã đóng, không thêm ghi chú được nữa."; người gửi 403; nội dung sai 400 |
+
+Đặc điểm cần biết:
+- POST **không** nhận `expectedVersion`, **không** tăng version phiếu, **không** đổi trạng thái và **không** ghi sự kiện vào lịch sử nội bộ (`ticket_audit_events`).
+- Không có sửa/xóa ghi chú.
+- Ghi chú gắn với phiếu, không gắn với lần chuyển cấp; quyền xem của Quản lý theo `escalated_to` hiện tại (quản lý cũ mất quyền khi đổi người nhận).
+- `authorId` chỉ trả cho nhân viên/quản lý, khác với tin nhắn công khai (không trả ID người gửi).

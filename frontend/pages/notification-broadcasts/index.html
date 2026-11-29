@@ -12,17 +12,17 @@
   <form id="broadcastForm" class="nt-compose" novalidate>
     <section class="nt-card nt-panel" aria-labelledby="composeTitle">
       <h2 id="composeTitle">Nội dung thông báo</h2><p class="nt-muted">Người nhận thấy đúng nội dung này trong ứng dụng và qua email (nếu họ bật).</p>
-      <div class="nt-field"><label for="bcTitle">Tiêu đề</label><input id="bcTitle" name="title" type="text" maxlength="150" autocomplete="off" placeholder="Ví dụ: Bảo trì hệ thống tối 10/11"><span class="nt-count" data-count-for="bcTitle" data-max="150">0/150</span></div>
-      <div class="nt-field"><label for="bcContent">Nội dung</label><textarea id="bcContent" name="content" maxlength="10000" placeholder="Ví dụ: Hệ thống tạm dừng từ 22:00 đến 23:00 để nâng cấp. Bạn vui lòng lưu bài trước thời gian này."></textarea><span class="nt-count" data-count-for="bcContent" data-max="10000">0/10.000</span></div>
-      <div class="nt-field"><label for="bcType">Nhóm thông báo</label><select id="bcType" name="type"><option value="SYSTEM">Hệ thống</option><option value="TRIAL">Học thử</option><option value="CONNECTION">Kết nối gia sư</option><option value="ASSIGNMENT">Bài tập</option><option value="PAYMENT">Thanh toán</option><option value="TICKET">Hỗ trợ</option></select></div>
+      <div class="nt-field"><label for="bcTitle">Tiêu đề</label><input id="bcTitle" name="title" type="text" maxlength="150" required autocomplete="off" placeholder="Ví dụ: Bảo trì hệ thống tối 10/11"><span class="nt-count" data-count-for="bcTitle" data-max="150">0/150</span></div>
+      <div class="nt-field"><label for="bcContent">Nội dung</label><textarea id="bcContent" name="content" maxlength="10000" required placeholder="Ví dụ: Hệ thống tạm dừng từ 22:00 đến 23:00 để nâng cấp. Bạn vui lòng lưu bài trước thời gian này."></textarea><span class="nt-count" data-count-for="bcContent" data-max="10000">0/10.000</span></div>
+      <div class="nt-field"><label for="bcType">Nhóm thông báo</label><select id="bcType" name="type" required><option value="SYSTEM">Hệ thống</option><option value="TRIAL">Học thử</option><option value="CONNECTION">Kết nối gia sư</option><option value="ASSIGNMENT">Bài tập</option><option value="PAYMENT">Thanh toán</option><option value="TICKET">Hỗ trợ</option></select></div>
     </section>
     <section class="nt-card nt-panel" aria-labelledby="settingsTitle">
       <h2 id="settingsTitle">Người nhận và thời điểm</h2><p class="nt-muted">Chỉ gửi cho tài khoản đang hoạt động.</p>
-      <div class="nt-field"><span class="nt-label">Gửi tới</span><div class="nt-segment">
+      <div class="nt-field"><span class="nt-label" data-required>Gửi tới</span><div class="nt-segment">
         <label class="nt-option"><input type="radio" name="targetMode" value="ROLES" checked><span><strong>Theo vai trò</strong><small>Chọn nhóm người nhận bên dưới</small></span></label>
         <label class="nt-option danger"><input type="radio" name="targetMode" value="ALL"><span><strong>Khẩn, toàn hệ thống</strong><small>Mọi tài khoản, gửi ngay</small></span></label>
       </div></div>
-      <div class="nt-field"><span class="nt-label" id="bcRolesLabel">Vai trò nhận</span><div class="nt-chips" id="bcRoles" role="group" aria-labelledby="bcRolesLabel">
+      <div class="nt-field"><span class="nt-label" id="bcRolesLabel" data-required>Vai trò nhận</span><div class="nt-chips" id="bcRoles" role="group" aria-labelledby="bcRolesLabel">
         <label class="nt-chip-toggle"><input type="checkbox" name="roles" value="ROLE_LEARNER">Học viên</label>
         <label class="nt-chip-toggle"><input type="checkbox" name="roles" value="ROLE_TUTOR">Gia sư</label>
         <label class="nt-chip-toggle"><input type="checkbox" name="roles" value="ROLE_ACADEMIC_OFFICER">Cán bộ học vụ</label>
@@ -30,11 +30,11 @@
         <label class="nt-chip-toggle"><input type="checkbox" name="roles" value="ROLE_MANAGER">Quản lý</label>
         <label class="nt-chip-toggle"><input type="checkbox" name="roles" value="ROLE_ADMIN">Quản trị viên</label>
       </div></div>
-      <div class="nt-field"><span class="nt-label" id="bcChannelsLabel">Kênh gửi</span><div class="nt-chips" role="group" aria-labelledby="bcChannelsLabel">
+      <div class="nt-field"><span class="nt-label" id="bcChannelsLabel" data-required>Kênh gửi</span><div class="nt-chips" role="group" aria-labelledby="bcChannelsLabel">
         <label class="nt-chip-toggle"><input type="checkbox" name="channels" value="IN_APP" checked>Trong ứng dụng</label>
         <label class="nt-chip-toggle"><input type="checkbox" name="channels" value="EMAIL">Email</label>
       </div><small class="nt-muted">Email chỉ gửi cho người đã bật nhận email ở nhóm này.</small></div>
-      <div class="nt-field" id="bcTiming"><span class="nt-label" id="bcTimingLabel">Thời điểm gửi</span><div class="nt-chips" id="bcTimingChips" role="radiogroup" aria-labelledby="bcTimingLabel">
+      <div class="nt-field" id="bcTiming"><span class="nt-label" id="bcTimingLabel" data-required>Thời điểm gửi</span><div class="nt-chips" id="bcTimingChips" role="radiogroup" aria-labelledby="bcTimingLabel">
         <label class="nt-chip-toggle"><input type="radio" name="timing" value="now" checked>Gửi ngay</label>
         <label class="nt-chip-toggle"><input type="radio" name="timing" value="later">Hẹn giờ</label>
       </div><input id="bcScheduledAt" type="datetime-local" aria-label="Thời điểm hẹn gửi (giờ Việt Nam)" hidden></div>
@@ -44,7 +44,7 @@
     </section>
   </form>
   <div class="nt-history-head"><h2>Lịch sử gửi</h2>
-    <form id="bcFilters" class="nt-history-filters">
+    <form id="bcFilters" class="nt-history-filters" data-date-range="fromDate,toDate">
       <label class="sr-only" for="bcFrom">Từ ngày</label><input id="bcFrom" type="date" name="fromDate" title="Từ ngày">
       <label class="sr-only" for="bcTo">Đến ngày</label><input id="bcTo" type="date" name="toDate" title="Đến ngày">
       <label class="sr-only" for="bcStatus">Trạng thái</label><select id="bcStatus" name="status"><option value="">Mọi trạng thái</option><option value="SCHEDULED">Đã lên lịch</option><option value="SENDING">Đang gửi</option><option value="COMPLETED">Hoàn tất</option><option value="PARTIAL">Hoàn tất một phần</option><option value="FAILED">Thất bại</option><option value="NEEDS_REVIEW">Cần kiểm tra</option><option value="NO_RECIPIENTS">Không có người nhận</option><option value="CANCELLED">Đã hủy</option></select>

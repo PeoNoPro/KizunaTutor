@@ -144,4 +144,33 @@ class NotificationEventPublishTest {
         when(dispatches.insert(any())).thenThrow(new DataAccessResourceFailureException("db"));
         assertDoesNotThrow(() -> publish("Tiêu đề", "Nội dung", PATH, List.of(LEARNER)));
     }
+
+    // ---------- Mặc định bật email cho Học thử / Kết nối gia sư (FR-006) ----------
+
+    @Test @DisplayName("UTCID16: Sự kiện Học thử -> ghi mặc định bật email cho người nhận chưa thiết lập, TRƯỚC khi chốt người nhận")
+    void utcid16_trialSavesEmailDefaultBeforeFreeze() {
+        publish("Có yêu cầu học thử mới", "Nội dung", PATH, List.of(TUTOR));
+        var order = inOrder(dispatches);
+        order.verify(dispatches).saveEmailDefaults(List.of(TUTOR), "TRIAL");
+        order.verify(dispatches).freeze(inserted.get().id(), List.of(TUTOR));
+    }
+
+    @Test @DisplayName("UTCID17: Sự kiện Kết nối gia sư -> cũng ghi mặc định bật email")
+    void utcid17_connectionSavesEmailDefault() {
+        events.publish("connection:x:created", "CONNECTION", "Có yêu cầu kết nối mới", "Nội dung", PATH, List.of(TUTOR));
+        verify(dispatches).saveEmailDefaults(List.of(TUTOR), "CONNECTION");
+    }
+
+    @Test @DisplayName("UTCID18: Nhóm khác (Thanh toán) -> không ghi mặc định, email vẫn tắt nếu chưa thiết lập")
+    void utcid18_otherTypeKeepsEmailOff() {
+        events.publish("payment:x:success", "PAYMENT", "Thanh toán thành công", "Nội dung", PATH, List.of(TUTOR));
+        verify(dispatches, never()).saveEmailDefaults(any(), any());
+    }
+
+    @Test @DisplayName("UTCID19: Sự kiện đã xử lý (trùng mã) -> không ghi gì thêm")
+    void utcid19_duplicateWritesNothing() {
+        when(dispatches.insert(any())).thenReturn(false);
+        publish("Tiêu đề", "Nội dung", PATH, List.of(TUTOR));
+        verify(dispatches, never()).saveEmailDefaults(any(), any());
+    }
 }

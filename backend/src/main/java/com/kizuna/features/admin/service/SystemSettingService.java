@@ -23,7 +23,6 @@ public class SystemSettingService {
     /** CUSTOM: mọi dịch vụ có API theo chuẩn OpenAI (/chat/completions), ví dụ Groq, DeepSeek, OpenRouter, Mistral. */
     public static final List<String> AI_PROVIDERS=List.of("GEMINI","OPENAI","CUSTOM");
     private static final Map<String,String> AI_LABELS=Map.of("GEMINI","Google Gemini","OPENAI","OpenAI (ChatGPT)","CUSTOM","Nhà cung cấp khác (chuẩn OpenAI)");
-    private static final String OPENAI_BASE_URL="https://api.openai.com/v1";
     /** Bằng giới hạn multipart của server; tăng cao hơn phải sửa cấu hình triển khai. */
     public static final int ATTACHMENT_CEILING_MB=10;
     /** Cột before/after của lịch sử cấu hình dài 100 ký tự. */
@@ -37,6 +36,8 @@ public class SystemSettingService {
     @Value("${spring.mail.username:}") private String defaultSender;
     /** Khóa mã hóa API key lưu trong DB; mặc định lấy từ bí mật JWT của server. */
     @Value("${app.settings.secret-key:${app.jwt.secret:}}") private String settingsSecret;
+    /** Mọi lời gọi tới nhà cung cấp AI đi qua AiGateway; lớp này không tự ghép URL hay gọi HTTP. */
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private AiGateway aiGateway=new AiGateway();
 
     /** Nhà cung cấp, model, API key (đã giải mã, chỉ dùng trong server) và địa chỉ API đang dùng cho chấm bài viết. */
     public record AiChoice(String provider,String model,String apiKey,String baseUrl) {
@@ -244,7 +245,7 @@ public class SystemSettingService {
     private String apiKey(String provider) {
         return value(AI_KEY_PREFIX+provider).map(this::decrypt).filter(key->!key.isBlank()).orElse("");
     }
-    private String baseUrl(String provider) {return "OPENAI".equals(provider)?OPENAI_BASE_URL:"CUSTOM".equals(provider)?value(AI_BASE_URL_KEY).orElse(""):"";}
+    private String baseUrl(String provider) {return "OPENAI".equals(provider)?AiGateway.OPENAI_BASE_URL:"CUSTOM".equals(provider)?value(AI_BASE_URL_KEY).orElse(""):"";}
     private AiChoice currentAi() {
         var provider=providerNow();
         if(provider.isEmpty())return new AiChoice("","","","");
@@ -301,25 +302,11 @@ public class SystemSettingService {
         if(key.isBlank())throw new BusinessException(400,"Vui lòng nhập API key của "+AI_LABELS.get(provider)+" để thử.");
         var url="CUSTOM".equals(provider)?(r.baseUrl()==null||r.baseUrl().isBlank()?baseUrl("CUSTOM"):r.baseUrl().trim().replaceAll("/+$","")):baseUrl(provider);
         if("CUSTOM".equals(provider))checkBaseUrl(url);
-        var factory=new org.springframework.http.client.SimpleClientHttpRequestFactory();factory.setConnectTimeout(5000);factory.setReadTimeout(30000);
-        var rest=new org.springframework.web.client.RestTemplate(factory);
-        var headers=new org.springframework.http.HttpHeaders();headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
         var question="Trả lời đúng một câu ngắn bằng tiếng Việt: \"Kết nối thành công\".";
         long started=System.nanoTime();
         try {
-            String reply;
-            var mapper=new com.fasterxml.jackson.databind.ObjectMapper();
-            if("GEMINI".equals(provider)) {
-                headers.set("x-goog-api-key",key);
-                var body=Map.of("contents",List.of(Map.of("parts",List.of(Map.of("text",question)))));
-                var response=rest.postForEntity("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",new org.springframework.http.HttpEntity<>(body,headers),String.class);
-                reply=mapper.readTree(response.getBody()).path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("");
-            } else {
-                headers.setBearerAuth(key);
-                var body=Map.of("model",model,"messages",List.of(Map.of("role","user","content",question)),"max_tokens",500); // model suy luận (gpt-oss, deepseek-r1...) cần chỗ để nghĩ trước khi trả lời
-                var response=rest.postForEntity(url+"/chat/completions",new org.springframework.http.HttpEntity<>(body,headers),String.class);
-                reply=mapper.readTree(response.getBody()).path("choices").path(0).path("message").path("content").asText("");
-            }
+            // max_tokens 500: model suy luận (gpt-oss, deepseek-r1...) cần chỗ để nghĩ trước khi trả lời
+            String reply=aiGateway.ask(new AiGateway.AiRequest(provider,model,key,url,question,500),5000,30000);
             long ms=(System.nanoTime()-started)/1_000_000;
             if(reply.isBlank())return Map.of("ok",false,"message","AI có phản hồi nhưng không có nội dung. Hãy kiểm tra lại tên model.","latencyMs",ms);
             return Map.of("ok",true,"message","Kết nối thành công với "+AI_LABELS.get(provider)+" · "+model+".","reply",reply.length()>200?reply.substring(0,200):reply.trim(),"latencyMs",ms);

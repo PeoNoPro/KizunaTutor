@@ -11,7 +11,8 @@ import static org.mockito.Mockito.*;
 
 /**
  * Unit test FE-12: Xem tùy chọn nhận thông báo - NotificationInboxService.preferences().
- * Luôn trả đủ 6 nhóm theo thứ tự cố định; nhóm chưa thiết lập: bật Trong ứng dụng, tắt Email (FR-006).
+ * Luôn trả đủ 6 nhóm theo thứ tự cố định; nhóm chưa thiết lập: bật Trong ứng dụng; Email bật sẵn cho Học thử và
+ * Kết nối gia sư, tắt các nhóm khác (FR-006).
  */
 class NotificationPreferenceViewTest extends InboxUnitTestBase {
     private static final List<String> ORDER = List.of("SYSTEM", "TRIAL", "CONNECTION", "ASSIGNMENT", "PAYMENT", "TICKET");
@@ -19,7 +20,7 @@ class NotificationPreferenceViewTest extends InboxUnitTestBase {
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> groups(Map<String, Object> view) { return (List<Map<String, Object>>) view.get("groups"); }
 
-    @Test @DisplayName("UTCID01: Chưa thiết lập lần nào -> đủ 6 nhóm, bật Trong ứng dụng, tắt Email, phiên bản 0")
+    @Test @DisplayName("UTCID01: Chưa thiết lập lần nào -> đủ 6 nhóm, bật Trong ứng dụng; Email bật sẵn cho Học thử, Kết nối gia sư, tắt nhóm khác; phiên bản 0")
     void utcid01_defaults() {
         when(inbox.preferences(OWNER)).thenReturn(Map.of());
         when(inbox.preferenceVersion(OWNER)).thenReturn(0L);
@@ -27,7 +28,11 @@ class NotificationPreferenceViewTest extends InboxUnitTestBase {
         var view = service.preferences();
 
         assertEquals(ORDER, groups(view).stream().map(g -> g.get("type")).toList());
-        groups(view).forEach(g -> { assertEquals(true, g.get("inAppEnabled")); assertEquals(false, g.get("emailEnabled")); });
+        var emailOn = Set.of("TRIAL", "CONNECTION");
+        groups(view).forEach(g -> {
+            assertEquals(true, g.get("inAppEnabled"));
+            assertEquals(emailOn.contains(g.get("type")), g.get("emailEnabled"), "emailEnabled của " + g.get("type"));
+        });
         assertEquals(0L, view.get("version"));
     }
 

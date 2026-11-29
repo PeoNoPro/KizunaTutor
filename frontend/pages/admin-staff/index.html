@@ -36,7 +36,7 @@
 <dialog id="importDialog" class="staff-dialog portal-dialog" aria-labelledby="importDialogTitle">
   <form id="importForm"><div class="portal-dialog-head"><h2 id="importDialogTitle">Nhập nhân viên từ Excel</h2><button id="closeImport" class="portal-dialog-close" type="button" aria-label="Đóng biểu mẫu">Đóng</button></div><div class="portal-dialog-body">
     <p class="staff-help">Chỉ nhận tệp .xlsx theo mẫu, tối đa 2 MB và 100 dòng. Vai trò gồm Cán bộ học vụ hoặc Chăm sóc khách hàng. Còn dòng lỗi thì không tạo tài khoản nào. Hệ thống tự tạo mật khẩu tạm và gửi vào email của từng người.</p>
-    <div class="staff-import-file"><button id="downloadTemplate" type="button">Tải tệp mẫu</button><div><label for="importFile">Tệp nhân viên</label><input id="importFile" type="file" accept=".xlsx"></div><button id="checkImport" type="button">Kiểm tra tệp</button></div>
+    <div class="staff-import-file"><button id="downloadTemplate" type="button">Tải tệp mẫu</button><div><label for="importFile">Tệp nhân viên</label><input id="importFile" type="file" accept=".xlsx" required></div><button id="checkImport" type="button">Kiểm tra tệp</button></div>
     <p id="importNotice" class="staff-dialog-notice" role="alert"></p>
     <div id="importPreview" class="table-scroll" hidden></div>
   </div>

@@ -29,10 +29,22 @@ export async function fetchMultipartAPI(path, payload, files = []) {
   return request(path, { method: 'POST', headers: { [csrf.headerName]: csrf.token }, body }, deadline);
 }
 
+/**
+ * FE-12: thông báo gửi kèm token đăng nhập (giống các trang khác) để máy chủ nhận đúng tài khoản đang dùng.
+ * Chỉ dựa vào cookie thì cookie cũ của tài khoản khác (đã bị khóa...) làm trang Thông báo và chuông báo 403, mất khung.
+ */
+const NOTIFICATION_PATH = /^\/v1\/notifications(?:[/?]|$)/;
+function sessionHeaders(path, headers) {
+  if (!NOTIFICATION_PATH.test(path)) return headers;
+  let token = null;
+  try { token = localStorage.getItem('kizuna_token') || localStorage.getItem('token'); } catch (e) { token = null; }
+  return token ? { ...(headers || {}), Authorization: `Bearer ${token}` } : headers;
+}
+
 async function request(path, options, deadline) {
   try {
     const response = await fetch(API_CONFIG.BASE_URL + path, {
-      ...options, credentials: 'include',
+      ...options, headers: sessionHeaders(path, options.headers), credentials: 'include',
       signal: AbortSignal.timeout(Math.max(1, deadline - Date.now()))
     });
     const result = await response.json();

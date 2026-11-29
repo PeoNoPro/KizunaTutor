@@ -32,8 +32,15 @@ public class NotificationInboxService {
         types.put("TICKET", "Hỗ trợ");
         TYPES = Collections.unmodifiableMap(types);
     }
-    /** Chưa thiết lập: bật trong ứng dụng, tắt email (FR-006). */
+    /**
+     * Chưa thiết lập: bật trong ứng dụng; email tắt, trừ nhóm Học thử và Kết nối gia sư bật sẵn vì gia sư phải
+     * phản hồi yêu cầu trong thời hạn (FR-006). Người dùng vẫn tắt được trong Tùy chọn nhận thông báo.
+     */
     public static final boolean DEFAULT_IN_APP = true, DEFAULT_EMAIL = false;
+    /** Nhóm bật email sẵn khi người nhận chưa thiết lập. Dùng chung với câu SQL xếp hàng email. */
+    public static final Set<String> EMAIL_ON_BY_DEFAULT = Set.of("TRIAL", "CONNECTION");
+
+    public static boolean defaultEmail(String type) { return EMAIL_ON_BY_DEFAULT.contains(type) || DEFAULT_EMAIL; }
 
     private final NotificationInboxRepository inbox;
 
@@ -153,7 +160,7 @@ public class NotificationInboxService {
             m.put("type", type);
             m.put("typeLabel", label);
             m.put("inAppEnabled", p == null ? DEFAULT_IN_APP : p.inApp());
-            m.put("emailEnabled", p == null ? DEFAULT_EMAIL : p.email());
+            m.put("emailEnabled", p == null ? defaultEmail(type) : p.email());
             groups.add(m);
         });
         return Map.of("version", inbox.preferenceVersion(user), "groups", groups);

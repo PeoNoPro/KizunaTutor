@@ -4,7 +4,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import java.time.OffsetDateTime;
 import java.util.*;
-/** Hợp nhất các nguồn lịch sử chỉ đọc (cấu hình, nhân sự, lịch ca CS, thông báo, người dùng); chỉ chọn cột đã làm sạch, không lấy nội dung điều tra hay giá trị bí mật. */
+/**
+ * Hợp nhất các nguồn lịch sử chỉ đọc (cấu hình, nhân sự, lịch ca CS, thông báo, người dùng); chỉ chọn cột đã làm sạch, không lấy nội dung điều tra hay giá trị bí mật.
+ * Nhóm "Người dùng": các lần khóa/mở/cấm tài khoản học viên, gia sư ghi trong system_audit_logs
+ * (USER_ACCOUNT_STATUS_CHANGE của trang Quản lý người dùng: fromStatus/toStatus; USER_STATUS_CHANGE của trang hồ sơ: previousStatus/newStatus).
+ * Bảng user_account_moderation_events cũ không còn nơi nào ghi nên không đọc nữa.
+ */
 @Repository @RequiredArgsConstructor
 public class OperationsAuditLogRepository {
     private static final String EVENTS="""
@@ -19,8 +24,12 @@ public class OperationsAuditLogRepository {
         SELECT 'CONFIG',e.event_id,e.occurred_at,e.actor_user_id,a.full_name,'UPDATE',CASE e.setting_key WHEN 'STAFF_MAIL_SENDER_EMAIL' THEN 'Tài khoản email gửi thư hệ thống' WHEN 'AI_PROVIDER_MODEL' THEN 'AI hỗ trợ học tập' ELSE 'Giới hạn tệp đính kèm hỗ trợ' END,e.reason,e.before_value||' → '||e.after_value||CASE WHEN e.setting_key IN ('STAFF_MAIL_SENDER_EMAIL','AI_PROVIDER_MODEL') THEN '' ELSE ' MB' END,NULL,NULL
         FROM system_setting_audit_events e JOIN users a ON a.user_id=e.actor_user_id
         UNION ALL
-        SELECT 'USER',e.event_id,e.occurred_at,e.actor_user_id,a.full_name,e.action,t.full_name,e.reason,NULL,NULL,NULL
-        FROM user_account_moderation_events e JOIN users a ON a.user_id=e.actor_user_id JOIN users t ON t.user_id=e.target_user_id
+        SELECT 'USER',l.log_id,l.created_at,l.actor_user_id,a.full_name,
+               CASE coalesce(l.details->>'toStatus',l.details->>'newStatus') WHEN 'SUSPENDED' THEN 'SUSPEND' WHEN 'ACTIVE' THEN 'REACTIVATE' WHEN 'BANNED' THEN 'BAN' ELSE 'STATUS' END,
+               t.full_name||' ('||t.email||')',l.details->>'reason',
+               coalesce(l.details->>'fromStatus',l.details->>'previousStatus')||'>'||coalesce(l.details->>'toStatus',l.details->>'newStatus'),NULL,NULL
+        FROM system_audit_logs l JOIN users a ON a.user_id=l.actor_user_id JOIN users t ON t.user_id=l.target_id
+        WHERE l.action_type IN ('USER_ACCOUNT_STATUS_CHANGE','USER_STATUS_CHANGE')
         UNION ALL
         SELECT 'NOTIFY',d.dispatch_id,d.created_at,d.creator_id,a.full_name,
                CASE WHEN d.urgent THEN 'URGENT' WHEN d.scheduled_at IS NOT NULL THEN 'SCHEDULE' ELSE 'SEND' END,d.title,NULL,

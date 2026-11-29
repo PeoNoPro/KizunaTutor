@@ -47,12 +47,14 @@ class NotificationDispatchWorkerTest {
 
     // ---------- Thành công (N) ----------
 
-    @Test @DisplayName("UTCID01: Tài khoản hoạt động, đã bật email -> gửi thư, tiêu đề một dòng có tiền tố [KizunaTutor], ghi 'email được nhận gửi'")
+    @Test @DisplayName("UTCID01: Tài khoản hoạt động, đã bật email -> gửi thư có người gửi KizunaTutor, tiêu đề một dòng có tiền tố [KizunaTutor], ghi 'email được nhận gửi'")
     void utcid01_accepted() {
+        worker.senderEmail = "kizunatutor@test.invalid";
         target();
         deliver(1);
         var sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mail).send(sent.capture());
+        assertEquals("KizunaTutor <kizunatutor@test.invalid>", sent.getValue().getFrom());
         assertArrayEquals(new String[]{"learner@test.invalid"}, sent.getValue().getTo());
         assertEquals("[KizunaTutor] Bảo trì hệ thống", sent.getValue().getSubject());
         verify(dispatches).finish(delivery, "EMAIL_ACCEPTED", null, null);

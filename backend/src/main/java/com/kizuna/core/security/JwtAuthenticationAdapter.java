@@ -18,18 +18,24 @@ public class JwtAuthenticationAdapter extends OncePerRequestFilter {
         this.verifier=verifier; this.devLoginEmail=devLoginEmail==null || devLoginEmail.isBlank() ? null : devLoginEmail.trim();
     }
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws ServletException,IOException {
-        if(SecurityContextHolder.getContext().getAuthentication()==null) {
-            String suppliedToken=token(request);
-            var authentication=verifier.verify(suppliedToken);
+        String suppliedToken=token(request);
+        var verified=verifier.verify(suppliedToken);
+        if(verified!=null) {
+            // Token hợp lệ luôn thắng phiên cũ trong session (ví dụ phiên đăng nhập Google còn lưu: tên là mã "sub"
+            // của Google, không phải email → API thông báo/hỗ trợ báo 403 dù đang đăng nhập tài khoản khác bằng token).
+            // Dùng context mới để không ghi đè phiên đã lưu trong session.
+            var context=SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(verified);
+            SecurityContextHolder.setContext(context);
+        } else if(SecurityContextHolder.getContext().getAuthentication()==null) {
             String remote=request.getRemoteAddr();
             boolean loopback="127.0.0.1".equals(remote) || "::1".equals(remote) || "0:0:0:0:0:0:0:1".equals(remote);
-            if(authentication==null && suppliedToken==null && devLoginEmail!=null && loopback
+            if(suppliedToken==null && devLoginEmail!=null && loopback
                     && (request.getRequestURI().startsWith("/api/admin/operations/")
                         || request.getRequestURI().equals("/api/v1/tickets")
                         || request.getRequestURI().startsWith("/api/v1/tickets/"))) {
-                authentication=new UsernamePasswordAuthenticationToken(devLoginEmail,null,List.of());
+                SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(devLoginEmail,null,List.of()));
             }
-            if(authentication!=null) SecurityContextHolder.getContext().setAuthentication(authentication);
         }
         chain.doFilter(request,response);
     }

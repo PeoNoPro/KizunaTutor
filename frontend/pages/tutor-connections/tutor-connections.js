@@ -760,6 +760,26 @@ const DIRECT_ACTION_TEXT = {
   }
 };
 
+/** Thông tin học viên gửi kèm yêu cầu kết nối, hiện trong hộp phản hồi để gia sư đọc đủ trước khi quyết định. */
+function directRequestDetailsHtml(r) {
+  const row = (icon, label, value) => `
+    <div class="flex items-start gap-2 text-on-surface">
+      <span class="material-symbols-outlined text-[18px] text-primary shrink-0">${icon}</span>
+      <span class="min-w-0 [overflow-wrap:anywhere]">${label}: <strong class="font-semibold">${value}</strong></span>
+    </div>`;
+  const mode = r.learningMode === 'OFFLINE'
+    ? `Trực tiếp tại ${escapeHtml(r.locationDetails || 'địa điểm thỏa thuận')}`
+    : 'Trực tuyến (Google Meet)';
+  const contact = [r.partnerPhone, r.partnerEmail].filter(Boolean).map(escapeHtml).join(' · ');
+  return [
+    row(r.learningMode === 'OFFLINE' ? 'pin_drop' : 'laptop_chromebook', 'Hình thức học', mode),
+    r.currentLevel ? row('school', 'Trình độ hiện tại', escapeHtml(r.currentLevel)) : '',
+    r.learningGoals ? row('flag', 'Mục tiêu', escapeHtml(r.learningGoals)) : '',
+    r.initialMessage && r.initialMessage.trim() ? row('chat', 'Lời nhắn', `"${escapeHtml(r.initialMessage)}"`) : '',
+    contact ? row('call', 'Liên hệ', contact) : ''
+  ].join('');
+}
+
 function openDirectRespond(requestId, action) {
   activeDirect = directRequests.find(r => String(r.requestId) === String(requestId));
   if (!activeDirect) return;
@@ -770,6 +790,7 @@ function openDirectRespond(requestId, action) {
   $('directRespondIcon').textContent = t.icon;
   $('directRespondIconWrap').className = `w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${t.iconCls}`;
   $('directRespondLearner').textContent = activeDirect.partnerName || 'Học viên';
+  $('directRespondDetails').innerHTML = directRequestDetailsHtml(activeDirect);
   $('directRespondSlots').innerHTML = (activeDirect.slots || [])
     .map(s => `<li>${escapeHtml(slotText(s))}</li>`).join('')
     + ((activeDirect.sessions || []).length

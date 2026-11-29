@@ -308,7 +308,22 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  let filePath = path.join(__dirname, cleanUrl);
+  // Giải mã đường dẫn (%E1%BB%8B...) để phục vụ được file tên có dấu, vd. ảnh sticker trang đăng nhập
+  let decodedUrl;
+  try {
+    decodedUrl = decodeURIComponent(cleanUrl);
+  } catch {
+    res.writeHead(400);
+    res.end('Bad Request');
+    return;
+  }
+  let filePath = path.join(__dirname, decodedUrl);
+  // Không cho đọc file ngoài thư mục frontend (vd. /../ hoặc %2e%2e)
+  if (filePath !== __dirname && !filePath.startsWith(__dirname + path.sep)) {
+    res.writeHead(403);
+    res.end('Forbidden');
+    return;
+  }
 
   // Xử lý truy cập thư mục -> nạp index.html (thiếu dấu / ở cuối thì chuyển hướng, cùng lý do trên)
   if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {

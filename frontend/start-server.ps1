@@ -1,4 +1,4 @@
-# KizunaTutor - Local Web Server & API Proxy (PowerShell Built-in)
+﻿# KizunaTutor - Local Web Server & API Proxy (PowerShell Built-in)
 # Khong can cai dat Node.js, chay truc tiep bang PowerShell tren moi may Windows
 
 param(
@@ -371,8 +371,18 @@ while ($listener.IsListening) {
             $webRequest = [System.Net.HttpWebRequest]::Create($targetUri)
             $webRequest.Method = $request.HttpMethod
             $webRequest.ContentType = $request.ContentType
+            if ($request.Headers["Accept"]) { $webRequest.Accept = $request.Headers["Accept"] }
             $webRequest.Timeout = 15000
             $webRequest.ReadWriteTimeout = 15000
+
+            $restrictedHeaders = @("accept", "connection", "content-length", "content-type", "date", "expect", "host", "if-modified-since", "range", "referer", "transfer-encoding", "user-agent", "proxy-connection")
+            foreach ($hName in $request.Headers.AllKeys) {
+                if ($hName -and ($restrictedHeaders -notcontains $hName.ToLowerInvariant())) {
+                    try {
+                        $webRequest.Headers.Add($hName, $request.Headers[$hName])
+                    } catch {}
+                }
+            }
 
             try {
                 if ($request.HasEntityBody) {
@@ -385,6 +395,12 @@ while ($listener.IsListening) {
                 $webResponse = $webRequest.GetResponse()
                 $response.StatusCode = [int]$webResponse.StatusCode
                 $response.ContentType = $webResponse.ContentType
+                $setCookies = $webResponse.Headers.GetValues("Set-Cookie")
+                if ($setCookies) {
+                    foreach ($sc in $setCookies) {
+                        $response.Headers.Add("Set-Cookie", $sc)
+                    }
+                }
                 $resStream = $webResponse.GetResponseStream()
                 $resStream.CopyTo($response.OutputStream)
                 $webResponse.Close()

@@ -221,15 +221,23 @@
       <!-- Alert thông báo trong Modal -->
       <div id="otpModalAlertBox" class="hidden mb-4 p-3 rounded-xl text-xs font-semibold"></div>
 
-      <!-- 6 Ô NHẬP MÃ OTP ĐỘC LẬP -->
-      <div class="flex items-center justify-center gap-2 sm:gap-2.5 my-6" id="otpInputsContainer">
-        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="otp-digit-input w-11 h-14 sm:w-12 sm:h-16 text-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl focus:bg-white focus:outline-none focus:border-[#006194] transition" autocomplete="one-time-code">
-        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="otp-digit-input w-11 h-14 sm:w-12 sm:h-16 text-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl focus:bg-white focus:outline-none focus:border-[#006194] transition">
-        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="otp-digit-input w-11 h-14 sm:w-12 sm:h-16 text-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl focus:bg-white focus:outline-none focus:border-[#006194] transition">
-        <span class="text-[#CBD5E1] font-bold">-</span>
-        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="otp-digit-input w-11 h-14 sm:w-12 sm:h-16 text-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl focus:bg-white focus:outline-none focus:border-[#006194] transition">
-        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="otp-digit-input w-11 h-14 sm:w-12 sm:h-16 text-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl focus:bg-white focus:outline-none focus:border-[#006194] transition">
-        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="otp-digit-input w-11 h-14 sm:w-12 sm:h-16 text-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl focus:bg-white focus:outline-none focus:border-[#006194] transition">
+      <!-- 6 Ô NHẬP MÃ OTP (1 INPUT THẬT + 6 Ô HIỂN THỊ) -->
+      <div class="relative flex items-center justify-center gap-2 sm:gap-2.5 my-6" id="otpInputsContainer">
+        <input type="text"
+               id="otpSingleInput"
+               inputmode="numeric"
+               pattern="[0-9]*"
+               maxlength="6"
+               autocomplete="one-time-code"
+               aria-label="Nhập mã xác thực OTP gồm 6 chữ số"
+               class="absolute inset-0 w-full h-full opacity-0 cursor-text z-10">
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
+        <span class="text-[#CBD5E1] font-bold select-none">-</span>
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
       </div>
 
       <!-- Đồng hồ đếm ngược (Countdown Timer 05:00) -->

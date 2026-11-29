@@ -4,9 +4,36 @@
 
 **Created**: 2026-10-29
 
-**Status**: Đã triển khai một phần; báo cáo Manager và xem hồ sơ cá nhân đã bổ sung theo phạm vi mới ngày 2026-11-01. Người dùng yêu cầu để phần AI sau; nghiệm thu toàn tính năng vẫn chưa hoàn tất.
+**Status**: Đã triển khai một phần (xem bảng "Hiệu lực hiện hành" bên dưới); báo cáo Manager và xem hồ sơ cá nhân đã bổ sung theo phạm vi mới ngày 2026-11-01. Người dùng yêu cầu để phần AI sau; nghiệm thu toàn tính năng vẫn chưa hoàn tất.
 
 **Input**: Đọc FE-11 (System Administration & Operational Reporting) trong Report-3_Software Requirement Specification.docx và tạo đặc tả dựa trên phạm vi, use case và quy tắc hiện có.
+
+## Hiệu lực hiện hành của đặc tả (rà soát 2026-11-22)
+
+**Cách đọc tài liệu này**: tài liệu được bồi đắp qua nhiều lần chốt phạm vi. Khi hai mục mâu thuẫn, ưu tiên theo thứ tự: (1) bảng dưới đây, (2) các mục Clarifications mới nhất (2026-11-16, 2026-11-19), (3) phần còn lại. Mọi mục gắn nhãn **[LỊCH SỬ]**, **[THAY THẾ]** hoặc **[HẾT HIỆU LỰC]** được giữ chỉ để truy vết, **không** dùng làm tiêu chí triển khai hay nghiệm thu. Cột "Mã" là đối chiếu với code ngày 2026-11-22 (chưa phải nghiệm thu).
+
+| Yêu cầu | Hiệu lực | Ghi chú | Mã |
+| --- | --- | --- | --- |
+| FR-001, FR-017 (quyền Admin, nhãn tiếng Việt) | Còn hiệu lực | Bỏ phần nói về sự cố/sức khỏe | Có |
+| FR-002–006, SC-001 (cấu hình đặt học thử) | Còn hiệu lực | FR-004 chưa áp dụng được vào booking thật | Có cấu hình; **booking chưa dùng** |
+| FR-007–008, SC-002 (sức khỏe hệ thống) | **[HẾT HIỆU LỰC]** (2026-11-03/05) | API `/health` đã gỡ; còn sót `OperationsHealthCollector` và trang `operations-health` (gọi API không còn), cần quyết định gỡ | Còn mã sót |
+| FR-009 (kỳ báo cáo) | Còn một phần | Chỉ là khoảng ngày dùng chung (`ReportPeriods`) | Có |
+| FR-010–014, SC-003–004 (sự cố kỹ thuật) | **[HẾT HIỆU LỰC]** (2026-11-16, thầy yêu cầu xóa) | Chức năng đã xóa | Đã xóa |
+| FR-015–016, SC-007 (chính sách/điều khoản) | Còn hiệu lực, **hoãn** | Chỉ màn đọc, chờ tài liệu đã duyệt | Có màn đọc |
+| FR-018 | Còn một phần | Chỉ phần cấu hình; phần sự cố hết hiệu lực | Có |
+| FR-019, SC-008 (Manager đổi vai trò / duyệt đề xuất) | **[THAY THẾ]** (2026-11-16) | Nay: Admin đổi vai trò khi sửa nhân viên, Manager không quản lý nhân viên | Có (mới) |
+| FR-020, SC-009 (nhập Excel nhân viên) | Còn hiệu lực | | Có |
+| FR-021, SC-010 (xuất Excel sự cố) | **[HẾT HIỆU LỰC]** | Sự cố đã xóa | Đã xóa |
+| FR-022, SC-011 (tổng quan/thống kê) | Còn hiệu lực | Bỏ khối sự cố và sức khỏe | Có |
+| FR-023–024, SC-012 (thông tin nền tảng) | Còn hiệu lực | **Chưa có mã** | Chưa |
+| FR-025–026, SC-013 | Còn hiệu lực | | Có (chưa nghiệm thu) |
+| FR-027, SC-014 (tự nhận/trả lại sự cố) | **[HẾT HIỆU LỰC]** | Sự cố đã xóa; phần đổi mật khẩu lần đầu của SC-014 thuộc FR-028 | Đã xóa |
+| FR-028 (email tạo tài khoản, đổi mật khẩu lần đầu) | Còn hiệu lực | | Có phần lớn |
+| FR-029 (báo cáo học thử offline, bỏ hoàn tiền) | Còn hiệu lực | Báo cáo học thử offline chưa xác minh | Một phần |
+| FR-030–034, SC-015–016 | Còn hiệu lực (bổ sung 2026-11-19) | Quản lý người dùng, AI, email gửi thư, kho đám mây | Có (chưa nghiệm thu) |
+| Doanh thu và xuất báo cáo (2026-11-05/10) | Còn hiệu lực | Mô tả ở Clarifications, chưa có FR/SC riêng | Có |
+
+**Điểm cần nhóm quyết định**: (1) làm hay hoãn FR-023/024; (2) gỡ phần sức khỏe còn sót (bộ đo và trang `operations-health`); (3) nối booking với cấu hình FE-11 hoặc ghi giới hạn.
 
 ## Clarifications
 
@@ -14,7 +41,7 @@
 
 Theo SRS mục 1.6: Admin không nhập mật khẩu. Khi tạo từng tài khoản hoặc nhập Excel, hệ thống sinh mật khẩu ngẫu nhiên riêng cho từng người và gửi vào email sau khi lưu thành công; tài khoản phải đổi mật khẩu lần đầu. Mật khẩu không xuất hiện trong API, tệp, nhật ký hay log. Admin được cấp lại mật khẩu tạm khi nhân viên chưa đổi mật khẩu lần đầu; mật khẩu cũ mất hiệu lực.
 
-**Sai khác đã biết với SRS:** mục 1.7 ghi Admin đổi vai trò, trong khi phạm vi đã chốt là Manager đề xuất, Admin duyệt.
+**Sai khác đã biết với SRS:** mục 1.7 ghi Admin đổi vai trò. Từ 2026-11-16 phạm vi chốt trở lại **Admin đổi vai trò khi sửa thông tin nhân viên** (luồng Manager đề xuất đã bỏ), nên khớp SRS.
 
 ### Phạm vi hiện hành, người dùng chốt ngày 2026-11-05 — ưu tiên hơn mọi mục bên dưới
 
@@ -51,7 +78,7 @@ Nguồn: thầy hướng dẫn chốt với nhóm.
 - Mục 2026-11-04 và FR-019/SC-008 bên dưới là lịch sử, đã bị thay thế bởi phần này.
 - **Bỏ chức năng sự cố kỹ thuật** (thầy yêu cầu xóa): không còn tạo, nhận xử lý, giải quyết, đóng sự cố, báo sự cố của Quản lý, báo cáo và thống kê sự cố, xuất Excel sự cố. FR-009 và FR-010 chỉ còn nghĩa là khoảng ngày dùng chung cho tổng quan, thống kê và báo cáo doanh thu (`ReportPeriods`). Các bảng `technical_incidents`, `technical_incident_events`, `incident_components` giữ nguyên trong DB, chưa xóa.
 
-### (Lịch sử, đã thay thế) Chốt quyền đổi vai trò ngày 2026-11-04 — ưu tiên hơn mục 2026-11-03 nếu xung đột
+###  (Lịch sử, đã thay thế) Chốt quyền đổi vai trò ngày 2026-11-04 — ưu tiên hơn mục 2026-11-03 nếu xung đột
 
 Nguồn: người dùng chọn phương án "quản lý đề xuất, Admin duyệt" trong hội thoại.
 
@@ -68,7 +95,7 @@ Nguồn: người dùng chọn phương án "quản lý đề xuất, Admin duy�
 
 **Nhập tài khoản Excel (FR-020), người dùng duyệt ngày 2026-11-04:** tệp `.xlsx` tối đa 2 MB và 100 dòng; cột Họ và tên, Email, Vai trò, Số điện thoại (không bắt buộc). Chỉ tạo Cán bộ học vụ và Chăm sóc khách hàng. Còn dòng lỗi thì không tạo tài khoản nào. Email trùng trong tệp hoặc với tài khoản đã có (kể cả đã xóa) là lỗi, không ghi đè. (Mật khẩu: xem mục 2026-11-05.) Xác nhận kiểm tra lại quyền và toàn bộ dữ liệu; dữ liệu đổi sau xem trước thì không tạo gì.
 
-### Phạm vi Admin cập nhật ngày 2026-11-03 — ưu tiên cho công việc tiếp theo
+### [LỊCH SỬ, một phần đã bị thay thế bởi 2026-11-16] Phạm vi Admin cập nhật ngày 2026-11-03 — ưu tiên cho công việc tiếp theo
 
 Nguồn: yêu cầu trực tiếp của người dùng trong hội thoại. Phần này thay thế mô tả cũ bên dưới nếu xung đột; không khẳng định chức năng mới đã được triển khai. Giữ yêu cầu và bằng chứng cũ để truy vết, không dùng quyền Admin đổi vai trò hoặc yêu cầu sức khỏe cũ để triển khai tiếp.
 
@@ -90,21 +117,21 @@ Nguồn: yêu cầu trực tiếp của người dùng trong hội thoại. Ph�
 
 #### Yêu cầu bổ sung
 
-- **FR-019 — Quyền nhân viên:** Admin còn hoạt động được tạo/nhập Excel/sửa thông tin/khóa/mở; Manager đổi vai trò sau tạo theo ma trận được chốt. Kiểm quyền hiện tại trên máy chủ từng thao tác, kể cả sửa thông tin và nhập tệp; không chỉ ẩn nút. Ghi trước/sau, tác giả, thời điểm và lý do theo cơ chế lịch sử hiện có. Không mở mọi quyền quản trị cho Manager. Chặn tự nâng quyền/cấp Admin và bổ nhiệm Manager khi chưa chốt thẩm quyền.
+- **[THAY THẾ 2026-11-16] FR-019 — Quyền nhân viên:** Admin còn hoạt động được tạo/nhập Excel/sửa thông tin/khóa/mở; Manager đổi vai trò sau tạo theo ma trận được chốt. Kiểm quyền hiện tại trên máy chủ từng thao tác, kể cả sửa thông tin và nhập tệp; không chỉ ẩn nút. Ghi trước/sau, tác giả, thời điểm và lý do theo cơ chế lịch sử hiện có. Không mở mọi quyền quản trị cho Manager. Chặn tự nâng quyền/cấp Admin và bổ nhiệm Manager khi chưa chốt thẩm quyền.
 - **FR-020 — Nhập tài khoản Excel:** tải mẫu → chọn tệp → kiểm tra → xem trước → xác nhận tạo. Báo lỗi theo dòng/trường, email trùng trong tệp/đã tồn tại; không ghi đè tài khoản hoặc đổi vai trò người đã có. Xác nhận phải kiểm lại quyền/dữ liệu; kết quả phản ánh số tạo thực tế và dòng không tạo. Không ghi mật khẩu/bí mật vào nhật ký/báo cáo. Cột, cách cấp mật khẩu, giới hạn tệp và chính sách xử lý lô cần chốt trong hợp đồng trước code.
-- **FR-021 — Xuất sự cố Excel:** Admin xuất toàn bộ kết quả phù hợp bộ lọc danh sách, không chỉ trang đang xem. Cột: mã sự cố, tiêu đề, mức độ, trạng thái, người phụ trách, ngày ghi nhận, kết quả xử lý. Trường chưa có để trống có ý nghĩa; thời gian Asia/Ho_Chi_Minh, nhãn tiếng Việt. File mở được bằng Excel và khớp nguồn tại thời điểm xuất, không sửa hồ sơ/lịch sử sự cố. Rỗng/lỗi phải thông báo đúng, không giả báo tải thành công. Nội dung người dùng nhập được xử lý như văn bản, không thành công thức. Đây là **xuất** hồ sơ đã ghi nhận trên hệ thống, không nhập sự cố từ Excel hoặc thay luồng ghi nhận bằng tệp.
+- **[HẾT HIỆU LỰC] FR-021 — Xuất sự cố Excel:** Admin xuất toàn bộ kết quả phù hợp bộ lọc danh sách, không chỉ trang đang xem. Cột: mã sự cố, tiêu đề, mức độ, trạng thái, người phụ trách, ngày ghi nhận, kết quả xử lý. Trường chưa có để trống có ý nghĩa; thời gian Asia/Ho_Chi_Minh, nhãn tiếng Việt. File mở được bằng Excel và khớp nguồn tại thời điểm xuất, không sửa hồ sơ/lịch sử sự cố. Rỗng/lỗi phải thông báo đúng, không giả báo tải thành công. Nội dung người dùng nhập được xử lý như văn bản, không thành công thức. Đây là **xuất** hồ sơ đã ghi nhận trên hệ thống, không nhập sự cố từ Excel hoặc thay luồng ghi nhận bằng tệp.
 - **FR-022 — Tổng quan/thống kê:** dashboard tóm tắt, trang thống kê có biểu đồ; tài khoản mới theo ngày tạo, cơ cấu vai trò/trạng thái theo thời điểm truy vấn và ghi rõ. Sự cố dùng FR-009–010 còn hiệu lực. Thiếu/lỗi không thay bằng 0; không tạo số liệu truy cập giả.
 
 #### Nghiệm thu bổ sung
 
-- **SC-008:** Admin tạo/nhập/khóa/mở nhưng không đổi vai trò sau tạo; Manager chỉ đổi vai trò được duyệt, không tạo/khóa/mở tài khoản, tự nâng quyền/cấp Admin. Luồng bổ nhiệm Manager chưa chốt bị chặn.
+- **[THAY THẾ 2026-11-16] SC-008:** Admin tạo/nhập/khóa/mở nhưng không đổi vai trò sau tạo; Manager chỉ đổi vai trò được duyệt, không tạo/khóa/mở tài khoản, tự nâng quyền/cấp Admin. Luồng bổ nhiệm Manager chưa chốt bị chặn.
 - **SC-009:** tệp nhân viên hợp lệ/sai trường/trùng email và dữ liệu đổi sau xem trước đều xử lý theo chính sách lô đã chốt; kết quả khớp số tạo thực, không lộ mật khẩu.
-- **SC-010:** Excel sự cố khớp cột/bộ lọc qua nhiều trang; không sửa sự cố hoặc thực thi công thức; sai quyền/rỗng/lỗi xử lý đúng.
+- **[HẾT HIỆU LỰC] SC-010:** Excel sự cố khớp cột/bộ lọc qua nhiều trang; không sửa sự cố hoặc thực thi công thức; sai quyền/rỗng/lỗi xử lý đúng.
 - **SC-011:** tổng quan/biểu đồ khớp số tính độc lập từ dữ liệu có mốc ngày/vai trò/trạng thái đã biết; không còn mục sức khỏe trong UI Admin sau triển khai.
 
 **Trạng thái:** cập nhật đặc tả, chưa triển khai. Hợp đồng/task hoàn tất cũ mô tả bản cũ; phải thực hiện task chuyển đổi mới, cập nhật hợp đồng và kiểm chứng. Ma trận Manager và chi tiết lô import còn cần chốt trước phần phụ thuộc.
 
-### Phạm vi được duyệt ngày 2026-11-01 — áp dụng cho phần việc tiếp theo
+### [LỊCH SỬ] Phạm vi được duyệt ngày 2026-11-01 — áp dụng cho phần việc tiếp theo
 
 **Bổ sung trong lượt triển khai tiếp theo:** Người dùng yêu cầu làm báo cáo Manager và mở Hồ sơ cá nhân, sau đó nói “cái AI hãng từ từ đi”. Vì vậy phần tích hợp/giới hạn AI được để sau, không thêm cấu hình/quota hoặc schema AI. Báo cáo hiện tại lọc kết nối/học thử theo ngày tạo trong kỳ và nhóm theo trạng thái tại thời điểm truy vấn; không tái dựng trạng thái ở cuối kỳ lịch sử. Trang hồ sơ chỉ đọc thông tin tài khoản nội bộ đang sử dụng, không mở quyền xem hồ sơ người khác. Admin cũng được xem báo cáo tổng hợp; Manager không có quyền vận hành/quản lý nhân sự.
 
@@ -150,17 +177,17 @@ Mục này và phạm vi hiện hành ở trên là nguồn triển khai. Các s
 
 - **FR-023:** Admin còn hoạt động được đọc/sửa tên hiển thị (1–100 ký tự), email hỗ trợ (đúng định dạng, tối đa 254 ký tự) và số điện thoại hỗ trợ (tối đa 20 ký tự, cho phép dấu + đầu chuỗi, chữ số, khoảng trắng, dấu ngoặc và dấu gạch). Các trường bắt buộc, không chỉ khoảng trắng; chuẩn hóa khoảng trắng đầu/cuối. Tên hiển thị không thay tên miền, địa chỉ API hoặc nội dung pháp lý đã duyệt. Không tự tạo thông tin liên hệ minh họa khi chưa có dữ liệu được nhóm cung cấp.
 - **FR-024:** Các vị trí hiển thị thông tin chung được tích hợp, gồm footer/trang liên hệ nếu có trong code hiện tại, lấy từ cùng nguồn cấu hình. Thay đổi thành công có hiệu lực ở lần tải dữ liệu tiếp theo, không cần khởi động lại ứng dụng. Thiếu cấu hình và lỗi tải phải phân biệt; không báo thành công nếu nơi sử dụng chưa tích hợp. Không yêu cầu tạo trang liên hệ mới chỉ để dùng cấu hình.
-- **FR-025:** Admin chỉnh giới hạn tệp đính kèm hỗ trợ bằng số nguyên 1–10 MB; MB ở đây là 1.048.576 byte. Backend kiểm tra khi tải lên, giao diện đọc cùng giới hạn. Thay đổi chỉ tác động lần tải mới, không xóa/vô hiệu tệp đã lưu; không thay định dạng tệp được phép hoặc trần hạ tầng. Loại tệp chưa tích hợp không có ô chỉnh.
+- **FR-025:** Admin chỉnh giới hạn tệp đính kèm hỗ trợ bằng số nguyên 1–10 MB; MB ở đây là 1.000.000 byte (chốt 2026-11-22: khớp mã `SystemSettingService.attachmentMaxBytes` và FE-10, mức mặc định 10 MB = 10.000.000 byte). Backend kiểm tra khi tải lên, giao diện đọc cùng giới hạn. Thay đổi chỉ tác động lần tải mới, không xóa/vô hiệu tệp đã lưu; không thay định dạng tệp được phép hoặc trần hạ tầng. Loại tệp chưa tích hợp không có ô chỉnh.
 - **FR-026:** Mọi cập nhật cấu hình kiểm quyền hiện tại ở server, yêu cầu phiên bản và lý do 1–2.000 ký tự không trắng; giao diện xác nhận giá trị trước/sau. Lưu dữ liệu và lịch sử nguyên tử. Dữ liệu lỗi bị từ chối; phiên bản cũ không ghi đè; lịch sử chỉ đọc gồm tác giả, thời điểm, lý do, trước/sau. Không có mật khẩu/token/khóa API trong cấu hình công khai.
 - **SC-012:** Đổi thông tin nền tảng bằng tài khoản thật rồi đối chiếu các vị trí đã tích hợp; kiểm thiếu/lỗi nguồn, sai định dạng, sai quyền, dữ liệu cũ và rollback khi ghi lịch sử thất bại.
 - **SC-013:** Đổi giới hạn tệp rồi tải dưới/đúng/vượt giới hạn; gọi trực tiếp API vẫn bị kiểm tra; frontend/backend cùng giá trị; tệp cũ còn truy cập theo quyền hiện có.
 
 ### Sự cố, tài khoản và báo cáo
 
-- **FR-027:** Bỏ phân công/phân công lại; chỉ tự nhận sự cố chưa có người phụ trách. Hai Admin nhận cùng lúc chỉ một người thành công. Người phụ trách trả lại danh sách chờ với lý do; Admin khác chỉ làm được khi người phụ trách không còn hoạt động. Trả lại bỏ người phụ trách, đưa về Mới ghi nhận và ghi lịch sử, giữ nguyên diễn biến/kết quả cũ. Phiếu đã đóng không được trả lại. Lịch sử phân công cũ chỉ dùng tra cứu.
+- **[HẾT HIỆU LỰC] FR-027:** Bỏ phân công/phân công lại; chỉ tự nhận sự cố chưa có người phụ trách. Hai Admin nhận cùng lúc chỉ một người thành công. Người phụ trách trả lại danh sách chờ với lý do; Admin khác chỉ làm được khi người phụ trách không còn hoạt động. Trả lại bỏ người phụ trách, đưa về Mới ghi nhận và ghi lịch sử, giữ nguyên diễn biến/kết quả cũ. Phiếu đã đóng không được trả lại. Lịch sử phân công cũ chỉ dùng tra cứu.
 - **FR-028:** Tạo tài khoản không nhận mật khẩu từ Admin. Có trạng thái gửi email chờ/đã gửi/thất bại và hàng đợi bền vững; không lưu mật khẩu rõ trong hàng đợi. API FE-11 chặn người chưa đổi mật khẩu lần đầu; việc chặn API feature khác thuộc FE-01. Tạo Manager cần căn cứ bổ nhiệm. Ghi rõ tạo tài khoản và gửi thư là hai kết quả riêng.
 - **FR-029:** Báo cáo học thử offline chỉ dùng trạng thái có nguồn ghi nhận; không tự suy ra hoàn thành từ giờ hẹn đã qua. Báo cáo tiền mua gói chỉ cộng giao dịch mua gói thành công; không có chỉ số/bộ lọc/biểu đồ hoàn tiền. FE-11 không chỉnh gói. Phân biệt kỳ rỗng, chưa tích hợp và lỗi nguồn.
-- **SC-014:** Kiểm API/UI không còn phân công, nhận đồng thời, trả lại đúng quyền, phiếu đóng và lịch sử cũ. Kiểm đăng nhập thật bằng mật khẩu tạm, retry email và thay đổi quyền trong phiên đang dùng.
+- **[HẾT HIỆU LỰC một phần] SC-014:** Kiểm API/UI không còn phân công, nhận đồng thời, trả lại đúng quyền, phiếu đóng và lịch sử cũ. Kiểm đăng nhập thật bằng mật khẩu tạm, retry email và thay đổi quyền trong phiên đang dùng.
 
 ### Quản lý người dùng, cấu hình AI, email gửi thư và lưu trữ đám mây — bổ sung 2026-11-19
 
@@ -190,7 +217,7 @@ Bổ sung để đặc tả khớp các chức năng đã triển khai (người
 
 **Hoãn/phụ thuộc:** bảo trì chờ code mới; AI/chính sách tiếp tục hoãn; kiểm tra bàn giao công việc chờ hợp đồng feature sở hữu. Không đánh dấu các phần này hoàn thành. Giới hạn 100/254/20 ký tự là ràng buộc triển khai của bản đặc tả này, không khẳng định trích nguyên văn SRS.
 
-## User Scenarios & Testing *(mandatory)* — lịch sử trước lần đồng bộ 2026-11-05
+## [LỊCH SỬ] User Scenarios & Testing *(mandatory)* — trước lần đồng bộ 2026-11-05; Story 2 và 3 hết hiệu lực
 
 ### User Story 1 - Quản lý cấu hình chính sách đặt học thử (Priority: P1)
 
@@ -208,7 +235,7 @@ Quản trị viên xem và cập nhật các tham số thực thi chính sách �
 4. **Given** hai quản trị viên cùng mở một phiên bản, **When** người thứ hai lưu sau khi người thứ nhất đã lưu, **Then** báo cấu hình đã thay đổi, yêu cầu tải lại và không ghi đè âm thầm.
 5. **Given** thời hạn giữ chỗ chưa thanh toán được GB-14 quy định là 15 phút, **When** xem hoặc cố sửa giá trị này, **Then** thấy giá trị 15 phút chỉ đọc; muốn đổi phải cập nhật chính sách được phê duyệt ngoài tác vụ cấu hình này.
 
-### User Story 2 - Theo dõi sức khỏe và tổng quan vận hành (Priority: P1)
+### [HẾT HIỆU LỰC] User Story 2 - Theo dõi sức khỏe và tổng quan vận hành (Priority: P1)
 
 Quản trị viên theo dõi khả dụng, hiệu năng và tình trạng các thành phần phục vụ hệ thống, đồng thời xem tổng hợp sự cố để biết cần can thiệp ở đâu (11.2, UC-102).
 
@@ -223,7 +250,7 @@ Quản trị viên theo dõi khả dụng, hiệu năng và tình trạng các t
 3. **Given** có sự cố trong khoảng ngày được chọn, **When** xem tổng hợp vận hành, **Then** thấy số sự cố ghi nhận, số đã giải quyết trong kỳ và số còn mở tại cuối kỳ, phân nhóm mức độ và trạng thái, có định nghĩa cách tính và thời điểm chốt số liệu.
 4. **Given** kỳ không có sự cố hoặc không thể lấy số liệu, **When** xem tổng hợp, **Then** lần lượt hiển thị số 0 có căn cứ hoặc thông báo không lấy được dữ liệu, không thay lỗi bằng số 0.
 
-### User Story 3 - Điều tra và ghi nhận xử lý sự cố kỹ thuật (Priority: P2)
+### [HẾT HIỆU LỰC] User Story 3 - Điều tra và ghi nhận xử lý sự cố kỹ thuật (Priority: P2)
 
 Quản trị viên ghi nhận sự cố, nhận trách nhiệm điều tra, lưu diễn biến và kết quả khắc phục, đóng khi đã xác minh phục hồi (11.3, UC-103).
 
@@ -276,18 +303,18 @@ Học viên và gia sư xem điều khoản sử dụng, chính sách sử dụn
 - **FR-004**: Cấu hình mới PHẢI có hiệu lực ngay sau lưu thành công và chỉ áp dụng cho yêu cầu đặt học thử mới; hồ sơ đã tạo giữ quy tắc có hiệu lực lúc tạo. PHẢI hiển thị thời điểm hiệu lực và lịch sử người sửa, trước/sau, thời điểm, lý do. Kiểm chứng: tạo yêu cầu trước/sau thay đổi và Story 1.2.
 - **FR-005**: Thời hạn giữ chỗ chưa thanh toán PHẢI hiển thị 15 phút chỉ đọc theo GB-14. Không có quyền ghi đè quy tắc này trong FE-11 khi chưa có chính sách thay thế được duyệt. Kiểm chứng: Story 1.5 và thử gửi thay đổi trực tiếp.
 - **FR-006**: PHẢI phát hiện lưu cấu hình/sự cố trên phiên bản lỗi thời và từ chối ghi đè; lịch sử thay đổi không có thao tác sửa/xóa trong FE-11. Kiểm chứng: hai quản trị viên cùng thao tác và đối chiếu lịch sử trước/sau.
-- **FR-007**: PHẢI cho quản trị viên xem trạng thái từng thành phần được quản lý, lần quan sát gần nhất và thời gian phản hồi của lần đo. Tên thành phần dùng nhãn tiếng Việt; nguồn không đo được hiển thị chưa xác định. Kiểm chứng: Story 2.1–2.2, mô phỏng hoạt động/mất kết nối/không có nguồn.
-- **FR-008**: Trang sức khỏe PHẢI cho làm mới thủ công, cập nhật tự động mỗi 30 giây khi đang mở; quan sát hơn 60 giây đánh dấu quá hạn. Kết quả kiểm tra thành công dùng trạng thái hoạt động, không khả dụng dùng gián đoạn; suy giảm chỉ khi nguồn quan sát có kết luận suy giảm rõ ràng. Phát hiện bất thường chỉ cập nhật thông tin hiển thị, không tự tạo hồ sơ sự cố; quản trị viên chủ động kiểm tra và tạo hồ sơ theo FR-011. Kiểm chứng: giữ trang mở, ngắt nguồn đo, đối chiếu thời điểm và trạng thái qua mốc 60 giây; xác nhận số hồ sơ không tăng cho tới khi quản trị viên tạo.
-- **FR-009**: PHẢI cho chọn kỳ tổng hợp từ ngày–đến ngày theo Asia/Ho_Chi_Minh, tối đa 366 ngày, không nhận ngày tương lai; ngày bắt đầu không sau ngày kết thúc. Với ngày hiện tại, chốt đến thời điểm lập báo cáo. Mặc định 7 ngày gồm hôm nay. PHẢI hiển thị kỳ và thời điểm chốt. Kiểm chứng: Story 2.3, biên ngày/tháng/năm và kỳ sai.
-- **FR-010**: Phạm vi báo cáo vận hành PHẢI chỉ gồm sức khỏe hệ thống và thống kê sự cố, không gồm thống kê sử dụng, doanh thu hoặc thanh toán. Tổng hợp sự cố PHẢI gồm số sự cố tạo trong kỳ, số chuyển sang đã giải quyết trong kỳ và số chưa đóng tại cuối kỳ; có phân nhóm mức độ và trạng thái tại thời điểm chốt. Một sự cố giải quyết nhiều lần trong kỳ chỉ tính một lần trong chỉ số đã giải quyết. Số còn mở tính mọi sự cố được tạo trước hoặc tại cuối kỳ chưa đóng lúc đó, kể cả tạo trước ngày đầu kỳ; trạng thái lịch sử phải được dùng để tái lập kỳ quá khứ. Kiểm chứng: Story 2.3–2.4 với bộ sự cố có mốc tạo/giải quyết/mở lại/đóng đã biết và đối chiếu phạm vi chỉ số được hiển thị.
-- **FR-011**: PHẢI tạo sự cố với tiêu đề 1–200 ký tự, mô tả 1–10.000 ký tự không chỉ khoảng trắng, mức độ thấp/bình thường/cao/nghiêm trọng và một hoặc nhiều thành phần bị ảnh hưởng trong danh mục; lưu người ghi nhận và thời điểm, mặc định “Mới ghi nhận”. Kiểm chứng: Story 3.1 và từng trường thiếu/biên giới hạn.
-- **FR-012**: PHẢI cho quản trị viên nhận sự cố chưa có người phụ trách, ghi diễn biến và kết quả khi là người phụ trách; mọi quản trị viên được xem và phân công lại sự cố chưa đóng cho quản trị viên khác còn hoạt động với lý do 1–2.000 ký tự không trắng. Lưu người thực hiện, người phụ trách cũ/mới, thời điểm và lý do. Kiểm chứng: Story 3.2–3.3 và phân công lại/kiểm quyền người cũ.
-- **FR-013**: Vòng đời PHẢI chỉ cho mới ghi nhận → đang xử lý khi nhận; đang xử lý → đã giải quyết khi có kết quả khắc phục và mô tả xác minh; đã giải quyết → đang xử lý khi người phụ trách ghi lý do chưa phục hồi; đã giải quyết → đã đóng khi người phụ trách xác nhận đóng. Kết quả/xác minh/diễn biến 1–10.000 ký tự không trắng; lý do xử lý tiếp 1–2.000 ký tự không trắng. Phiếu đóng không nhận ghi mới; tái diễn tạo hồ sơ liên kết. Kiểm chứng: Story 3.2–3.5 và tất cả chuyển đổi bị cấm.
-- **FR-014**: Sự cố PHẢI có danh sách lọc theo trạng thái, mức độ, thành phần, người phụ trách và thời điểm ghi nhận; danh sách/lịch sử chia trang 20 mục mặc định, tối đa 50, thứ tự rõ ràng và ổn định. Chi tiết PHẢI giữ trình tự diễn biến, tác giả, thời điểm và thay đổi trạng thái/phân công; không có chức năng thực thi lệnh máy chủ hoặc sửa dữ liệu nghiệp vụ từ hồ sơ sự cố. Kiểm chứng: danh sách theo từng bộ lọc, phân trang và Story 3.3–3.5.
+- **[HẾT HIỆU LỰC] FR-007**: PHẢI cho quản trị viên xem trạng thái từng thành phần được quản lý, lần quan sát gần nhất và thời gian phản hồi của lần đo. Tên thành phần dùng nhãn tiếng Việt; nguồn không đo được hiển thị chưa xác định. Kiểm chứng: Story 2.1–2.2, mô phỏng hoạt động/mất kết nối/không có nguồn.
+- **[HẾT HIỆU LỰC] FR-008**: Trang sức khỏe PHẢI cho làm mới thủ công, cập nhật tự động mỗi 30 giây khi đang mở; quan sát hơn 60 giây đánh dấu quá hạn. Kết quả kiểm tra thành công dùng trạng thái hoạt động, không khả dụng dùng gián đoạn; suy giảm chỉ khi nguồn quan sát có kết luận suy giảm rõ ràng. Phát hiện bất thường chỉ cập nhật thông tin hiển thị, không tự tạo hồ sơ sự cố; quản trị viên chủ động kiểm tra và tạo hồ sơ theo FR-011. Kiểm chứng: giữ trang mở, ngắt nguồn đo, đối chiếu thời điểm và trạng thái qua mốc 60 giây; xác nhận số hồ sơ không tăng cho tới khi quản trị viên tạo.
+- **[CÒN MỘT PHẦN: chỉ khoảng ngày] FR-009**: PHẢI cho chọn kỳ tổng hợp từ ngày–đến ngày theo Asia/Ho_Chi_Minh, tối đa 366 ngày, không nhận ngày tương lai; ngày bắt đầu không sau ngày kết thúc. Với ngày hiện tại, chốt đến thời điểm lập báo cáo. Mặc định 7 ngày gồm hôm nay. PHẢI hiển thị kỳ và thời điểm chốt. Kiểm chứng: Story 2.3, biên ngày/tháng/năm và kỳ sai.
+- **[HẾT HIỆU LỰC] FR-010**: Phạm vi báo cáo vận hành PHẢI chỉ gồm sức khỏe hệ thống và thống kê sự cố, không gồm thống kê sử dụng, doanh thu hoặc thanh toán. Tổng hợp sự cố PHẢI gồm số sự cố tạo trong kỳ, số chuyển sang đã giải quyết trong kỳ và số chưa đóng tại cuối kỳ; có phân nhóm mức độ và trạng thái tại thời điểm chốt. Một sự cố giải quyết nhiều lần trong kỳ chỉ tính một lần trong chỉ số đã giải quyết. Số còn mở tính mọi sự cố được tạo trước hoặc tại cuối kỳ chưa đóng lúc đó, kể cả tạo trước ngày đầu kỳ; trạng thái lịch sử phải được dùng để tái lập kỳ quá khứ. Kiểm chứng: Story 2.3–2.4 với bộ sự cố có mốc tạo/giải quyết/mở lại/đóng đã biết và đối chiếu phạm vi chỉ số được hiển thị.
+- **[HẾT HIỆU LỰC] FR-011**: PHẢI tạo sự cố với tiêu đề 1–200 ký tự, mô tả 1–10.000 ký tự không chỉ khoảng trắng, mức độ thấp/bình thường/cao/nghiêm trọng và một hoặc nhiều thành phần bị ảnh hưởng trong danh mục; lưu người ghi nhận và thời điểm, mặc định “Mới ghi nhận”. Kiểm chứng: Story 3.1 và từng trường thiếu/biên giới hạn.
+- **[HẾT HIỆU LỰC] FR-012**: PHẢI cho quản trị viên nhận sự cố chưa có người phụ trách, ghi diễn biến và kết quả khi là người phụ trách; mọi quản trị viên được xem và phân công lại sự cố chưa đóng cho quản trị viên khác còn hoạt động với lý do 1–2.000 ký tự không trắng. Lưu người thực hiện, người phụ trách cũ/mới, thời điểm và lý do. Kiểm chứng: Story 3.2–3.3 và phân công lại/kiểm quyền người cũ.
+- **[HẾT HIỆU LỰC] FR-013**: Vòng đời PHẢI chỉ cho mới ghi nhận → đang xử lý khi nhận; đang xử lý → đã giải quyết khi có kết quả khắc phục và mô tả xác minh; đã giải quyết → đang xử lý khi người phụ trách ghi lý do chưa phục hồi; đã giải quyết → đã đóng khi người phụ trách xác nhận đóng. Kết quả/xác minh/diễn biến 1–10.000 ký tự không trắng; lý do xử lý tiếp 1–2.000 ký tự không trắng. Phiếu đóng không nhận ghi mới; tái diễn tạo hồ sơ liên kết. Kiểm chứng: Story 3.2–3.5 và tất cả chuyển đổi bị cấm.
+- **[HẾT HIỆU LỰC] FR-014**: Sự cố PHẢI có danh sách lọc theo trạng thái, mức độ, thành phần, người phụ trách và thời điểm ghi nhận; danh sách/lịch sử chia trang 20 mục mặc định, tối đa 50, thứ tự rõ ràng và ổn định. Chi tiết PHẢI giữ trình tự diễn biến, tác giả, thời điểm và thay đổi trạng thái/phân công; không có chức năng thực thi lệnh máy chủ hoặc sửa dữ liệu nghiệp vụ từ hồ sơ sự cố. Kiểm chứng: danh sách theo từng bộ lọc, phân trang và Story 3.3–3.5.
 - **FR-015**: PHẢI cho học viên/gia sư xem danh mục và nội dung điều khoản/chính sách đã công bố, có hiệu lực; mỗi loại chỉ có một bản hiện hành. Hiển thị tên, phiên bản, ngày hiệu lực và nội dung được duyệt, không có bản nháp/bản chưa hiệu lực qua truy cập trực tiếp. Nội dung do quy trình quản lý tài liệu hiện có cung cấp từ tài liệu đã duyệt; FE-11 chỉ đọc, không có màn hình hoặc thao tác soạn, chỉnh sửa, phê duyệt hay công bố chính sách. Kiểm chứng: Story 4.1–4.3, trường hợp chồng lấn và đối chiếu phạm vi chức năng chỉ đọc.
 - **FR-016**: PHẢI dùng dữ liệu cấu hình, quan sát, sự cố và chính sách thực tế; phân biệt số 0 hợp lệ, thiếu dữ liệu và lỗi tải. Không dùng dữ liệu giả hoặc tự soạn điều khoản để lấp chỗ trống. Kiểm chứng: các nguồn rỗng/lỗi của Stories 1–4.
 - **FR-017**: Mọi nhãn, thông báo và trạng thái hệ thống PHẢI bằng tiếng Việt, sentence case hoặc title case phù hợp; không lộ khóa cấu hình thô, mã lỗi, exception, địa chỉ kết nối nội bộ, mật khẩu, token hoặc log thô lên UI. Chỉ trình bày thông tin vận hành đã chuyển thành nhãn và mô tả người dùng hiểu được. Nội dung nhập tự do hiển thị an toàn. Kiểm chứng: rà màn hình cả bốn vai trò, thông báo lỗi và chuỗi nhập nguy hiểm.
-- **FR-018**: Mọi thay đổi cấu hình, nhận/phân công sự cố, diễn biến, kết quả và chuyển trạng thái PHẢI lưu cùng lịch sử hoặc không lưu gì nếu thất bại; hành động theo dõi không tự khởi động lại, triển khai phần mềm, hoàn tiền, đổi lịch hay cập nhật hồ sơ người dùng. Kiểm chứng: mô phỏng lỗi lưu/lịch sử và đối chiếu dữ liệu nghiệp vụ không liên quan.
+- **[CÒN MỘT PHẦN: bỏ sự cố] FR-018**: Mọi thay đổi cấu hình, nhận/phân công sự cố, diễn biến, kết quả và chuyển trạng thái PHẢI lưu cùng lịch sử hoặc không lưu gì nếu thất bại; hành động theo dõi không tự khởi động lại, triển khai phần mềm, hoàn tiền, đổi lịch hay cập nhật hồ sơ người dùng. Kiểm chứng: mô phỏng lỗi lưu/lịch sử và đối chiếu dữ liệu nghiệp vụ không liên quan.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -305,9 +332,9 @@ Học viên và gia sư xem điều khoản sử dụng, chính sách sử dụn
 ### Measurable Outcomes
 
 - **SC-001**: 100% ca thay đổi cấu hình hợp lệ/không hợp lệ, cố sửa tham số cố định và lưu đồng thời cho kết quả đúng FR-002–006; yêu cầu đã có không bị áp dụng lại quy tắc mới.
-- **SC-002**: Trong nghiệm thu nguồn quan sát kiểm soát được, 100% ca thành phần hoạt động/mất kết nối/nguồn thiếu hiển thị đúng sau lần làm mới kế tiếp; mọi kết quả hơn 60 giây đều được đánh dấu quá hạn.
-- **SC-003**: 100% chỉ số tổng hợp khớp số tính độc lập từ bộ sự cố có lịch sử đã biết, bao gồm kỳ quá khứ, giải quyết nhiều lần và sự cố tồn từ trước kỳ; không lấy lỗi dữ liệu làm số 0.
-- **SC-004**: 100% kịch bản sự cố hoàn thành ghi nhận → nhận → xử lý → giải quyết → đóng, lưu đủ tác giả/thời điểm; chuyển đổi cấm và thao tác ghi sai quyền đều bị từ chối.
+- **[HẾT HIỆU LỰC] SC-002**: Trong nghiệm thu nguồn quan sát kiểm soát được, 100% ca thành phần hoạt động/mất kết nối/nguồn thiếu hiển thị đúng sau lần làm mới kế tiếp; mọi kết quả hơn 60 giây đều được đánh dấu quá hạn.
+- **[HẾT HIỆU LỰC] SC-003**: 100% chỉ số tổng hợp khớp số tính độc lập từ bộ sự cố có lịch sử đã biết, bao gồm kỳ quá khứ, giải quyết nhiều lần và sự cố tồn từ trước kỳ; không lấy lỗi dữ liệu làm số 0.
+- **[HẾT HIỆU LỰC] SC-004**: 100% kịch bản sự cố hoàn thành ghi nhận → nhận → xử lý → giải quyết → đóng, lưu đủ tác giả/thời điểm; chuyển đổi cấm và thao tác ghi sai quyền đều bị từ chối.
 - **SC-005**: 100% ca truy cập quản trị bằng vai trò khác/tài khoản không hoạt động bị từ chối; học viên/gia sư không thấy hồ sơ sự cố nội bộ hoặc chính sách chưa công bố/chưa hiệu lực.
 - **SC-006**: Với 100 người dùng đồng thời trong 10 phút và 1.000 sự cố có lịch sử, ít nhất 95% lần mở danh sách, chi tiết và tổng hợp hiển thị trong 2 giây; đo đến lúc nội dung hiển thị, không chỉ thời gian nguồn trả lời. Nguồn gián đoạn hiển thị trạng thái chưa xác định/lỗi trong tối đa 5 giây thay vì chờ vô hạn.
 - **SC-007**: Ít nhất 9/10 học viên/gia sư tham gia nghiệm thu tìm và đọc đúng chính sách hiện hành trong 2 phút không cần trợ giúp; mọi màn hình kiểm tra có tiếng Việt đúng dấu và không lộ nội dung kỹ thuật bị cấm.

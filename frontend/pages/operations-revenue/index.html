@@ -12,7 +12,7 @@
 <div id="operationsContent" class="operations-content" aria-busy="true"><div class="operations-page-heading"><span class="role-badge">Kinh doanh</span><h1>Doanh thu</h1><p>Doanh thu từ giao dịch gói hội viên gia sư đã thanh toán thành công.</p></div>
 <p id="operationsNotice" role="status" tabindex="-1" aria-live="polite">Đang tải dữ liệu…</p><button id="retryLoad" type="button" hidden>Thử tải lại</button>
 
-<form id="revenueFilters" class="operations-card operations-filters"><label>Từ ngày<input type="date" name="startDate"></label><label>Đến ngày<input type="date" name="endDate"></label><button class="primary" type="submit">Xem doanh thu</button><button id="revenueExcel" type="button">Xuất Excel</button><button id="revenuePdf" type="button">Xuất PDF</button></form>
+<form id="revenueFilters" class="operations-card operations-filters" data-date-range="startDate,endDate" data-range-both data-range-not-future data-range-max-days="366"><label>Từ ngày<input type="date" name="startDate"></label><label>Đến ngày<input type="date" name="endDate"></label><button class="primary" type="submit">Xem doanh thu</button><button id="revenueExcel" type="button">Xuất Excel</button><button id="revenuePdf" type="button">Xuất PDF</button></form>
 <p id="revenuePeriod" hidden>Mặc định 7 ngày, tối đa 366 ngày theo giờ Việt Nam.</p>
 <div class="statistics-layout">
 <section class="operations-card statistics-wide" aria-labelledby="revenueTitle"><h2 id="revenueTitle">Tổng quan doanh thu</h2><div id="revenueTiles" class="statistics-tiles"></div></section>

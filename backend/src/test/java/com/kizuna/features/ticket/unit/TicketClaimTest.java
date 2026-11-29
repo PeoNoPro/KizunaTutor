@@ -13,7 +13,7 @@ import static org.mockito.Mockito.*;
  */
 class TicketClaimTest extends TicketUnitTestBase {
 
-    @Test @DisplayName("UTCID01: Nhân viên hỗ trợ nhận yêu cầu Mới tiếp nhận -> người phụ trách = mình, Đang xử lý, ghi CLAIM, báo người gửi")
+    @Test @DisplayName("UTCID01: Support staff claims an Open ticket -> assignee = staff, In progress, CLAIM logged, requester notified")
     void utcid01_claimOpenTicket() {
         as(CS_ACTOR);
         var t = ticket("OPEN", null, null);
@@ -26,7 +26,7 @@ class TicketClaimTest extends TicketUnitTestBase {
         verify(notifier).claimed(t);
     }
 
-    @Test @DisplayName("UTCID02: Yêu cầu đã Đang xử lý (đã có người nhận) -> 409, không nhận lần hai")
+    @Test @DisplayName("UTCID02: Ticket already In progress (already claimed) -> 409, cannot claim twice")
     void utcid02_alreadyClaimed() {
         as(CS_ACTOR);
         ticket("IN_PROGRESS", CS, null);
@@ -34,7 +34,7 @@ class TicketClaimTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID03: Yêu cầu đã đóng -> 409")
+    @Test @DisplayName("UTCID03: Ticket closed -> 409")
     void utcid03_closed() {
         as(CS_ACTOR);
         ticket("CLOSED", CS, null);
@@ -42,7 +42,7 @@ class TicketClaimTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID04: Chủ yêu cầu (học viên) tự nhận xử lý -> 403")
+    @Test @DisplayName("UTCID04: Requester (learner) claims own ticket -> 403")
     void utcid04_ownerCannotClaim() {
         as(LEARNER_ACTOR);
         ticket("OPEN", null, null);
@@ -50,7 +50,7 @@ class TicketClaimTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID05: Quản lý không được chuyển cấp yêu cầu này -> 404")
+    @Test @DisplayName("UTCID05: Manager not assigned to this escalation -> 404")
     void utcid05_unrelatedManager() {
         as(MANAGER_ACTOR);
         ticket("OPEN", null, null);
@@ -58,7 +58,7 @@ class TicketClaimTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID06: Hai nhân viên cùng nhận, người sau gửi phiên bản cũ -> 409, chỉ người trước thành công")
+    @Test @DisplayName("UTCID06: Two staff claim at once, the later one sends a stale version -> 409, only the first succeeds")
     void utcid06_staleVersion() {
         as(CS_ACTOR);
         ticket("OPEN", null, null);
@@ -66,7 +66,7 @@ class TicketClaimTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID07: Phiên bản âm -> 400 'Vui lòng tải lại yêu cầu…'")
+    @Test @DisplayName("UTCID07: Negative version -> 400 'Vui lòng tải lại yêu cầu…'")
     void utcid07_negativeVersion() {
         as(CS_ACTOR);
         ticket("OPEN", null, null);
@@ -74,7 +74,7 @@ class TicketClaimTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID08: Yêu cầu không tồn tại -> 404")
+    @Test @DisplayName("UTCID08: Ticket does not exist -> 404")
     void utcid08_missingTicket() {
         as(CS_ACTOR);
         fails(404, () -> executor.command(TICKET, "claim", cmd(VERSION)));

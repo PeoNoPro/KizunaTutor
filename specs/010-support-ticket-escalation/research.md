@@ -1,5 +1,9 @@
 # Research: FE-10
 
+> **Rà soát 2026-11-22**: Quy ước nhãn: **[HẾT HIỆU LỰC]** = đã bỏ/thay thế, không dùng làm tiêu chí; **[LỊCH SỬ]** = giữ để truy vết. Căn cứ ưu tiên: mục "Session 2026-11-16 — Bỏ phân ca" trong `spec.md`. Không chạy DB hoặc migration trong lượt rà này.
+> - Quyết định "mọi CS được phân công lại" (mục về phân quyền CS) đã bị thay bằng: mọi CS hoạt động xử lý được mọi yêu cầu, bỏ phân công lại và phân ca (2026-11-16).
+
+
 ## Implementation verification — 2026-11-02
 
 - PDFBox pinned to 3.0.8 after checking the [official download page](https://pdfbox.apache.org/download.cgi); Java compatibility and strict parser use checked against the [official migration guide](https://pdfbox.apache.org/3.0/migration.html). No stack upgrade.

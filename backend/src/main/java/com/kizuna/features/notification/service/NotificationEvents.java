@@ -123,6 +123,7 @@ public class NotificationEvents {
             // Trùng mã sự kiện (xử lý lại) thì không thêm; đã có đợt cũ thì giữ nguyên.
             if (!dispatches.insert(new NewDispatch(id, "EVENT", null, null, eventKey, type, title, content, false, "EXPLICIT",
                     List.of(), List.of("IN_APP", "EMAIL"), null, recipients.size(), "QUEUED", actionPath))) return;
+            if (NotificationInboxService.EMAIL_ON_BY_DEFAULT.contains(type)) dispatches.saveEmailDefaults(recipients, type);
             dispatches.freeze(id, recipients);
         }
     }

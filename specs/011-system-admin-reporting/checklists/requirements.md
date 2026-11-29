@@ -63,3 +63,7 @@
 - [x] Chốt hợp đồng import: cột, cấp mật khẩu, giới hạn và chính sách lô trước T071 (2026-11-04).
 
 Kết luận cập nhật 2026-11-04: các quyết định đã chốt và T067–T076 đã kiểm chứng trên DB cục bộ riêng, xem validation-acceptance-2026-11-04.md; chưa chạy trên Supabase. Kết luận trước đó: tài liệu đã ghi nhận yêu cầu mới, sẵn sàng làm rõ/lập hợp đồng cho phần phụ thuộc; chưa sẵn sàng triển khai toàn bộ. Đây không phải kết quả kiểm thử ứng dụng và không thay đổi các bằng chứng cũ.
+
+### Ghi chú rà soát 2026-11-22
+
+Các mục đã đánh dấu về xuất sự cố Excel, ma trận Manager đề xuất/Admin duyệt và T067–T076 liên quan là **lịch sử** (chức năng đã xóa 2026-11-16). Không sửa dấu kiểm cũ. Đặc tả hiện hành xem bảng "Hiệu lực hiện hành" trong `../spec.md`.

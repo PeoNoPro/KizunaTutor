@@ -1,5 +1,10 @@
 # Implementation Plan: FE-10 — Support Ticket & Escalation
 
+> **Rà soát 2026-11-22**: Quy ước nhãn: **[HẾT HIỆU LỰC]** = đã bỏ/thay thế, không dùng làm tiêu chí; **[LỊCH SỬ]** = giữ để truy vết. Căn cứ ưu tiên: mục "Session 2026-11-16 — Bỏ phân ca" trong `spec.md`. Không chạy DB hoặc migration trong lượt rà này.
+> **Hiện trạng mã (đối chiếu 2026-11-22)**: không còn mã phân ca (`SupportShift*`), không còn endpoint `/shifts`, `/{id}/assignment`, `/handover-candidates`; các lệnh còn lại: `claim|priority|resolve|close`, `escalations` (tạo, `recipient`, `decision`, `return`), `messages`, `notes`, `history`, `counts`, `overview`, `dashboard`. Mọi CS đang hoạt động xử lý được mọi yêu cầu. Bảng `support_shifts`, `support_shift_events` giữ trong DB để đọc lịch sử.
+> - Mục 3 của Delivery Sequence nói "reassign manager"/phân công CS: phần phân công lại CS đã bỏ.
+
+
 ## Implementation alignment — 2026-11-02
 
 CS detail usability refinement (user-requested, frontend only): compose the existing detail screen into a 70/30 conversation/sidebar layout using `cs-ticket-detail.js` and scoped CSS. Reuse the current API, allowedActions and existing command forms; no backend, schema or database execution. Navy CTAs, one summary, file attachment cards and a Vietnamese removable-file picker. CS claim/resolution, information controls and private escalation stay in the right sidebar while public/internal reading tabs remain on the left. The two category-only sidebar shortcuts are consolidated into the existing list filters; the escalated list is labeled “Đã chuyển quản lý”.

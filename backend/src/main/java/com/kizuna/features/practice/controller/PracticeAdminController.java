@@ -32,14 +32,13 @@ public class PracticeAdminController {
     public Map<String, Object> detail(@PathVariable UUID id) { return service.detail(id); }
 
     @PostMapping(value = "/exams", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Map<String, Object> create(@RequestPart("file") MultipartFile file, @RequestPart(value = "images", required = false) List<MultipartFile> images) {
-        return service.create(currentUser.requireUser().getUserId(), file, images);
+    public Map<String, Object> create(@RequestPart("file") MultipartFile file) {
+        return service.create(currentUser.requireUser().getUserId(), file);
     }
 
     @PostMapping(value = "/exams/{id}/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Map<String, Object> reimport(@PathVariable UUID id, @RequestPart("file") MultipartFile file,
-                                        @RequestPart(value = "images", required = false) List<MultipartFile> images) {
-        return service.reimport(currentUser.requireUser().getUserId(), id, file, images);
+    public Map<String, Object> reimport(@PathVariable UUID id, @RequestPart("file") MultipartFile file) {
+        return service.reimport(currentUser.requireUser().getUserId(), id, file);
     }
 
     @PutMapping("/exams/{id}")

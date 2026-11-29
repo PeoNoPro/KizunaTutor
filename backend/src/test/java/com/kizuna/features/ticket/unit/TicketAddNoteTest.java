@@ -37,66 +37,78 @@ class TicketAddNoteTest extends TicketUnitTestBase {
         assertEquals(1, ((List<?>) result.get("items")).size());
     }
 
-    @Test @DisplayName("UTCID02: Quản lý được chuyển cấp thêm ghi chú -> lưu được")
-    void utcid02_managerAddsNote() {
-        as(MANAGER_ACTOR);
-        ticket("ESCALATED", CS, MANAGER);
-        service.addNote(TICKET, new Note("Chờ kế toán xác nhận."));
-        verify(notes).add(TICKET, MANAGER, "Chờ kế toán xác nhận.");
-    }
-
-    @Test @DisplayName("UTCID03: Ghi chú đúng 5.000 ký tự (biên trên) -> lưu được")
-    void utcid03_note5000() {
+    @Test @DisplayName("UTCID02: Ghi chú đúng 5.000 ký tự (biên trên) -> lưu được")
+    void utcid02_note5000() {
         as(CS_ACTOR);
         ticket("IN_PROGRESS", CS, null);
         service.addNote(TICKET, new Note(chars(5_000)));
         verify(notes).add(TICKET, CS, chars(5_000));
     }
 
-    @Test @DisplayName("UTCID04: Ghi chú 5.001 ký tự (vượt biên) -> 400")
-    void utcid04_note5001() {
+    @Test @DisplayName("UTCID03: Ghi chú 5.001 ký tự (vượt biên) -> 400")
+    void utcid03_note5001() {
         as(CS_ACTOR);
         ticket("IN_PROGRESS", CS, null);
         assertEquals(INVALID_TEXT, fails(400, () -> service.addNote(TICKET, new Note(chars(5_001)))).getMessage());
         verify(notes, never()).add(any(), any(), any());
     }
 
-    @Test @DisplayName("UTCID05: Ghi chú chỉ có khoảng trắng -> 400")
-    void utcid05_blankNote() {
+    @Test @DisplayName("UTCID04: Ghi chú chỉ có khoảng trắng -> 400")
+    void utcid04_blankNote() {
         as(CS_ACTOR);
         ticket("IN_PROGRESS", CS, null);
         fails(400, () -> service.addNote(TICKET, new Note("    ")));
         verify(notes, never()).add(any(), any(), any());
     }
 
-    @Test @DisplayName("UTCID06: Chủ yêu cầu (học viên) thêm ghi chú nội bộ -> 403 'Ghi chú nội bộ chỉ dành cho bộ phận xử lý.'")
-    void utcid06_ownerCannotAddNote() {
+    @Test @DisplayName("UTCID05: Chủ yêu cầu (học viên) thêm ghi chú nội bộ -> 403 'Ghi chú nội bộ chỉ dành cho bộ phận xử lý.'")
+    void utcid05_ownerCannotAddNote() {
         as(LEARNER_ACTOR);
         ticket("IN_PROGRESS", CS, null);
         assertEquals(STAFF_ONLY, fails(403, () -> service.addNote(TICKET, new Note("Ghi chú"))).getMessage());
         verify(notes, never()).add(any(), any(), any());
     }
 
-    @Test @DisplayName("UTCID07: Yêu cầu đã đóng -> 409 'Yêu cầu đã đóng, không thêm ghi chú được nữa.'")
-    void utcid07_closedTicket() {
+    @Test @DisplayName("UTCID06: Yêu cầu đã đóng -> 409 'Yêu cầu đã đóng, không thêm ghi chú được nữa.'")
+    void utcid06_closedTicket() {
         as(CS_ACTOR);
         ticket("CLOSED", CS, null);
         assertEquals("Yêu cầu đã đóng, không thêm ghi chú được nữa.", fails(409, () -> service.addNote(TICKET, new Note("Ghi chú"))).getMessage());
         verify(notes, never()).add(any(), any(), any());
     }
 
-    @Test @DisplayName("UTCID08: Quản lý không được chuyển cấp yêu cầu này -> 404")
-    void utcid08_unrelatedManager() {
+    @Test @DisplayName("UTCID07: Quản lý không được chuyển cấp yêu cầu này -> 404")
+    void utcid07_unrelatedManager() {
         as(OTHER_MANAGER_ACTOR);
         ticket("ESCALATED", CS, MANAGER);
         assertEquals(NOT_FOUND, fails(404, () -> service.addNote(TICKET, new Note("Ghi chú"))).getMessage());
         verify(notes, never()).add(any(), any(), any());
     }
 
-    @Test @DisplayName("UTCID09: Yêu cầu không tồn tại -> 404")
-    void utcid09_missingTicket() {
+    @Test @DisplayName("UTCID08: Yêu cầu không tồn tại -> 404")
+    void utcid08_missingTicket() {
         as(CS_ACTOR);
         fails(404, () -> service.addNote(TICKET, new Note("Ghi chú")));
         verify(notes, never()).add(any(), any(), any());
+    }
+
+    // ---------- Xem ghi chú nội bộ (notes) ----------
+
+    @Test @DisplayName("UTCID09: Nhân viên xem ghi chú nội bộ -> có nội dung, người viết; vai trò lạ hiện là 'Nhân viên'")
+    void utcid09_csReadsNotes() {
+        as(CS_ACTOR);
+        ticket("IN_PROGRESS", CS, null);
+        when(notes.list(TICKET)).thenReturn(List.of(Map.of("note_text", "Đã gọi cho học viên.", "author_name", "Nhân viên hỗ trợ", "author_role", "ROLE_ADMIN")));
+        var note = service.notes(TICKET).get(0);
+        assertEquals("Đã gọi cho học viên.", note.get("note"));
+        assertEquals("Nhân viên", note.get("authorRoleLabel"));
+    }
+
+    @Test @DisplayName("UTCID10: Chủ yêu cầu (gia sư) xem ghi chú nội bộ -> 403 'Ghi chú nội bộ chỉ dành cho bộ phận xử lý.'")
+    void utcid10_ownerCannotReadNotes() {
+        as(TUTOR_ACTOR);
+        ticket("IN_PROGRESS", CS, null);
+        assertEquals(STAFF_ONLY, fails(403, () -> service.notes(TICKET)).getMessage());
+        verify(notes, never()).list(any());
     }
 }

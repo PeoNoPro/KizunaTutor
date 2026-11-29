@@ -1,5 +1,24 @@
 # FE-11 — Báo cáo triển khai và kiểm chứng
 
+## Rà soát 2026-11-22 — kiểm chứng chạy lại
+
+Lệnh: `mvnw.cmd -q -o test -Dtest='OperationsDashboardServiceTest,StaffAccountServiceCreateTest,MailSenderVerifyTest,AdminMailFallbackTest,CloudStorageConfigurationTest,ReportPeriodsTest'` — chỉ các test **không cần DB**.
+
+| Lớp test | Số ca | Kết quả |
+| --- | --- | --- |
+| `StaffAccountServiceCreateTest` | 14 | Đạt |
+| `CloudStorageConfigurationTest` | 4 | Đạt |
+| `AdminMailFallbackTest` | 3 | Đạt |
+| `OperationsDashboardServiceTest` | 2 | Đạt |
+| `MailSenderVerifyTest` | 1 | Đạt |
+| `ReportPeriodsTest` | 1 | Đạt |
+| **Tổng** | **25** | **0 lỗi** |
+
+Các số "24 test" và "64 test" ở dưới là **lịch sử** (bộ `com.kizuna.operations.*` cũ, cần PostgreSQL riêng); sau khi xóa sự cố/đổi vai trò (2026-11-16) chưa chạy lại các bộ cần DB (`StaffAccountManagementTest`, `StaffImportTest`, `OperationsAuthorizationTest`, `BusinessReportTest`...). Không coi chúng là bằng chứng hiện hành.
+
+Chưa kiểm chứng mới: SC-012 (không có chức năng), SC-013 (có mã, chưa test tải tệp dưới/đúng/vượt giới hạn), SC-014 (hết đối tượng sự cố; phần email/đổi mật khẩu lần đầu có mã, chưa chạy với đăng nhập thật), SC-015, SC-016 (chưa chạy với kho/khóa thật).
+
+
 ## Đồng bộ yêu cầu 2026-11-05 — chưa nghiệm thu phạm vi mới
 
 Đã cập nhật tài liệu theo FR-023–029/SC-012–014. Trong lượt chỉnh tài liệu này chưa chạy kiểm thử ứng dụng, DB hoặc migration; không xác nhận code đã thực hiện đủ yêu cầu. Các kết quả bên dưới là bằng chứng lịch sử theo phạm vi và môi trường tương ứng.

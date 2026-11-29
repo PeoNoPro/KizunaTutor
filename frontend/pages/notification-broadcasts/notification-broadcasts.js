@@ -29,10 +29,24 @@ function scheduledAt() {
   if (form.elements.timing.value !== 'later' || form.elements.targetMode.value === 'ALL') return null;
   const value = $('bcScheduledAt').value;
   if (!value) throw new Error('Vui lòng chọn thời điểm hẹn gửi.');
+  // Giờ nhập là giờ Việt Nam; phải sau thời điểm hiện tại ít nhất 1 phút.
+  if (Date.parse(value + ':00+07:00') <= Date.now() + 60000) throw new Error('Thời điểm hẹn gửi phải sau thời điểm hiện tại ít nhất 1 phút.');
   return value + ':00+07:00';
 }
 
+/** Kiểm tra trên trình duyệt trước khi hỏi máy chủ: báo ngay ô còn thiếu, đưa con trỏ tới ô đó. */
+function checkForm() {
+  const urgent = form.elements.targetMode.value === 'ALL';
+  const fail = (message, focus) => { if (focus) focus.focus(); throw new Error(message); };
+  if (!form.elements.title.value.trim()) fail('Vui lòng nhập tiêu đề thông báo.', $('bcTitle'));
+  if (!form.elements.content.value.trim()) fail('Vui lòng nhập nội dung thông báo.', $('bcContent'));
+  if (!form.elements.type.value) fail('Vui lòng chọn nhóm thông báo.', $('bcType'));
+  if (!urgent && !checked('roles').length) fail('Vui lòng chọn ít nhất một vai trò nhận.', $('bcRoles').querySelector('input'));
+  if (!checked('channels').length) fail('Vui lòng chọn ít nhất một kênh gửi.', form.querySelector('input[name=channels]'));
+}
+
 function payload() {
+  checkForm();
   const urgent = form.elements.targetMode.value === 'ALL';
   return {title: form.elements.title.value, content: form.elements.content.value, type: form.elements.type.value,
     targetMode: urgent ? 'ALL' : 'ROLES', roles: urgent ? [] : checked('roles'), channels: checked('channels'), urgent, scheduledAt: scheduledAt()};
@@ -50,6 +64,11 @@ function syncForm() {
   if (urgent) inApp.checked = true;
   inApp.disabled = urgent;
   $('bcScheduledAt').hidden = urgent || form.elements.timing.value !== 'later';
+  // Dấu * đỏ theo chế độ: khẩn thì không cần chọn vai trò và thời điểm; hẹn giờ thì bắt buộc chọn giờ.
+  $('bcRolesLabel').dataset.required = String(!urgent);
+  $('bcTimingLabel').dataset.required = String(!urgent);
+  $('bcScheduledAt').required = !$('bcScheduledAt').hidden;
+  $('bcScheduledAt').min = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 16);
   const send = $('bcPreview');
   send.classList.toggle('danger', urgent); send.classList.toggle('primary', !urgent);
   form.querySelectorAll('[data-count-for]').forEach(counter => {

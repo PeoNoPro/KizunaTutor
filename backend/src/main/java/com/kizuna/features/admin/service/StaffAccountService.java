@@ -80,8 +80,10 @@ public class StaffAccountService {
         boolean manager=createdRole.equals("ROLE_MANAGER");String appointment=r.appointmentReason()==null?"":r.appointmentReason().trim();
         if(manager&&appointment.isEmpty())throw new BusinessException(400,"Vui lòng nhập lý do hoặc căn cứ bổ nhiệm Quản lý.");
         var time=now();
-        staff.create(id,r.fullName().trim(),email,r.phone()==null?null:r.phone().trim(),r.roleId(),StaffCredentialService.UNUSABLE_HASH,time);
-        staff.audit(actor,id,"CREATE",manager?"Tạo tài khoản Quản lý. Căn cứ: "+appointment:"Tạo tài khoản nhân viên",time);credentials.enqueue(id,actor,time);return view(staff.get(id,false),actor);
+        // Mật khẩu tạm ghi cùng lúc với tài khoản; luồng gửi thư không sửa users nữa nên updated_at trả về vẫn đúng.
+        var issued=credentials.prepare();
+        staff.create(id,r.fullName().trim(),email,r.phone()==null?null:r.phone().trim(),r.roleId(),issued.hash(),time);
+        staff.audit(actor,id,"CREATE",manager?"Tạo tài khoản Quản lý. Căn cứ: "+appointment:"Tạo tài khoản nhân viên",time);credentials.enqueue(id,actor,time,issued);return view(staff.get(id,false),actor);
     }
     @Transactional(timeout=5)
     public Map<String,Object> update(UUID id,Update r) {
@@ -105,8 +107,9 @@ public class StaffAccountService {
         if(actor.equals(id))throw new BusinessException(400,"Không cấp lại mật khẩu cho tài khoản đang sử dụng.");
         if(!a.mustChangePassword())throw new BusinessException(409,"Nhân viên này đã đổi mật khẩu nên không thể cấp lại.");
         if(!a.status().equals("ACTIVE"))throw new BusinessException(409,"Chỉ cấp lại cho tài khoản đang hoạt động.");
-        var time=nextTime(a);staff.resetPassword(id,StaffCredentialService.UNUSABLE_HASH,time);staff.audit(actor,id,"UPDATE","Cấp lại mật khẩu tạm qua email",time);
-        credentials.enqueue(id,actor,time);
+        var time=nextTime(a);var issued=credentials.prepare();
+        staff.resetPassword(id,issued.hash(),time);staff.audit(actor,id,"UPDATE","Cấp lại mật khẩu tạm qua email",time);
+        credentials.enqueue(id,actor,time,issued);
         return view(staff.get(id,false),actor);
     }
     private void protect(Account a,UUID actor,boolean removesAdmin) {

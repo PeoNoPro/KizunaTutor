@@ -1,5 +1,10 @@
 # Data Model: FE-10
 
+> **Rà soát 2026-11-22**: Quy ước nhãn: **[HẾT HIỆU LỰC]** = đã bỏ/thay thế, không dùng làm tiêu chí; **[LỊCH SỬ]** = giữ để truy vết. Căn cứ ưu tiên: mục "Session 2026-11-16 — Bỏ phân ca" trong `spec.md`. Không chạy DB hoặc migration trong lượt rà này.
+> - Quy tắc "Reassign CS / Reassign manager" ở phần chuyển trạng thái: **Reassign CS đã bỏ** (2026-11-16); đổi người nhận quản lý (`escalations/current/recipient`) vẫn còn.
+> - Bảng `support_shifts`, `support_shift_events` (nếu có trong mô tả) không còn mã dùng, giữ dữ liệu cũ.
+
+
 UUID cho mọi khóa; TIMESTAMPTZ/OffsetDateTime cho thời gian; enum native PostgreSQL hiện có ánh xạ rõ bằng PostgreSQLEnumJdbcType. Dùng snake_case tường minh, không tin mapping stub hiện tại.
 
 ## SupportTicket — support_tickets
@@ -14,7 +19,7 @@ UUID cho mọi khóa; TIMESTAMPTZ/OffsetDateTime cho thời gian; enum native Po
 | escalation_notes | Cột legacy nội bộ; không dùng làm nguồn lịch sử mới |
 | category | ACCOUNT, BILLING, TUTOR, BOOKING, MEMBERSHIP, TECHNICAL, OTHER |
 | subject | varchar(200), không trắng |
-| priority | LOW, MEDIUM mặc định, HIGH, URGENT |
+| priority | LOW, MEDIUM, HIGH, URGENT; mức ban đầu do hệ thống đặt theo nhóm/buổi học (cột DB vẫn có mặc định MEDIUM) *(sửa 2026-11-22)* |
 | status | OPEN mặc định, IN_PROGRESS, ESCALATED, RESOLVED, CLOSED |
 | related_booking_id | FK trial_bookings nullable, kiểm quyền participant lúc liên kết |
 | related_membership_id | FK tutor_memberships nullable, kiểm tutor sở hữu |
@@ -45,7 +50,7 @@ event_id UUID PK; ticket_id FK; actor_user_id FK; event_type; occurred_at; ticke
 
 ## TicketAttachment — ticket_attachments (mới)
 
-attachment_id UUID PK; ticket_id FK; message_id FK bắt buộc; uploaded_by FK; original_name varchar(255) đã làm sạch để hiển thị; content_type trong image/jpeg, image/png, application/pdf; size_bytes 1..10.000.000; created_at; content bytea. Nội dung ban đầu cũng là message nên không cần hai kiểu owner của tệp. Kiểm tra cùng ticket giữa message và attachment bằng composite FK hoặc ràng buộc tương đương, không chỉ tin client.
+attachment_id UUID PK; ticket_id FK; message_id FK bắt buộc; uploaded_by FK; original_name varchar(255) đã làm sạch để hiển thị; content_type trong image/jpeg, image/png, application/pdf; size_bytes 1..giới hạn hiện hành (mặc định 10.000.000, Admin chỉnh 1–10 MB); created_at; content bytea. Nội dung ban đầu cũng là message nên không cần hai kiểu owner của tệp. Kiểm tra cùng ticket giữa message và attachment bằng composite FK hoặc ràng buộc tương đương, không chỉ tin client.
 
 Metadata projection không select content. Tải tệp chọn content bằng query riêng sau policy và đọc nhất quán manager recipient hiện tại trong cùng transaction. Stream response không cache công khai; request sau đổi manager phải bị từ chối. Không cam kết thu hồi bytes đã tải về trước đó. Không hỗ trợ tệp nội bộ ở FE-10.
 
@@ -54,14 +59,14 @@ Metadata projection không select content. Tải tệp chọn content bằng que
 | From | Lệnh / người thực hiện | To |
 | --- | --- | --- |
 | OPEN | Claim / CS hoạt động, chưa assignee | IN_PROGRESS |
-| IN_PROGRESS | Escalate / assignee | ESCALATED |
+| IN_PROGRESS | Escalate / mọi CS đang hoạt động *(sửa 2026-11-22)* | ESCALATED |
 | ESCALATED | Save decision / current manager | ESCALATED |
 | ESCALATED | Return / current manager đã có quyết định đúng revision | IN_PROGRESS |
-| IN_PROGRESS | Resolve kèm kết quả công khai / assignee | RESOLVED |
+| IN_PROGRESS | Resolve kèm kết quả công khai / mọi CS đang hoạt động *(sửa 2026-11-22)* | RESOLVED |
 | RESOLVED | Message bổ sung / owner | IN_PROGRESS |
 | RESOLVED | Close / owner | CLOSED |
 
-Reassign CS: mọi CS, có assignee, chưa CLOSED; giữ trạng thái. Reassign manager: chỉ assignee khi ESCALATED, có lý do, người nhận khác còn hoạt động; giữ trạng thái, thu hồi quyền manager cũ. Priority change: assignee, chưa CLOSED; không đổi trạng thái. Message: owner/assignee khi chưa CLOSED. Các chuyển đổi khác bị từ chối; không auto-close.
+[HẾT HIỆU LỰC] Reassign CS: mọi CS, có assignee, chưa CLOSED; giữ trạng thái. Reassign manager: chỉ assignee khi ESCALATED, có lý do, người nhận khác còn hoạt động; giữ trạng thái, thu hồi quyền manager cũ. Priority change: assignee, chưa CLOSED; không đổi trạng thái. Message: owner/assignee khi chưa CLOSED. Các chuyển đổi khác bị từ chối; không auto-close.
 
 ## Transaction, indexes and migration
 
@@ -76,3 +81,9 @@ Reassign CS: mọi CS, có assignee, chưa CLOSED; giữ trạng thái. Reassign
 ## Ràng buộc xử lý tệp
 
 Ảnh tối đa 20.000.000 pixel; PDF tối đa 100 trang, từ chối bản mã hóa không đọc được. Kiểm tra cấu trúc bằng ImageIO/PDFBox trong tiến trình con riêng: giới hạn cứng 256 MB RAM (256.000.000 byte) bằng cơ chế hệ điều hành, 10 giây/tệp và tổng 30 giây/lần gửi. -Xmx không thay thế giới hạn RAM toàn tiến trình. Hết hạn/vượt bộ nhớ phải dừng tiến trình, dọn tệp tạm và từ chối toàn bộ lần gửi, không lưu phiếu/message/tệp/audit một phần. Không kiểm tra trong JVM ứng dụng; nếu môi trường chưa áp được cách ly và giới hạn thì từ chối tiếp nhận tệp. Thực hiện kiểm tra tệp trước transaction ghi ngắn, rồi kiểm lại quyền/version/trạng thái dưới khóa trước commit.
+
+## Bổ sung: bảng có trong mã nhưng chưa có trong mô hình ban đầu (đối chiếu 2026-11-22)
+
+- **ticket_internal_notes** (`database/seeds/fe10_ticket_internal_notes.sql`): ghi chú nội bộ riêng của CS/quản lý, tách khỏi `ticket_messages`; truy cập qua `TicketInternalNoteRepository`, endpoint `/{id}/notes`. Cột: `note_id` UUID PK, `ticket_id` FK, `author_id` FK users, `note_text` text (CHECK 1–5.000 ký tự sau khi bỏ khoảng trắng đầu/cuối), `created_at` timestamptz mặc định `now()`; chỉ mục `(ticket_id, created_at)`. Không có version, không sửa/xóa. Hợp đồng API xem `contracts/tickets.md`.
+- **`assigned_to`** hiện chỉ để ghi nhận người nhận/xử lý gần nhất, không dùng để chặn quyền (2026-11-16). Loại sự kiện `REASSIGN_CS` chỉ còn trong dữ liệu lịch sử.
+- **Ngoài mô hình FE-10**: `support_shifts`, `support_shift_events` (xếp ca, bỏ 2026-11-16) còn dữ liệu cũ; Nhật ký hệ thống FE-11 vẫn đọc.

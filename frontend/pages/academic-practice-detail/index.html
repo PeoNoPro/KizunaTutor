@@ -12,13 +12,16 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="/components/tutor-layout/tailwind-theme.js"></script>
   <link rel="stylesheet" href="/styles/tutor-theme.css">
-  <link rel="stylesheet" href="/styles/practice.css?v=20261117">
+  <link rel="stylesheet" href="/styles/practice.css?v=20261125">
   <style>
     .ad-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
     /* Cột phải ghim khi cuộn trang nhưng tự cuộn riêng khi dài hơn màn hình (trước đây phần dưới không với tới được). */
     .ad-side{display:flex;flex-direction:column;gap:16px;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow-y:auto;padding-right:4px;overscroll-behavior:contain}
-    .ad-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    /* Hai cột bằng nhau; ô trong cùng hàng thẳng đáy và mọi ô nhập cao bằng nhau (select, tháng, số, chữ). */
+    .ad-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
     .ad-info .pr-field:first-child,.ad-info .ad-wide{grid-column:1/-1}
+    .ad-info .pr-field{min-width:0}
+    .ad-info .pr-field input,.ad-info .pr-field select{width:100%;height:46px;box-sizing:border-box}
     .ad-section-title{font-size:15px;font-weight:700;color:#0f2545;margin:0}
     .ad-help{font-size:13px;color:#6b7580;margin:0}
 
@@ -26,6 +29,7 @@
 
 
     .ad-question-actions{display:flex;justify-content:flex-end}
+    .ap-pending{font-size:13px;font-weight:600;color:#006194}
     @media(max-width:1100px){.ad-grid{grid-template-columns:minmax(0,1fr)}.ad-side{position:static;max-height:none;overflow:visible}}
   </style>
 </head>
@@ -35,7 +39,7 @@
     <div id="academicTopbar"></div>
     <main class="flex-1 pt-16 lg:pt-0 w-full">
       <div class="px-4 md:px-8 py-8 flex flex-col w-full gap-5">
-        <a href="/academic/practice" class="text-[14px] font-semibold text-primary no-underline">← Ngân hàng đề</a>
+        <a id="backLink" href="/academic/practice" class="pr-btn pr-back"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>Quay lại Ngân hàng đề</a>
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div class="flex flex-col gap-1">
             <div class="flex items-center gap-3 flex-wrap"><h1 id="examTitle" class="text-headline-lg font-bold text-on-surface">Đang tải…</h1><span id="examStatus" class="pr-badge"></span></div>
@@ -63,13 +67,13 @@
             <form id="infoForm" class="pr-card flex flex-col gap-3">
               <h2 class="ad-section-title">Thông tin đề</h2>
               <div class="ad-info">
-                <label class="pr-field">Tên đề<input name="title" maxlength="200" required></label>
-                <label class="pr-field">Cấp độ<select name="level"><option>N5</option><option>N4</option><option>N3</option><option>N2</option><option>N1</option></select></label>
+                <label class="pr-field"><span>Tên đề <b class="pr-req">*</b></span><input name="title" maxlength="200" required pattern=".*\S.*"></label>
+                <label class="pr-field"><span>Cấp độ <b class="pr-req">*</b></span><select name="level" required><option>N5</option><option>N4</option><option>N3</option><option>N2</option><option>N1</option></select></label>
                 <label class="pr-field">Tháng thi<input name="examMonth" type="month"></label>
                 <label class="pr-field ad-wide">Nguồn đề (chỉ học vụ thấy)<input name="source" maxlength="300" placeholder="Không bắt buộc"></label>
-                <label class="pr-field">Phút Từ vựng<input name="minutesVocab" type="number" min="0" max="300"></label>
-                <label class="pr-field">Phút Ngữ pháp – Đọc hiểu<input name="minutesGrammar" type="number" min="0" max="300"></label>
-                <label class="pr-field">Phút Nghe<input name="minutesListening" type="number" min="0" max="300"></label>
+                <label class="pr-field"><span>Phút Từ vựng <b class="pr-req">*</b></span><input name="minutesVocab" type="number" min="0" max="300" required></label>
+                <label class="pr-field"><span>Phút Nghe <b class="pr-req">*</b></span><input name="minutesListening" type="number" min="0" max="300" required></label>
+                <label class="pr-field ad-wide"><span>Phút Ngữ pháp – Đọc hiểu <b class="pr-req">*</b></span><input name="minutesGrammar" type="number" min="0" max="300" required></label>
               </div>
               <button type="submit" class="pr-btn">Lưu thông tin</button>
             </form>
@@ -92,14 +96,15 @@
     <form id="questionForm" class="pr-dialog-body">
       <div class="pr-dialog-head"><h2 id="questionTitle">Sửa câu</h2><button type="button" class="pr-btn" data-close>Đóng</button></div>
       <p class="ad-help">Furigana ghi {来月|らいげつ}; gạch chân ghi __工事__.</p>
-      <label class="pr-field">Câu hỏi<textarea name="stem" rows="3"></textarea></label>
+      <p id="lockNotice" class="pr-info" hidden>Đề đã có học viên làm nên chỉ sửa được phần Giải thích.</p>
+      <label class="pr-field"><span>Câu hỏi <b id="stemRequired" class="pr-req">*</b></span><textarea name="stem" rows="3" maxlength="5000"></textarea></label>
       <div class="grid grid-cols-2 gap-2">
-        <label class="pr-field">Lựa chọn 1<input name="o1"></label><label class="pr-field">Lựa chọn 2<input name="o2"></label>
-        <label class="pr-field">Lựa chọn 3<input name="o3"></label><label class="pr-field">Lựa chọn 4<input name="o4"></label>
+        <label class="pr-field"><span>Lựa chọn 1 <b class="pr-req">*</b></span><input name="o1" maxlength="1000" required pattern=".*\S.*"></label><label class="pr-field"><span>Lựa chọn 2 <b class="pr-req">*</b></span><input name="o2" maxlength="1000" required pattern=".*\S.*"></label>
+        <label class="pr-field">Lựa chọn 3<input name="o3" maxlength="1000"></label><label class="pr-field">Lựa chọn 4<input name="o4" maxlength="1000"></label>
       </div>
-      <label class="pr-field">Đáp án đúng<select name="correct"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
-      <label class="pr-field">Giải thích<textarea name="explanation" rows="2"></textarea></label>
-      <label class="pr-field">Lời thoại (phần Nghe)<textarea name="script" rows="3"></textarea></label>
+      <label class="pr-field"><span>Đáp án đúng <b class="pr-req">*</b></span><select name="correct" required><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+      <label class="pr-field">Giải thích<textarea name="explanation" rows="2" maxlength="5000"></textarea></label>
+      <label class="pr-field">Lời thoại (phần Nghe)<textarea name="script" rows="3" maxlength="10000"></textarea></label>
       <div class="flex flex-col gap-3" id="imageEditors"></div>
       <p id="questionNotice" class="pr-notice" role="alert" hidden></p>
       <div class="flex justify-end gap-2"><button type="button" class="pr-btn" data-close>Hủy</button><button type="submit" class="pr-btn pr-btn-primary">Lưu câu</button></div>
@@ -110,8 +115,8 @@
     <form id="reimportForm" class="pr-dialog-body">
       <div class="pr-dialog-head"><h2 id="reimportTitle">Nhập lại Excel</h2><button type="button" class="pr-btn" data-close>Đóng</button></div>
       <p class="ad-help">Toàn bộ câu hỏi và ảnh hiện tại sẽ được thay bằng nội dung tệp mới. File nghe giữ nguyên.</p>
-      <label class="pr-field">Tệp Excel đề<input name="file" type="file" accept=".xlsx" required></label>
-      <label class="pr-field">Ảnh dùng trong đề (không bắt buộc)<input name="images" type="file" accept="image/png,image/jpeg,image/webp" multiple></label>
+      <p class="ad-help">Ảnh dán thẳng vào ô ở cột "Ảnh câu" hoặc "Ảnh nhóm" (hoặc ghi link https://…).</p>
+      <label class="pr-field"><span>Tệp Excel đề <b class="pr-req">*</b></span><input name="file" type="file" accept=".xlsx" required></label>
       <div id="reimportNotice" class="pr-notice" role="alert" hidden></div>
       <div class="flex justify-end gap-2"><button type="button" class="pr-btn" data-close>Hủy</button><button id="reimportSubmit" type="submit" class="pr-btn pr-btn-primary">Kiểm tra và nhập lại</button></div>
     </form>

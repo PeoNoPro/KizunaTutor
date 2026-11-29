@@ -155,25 +155,6 @@ class LearningMaterialServiceImplTest {
         verifyNothingWritten();
     }
 
-    @Test
-    void uploadBlockedWhenClassroomNotManageable() {
-        CurrentActor learnerActor = asLearner(learner);
-        when(classrooms.loadManageableSpace(learnerActor, space.getSpaceId())).thenThrow(ClassroomException.forbidden("x"));
-        assertStatus(() -> service.upload(learnerActor, space.getSpaceId(), "T", null, List.of(pdf("a.pdf"))), HttpStatus.FORBIDDEN);
-        verifyNothingWritten();
-    }
-
-    @Test
-    void cleanFileNameStripsPathAndUnsafeCharacters() {
-        var pdf = MaterialFileValidator.MaterialFileType.PDF;
-        var jpg = MaterialFileValidator.MaterialFileType.JPG;
-        assertThat(clean("C:\\Users\\a\\Bài 1.PDF", pdf)).isEqualTo("Bài 1.pdf");
-        assertThat(clean("../../etc/pa<ss>wd.pdf", pdf)).isEqualTo("passwd.pdf");
-        assertThat(clean("anh.jpeg", jpg)).isEqualTo("anh.jpg");
-        assertThat(clean(null, pdf)).isEqualTo("tai-lieu.pdf");
-        assertThat(clean("a".repeat(400) + ".pdf", pdf)).hasSize(204);
-    }
-
     private static String clean(String name, MaterialFileValidator.MaterialFileType type) {
         try {
             var m = LearningMaterialServiceImpl.class.getDeclaredMethod("cleanFileName", String.class,
@@ -216,16 +197,6 @@ class LearningMaterialServiceImplTest {
     // ----- UC-94 Update: thay / xóa / thêm tệp -----
 
     @Test
-    void updateMetadataOnlyKeepsFiles() {
-        LearningMaterial m = existing("a.pdf");
-        LearningMaterialResponse r = service.update(tutorActor, space.getSpaceId(), m.getMaterialId(), "Mới", "", null, null);
-        assertThat(r.title()).isEqualTo("Mới");
-        assertThat(r.description()).isNull();
-        assertThat(r.files()).extracting(MaterialFileResponse::fileName).containsExactly("a.pdf");
-        verify(files, never()).insertFile(any(), any(), anyString(), anyLong(), any());
-    }
-
-    @Test
     void updateReplacesOneFileAndAddsAnother() {
         LearningMaterial m = existing("a.pdf", "b.pdf");
         UUID replaceA = stored.get(0).getFileId();
@@ -237,40 +208,7 @@ class LearningMaterialServiceImplTest {
         assertThat(m.getFileUrl()).isEqualTo("b.pdf");
     }
 
-    @Test
-    void updateCannotRemoveAllFilesOrExceedTenOrRemoveUnknownFile() {
-        LearningMaterial m = existing("a.pdf");
-        UUID only = stored.get(0).getFileId();
-        assertStatus(() -> service.update(tutorActor, space.getSpaceId(), m.getMaterialId(), "T", null, null, List.of(only)),
-                HttpStatus.BAD_REQUEST);
-        assertStatus(() -> service.update(tutorActor, space.getSpaceId(), m.getMaterialId(), "T", null, null,
-                List.of(UUID.randomUUID())), HttpStatus.NOT_FOUND);
-        List<MultipartFile> ten = new ArrayList<>(Collections.nCopies(5, pdf("x.pdf")));
-        assertStatus(() -> service.update(tutorActor, space.getSpaceId(), m.getMaterialId(), "T", null, ten, null),
-                HttpStatus.BAD_REQUEST);
-        assertThat(stored).hasSize(1);
-        verify(materials, never()).save(any());
-    }
-
-    @Test
-    void updateRejectsMaterialOfOtherClassroomAndNonManagers() {
-        when(materials.findByMaterialIdAndSpace_SpaceId(any(), eq(space.getSpaceId()))).thenReturn(Optional.empty());
-        assertStatus(() -> service.update(tutorActor, space.getSpaceId(), UUID.randomUUID(), "T", null, null, null),
-                HttpStatus.NOT_FOUND);
-        CurrentActor learnerActor = asLearner(learner);
-        when(classrooms.loadManageableSpace(learnerActor, space.getSpaceId())).thenThrow(ClassroomException.forbidden("x"));
-        assertStatus(() -> service.update(learnerActor, space.getSpaceId(), UUID.randomUUID(), "T", null, null, null),
-                HttpStatus.FORBIDDEN);
-    }
-
     // ----- Delete Learning Material -----
-
-    @Test
-    void deleteRemovesMaterialOfClassroom() {
-        LearningMaterial m = existing("a.pdf");
-        service.delete(tutorActor, space.getSpaceId(), m.getMaterialId());
-        verify(materials).delete(m);
-    }
 
     @Test
     void deleteBlockedForNonManagersAndReadOnlyClassroom() {

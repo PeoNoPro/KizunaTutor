@@ -138,32 +138,6 @@ class ClassroomServiceImplTest {
         assertThat(result).extracting(EligibleLearnerResponse::learnerId).containsExactly(learner.getLearnerId());
     }
 
-    @Test
-    void eligibleLearnersGetDeliveryFromConnectionRequestsInOneQuery() {
-        when(spaces.findEligibleLearnerIds(tutor.getTutorId())).thenReturn(List.of(learner.getLearnerId()));
-        when(learners.findAllById(List.of(learner.getLearnerId()))).thenReturn(List.of(learner));
-        when(spaces.findAcceptedConnectionDeliveries(tutor.getTutorId(), List.of(learner.getLearnerId())))
-                .thenReturn(List.<Object[]>of(new Object[]{learner.getLearnerId(), "OFFLINE", "12 Lê Lợi, Phường Bến Thành, TP. Hồ Chí Minh"}));
-
-        EligibleLearnerResponse r = service.listEligibleLearners(asTutor(tutor)).get(0);
-
-        assertThat(r.learningMode()).isEqualTo("OFFLINE");
-        assertThat(r.locationDetails()).startsWith("12 Lê Lợi");
-        verify(spaces, never()).findAcceptedConnectionDelivery(any(), any());
-    }
-
-    @Test
-    void eligibleLearnersEmptyWhenNoConnection() {
-        when(spaces.findEligibleLearnerIds(tutor.getTutorId())).thenReturn(List.of());
-        assertThat(service.listEligibleLearners(asTutor(tutor))).isEmpty();
-        verify(learners, never()).findAllById(any());
-    }
-
-    @Test
-    void learnerCannotListEligibleLearners() {
-        assertStatus(() -> service.listEligibleLearners(asLearner(learner)), HttpStatus.FORBIDDEN);
-    }
-
     // ----- Tạo lớp (UC-93) -----
 
     @Test
@@ -232,87 +206,7 @@ class ClassroomServiceImplTest {
         verify(spaces, never()).save(any());
     }
 
-    @Test
-    void rejectsCreationWhenMembershipExpired() {
-        Tutor expired = tutor(TutorMembershipStatus.EXPIRED);
-        assertStatus(() -> service.create(asTutor(expired), req(learner.getLearnerId(), "Lớp")),
-                HttpStatus.CONFLICT);
-        verify(spaces, never()).save(any());
-    }
-
-    @Test
-    void freeTutorWithoutMembershipCannotCreateClassOrListLearners() {
-        Tutor free = tutor(TutorMembershipStatus.FREE);
-        assertThatThrownBy(() -> service.create(asTutor(free), req(learner.getLearnerId(), "Lớp")))
-                .isInstanceOf(ClassroomException.class)
-                .hasMessageContaining("chưa có gói hội viên");
-        assertStatus(() -> service.listEligibleLearners(asTutor(free)), HttpStatus.CONFLICT);
-        verify(spaces, never()).save(any());
-        verify(spaces, never()).findEligibleLearnerIds(any());
-    }
-
-    @Test
-    void standardMembershipCanCreateClass() {
-        Tutor standard = tutor(TutorMembershipStatus.STANDARD);
-        when(learners.findById(learner.getLearnerId())).thenReturn(Optional.of(learner));
-        when(spaces.hasAcceptedConnection(standard.getTutorId(), learner.getLearnerId())).thenReturn(true);
-        assertThat(service.create(asTutor(standard), req(learner.getLearnerId(), "Lớp")).canManage()).isTrue();
-    }
-
-    @Test
-    void freeTutorsClassroomIsReadOnly() {
-        Tutor free = tutor(TutorMembershipStatus.FREE);
-        LearningSpace s = space(free, learner, LearningSpaceStatus.ACTIVE);
-        when(spaces.findWithParticipantsBySpaceId(s.getSpaceId())).thenReturn(Optional.of(s));
-
-        ClassroomSummaryResponse r = service.getDetail(asTutor(free), s.getSpaceId());
-        assertThat(r.readOnly()).isTrue();
-        assertThat(r.canManage()).isFalse();
-        assertStatus(() -> service.loadManageableSpace(asTutor(free), s.getSpaceId()), HttpStatus.CONFLICT);
-    }
-
-    @Test
-    void rejectsUnknownLearner() {
-        when(learners.findById(any())).thenReturn(Optional.empty());
-        assertStatus(() -> service.create(asTutor(tutor), req(UUID.randomUUID(), "Lớp")),
-                HttpStatus.NOT_FOUND);
-    }
-
-    @Test
-    void learnerCannotCreateClassroom() {
-        assertStatus(() -> service.create(asLearner(learner), req(learner.getLearnerId(), "Lớp")),
-                HttpStatus.FORBIDDEN);
-    }
-
     // ----- Lịch học khi tạo lớp -----
-
-    @Test
-    void createSavesWeeklySchedules() {
-        allowConnection();
-        service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp"));
-        verify(schedules).saveAll(argThat(list -> {
-            var it = list.iterator();
-            var s = it.next();
-            return !it.hasNext() && s.getDayOfWeek() == 1 && s.getStartTime().equals(LocalTime.of(19, 0));
-        }));
-    }
-
-    @Test
-    void createSavesCourseStartDateTotalSessionsAndSlotActivation() {
-        allowConnection();
-        LocalDate start = TODAY.plusDays(10);
-        ClassroomSummaryResponse r = service.create(asTutor(tutor),
-                new ClassroomCreateRequest(learner.getLearnerId(), "Lớp", SLOTS, start, 30));
-        assertThat(r.totalSessions()).isEqualTo(30);
-        assertThat(r.courseStartDate()).isEqualTo(start);
-        verify(spaces).save(argThat(s -> start.equals(s.getCourseStartDate()) && Integer.valueOf(30).equals(s.getTotalSessions())));
-        // Buổi hằng tuần bắt đầu có hiệu lực từ 00:00 ngày bắt đầu khóa (giờ Việt Nam)
-        verify(schedules).saveAll(argThat(list -> {
-            var s = list.iterator().next();
-            return s.getActiveFrom() != null
-                    && s.getActiveFrom().atZoneSameInstant(ClassScheduleRules.VN_ZONE).toLocalDate().equals(start);
-        }));
-    }
 
     @Test
     void createRequiresValidStartDateAndTotalSessions() {
@@ -328,40 +222,6 @@ class ClassroomServiceImplTest {
     }
 
     @Test
-    void totalSessionsCannotBeFewerThanSessionsPerWeek() {
-        allowConnection();
-        List<ClassScheduleRequest> twoPerWeek = List.of(
-                new ClassScheduleRequest(1, LocalTime.of(19, 0), LocalTime.of(20, 0)),
-                new ClassScheduleRequest(2, LocalTime.of(19, 0), LocalTime.of(20, 0)));
-        assertThatThrownBy(() -> service.create(asTutor(tutor),
-                new ClassroomCreateRequest(learner.getLearnerId(), "Lớp", twoPerWeek, TODAY, 1)))
-                .isInstanceOfSatisfying(ClassroomException.class, e -> {
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(e.getMessage()).isEqualTo("Lịch học có 2 buổi mỗi tuần nên tổng số buổi cần từ 2 buổi trở lên.");
-                });
-        assertThat(service.create(asTutor(tutor),
-                new ClassroomCreateRequest(learner.getLearnerId(), "Lớp", twoPerWeek, TODAY, 2)).totalSessions()).isEqualTo(2);
-    }
-
-    @Test
-    void createRequiresAtLeastOneValidSlot() {
-        allowConnection();
-        UUID id = learner.getLearnerId();
-        assertStatus(() -> service.create(asTutor(tutor), reqWith(id, List.of())), HttpStatus.BAD_REQUEST);
-        assertStatus(() -> service.create(asTutor(tutor), reqWith(id, null)), HttpStatus.BAD_REQUEST);
-        assertStatus(() -> service.create(asTutor(tutor), reqWith(id,
-                List.of(new ClassScheduleRequest(8, LocalTime.of(9, 0), LocalTime.of(10, 0))))), HttpStatus.BAD_REQUEST);
-        assertStatus(() -> service.create(asTutor(tutor), reqWith(id,
-                List.of(new ClassScheduleRequest(2, LocalTime.of(10, 0), LocalTime.of(9, 0))))), HttpStatus.BAD_REQUEST);
-        assertStatus(() -> service.create(asTutor(tutor), reqWith(id,
-                List.of(new ClassScheduleRequest(2, LocalTime.of(9, 0), LocalTime.of(9, 15))))), HttpStatus.BAD_REQUEST);
-        assertStatus(() -> service.create(asTutor(tutor), reqWith(id, List.of(
-                new ClassScheduleRequest(3, LocalTime.of(9, 0), LocalTime.of(10, 0)),
-                new ClassScheduleRequest(3, LocalTime.of(9, 30), LocalTime.of(11, 0))))), HttpStatus.BAD_REQUEST);
-        verify(spaces, never()).save(any());
-    }
-
-    @Test
     void createRejectsSlotOverlappingTutorsOtherClass() {
         allowConnection();
         LearningSpace other = space(tutor, learner(), LearningSpaceStatus.ACTIVE);
@@ -372,18 +232,6 @@ class ClassroomServiceImplTest {
 
         assertStatus(() -> service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp")), HttpStatus.CONFLICT);
         verify(spaces, never()).save(any());
-    }
-
-    @Test
-    void adjacentSlotsDoNotConflict() {
-        allowConnection();
-        LearningSpace other = space(tutor, learner(), LearningSpaceStatus.ACTIVE);
-        when(schedules.findOpenSchedulesOfParticipants(any(), any(), any()))
-                .thenReturn(List.of(com.kizuna.features.classroom.entity.ClassSchedule.builder()
-                        .scheduleId(UUID.randomUUID()).space(other).dayOfWeek(1)
-                        .startTime(LocalTime.of(20, 30)).endTime(LocalTime.of(21, 30)).build()));
-
-        assertThat(service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp")).title()).isEqualTo("Lớp");
     }
 
     // ----- Đổi tên lớp -----

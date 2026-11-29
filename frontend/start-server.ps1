@@ -41,63 +41,36 @@ $mimeTypes = @{
 }
 
 $aliases = @{
-    "/"                  = "/pages/home/index.html"
-    "/home"              = "/pages/home/index.html"
-    "/login"             = "/pages/login/index.html"
-    "/register"          = "/pages/register/index.html"
-    "/kanji-game"        = "/pages/kanji-game/index.html"
-    "/game"              = "/pages/kanji-game/index.html"
-    "/rain"              = "/pages/kanji-game/index.html"
-    "/kanji-dictionary"  = "/pages/kanji-dictionary/index.html"
-    "/dictionary"        = "/pages/kanji-dictionary/index.html"
-    "/kanji"             = "/pages/kanji-dictionary/index.html"
-    "/flashcards"        = "/pages/flashcards/index.html"
-    "/decks"             = "/pages/flashcards/index.html"
-    "/flashcards-study"  = "/pages/flashcards-study/index.html"
-    "/flashcards-practice" = "/pages/flashcards-study/index.html"
-    "/flashcards-detail" = "/pages/flashcards-detail/index.html"
-    "/deck-detail"       = "/pages/flashcards-detail/index.html"
-    "/flashcards-match"  = "/pages/flashcards-match/index.html"
-    "/learner/flashcards-match" = "/pages/flashcards-match/index.html"
-    "/learner/match"     = "/pages/flashcards-match/index.html"
-    "/match"             = "/pages/flashcards-match/index.html"
-    "/shodo"             = "/pages/shodo-practice/index.html"
-    "/template"          = "/pages/template-page/index.html"
-    "/template-page"     = "/pages/template-page/index.html"
-    "/shodo-practice"    = "/pages/shodo-practice/index.html"
-    "/grammar"           = "/pages/grammar/index.html"
-    "/ai-writing"        = "/pages/ai-writing/index.html"
-    "/sakubun"           = "/pages/ai-writing/index.html"
-    "/learner/ai-writing"= "/pages/ai-writing/index.html"
-    "/handwriting"       = "/pages/handwriting-search/index.html"
-    "/tutors"            = "/pages/tutor-discovery/index.html"
-    "/kana"              = "/pages/kana-quiz/index.html"
-    "/learner/dashboard"       = "/pages/learner-dashboard/index.html"
-    "/learner/dashboard/"      = "/pages/learner-dashboard/index.html"
-    "/learner-dashboard"       = "/pages/learner-dashboard/index.html"
-    "/learner"                 = "/pages/learner-dashboard/index.html"
-    "/learner/"                = "/pages/learner-dashboard/index.html"
-    "/dashboard"               = "/pages/learner-dashboard/index.html"
-    "/oauth2/redirect"         = "/pages/login/index.html"
-    "/dashboard/"              = "/pages/learner-dashboard/index.html"
-    "/learner/practice-canvas" = "/pages/shodo-practice/index.html"
-    "/learner/shodo"           = "/pages/shodo-practice/index.html"
-    "/learner/flashcards"      = "/pages/flashcards/index.html"
-    "/learner/flashcards-study"= "/pages/flashcards-study/index.html"
-    "/learner/flashcards-practice" = "/pages/flashcards-study/index.html"
-    "/learner/flashcards-detail" = "/pages/flashcards-detail/index.html"
-    "/learner/deck-detail"     = "/pages/flashcards-detail/index.html"
-    "/grammar-detail"          = "/pages/grammar/index.html"
-    "/learner/grammar-detail"  = "/pages/grammar/index.html"
-    "/learner/grammar"         = "/pages/grammar/index.html"
-    "/learner/kanji-dictionary"= "/pages/kanji-dictionary/index.html"
-    "/learner/dictionary"      = "/pages/kanji-dictionary/index.html"
-    "/learner/handwriting"     = "/pages/handwriting-search/index.html"
-    "/learner/handwriting-search"= "/pages/handwriting-search/index.html"
-    "/learner/kana"            = "/pages/kana-quiz/index.html"
-    "/learner/kanji-game"      = "/pages/kanji-game/index.html"
-    "/learning-support"        = "/pages/learning-support/index.html"
-    "/learner/learning-support"= "/pages/learning-support/index.html"
+    "/"                = "/pages/home/index.html"
+    "/login"           = "/pages/login/index.html"
+    "/register"        = "/pages/register/index.html"
+    "/oauth2/redirect" = "/pages/login/index.html"
+    "/learner/shodo"   = "/pages/shodo-practice/index.html"
+    "/learner/handwriting" = "/pages/handwriting-search/index.html"
+    "/learner/kanji-dictionary" = "/pages/kanji-dictionary/index.html"
+    "/learner/kanji-game" = "/pages/kanji-game/index.html"
+}
+
+$serverJsFile = Join-Path $rootDir "server.js"
+if (Test-Path $serverJsFile) {
+    try {
+        $serverJsContent = [System.IO.File]::ReadAllText($serverJsFile, [System.Text.Encoding]::UTF8)
+        if ($serverJsContent -match '(?s)const\s+URL_ALIASES\s*=\s*\{(.*?)\};') {
+            $aliasBlock = $matches[1]
+            $aliasCount = 0
+            foreach ($line in ($aliasBlock -split "`r?`n")) {
+                $trimmed = $line.Trim()
+                if ([string]::IsNullOrEmpty($trimmed) -or $trimmed.StartsWith("//")) { continue }
+                if ($trimmed -match "^['""]([^'""]+)['""]\s*:\s*['""]([^'""]+)['""]") {
+                    $aliases[$matches[1]] = $matches[2]
+                    $aliasCount++
+                }
+            }
+            Write-Host " [Router] Da dong bo $aliasCount alias tu server.js." -ForegroundColor Green
+        }
+    } catch {
+        Write-Host " [Router] Khong doc duoc URL_ALIASES tu server.js: $_" -ForegroundColor Yellow
+    }
 }
 
 # Nap cache Grammar tu Database san o memory de phuc vu sieu toc

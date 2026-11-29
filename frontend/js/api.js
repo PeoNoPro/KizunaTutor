@@ -527,11 +527,11 @@ export const API = {
         throw err;
       }
     },
-    /** Gia sư đồng ý kết nối sau khi buổi học thử đã hoàn thành (sau đó tạo lớp ở trang Lớp học FE-06) */
-    async agreeConnection(bookingId) {
+    /** Học viên không học tiếp sau buổi học thử đã hoàn thành (học tiếp = gửi yêu cầu kết nối ở hồ sơ gia sư) */
+    async declineContinue(bookingId) {
       const token = localStorage.getItem('kizuna_token') || localStorage.getItem('token');
       try {
-        const response = await fetch(`${API_BASE_URL}/v1/trial-bookings/${bookingId}/agree-connection`, {
+        const response = await fetch(`${API_BASE_URL}/v1/trial-bookings/${bookingId}/decline-continue`, {
           method: 'PUT',
           headers: {
             'Accept': 'application/json',
@@ -541,13 +541,13 @@ export const API = {
         });
         const resData = await response.json().catch(() => ({}));
         if (!response.ok) {
-          const err = new Error(resData.message || 'Không thể đồng ý kết nối lúc này. Vui lòng thử lại.');
+          const err = new Error(resData.message || 'Không thể ghi nhận lựa chọn lúc này. Vui lòng thử lại.');
           err.status = response.status;
           throw err;
         }
         return resData.data || resData;
       } catch (err) {
-        console.error(`API.trialBookings.agreeConnection(${bookingId}) error:`, err);
+        console.error(`API.trialBookings.declineContinue(${bookingId}) error:`, err);
         throw err;
       }
     }
@@ -1109,8 +1109,21 @@ API.classrooms = {
    * Gia sư tạo lớp: học viên, tên lớp, lịch hằng tuần, ngày bắt đầu khóa ("yyyy-MM-dd") và tổng số buổi của khóa.
    * Lịch tự sinh cho đủ số buổi rồi dừng.
    */
-  create({ learnerId, title, schedules, startDate, totalSessions }) {
-    return classroomRequest('', { method: 'POST', body: { learnerId, title, schedules, startDate, totalSessions } });
+  create({ learnerId, title, schedules, startDate, totalSessions, learningMode, meetingLink, locationDetails }) {
+    return classroomRequest('', {
+      method: 'POST',
+      body: { learnerId, title, schedules, startDate, totalSessions, learningMode, meetingLink, locationDetails }
+    });
+  },
+
+  /** Học viên đồng ý lớp gia sư vừa tạo (Chờ học viên xác nhận → Đang hoạt động) */
+  confirm(spaceId) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/confirm`, { method: 'PUT' });
+  },
+
+  /** Học viên từ chối lớp gia sư vừa tạo, kèm lý do (bắt buộc) */
+  decline(spaceId, reason) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/decline`, { method: 'PUT', body: { reason } });
   },
 
   /** Gia sư sửa khóa học: tổng số buổi (không nhỏ hơn số buổi đã học), ngày bắt đầu (khi chưa có buổi nào diễn ra) */

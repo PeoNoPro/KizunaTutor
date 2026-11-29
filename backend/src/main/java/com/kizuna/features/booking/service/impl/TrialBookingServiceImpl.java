@@ -170,11 +170,20 @@ public class TrialBookingServiceImpl implements TrialBookingService {
             throw new ConflictException("Bạn đang có một yêu cầu học thử với gia sư này. "
                     + "Hãy chờ gia sư phản hồi, đổi lịch hoặc hủy yêu cầu cũ trước khi gửi yêu cầu mới.");
         }
-        // Mỗi học viên chỉ chờ tối đa MAX_PENDING_TRIALS_PER_LEARNER gia sư phản hồi học thử cùng lúc
-        if (trialBookingRepository.countByLearnerLearnerIdAndBookingStatus(learner.getLearnerId(), TrialBookingStatus.PENDING)
-                >= BookingLimits.MAX_PENDING_TRIALS_PER_LEARNER) {
-            throw new ConflictException("Bạn đang chờ " + BookingLimits.MAX_PENDING_TRIALS_PER_LEARNER
-                    + " gia sư phản hồi yêu cầu học thử. Hãy chờ phản hồi hoặc hủy bớt một yêu cầu trước khi gửi thêm.");
+        // Đã (hoặc từng) kết nối, hoặc đã từng học thử xong với gia sư này → không học thử nữa, gửi yêu cầu kết nối
+        if (connectionRequestRepository.existsByLearnerLearnerIdAndTutorTutorIdAndStatus(
+                learner.getLearnerId(), tutor.getTutorId(), ConnectionRequestStatus.ACCEPTED)) {
+            throw new ConflictException("Bạn đã kết nối với gia sư này nên không cần học thử. Hãy gửi yêu cầu kết nối để học tiếp.");
+        }
+        if (trialBookingRepository.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(
+                learner.getLearnerId(), tutor.getTutorId(), List.of(TrialBookingStatus.COMPLETED))) {
+            throw new ConflictException("Bạn đã học thử với gia sư này rồi. Hãy gửi yêu cầu kết nối để học chính thức.");
+        }
+        // Mỗi học viên chỉ có tối đa MAX_ACTIVE_TRIALS_PER_LEARNER buổi học thử đang mở cùng lúc
+        if (trialBookingRepository.countByLearnerLearnerIdAndBookingStatusIn(learner.getLearnerId(), BookingLimits.OPEN_TRIAL_STATUSES)
+                >= BookingLimits.MAX_ACTIVE_TRIALS_PER_LEARNER) {
+            throw new ConflictException("Bạn đang có " + BookingLimits.MAX_ACTIVE_TRIALS_PER_LEARNER
+                    + " buổi học thử chưa diễn ra. Hãy chờ học xong hoặc hủy bớt một buổi trước khi đăng ký thêm.");
         }
         // Vừa bị gia sư này từ chối thì phải chờ một thời gian mới được gửi lại
         if (trialBookingRepository.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusAndUpdatedAtAfter(
@@ -221,7 +230,7 @@ public class TrialBookingServiceImpl implements TrialBookingService {
                 .status(ConnectionRequestStatus.PENDING)
                 .build();
         // Học viên đồng ý gửi hồ sơ + email + số điện thoại cho gia sư
-        com.kizuna.features.booking.service.ContactShare.attachLearnerContact(connectionRequest, learnerUser,
+        com.kizuna.features.booking.service.ContactShare.attachLearnerContact(userRepository, connectionRequest, learnerUser,
                 request.getContactEmail(), request.getContactPhone(), request.getShareContact());
         connectionRequest = connectionRequestRepository.save(connectionRequest);
 
@@ -334,11 +343,17 @@ public class TrialBookingServiceImpl implements TrialBookingService {
                 trialBooking.setMeetingLink(request.getMeetingLink().trim());
             }
 
-            // Chấp nhận lịch học thử KHÔNG đồng nghĩa đã kết nối: kết nối chỉ được xác lập khi buổi học thử
+            // đã hoàn thành, học viên gửi yêu cầu kết nối và gia sư chấp nhận yêu cầu đó (luồng kết nối trực tiếp).
             // đã hoàn thành và gia sư bấm "Đồng ý kết nối" (agreeConnectionAfterTrial).
             reason = request.getNote() != null ? request.getNote() : "Gia sư đã chấp nhận lịch học thử";
         } else if ("DECLINE".equalsIgnoreCase(request.getAction())) {
-            // Chuyển sang DECLINED (theo SRS 5.8 và spec)
+            // Chuyển sang DECLINED (theo SRS 5.8 và spec). Bắt buộc lý do để học viên đọc
+            String declineReason = request.getDeclineReason() != null && !request.getDeclineReason().isBlank()
+                    ? request.getDeclineReason().trim()
+                    : (request.getNote() != null && !request.getNote().isBlank() ? request.getNote().trim() : null);
+            if (declineReason == null) {
+                throw new BadRequestException("Vui lòng nhập lý do từ chối để học viên được biết.");
+            }
             newStatus = TrialBookingStatus.DECLINED;
             trialBooking.setBookingStatus(newStatus);
 
@@ -346,8 +361,7 @@ public class TrialBookingServiceImpl implements TrialBookingService {
                 trialBooking.getConnectionRequest().setStatus(ConnectionRequestStatus.DECLINED);
                 trialBooking.getConnectionRequest().setRespondedAt(OffsetDateTime.now());
             }
-            reason = request.getDeclineReason() != null ? request.getDeclineReason()
-                    : (request.getNote() != null ? request.getNote() : "Gia sư đã từ chối lịch học thử");
+            reason = declineReason;
         } else {
             throw new BadRequestException("Hành động không hợp lệ (chỉ chấp nhận ACCEPT hoặc DECLINE)");
         }
@@ -358,7 +372,7 @@ public class TrialBookingServiceImpl implements TrialBookingService {
             notificationEvents.publish("trial:" + trialBooking.getBookingId() + ":" + (fe12Accepted ? "accepted" : "declined"), "TRIAL",
                     fe12Accepted ? "Gia sư đã nhận lịch học thử" : "Gia sư đã từ chối lịch học thử",
                     trialBooking.getTutor().getUser().getFullName() + (fe12Accepted ? " đã nhận buổi học thử lúc " : " đã từ chối buổi học thử lúc ")
-                    + fe12When(trialBooking.getScheduledStartTime()) + ".",
+                    + fe12When(trialBooking.getScheduledStartTime()) + "." + (fe12Accepted ? "" : " Lý do: " + reason),
                     // Đã nhận → buổi học nằm trên Lịch học; bị từ chối → xem lý do ở Yêu cầu của tôi
                     fe12Accepted ? LEARNER_SCHEDULE_PATH : LEARNER_TRIAL_REQUESTS_PATH,
                     java.util.List.of(trialBooking.getLearner().getUser().getUserId()));
@@ -740,59 +754,53 @@ public class TrialBookingServiceImpl implements TrialBookingService {
 
     @Override
     @Transactional
-    public TrialBookingResponseDTO agreeConnectionAfterTrial(String userEmail, UUID bookingId) {
-        User tutorUser = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin tài khoản gia sư"));
-        Tutor tutor = tutorRepository.findByUser(tutorUser)
-                .orElseThrow(() -> new AccessDeniedException("Chỉ gia sư mới có thể đồng ý kết nối với học viên"));
-        lockTutor(tutor.getTutorId()); // cùng thứ tự khóa với các thao tác khác của gia sư
+    public TrialBookingResponseDTO declineContinueAfterTrial(String userEmail, UUID bookingId) {
+        User learnerUser = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin tài khoản"));
         TrialBooking trialBooking = trialBookingRepository.findLockedById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy buổi học thử"));
-
-        if (!trialBooking.getTutor().getTutorId().equals(tutor.getTutorId())) {
+        if (!trialBooking.getLearner().getUser().getUserId().equals(learnerUser.getUserId())) {
             throw new AccessDeniedException("Bạn không có quyền thao tác trên buổi học thử này");
         }
         if (trialBooking.getBookingStatus() != TrialBookingStatus.COMPLETED) {
-            throw new BadRequestException("Chỉ có thể đồng ý kết nối sau khi buổi học thử đã hoàn thành");
+            throw new BadRequestException("Chỉ có thể quyết định sau khi buổi học thử đã hoàn thành");
         }
-        if (Boolean.TRUE.equals(trialBooking.getOfficialArrangementAgreed())) {
-            return mapToDTO(trialBooking, tutorUser);
+        ConnectionRequest cr = trialBooking.getConnectionRequest();
+        if (cr == null || cr.getStatus() != ConnectionRequestStatus.PENDING) {
+            return mapToDTO(trialBooking, learnerUser); // đã quyết định rồi
         }
-        requireActiveMembership(tutor, ConnectionRequestServiceImpl.TUTOR_NO_MEMBERSHIP_FOR_TUTOR);
-
-        OffsetDateTime now = OffsetDateTime.now();
-        ConnectionRequest connection = trialBooking.getConnectionRequest();
-        if (connection == null) {
-            UUID learnerId = trialBooking.getLearner().getLearnerId();
-            connection = connectionRequestRepository
-                    .findFirstByLearnerLearnerIdAndTutorTutorIdAndStatus(learnerId, tutor.getTutorId(), ConnectionRequestStatus.ACCEPTED)
-                    .orElseGet(() -> connectionRequestRepository.save(ConnectionRequest.builder()
-                            .learner(trialBooking.getLearner())
-                            .tutor(tutor)
-                            .status(ConnectionRequestStatus.ACCEPTED)
-                            .respondedAt(now)
-                            .build()));
-            trialBooking.setConnectionRequest(connection);
-        } else {
-            connection.setStatus(ConnectionRequestStatus.ACCEPTED);
-            connection.setRespondedAt(now);
-        }
-        trialBooking.setOfficialArrangementAgreed(true);
-        TrialBooking saved = trialBookingRepository.save(trialBooking);
-
-        // Đã kết nối chính thức: các buổi học thử khác chưa diễn ra giữa hai người không còn cần thiết → chuyển "Đã hủy"
-        // (giữ lịch sử, không xóa dữ liệu; lưới tuần và danh sách sắp diễn ra vốn ẩn buổi đã hủy).
-        cancelOtherOpenTrials(saved, tutorUser, now);
+        cr.setStatus(ConnectionRequestStatus.CANCELLED);
+        cr.setRespondedAt(OffsetDateTime.now());
+        cr.setResponseMessage("Học viên không học tiếp sau buổi học thử");
+        connectionRequestRepository.save(cr);
         if (notificationEvents != null) {
-            notificationEvents.publish("trial:" + saved.getBookingId() + ":agreed", "CONNECTION", "Gia sư đã đồng ý kết nối",
-                    tutorUser.getFullName() + " đã đồng ý dạy bạn chính thức sau buổi học thử. "
-                    + "Lớp học sẽ xuất hiện trong Lịch học khi gia sư tạo lớp.",
-                    LEARNER_TRIAL_REQUESTS_PATH, java.util.List.of(saved.getLearner().getUser().getUserId()));
+            notificationEvents.publish("trial:" + bookingId + ":not-continue", "TRIAL", "Học viên không học tiếp",
+                    learnerUser.getFullName() + " đã quyết định không học tiếp sau buổi học thử lúc "
+                    + fe12When(trialBooking.getScheduledStartTime()) + ".",
+                    "/tutor/connections", java.util.List.of(trialBooking.getTutor().getUser().getUserId()));
         }
+        log.info("Learner {} chose not to continue after trial {}", learnerUser.getEmail(), bookingId);
+        return mapToDTO(trialBooking, learnerUser);
+    }
 
-        log.info("Tutor {} agreed to connect with learner {} after trial {}", tutorUser.getEmail(),
-                saved.getLearner().getLearnerId(), bookingId);
-        return mapToDTO(saved, tutorUser);
+    @Override
+    @Transactional
+    public int expireUndecidedTrials() {
+        OffsetDateTime now = OffsetDateTime.now();
+        List<TrialBooking> undecided = trialBookingRepository.findUndecidedAfterTrial(TrialBookingStatus.COMPLETED,
+                ConnectionRequestStatus.PENDING, now.minusDays(BookingLimits.TRIAL_DECISION_DEADLINE_DAYS));
+        for (TrialBooking tb : undecided) {
+            ConnectionRequest cr = tb.getConnectionRequest();
+            cr.setStatus(ConnectionRequestStatus.EXPIRED);
+            cr.setRespondedAt(now);
+            cr.setResponseMessage("Tự động đóng vì học viên chưa quyết định học tiếp trong "
+                    + BookingLimits.TRIAL_DECISION_DEADLINE_DAYS + " ngày sau buổi học thử");
+            connectionRequestRepository.save(cr);
+        }
+        if (!undecided.isEmpty()) {
+            log.info("Closed {} trial request(s) without a learner decision", undecided.size());
+        }
+        return undecided.size();
     }
 
     /**
@@ -837,36 +845,6 @@ public class TrialBookingServiceImpl implements TrialBookingService {
         }
         if (cancelled > 0) {
             log.info("Auto-cancelled {} overlapping pending trial(s) after trial {} was accepted", cancelled, accepted.getBookingId());
-        }
-    }
-
-    private void cancelOtherOpenTrials(TrialBooking agreed, User tutorUser, OffsetDateTime now) {
-        List<TrialBooking> others = trialBookingRepository.findByTutorTutorIdAndLearnerLearnerIdAndBookingStatusIn(
-                agreed.getTutor().getTutorId(), agreed.getLearner().getLearnerId(),
-                List.of(TrialBookingStatus.PENDING, TrialBookingStatus.CONFIRMED, TrialBookingStatus.RESCHEDULED));
-        for (TrialBooking other : others) {
-            if (other.getBookingId().equals(agreed.getBookingId())) {
-                continue;
-            }
-            TrialBookingStatus previous = other.getBookingStatus();
-            other.setBookingStatus(TrialBookingStatus.CANCELLED);
-            if (other.getConnectionRequest() != null
-                    && other.getConnectionRequest() != agreed.getConnectionRequest()
-                    && other.getConnectionRequest().getStatus() == ConnectionRequestStatus.PENDING) {
-                other.getConnectionRequest().setStatus(ConnectionRequestStatus.CANCELLED);
-                other.getConnectionRequest().setRespondedAt(now);
-            }
-            trialBookingRepository.save(other);
-            trialBookingHistoryRepository.save(TrialBookingHistory.builder()
-                    .trialBooking(other)
-                    .changedByUser(tutorUser)
-                    .previousStatus(previous)
-                    .newStatus(TrialBookingStatus.CANCELLED)
-                    .changeReason("Tự động hủy vì gia sư đã đồng ý kết nối chính thức với học viên sau buổi học thử khác")
-                    .build());
-        }
-        if (!others.isEmpty()) {
-            log.info("Cancelled {} other open trial(s) after tutor agreed connection on trial {}", others.size(), agreed.getBookingId());
         }
     }
 
@@ -1183,6 +1161,9 @@ public class TrialBookingServiceImpl implements TrialBookingService {
         return TrialBookingResponseDTO.builder()
                 .bookingId(tb.getBookingId())
                 .officialArrangementAgreed(Boolean.TRUE.equals(tb.getOfficialArrangementAgreed()))
+                .awaitingDecision(tb.getBookingStatus() == TrialBookingStatus.COMPLETED
+                        && tb.getConnectionRequest() != null
+                        && tb.getConnectionRequest().getStatus() == ConnectionRequestStatus.PENDING)
                 .offSchedule(Boolean.TRUE.equals(tb.getOffSchedule()))
                 .requestId(tb.getConnectionRequest() != null ? tb.getConnectionRequest().getRequestId() : null)
                 .tutorId(tb.getTutor().getTutorId())

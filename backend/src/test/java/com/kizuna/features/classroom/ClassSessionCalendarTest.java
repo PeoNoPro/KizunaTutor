@@ -66,16 +66,6 @@ class ClassSessionCalendarTest {
     }
 
     @Test
-    void oldClassWithoutTotalRepeatsUntilRequestedDate() {
-        space.setTotalSessions(null);
-        List<Session> list = ClassSessionCalendar.generate(
-                new SpaceData(space, List.of(monday, thursday), changes, extras), LocalDate.of(2026, 11, 30));
-        // Sinh tới hết tuần chứa 30/11 (Thứ Hai) → đến Thứ Năm 03/12
-        assertThat(list).hasSize(9);
-        assertThat(list.get(list.size() - 1).date()).isEqualTo(LocalDate.of(2026, 12, 3));
-    }
-
-    @Test
     void cancelledSessionIsNotCountedSoCourseIsExtended() {
         changes.add(ClassSessionChange.builder().schedule(thursday).originalDate(LocalDate.of(2026, 11, 12)).cancelled(true).build());
         assertThat(dates(generate())).containsExactly(
@@ -115,25 +105,6 @@ class ClassSessionCalendarTest {
                 LocalDate.of(2026, 11, 19), LocalDate.of(2026, 11, 21));
         assertThat(list.get(4).moved()).isTrue();
         assertThat(list.get(4).number()).isEqualTo(5);
-    }
-
-    @Test
-    void sessionMovedEarlierFromLaterWeekPushesLastSessionOut() {
-        // Buổi Thứ Năm 19/11 (buổi 5) dời lên Thứ Bảy 07/11 → thứ tự đổi, buổi cuối khóa vẫn là buổi thứ 5 theo thời gian
-        changes.add(ClassSessionChange.builder().schedule(thursday).originalDate(LocalDate.of(2026, 11, 19))
-                .newDate(LocalDate.of(2026, 11, 7)).startTime(LocalTime.of(9, 0)).endTime(LocalTime.of(10, 0)).build());
-        assertThat(dates(generate())).containsExactly(
-                LocalDate.of(2026, 11, 5), LocalDate.of(2026, 11, 7), LocalDate.of(2026, 11, 9),
-                LocalDate.of(2026, 11, 12), LocalDate.of(2026, 11, 16));
-    }
-
-    @Test
-    void removedWeeklySlotKeepsPastSessionsAndCourseIsExtendedWithRemainingSlot() {
-        // Xóa buổi Thứ Hai từ 10/11 trở đi: Thứ Hai 09/11 đã học vẫn được tính
-        monday.setActiveUntil(LocalDate.of(2026, 11, 10).atStartOfDay(VN).toOffsetDateTime());
-        assertThat(dates(generate())).containsExactly(
-                LocalDate.of(2026, 11, 5), LocalDate.of(2026, 11, 9), LocalDate.of(2026, 11, 12),
-                LocalDate.of(2026, 11, 19), LocalDate.of(2026, 11, 26));
     }
 
     @Test

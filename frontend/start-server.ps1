@@ -1,4 +1,4 @@
-# KizunaTutor - Local Web Server & API Proxy (PowerShell Built-in)
+﻿# KizunaTutor - Local Web Server & API Proxy (PowerShell Built-in)
 # Khong can cai dat Node.js, chay truc tiep bang PowerShell tren moi may Windows
 
 param(
@@ -41,62 +41,36 @@ $mimeTypes = @{
 }
 
 $aliases = @{
-    "/"                  = "/pages/home/index.html"
-    "/home"              = "/pages/home/index.html"
-    "/login"             = "/pages/login/index.html"
-    "/register"          = "/pages/register/index.html"
-    "/kanji-game"        = "/pages/kanji-game/index.html"
-    "/game"              = "/pages/kanji-game/index.html"
-    "/rain"              = "/pages/kanji-game/index.html"
-    "/kanji-dictionary"  = "/pages/kanji-dictionary/index.html"
-    "/dictionary"        = "/pages/kanji-dictionary/index.html"
-    "/kanji"             = "/pages/kanji-dictionary/index.html"
-    "/flashcards"        = "/pages/flashcards/index.html"
-    "/decks"             = "/pages/flashcards/index.html"
-    "/flashcards-study"  = "/pages/flashcards-study/index.html"
-    "/flashcards-practice" = "/pages/flashcards-study/index.html"
-    "/flashcards-detail" = "/pages/flashcards-detail/index.html"
-    "/deck-detail"       = "/pages/flashcards-detail/index.html"
-    "/flashcards-match"  = "/pages/flashcards-match/index.html"
-    "/learner/flashcards-match" = "/pages/flashcards-match/index.html"
-    "/learner/match"     = "/pages/flashcards-match/index.html"
-    "/match"             = "/pages/flashcards-match/index.html"
-    "/shodo"             = "/pages/shodo-practice/index.html"
-    "/template"          = "/pages/template-page/index.html"
-    "/template-page"     = "/pages/template-page/index.html"
-    "/shodo-practice"    = "/pages/shodo-practice/index.html"
-    "/grammar"           = "/pages/grammar/index.html"
-    "/ai-writing"        = "/pages/ai-writing/index.html"
-    "/sakubun"           = "/pages/ai-writing/index.html"
-    "/learner/ai-writing"= "/pages/ai-writing/index.html"
-    "/handwriting"       = "/pages/handwriting-search/index.html"
-    "/tutors"            = "/pages/tutor-discovery/index.html"
-    "/kana"              = "/pages/kana-quiz/index.html"
-    "/learner/dashboard"       = "/pages/learner-dashboard/index.html"
-    "/learner/dashboard/"      = "/pages/learner-dashboard/index.html"
-    "/learner-dashboard"       = "/pages/learner-dashboard/index.html"
-    "/learner"                 = "/pages/learner-dashboard/index.html"
-    "/learner/"                = "/pages/learner-dashboard/index.html"
-    "/dashboard"               = "/pages/learner-dashboard/index.html"
-    "/dashboard/"              = "/pages/learner-dashboard/index.html"
-    "/learner/practice-canvas" = "/pages/shodo-practice/index.html"
-    "/learner/shodo"           = "/pages/shodo-practice/index.html"
-    "/learner/flashcards"      = "/pages/flashcards/index.html"
-    "/learner/flashcards-study"= "/pages/flashcards-study/index.html"
-    "/learner/flashcards-practice" = "/pages/flashcards-study/index.html"
-    "/learner/flashcards-detail" = "/pages/flashcards-detail/index.html"
-    "/learner/deck-detail"     = "/pages/flashcards-detail/index.html"
-    "/grammar-detail"          = "/pages/grammar/index.html"
-    "/learner/grammar-detail"  = "/pages/grammar/index.html"
-    "/learner/grammar"         = "/pages/grammar/index.html"
-    "/learner/kanji-dictionary"= "/pages/kanji-dictionary/index.html"
-    "/learner/dictionary"      = "/pages/kanji-dictionary/index.html"
-    "/learner/handwriting"     = "/pages/handwriting-search/index.html"
-    "/learner/handwriting-search"= "/pages/handwriting-search/index.html"
-    "/learner/kana"            = "/pages/kana-quiz/index.html"
-    "/learner/kanji-game"      = "/pages/kanji-game/index.html"
-    "/learning-support"        = "/pages/learning-support/index.html"
-    "/learner/learning-support"= "/pages/learning-support/index.html"
+    "/"                = "/pages/home/index.html"
+    "/login"           = "/pages/login/index.html"
+    "/register"        = "/pages/register/index.html"
+    "/oauth2/redirect" = "/pages/login/index.html"
+    "/learner/shodo"   = "/pages/shodo-practice/index.html"
+    "/learner/handwriting" = "/pages/handwriting-search/index.html"
+    "/learner/kanji-dictionary" = "/pages/kanji-dictionary/index.html"
+    "/learner/kanji-game" = "/pages/kanji-game/index.html"
+}
+
+$serverJsFile = Join-Path $rootDir "server.js"
+if (Test-Path $serverJsFile) {
+    try {
+        $serverJsContent = [System.IO.File]::ReadAllText($serverJsFile, [System.Text.Encoding]::UTF8)
+        if ($serverJsContent -match '(?s)const\s+URL_ALIASES\s*=\s*\{(.*?)\};') {
+            $aliasBlock = $matches[1]
+            $aliasCount = 0
+            foreach ($line in ($aliasBlock -split "`r?`n")) {
+                $trimmed = $line.Trim()
+                if ([string]::IsNullOrEmpty($trimmed) -or $trimmed.StartsWith("//")) { continue }
+                if ($trimmed -match "^['""]([^'""]+)['""]\s*:\s*['""]([^'""]+)['""]") {
+                    $aliases[$matches[1]] = $matches[2]
+                    $aliasCount++
+                }
+            }
+            Write-Host " [Router] Da dong bo $aliasCount alias tu server.js." -ForegroundColor Green
+        }
+    } catch {
+        Write-Host " [Router] Khong doc duoc URL_ALIASES tu server.js: $_" -ForegroundColor Yellow
+    }
 }
 
 # Nap cache Grammar tu Database san o memory de phuc vu sieu toc
@@ -126,7 +100,7 @@ while ($listener.IsListening) {
         $response = $context.Response
 
         $rawUrl = $request.RawUrl
-        $pathPart = $rawUrl.Split('?')[0]
+        $pathPart = [System.Uri]::UnescapeDataString($rawUrl.Split('?')[0])
 
         # 1. Neu la API Grammar -> Phuc vu truc tiep tu du lieu Database
         if ($pathPart.StartsWith("/api/learner/grammar")) {
@@ -365,14 +339,25 @@ while ($listener.IsListening) {
             continue
         }
 
-        # 1b. Neu la API khac -> Proxy chuyen tiep den Backend Spring Boot
-        if ($pathPart.StartsWith("/api/")) {
+        # 1b. Neu la API hoac OAuth2 -> Proxy chuyen tiep den Backend Spring Boot
+        if ($pathPart.StartsWith("/api/") -or ($pathPart.StartsWith("/oauth2/") -and $pathPart -ne "/oauth2/redirect") -or $pathPart.StartsWith("/login/oauth2/")) {
             $targetUri = "$BackendUrl$rawUrl"
             $webRequest = [System.Net.HttpWebRequest]::Create($targetUri)
             $webRequest.Method = $request.HttpMethod
             $webRequest.ContentType = $request.ContentType
+            $webRequest.AllowAutoRedirect = $false
+            if ($request.Headers["Accept"]) { $webRequest.Accept = $request.Headers["Accept"] }
             $webRequest.Timeout = 15000
             $webRequest.ReadWriteTimeout = 15000
+
+            $restrictedHeaders = @("accept", "connection", "content-length", "content-type", "date", "expect", "host", "if-modified-since", "range", "referer", "transfer-encoding", "user-agent", "proxy-connection")
+            foreach ($hName in $request.Headers.AllKeys) {
+                if ($hName -and ($restrictedHeaders -notcontains $hName.ToLowerInvariant())) {
+                    try {
+                        $webRequest.Headers.Add($hName, $request.Headers[$hName])
+                    } catch {}
+                }
+            }
 
             try {
                 if ($request.HasEntityBody) {
@@ -384,7 +369,16 @@ while ($listener.IsListening) {
 
                 $webResponse = $webRequest.GetResponse()
                 $response.StatusCode = [int]$webResponse.StatusCode
-                $response.ContentType = $webResponse.ContentType
+                if ($webResponse.ContentType) { $response.ContentType = $webResponse.ContentType }
+                if ($webResponse.Headers["Location"]) {
+                    $response.Headers.Add("Location", $webResponse.Headers["Location"])
+                }
+                $setCookies = $webResponse.Headers.GetValues("Set-Cookie")
+                if ($setCookies) {
+                    foreach ($sc in $setCookies) {
+                        $response.Headers.Add("Set-Cookie", $sc)
+                    }
+                }
                 $resStream = $webResponse.GetResponseStream()
                 $resStream.CopyTo($response.OutputStream)
                 $webResponse.Close()
@@ -392,7 +386,16 @@ while ($listener.IsListening) {
                 if ($_.Exception.Response) {
                     $errRes = $_.Exception.Response
                     $response.StatusCode = [int]$errRes.StatusCode
-                    $response.ContentType = $errRes.ContentType
+                    if ($errRes.ContentType) { $response.ContentType = $errRes.ContentType }
+                    if ($errRes.Headers["Location"]) {
+                        $response.Headers.Add("Location", $errRes.Headers["Location"])
+                    }
+                    $errCookies = $errRes.Headers.GetValues("Set-Cookie")
+                    if ($errCookies) {
+                        foreach ($sc in $errCookies) {
+                            $response.Headers.Add("Set-Cookie", $sc)
+                        }
+                    }
                     $errRes.GetResponseStream().CopyTo($response.OutputStream)
                 } else {
                     $response.StatusCode = 502

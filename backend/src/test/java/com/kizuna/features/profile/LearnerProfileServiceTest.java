@@ -60,7 +60,7 @@ class LearnerProfileServiceTest {
 
     private static UpdateLearnerProfileRequest request(String phone) {
         return new UpdateLearnerProfileRequest("  Nguyễn Văn Bình ", phone, "", "N5", "N2", "Luyện thi N2",
-                "  Hà Nội ", "Số 12 ngõ 34 Cầu Giấy");
+                "  Hà Nội ", " Phường Cầu Giấy ", "Số 12 ngõ 34 Cầu Giấy");
     }
 
     @Test
@@ -107,7 +107,7 @@ class LearnerProfileServiceTest {
     void updatesUserAndLearner() {
         Learner learner = Learner.builder().user(user).currentLevel("BEGINNER").build();
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
-        when(userRepository.exists(any(Specification.class))).thenReturn(false);
+        when(userRepository.existsOtherActiveUserWithPhone(any(), any())).thenReturn(false);
         when(learnerRepository.findByUser_UserId(user.getUserId())).thenReturn(Optional.of(learner));
         when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         when(learnerRepository.saveAndFlush(any(Learner.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -122,6 +122,7 @@ class LearnerProfileServiceTest {
         assertThat(dto.targetLevel()).isEqualTo("N2");
         assertThat(dto.learningGoals()).isEqualTo("Luyện thi N2");
         assertThat(dto.province()).isEqualTo("Hà Nội");
+        assertThat(dto.ward()).isEqualTo("Phường Cầu Giấy");
         assertThat(dto.address()).isEqualTo("Số 12 ngõ 34 Cầu Giấy");
     }
 
@@ -145,7 +146,7 @@ class LearnerProfileServiceTest {
     @DisplayName("Số điện thoại đã thuộc tài khoản khác: báo xung đột, không lưu")
     void rejectsPhoneUsedByAnotherAccount() {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
-        when(userRepository.exists(any(Specification.class))).thenReturn(true);
+        when(userRepository.existsOtherActiveUserWithPhone(any(), any())).thenReturn(true);
 
         assertThatThrownBy(() -> service.updateMyProfile(EMAIL, request("0912345678")))
                 .isInstanceOf(ConflictException.class)

@@ -15,6 +15,8 @@ public class TrialBookingResponseDTO {
     private UUID bookingId;
     /** Gia sư đã bấm "Đồng ý kết nối" sau buổi học thử (kết nối ACCEPTED, có thể tạo lớp FE-06). */
     private boolean officialArrangementAgreed;
+    /** Học thử đã xong và học viên chưa quyết định học tiếp (yêu cầu của buổi học thử còn chờ). */
+    private boolean awaitingDecision;
     /** Đề xuất ngoài lịch rảnh của gia sư. */
     private boolean offSchedule;
     private UUID requestId;

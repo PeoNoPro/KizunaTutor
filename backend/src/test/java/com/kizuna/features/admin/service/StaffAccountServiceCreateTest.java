@@ -34,8 +34,9 @@ class StaffAccountServiceCreateTest {
     private final OperationsCommandExecutor locks = mock(OperationsCommandExecutor.class);
     private final StaffCredentialService credentials = mock(StaffCredentialService.class);
     private final StaffCredentialRepository emails = mock(StaffCredentialRepository.class);
+    private final com.kizuna.core.repository.UserRepository users = mock(com.kizuna.core.repository.UserRepository.class);
     private final StaffAccountService service = new StaffAccountService(staff, actors, locks, credentials, emails,
-            Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
+            Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), users);
     private static final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
     @BeforeEach

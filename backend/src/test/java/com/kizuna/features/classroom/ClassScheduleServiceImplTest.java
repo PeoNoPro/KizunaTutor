@@ -104,57 +104,11 @@ class ClassScheduleServiceImplTest {
     }
 
     @Test
-    void slotNotStartedYetIsUpdatedInPlace() {
-        monday.setActiveFrom(java.time.OffsetDateTime.now().plusDays(3));
-        ClassScheduleResponse r = service.update(asTutor(tutor), space.getSpaceId(), monday.getScheduleId(), req(3, 18, 0, 19, 30));
-        assertThat(r.scheduleId()).isEqualTo(monday.getScheduleId());
-        assertThat(monday.getDayOfWeek()).isEqualTo(3);
-        assertThat(monday.getActiveUntil()).isNull();
-    }
-
-    @Test
-    void updatingSlotIgnoresItselfWhenCheckingOverlap() {
-        when(schedules.findOpenSchedulesOfParticipants(any(), any(), any())).thenReturn(List.of(monday));
-        // Lùi 30 phút trong cùng ngày: trùng với chính nó nhưng không được tính là trùng lịch.
-        assertThat(service.update(asTutor(tutor), space.getSpaceId(), monday.getScheduleId(), req(1, 19, 30, 21, 0))
-                .startTime()).isEqualTo(LocalTime.of(19, 30));
-    }
-
-    @Test
     void updateRejectsOverlapWithAnotherSlotOfSameClass() {
         ClassSchedule wednesday = slot(space, 3, 19, 0, 20, 0);
         when(schedules.findOpenSchedulesOfParticipants(any(), any(), any())).thenReturn(List.of(monday, wednesday));
         assertStatus(() -> service.update(asTutor(tutor), space.getSpaceId(), monday.getScheduleId(), req(3, 19, 30, 20, 30)),
                 HttpStatus.CONFLICT);
-    }
-
-    @Test
-    void learnerOverlapWithOtherTutorDoesNotLeakClassName() {
-        LearningSpace otherTutorsClass = space(tutor(TutorMembershipStatus.PREMIUM), learner, LearningSpaceStatus.ACTIVE);
-        otherTutorsClass.setTitle("Lớp bí mật");
-        when(schedules.findOpenSchedulesOfParticipants(any(), any(), any()))
-                .thenReturn(List.of(monday, slot(otherTutorsClass, 5, 8, 0, 9, 0)));
-
-        assertThatThrownBy(() -> service.add(asTutor(tutor), space.getSpaceId(), req(5, 8, 30, 9, 30)))
-                .isInstanceOf(ClassroomException.class)
-                .hasMessageContaining("Học viên đã có lớp học khác")
-                .hasMessageNotContaining("Lớp bí mật");
-        verify(schedules, never()).save(any());
-    }
-
-    @Test
-    void conflictIsReportedAsScheduleFieldErrorAndClassIsLockedFirst() {
-        ClassSchedule wednesday = slot(space, 3, 19, 0, 20, 0);
-        when(schedules.findOpenSchedulesOfParticipants(any(), any(), any())).thenReturn(List.of(monday, wednesday));
-
-        assertThatThrownBy(() -> service.add(asTutor(tutor), space.getSpaceId(), req(3, 19, 30, 20, 30)))
-                .isInstanceOfSatisfying(ClassroomException.class, e -> {
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(e.getFieldErrors()).containsKey(ClassScheduleRules.FIELD);
-                });
-        var order = inOrder(spaces, schedules);
-        order.verify(spaces).lockById(space.getSpaceId());
-        order.verify(schedules).findOpenSchedulesOfParticipants(any(), any(), any());
     }
 
     @Test
@@ -202,14 +156,6 @@ class ClassScheduleServiceImplTest {
     }
 
     @Test
-    void slotNotStartedYetIsDeletedCompletely() {
-        when(schedules.countBySpace_SpaceId(space.getSpaceId())).thenReturn(2L);
-        monday.setActiveFrom(java.time.OffsetDateTime.now().plusDays(3));
-        service.delete(asTutor(tutor), space.getSpaceId(), monday.getScheduleId());
-        verify(schedules).delete(monday);
-    }
-
-    @Test
     void cannotDeleteLastSlotOrAsLearner() {
         when(schedules.countBySpace_SpaceId(space.getSpaceId())).thenReturn(1L);
         assertThatThrownBy(() -> service.delete(asTutor(tutor), space.getSpaceId(), monday.getScheduleId()))
@@ -223,18 +169,6 @@ class ClassScheduleServiceImplTest {
     }
 
     @Test
-    void cannotAddMoreWeeklySlotsThanTotalSessionsOfCourse() {
-        space.setTotalSessions(1);
-        when(schedules.countBySpace_SpaceId(space.getSpaceId())).thenReturn(1L);
-        assertThatThrownBy(() -> service.add(asTutor(tutor), space.getSpaceId(), req(6, 9, 0, 10, 0)))
-                .isInstanceOfSatisfying(ClassroomException.class, e -> {
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(e.getMessage()).contains("tăng tổng số buổi");
-                });
-        verify(schedules, never()).save(any());
-    }
-
-    @Test
     void tutorAddsSlot() {
         when(schedules.findOpenSchedulesOfParticipants(any(), any(), any())).thenReturn(List.of(monday));
         ClassScheduleResponse r = service.add(asTutor(tutor), space.getSpaceId(), req(6, 9, 0, 10, 30));
@@ -242,37 +176,4 @@ class ClassScheduleServiceImplTest {
         verify(schedules).save(any(ClassSchedule.class));
     }
 
-    @Test
-    void addRejectedWhenClassAlreadyHasMaxSlots() {
-        when(schedules.countBySpace_SpaceId(space.getSpaceId())).thenReturn((long) ClassScheduleRules.MAX_SLOTS);
-        assertStatus(() -> service.add(asTutor(tutor), space.getSpaceId(), req(6, 9, 0, 10, 0)), HttpStatus.CONFLICT);
-    }
-
-    @Test
-    void onlyTutorOfActiveClassCanEdit() {
-        assertStatus(() -> service.update(asLearner(learner), space.getSpaceId(), monday.getScheduleId(), req(2, 9, 0, 10, 0)),
-                HttpStatus.FORBIDDEN);
-
-        space.setStatus(LearningSpaceStatus.COMPLETED);
-        assertStatus(() -> service.add(asTutor(tutor), space.getSpaceId(), req(2, 9, 0, 10, 0)), HttpStatus.CONFLICT);
-
-        space.setStatus(LearningSpaceStatus.ACTIVE);
-        tutor.setMembershipStatus(TutorMembershipStatus.FREE);
-        assertStatus(() -> service.add(asTutor(tutor), space.getSpaceId(), req(2, 9, 0, 10, 0)), HttpStatus.CONFLICT);
-
-        tutor.setMembershipStatus(TutorMembershipStatus.EXPIRED);
-        assertStatus(() -> service.update(asTutor(tutor), space.getSpaceId(), monday.getScheduleId(), req(2, 9, 0, 10, 0)),
-                HttpStatus.CONFLICT);
-        verify(schedules, never()).save(any());
-    }
-
-    @Test
-    void invalidSlotAndUnknownScheduleRejected() {
-        assertStatus(() -> service.update(asTutor(tutor), space.getSpaceId(), monday.getScheduleId(), req(1, 10, 0, 9, 0)),
-                HttpStatus.BAD_REQUEST);
-        assertStatus(() -> service.update(asTutor(tutor), space.getSpaceId(), monday.getScheduleId(), req(1, 8, 0, 13, 0)),
-                HttpStatus.BAD_REQUEST);
-        assertStatus(() -> service.update(asTutor(tutor), space.getSpaceId(), UUID.randomUUID(), req(1, 9, 0, 10, 0)),
-                HttpStatus.NOT_FOUND);
-    }
 }

@@ -50,7 +50,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -58,7 +57,6 @@ import java.util.UUID;
 public class ConnectionRequestServiceImpl implements ConnectionRequestService {
 
     /** Thời lượng một ca học chính thức được phép chọn (phút). */
-    static final Set<Integer> ALLOWED_DURATIONS = Set.of(60, 90, 120);
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final UUID NO_REQUEST = new UUID(0L, 0L);
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
@@ -185,7 +183,7 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
         // phần còn lại do BookingExpiryScheduler quét định kỳ.
         OffsetDateTime checkedAt = OffsetDateTime.now();
         for (ConnectionRequest stale : connectionRequestRepository.findStaleDirectOfPairLocked(
-                learnerId, tutorId, checkedAt.minusHours(BookingLimits.DIRECT_RESPONSE_HOURS))) {
+                learnerId, tutorId, ConnectionRequestStatus.PENDING, checkedAt.minusHours(BookingLimits.DIRECT_RESPONSE_HOURS))) {
             expireDirect(stale, NO_RESPONSE_REASON, checkedAt);
         }
         if (connectionRequestRepository.existsByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatusAndRespondedAtAfter(
@@ -222,6 +220,26 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
             }
         }
 
+        // Học thử xong, học viên chọn "Học tiếp": yêu cầu của buổi học thử đã xong được thay bằng yêu cầu kết nối này
+        for (TrialBooking done : trialBookingRepository.findByTutorTutorIdAndLearnerLearnerIdAndBookingStatusIn(
+                tutorId, learnerId, List.of(TrialBookingStatus.COMPLETED))) {
+            ConnectionRequest trialRequest = done.getConnectionRequest();
+            if (trialRequest != null && trialRequest.getStatus() == ConnectionRequestStatus.PENDING) {
+                trialRequest.setStatus(ConnectionRequestStatus.CANCELLED);
+                trialRequest.setRespondedAt(checkedAt);
+                trialRequest.setResponseMessage("Học viên đã gửi yêu cầu kết nối sau buổi học thử");
+                connectionRequestRepository.save(trialRequest);
+            }
+        }
+
+        // Gia sư đề nghị đổi giờ và học viên đã chọn giờ khác: yêu cầu cũ được thay bằng yêu cầu này (giữ lý do của gia sư)
+        for (ConnectionRequest old : connectionRequestRepository.findByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(
+                learnerId, tutorId, ConnectionRequestType.DIRECT, ConnectionRequestStatus.RESCHEDULE_REQUESTED)) {
+            old.setStatus(ConnectionRequestStatus.CANCELLED);
+            old.setRespondedAt(checkedAt);
+            connectionRequestRepository.save(old);
+        }
+
         ConnectionRequest connection = ConnectionRequest.builder()
                 .learner(learner)
                 .tutor(tutor)
@@ -232,7 +250,7 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
                 .initialMessage(composeInitialMessage(BookingLimits.levelLabel(learner.getCurrentLevel()), goals, trimToNull(request.getInitialMessage())))
                 .build();
         // Học viên đồng ý gửi hồ sơ + email + số điện thoại cho gia sư
-        com.kizuna.features.booking.service.ContactShare.attachLearnerContact(connection, learnerUser,
+        com.kizuna.features.booking.service.ContactShare.attachLearnerContact(userRepository, connection, learnerUser,
                 request.getContactEmail(), request.getContactPhone(), request.getShareContact());
         for (SlotRange r : ranges) {
             connection.getSlots().add(ConnectionRequestSlot.builder()
@@ -321,13 +339,18 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
         if ("ACCEPT".equals(action)) {
             requireActiveMembership(tutor, TUTOR_NO_MEMBERSHIP_FOR_TUTOR);
             UUID learnerId = connection.getLearner().getLearnerId();
+            // Đang học với nhau (lớp đang mở hoặc đã kết nối chờ tạo lớp): không nhận thêm kết nối thứ hai
+            if (connectionRequestRepository.existsActiveDirectConnection(learnerId, tutor.getTutorId())) {
+                throw new ConflictException("Bạn đang kết nối với học viên này. Hãy từ chối yêu cầu này và trao đổi lịch học trong lớp hiện tại.");
+            }
             if (!connection.getSessions().isEmpty()) {
                 ensureSessionsFreeForAccept(connection, learnerId);
             } else {
-                // Ca hằng tuần: gia sư chọn độ dài từng ca, rồi kiểm tra trùng lịch theo đúng khoảng giờ đó
-                applyTutorDurations(connection, request.getSlotDurations());
+                // Ca hằng tuần: chỉ có giờ bắt đầu; độ dài ca và số buổi gia sư chốt khi tạo lớp (FE-06),
+                // nên ở đây kiểm tra trùng lịch theo giờ bắt đầu (30 phút đầu, giống lúc học viên gửi)
                 for (ConnectionRequestSlot slot : connection.getSlots()) {
-                    SlotRange r = new SlotRange(slot.getDayOfWeek(), slot.getStartTime(), slot.getEndTime());
+                    SlotRange r = new SlotRange(slot.getDayOfWeek(), slot.getStartTime(),
+                            slot.getEndTime() != null ? slot.getEndTime() : slot.getStartTime().plusMinutes(30));
                     ensureSlotFree(tutor.getTutorId(), learnerId, connection.getRequestId(), r, today(),
                             "Ca " + r.label() + " đã được bạn nhận cho học viên khác. Hãy từ chối và đề nghị học viên chọn ca khác.",
                             "Ca " + r.label() + " trùng lịch dạy lớp chính thức của bạn. Hãy từ chối và đề nghị học viên chọn ca khác.",
@@ -341,13 +364,20 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
             connection = connectionRequestRepository.save(connection);
             cancelOpenTrials(connection, tutorUser, now);
             cancelLearnerConflictingPending(connection, tutorUser, now);
-        } else if ("DECLINE".equals(action)) {
-            connection.setStatus(ConnectionRequestStatus.DECLINED);
+        } else if ("DECLINE".equals(action) || "RESCHEDULE".equals(action)) {
+            // Từ chối kết nối hoặc đề nghị đổi giờ: bắt buộc lý do để học viên đọc
+            if (message == null) {
+                throw new BadRequestException("DECLINE".equals(action)
+                        ? "Vui lòng nhập lý do từ chối để học viên được biết."
+                        : "Vui lòng nhập lý do đề nghị đổi giờ để học viên chọn giờ phù hợp hơn.");
+            }
+            connection.setStatus("DECLINE".equals(action)
+                    ? ConnectionRequestStatus.DECLINED : ConnectionRequestStatus.RESCHEDULE_REQUESTED);
             connection.setRespondedAt(now);
             connection.setResponseMessage(message);
             connection = connectionRequestRepository.save(connection);
         } else {
-            throw new BadRequestException("Hành động không hợp lệ. Vui lòng chọn đồng ý hoặc từ chối.");
+            throw new BadRequestException("Hành động không hợp lệ. Vui lòng chọn đồng ý, đề nghị đổi giờ hoặc từ chối.");
         }
 
         String tutorName = tutorUser.getFullName();
@@ -356,10 +386,14 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
                     tutorName + " đã đồng ý dạy bạn" + courseSummary(connection) + "."
                             + (message != null ? " Lời nhắn: " + message : ""),
                     LEARNER_DIRECT_PATH, connection.getLearner().getUser());
+        } else if ("RESCHEDULE".equals(action)) {
+            notify("connection:" + connection.getRequestId() + ":reschedule", "Gia sư đề nghị đổi giờ học",
+                    tutorName + " muốn bạn chọn giờ học khác. Lý do: " + message
+                            + " Bạn có thể gửi lại yêu cầu với giờ khác.",
+                    LEARNER_DIRECT_PATH, connection.getLearner().getUser());
         } else {
             notify("connection:" + connection.getRequestId() + ":declined", "Gia sư đã từ chối yêu cầu kết nối",
-                    tutorName + " đã từ chối yêu cầu kết nối của bạn."
-                            + (message != null ? " Lý do: " + message : "") + " Bạn có thể chọn ca khác hoặc gia sư khác.",
+                    tutorName + " đã từ chối yêu cầu kết nối của bạn. Lý do: " + message + " Bạn có thể chọn gia sư khác.",
                     LEARNER_DIRECT_PATH, connection.getLearner().getUser());
         }
         log.info("Tutor {} responded {} to direct connection request {}", tutorUser.getEmail(), action, requestId);
@@ -377,15 +411,23 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
         if (!connection.getLearner().getUser().getUserId().equals(user.getUserId())) {
             throw new AccessDeniedException("Bạn không có quyền hủy yêu cầu kết nối này");
         }
-        if (connection.getStatus() != ConnectionRequestStatus.PENDING) {
+        // Hủy khi đang chờ gia sư, hoặc không chọn giờ khác sau khi gia sư đề nghị đổi giờ (giữ lý do của gia sư)
+        boolean afterReschedule = connection.getStatus() == ConnectionRequestStatus.RESCHEDULE_REQUESTED;
+        if (connection.getStatus() != ConnectionRequestStatus.PENDING && !afterReschedule) {
             throw new BadRequestException("Chỉ có thể hủy yêu cầu kết nối đang chờ gia sư phản hồi");
         }
         connection.setStatus(ConnectionRequestStatus.CANCELLED);
         connection.setRespondedAt(OffsetDateTime.now());
         connection = connectionRequestRepository.save(connection);
-        notify("connection:" + connection.getRequestId() + ":cancelled", "Học viên đã hủy yêu cầu kết nối",
-                user.getFullName() + " đã hủy yêu cầu kết nối" + courseSummary(connection) + " gửi tới bạn.",
-                TUTOR_DIRECT_PATH, connection.getTutor().getUser());
+        if (afterReschedule) {
+            notify("connection:" + connection.getRequestId() + ":reschedule-declined", "Học viên không đổi giờ học",
+                    user.getFullName() + " không chọn giờ khác sau đề nghị đổi giờ của bạn nên yêu cầu kết nối đã đóng.",
+                    TUTOR_DIRECT_PATH, connection.getTutor().getUser());
+        } else {
+            notify("connection:" + connection.getRequestId() + ":cancelled", "Học viên đã hủy yêu cầu kết nối",
+                    user.getFullName() + " đã hủy yêu cầu kết nối" + courseSummary(connection) + " gửi tới bạn.",
+                    TUTOR_DIRECT_PATH, connection.getTutor().getUser());
+        }
         log.info("Learner {} cancelled direct connection request {}", user.getEmail(), requestId);
         return toDTO(connection, user);
     }
@@ -438,6 +480,22 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
         for (ConnectionRequest cr : stale.values()) {
             expireDirect(cr, reasons.get(cr.getRequestId()), now);
         }
+        // 3) Gia sư đề nghị đổi giờ mà học viên không chọn giờ khác trong RESCHEDULE_CHOICE_HOURS giờ → đóng, báo gia sư
+        List<ConnectionRequest> noNewTime = connectionRequestRepository.findByRequestTypeAndStatusAndRespondedAtBefore(
+                ConnectionRequestType.DIRECT, ConnectionRequestStatus.RESCHEDULE_REQUESTED,
+                now.minusHours(BookingLimits.RESCHEDULE_CHOICE_HOURS));
+        for (ConnectionRequest cr : noNewTime) {
+            cr.setStatus(ConnectionRequestStatus.EXPIRED);
+            cr.setRespondedAt(now);
+            connectionRequestRepository.save(cr); // giữ lý do đổi giờ của gia sư
+            notify("connection:" + cr.getRequestId() + ":reschedule-expired", "Học viên chưa chọn giờ khác",
+                    cr.getLearner().getUser().getFullName() + " chưa chọn giờ khác trong " + BookingLimits.RESCHEDULE_CHOICE_HOURS
+                            + " giờ sau đề nghị đổi giờ của bạn nên yêu cầu kết nối đã đóng.",
+                    TUTOR_DIRECT_PATH, cr.getTutor().getUser());
+        }
+        if (!noNewTime.isEmpty()) {
+            log.info("Closed {} reschedule-requested connection request(s) without a new time", noNewTime.size());
+        }
         if (!stale.isEmpty()) {
             log.info("Auto-expired {} pending direct connection request(s)", stale.size());
         }
@@ -487,49 +545,6 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
             }
         }
         return ranges;
-    }
-
-    /**
-     * Gia sư đồng ý: điền giờ kết thúc từng ca theo độ dài gia sư chọn (60 / 90 / 120 phút).
-     * Ca chưa có giờ kết thúc bắt buộc phải có độ dài; ca của yêu cầu cũ (đã có giờ kết thúc) giữ nguyên nếu không gửi.
-     * Lỗi ném ra làm rollback cả giao dịch nên giờ kết thúc không bị lưu dở.
-     */
-    void applyTutorDurations(ConnectionRequest connection, List<RespondConnectionRequestDTO.SlotDuration> durations) {
-        java.util.Map<UUID, Integer> byId = new java.util.HashMap<>();
-        if (durations != null) {
-            for (RespondConnectionRequestDTO.SlotDuration d : durations) {
-                if (d != null && d.getSlotId() != null) byId.put(d.getSlotId(), d.getDurationMinutes());
-            }
-        }
-        List<SlotRange> ranges = new ArrayList<>();
-        for (ConnectionRequestSlot slot : connection.getSlots()) {
-            String label = dayName(slot.getDayOfWeek()) + " " + slot.getStartTime().format(HH_MM);
-            Integer minutes = byId.get(slot.getSlotId());
-            if (minutes == null) {
-                if (slot.getEndTime() == null) {
-                    throw new BadRequestException("Vui lòng chọn độ dài cho ca " + label);
-                }
-            } else {
-                if (!ALLOWED_DURATIONS.contains(minutes)) {
-                    throw new BadRequestException("Độ dài ca " + label + " chỉ có thể là 60, 90 hoặc 120 phút");
-                }
-                int startMinutes = slot.getStartTime().getHour() * 60 + slot.getStartTime().getMinute();
-                if (startMinutes + minutes >= 24 * 60) {
-                    throw new BadRequestException("Ca " + label + " phải kết thúc trước 24:00");
-                }
-                slot.setEndTime(slot.getStartTime().plusMinutes(minutes));
-            }
-            ranges.add(new SlotRange(slot.getDayOfWeek(), slot.getStartTime(), slot.getEndTime()));
-        }
-        ranges.sort(Comparator.comparing(SlotRange::dayOfWeek).thenComparing(SlotRange::start));
-        for (int i = 1; i < ranges.size(); i++) {
-            SlotRange prev = ranges.get(i - 1);
-            SlotRange cur = ranges.get(i);
-            if (prev.dayOfWeek().equals(cur.dayOfWeek()) && cur.start().isBefore(prev.end())) {
-                throw new BadRequestException("Ca " + prev.label() + " và ca " + cur.label()
-                        + " bị chồng giờ nhau. Hãy chọn độ dài ngắn hơn hoặc trao đổi giờ khác với học viên.");
-            }
-        }
     }
 
     private void ensureSlotFree(UUID tutorId, UUID learnerId, UUID excludeRequestId, SlotRange r, LocalDate startDate,
@@ -864,6 +879,7 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
             case DECLINED -> viewerIsLearner ? "Gia sư đã từ chối" : "Đã từ chối";
             case CANCELLED -> "Đã hủy";
             case EXPIRED -> "Đã hết hạn";
+            case RESCHEDULE_REQUESTED -> viewerIsLearner ? "Gia sư đề nghị đổi giờ" : "Đã đề nghị đổi giờ";
         };
         // Liên hệ: gia sư xem của học viên (trừ khi đã từ chối / hủy / hết hạn); học viên xem của gia sư khi gia sư đã đồng ý
         var contact = com.kizuna.features.booking.service.ContactShare.Contact.NONE;

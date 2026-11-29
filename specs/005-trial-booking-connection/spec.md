@@ -17,13 +17,22 @@
 - **Q1: Chi phí và luồng thanh toán cho Buổi học thử**:  
   → **A**: Buổi học thử 1-1 là **hoàn toàn miễn phí (0đ)**. Đây là buổi gặp mặt kết nối ban đầu để học viên và gia sư làm quen, kiểm tra trình độ và đánh giá độ tương thích giảng dạy. Hệ thống không thu tiền đặt cọc, không phát sinh giao dịch thanh toán ví hay VNPay, yêu cầu được gửi thẳng đến Gia sư ở trạng thái Chờ duyệt (`PENDING`). Tuân thủ tuyệt đối Hiến pháp KizunaTutor và Luật số 8 trong `AGENTS.md`.
 - **Q2: Thời lượng tiêu chuẩn của Buổi học thử**:  
-  → **A**: Cho phép học viên **linh hoạt lựa chọn thời lượng là 25 phút hoặc 50 phút** ngay trên giao diện đặt lịch:
-  - Mốc **25 phút**: Thích hợp cho buổi phỏng vấn nhanh, làm quen, kiểm tra phản xạ và trao đổi lộ trình học.
-  - Mốc **50 phút**: Thích hợp cho buổi học thử trải nghiệm trọn vẹn 1 tiết học tiêu chuẩn.
-- **Q3: Hình thức tổ chức Buổi học thử (Online / Offline)**:  
-  → **A**: **Linh hoạt hỗ trợ cả 2 hình thức (Online & Offline)** tùy theo nhu cầu của Học viên và khả năng đáp ứng của Gia sư:
-  - Nếu chọn **Học trực tuyến (Online)**: Khi Gia sư bấm "Chấp nhận", Gia sư cung cấp liên kết phòng học trực tuyến (Google Meet / Zoom / Web Room) để lưu vào trường `meeting_link` và hiển thị trên thẻ lịch học của cả hai bên.
-  - Nếu chọn **Học trực tiếp (Offline)**: Học viên nhập địa chỉ học mong muốn (tại nhà học viên, nhà gia sư hoặc quán cà phê học tập); áp dụng khi gia sư có cung cấp hình thức dạy trực tiếp tại cùng tỉnh/thành phố.
+  → **A** *(cập nhật 2026-11-28)*: Buổi học thử **cố định 30 phút**. Học viên không chọn thời lượng.
+- **Q3: Hình thức tổ chức Buổi học thử**:  
+  → **A** *(cập nhật 2026-11-28)*: **Chỉ Online.** Khi Gia sư bấm "Chấp nhận", Gia sư cung cấp liên kết phòng học trực tuyến (Google Meet / Zoom / Web Room) để lưu vào trường `meeting_link` và hiển thị trên thẻ lịch học của cả hai bên.
+
+### Session 2026-11-28 — Chốt lại luồng sau khi đăng ký học thử (theo sơ đồ hoạt động mới)
+
+- **Q4: Ai quyết định kết nối chính thức sau buổi học thử?**  
+  → **A**: **Cả hai bên.** Học thử xong, **học viên** quyết định có học tiếp với gia sư không. Nếu có, học viên gửi **yêu cầu kết nối** (cùng luồng kết nối trực tiếp) và **gia sư** chấp nhận thì mới thành kết nối (`ACCEPTED`). Gia sư **không còn** tự bấm "Đồng ý kết nối" một mình sau buổi học thử (bỏ `agree-connection`).
+- **Q5: Gia sư từ chối học thử thì sao?**  
+  → **A**: Gia sư từ chối **phải ghi lý do**, học viên được báo kèm lý do, yêu cầu **kết thúc** (`DECLINED`) và áp dụng thời gian chờ trước khi gửi lại cho gia sư đó. Không quay lại bước chọn giờ của yêu cầu này. Gia sư không phản hồi đúng hạn → `EXPIRED`, kết thúc.
+- **Q6: Gia sư phản hồi yêu cầu kết nối thế nào?**  
+  → **A**: Ba lựa chọn: **Chấp nhận** (`ACCEPTED`); **Đề nghị đổi giờ** kèm lý do (học viên chọn lại giờ khác hoặc bỏ); **Từ chối kết nối** kèm lý do (đóng yêu cầu). Không phản hồi đúng hạn → `EXPIRED`.
+- **Q7: Học viên chọn gì, gia sư chọn gì?**  
+  → **A**: Học viên chọn **thứ và giờ bắt đầu** trong khung giờ rảnh của gia sư. **Số buổi và thời lượng** do gia sư chốt khi tạo lớp ở **FE-06**, không thuộc luồng này.
+- **Q8: Luồng này kết thúc ở đâu?**  
+  → **A**: Ở bước thông báo **đã kết nối** cho cả hai bên. Tạo lớp học là luồng tiếp theo (FE-06).
 
 ---
 
@@ -31,24 +40,23 @@
 
 ### User Story 1 - Học viên đặt lịch học thử 1-1 từ hồ sơ gia sư (Priority: P1)
 
-Là một Học viên, sau khi tìm thấy gia sư phù hợp và xem trang chi tiết hồ sơ, tôi muốn chọn một khung giờ rảnh khả dụng của gia sư, lựa chọn thời lượng (25 phút hoặc 50 phút), chọn hình thức học (Online hoặc Trực tiếp tại nhà), gửi kèm thông tin trình độ hiện tại cùng lời nhắn giới thiệu mục tiêu học tập, để gia sư nắm được thông tin và đồng ý buổi học thử 1-1 miễn phí.
+Là một Học viên, sau khi tìm thấy gia sư phù hợp và xem trang chi tiết hồ sơ, tôi muốn chọn một khung giờ rảnh khả dụng của gia sư (buổi học thử 30 phút, học Online), gửi kèm thông tin trình độ hiện tại cùng lời nhắn giới thiệu mục tiêu học tập, để gia sư nắm được thông tin và đồng ý buổi học thử 1-1 miễn phí.
 
 **Why this priority**: Đây là tính năng chuyển đổi cốt lõi (Core Conversion) của nền tảng KizunaTutor, kết nối học viên với gia sư và kích hoạt toàn bộ chu kỳ học tập tiếp theo.
 
-**Independent Test**: Khi học viên bấm vào một khung giờ rảnh khả dụng trên hồ sơ gia sư, modal đặt lịch mở ra cho phép chọn 25m/50m, hình thức Online/Offline, nhập mục tiêu học tập, gửi lời nhắn và xác nhận tạo yêu cầu thành công trong thời gian dưới 1 giây.
+**Independent Test**: Khi học viên bấm vào một khung giờ rảnh khả dụng trên hồ sơ gia sư, modal đặt lịch mở ra cho phép chọn giờ bắt đầu, nhập mục tiêu học tập, gửi lời nhắn và xác nhận tạo yêu cầu thành công trong thời gian dưới 1 giây.
 
 **Acceptance Scenarios**:
 
-1. **Given** Học viên đã đăng nhập và đang xem trang chi tiết của một gia sư có các khung giờ rảnh, **When** Học viên bấm vào nút "Đặt lịch học thử 1-1" hoặc chọn một khung giờ còn trống, **Then** hệ thống hiển thị hộp thoại chọn ngày học, thời lượng (25 phút hoặc 50 phút), hình thức học (Online qua Meet hoặc Trực tiếp) và form nhập mục tiêu học tập cùng lời nhắn gửi gia sư.
-2. **Given** Học viên chọn hình thức Học trực tiếp (Offline), **When** nhập thông tin, **Then** hệ thống yêu cầu cung cấp địa chỉ cụ thể (ví dụ: Số nhà, ngõ, đường, quận/huyện).
-3. **Given** Học viên điền đủ thông tin và xác nhận đặt lịch, **When** hệ thống xử lý, **Then** một bản ghi `connection_requests` và `trial_bookings` được tạo với trạng thái Chờ duyệt (`PENDING`), đồng thời khung giờ đó được tạm giữ để tránh người khác đặt trùng lặp.
-4. **Given** có người khác vừa đặt đúng khung giờ đó trước vài giây, **When** Học viên bấm xác nhận, **Then** hệ thống thông báo lịch đã có người chọn và hướng dẫn chọn khung giờ khác.
+1. **Given** Học viên đã đăng nhập và đang xem trang chi tiết của một gia sư có các khung giờ rảnh, **When** Học viên bấm vào nút "Đặt lịch học thử 1-1" hoặc chọn một khung giờ còn trống, **Then** hệ thống hiển thị hộp thoại chọn ngày và giờ bắt đầu (buổi học thử 30 phút, Online) và form nhập mục tiêu học tập cùng lời nhắn gửi gia sư.
+2. **Given** Học viên điền đủ thông tin và xác nhận đặt lịch, **When** hệ thống xử lý, **Then** một bản ghi `connection_requests` và `trial_bookings` được tạo với trạng thái Chờ duyệt (`PENDING`), đồng thời khung giờ đó được tạm giữ để tránh người khác đặt trùng lặp.
+3. **Given** có người khác vừa đặt đúng khung giờ đó trước vài giây, **When** Học viên bấm xác nhận, **Then** hệ thống thông báo lịch đã có người chọn và hướng dẫn chọn khung giờ khác.
 
 ---
 
 ### User Story 2 - Gia sư tiếp nhận và xử lý yêu cầu học thử (Priority: P1)
 
-Là một Gia sư, tôi muốn nhận được thông báo khi có học viên gửi yêu cầu học thử và có thể xem chi tiết thông tin học viên, mục tiêu học tập, hình thức học mong muốn (kèm địa chỉ nếu học Offline), từ đó đưa ra quyết định chấp nhận (Accept) - kèm link phòng học nếu học Online - hoặc từ chối lịch kèm lý do (Decline), để chủ động quản lý lịch dạy của mình.
+Là một Gia sư, tôi muốn nhận được thông báo khi có học viên gửi yêu cầu học thử và có thể xem chi tiết thông tin học viên, mục tiêu học tập, từ đó đưa ra quyết định chấp nhận (Accept) kèm link phòng học Online hoặc từ chối lịch kèm lý do (Decline), để chủ động quản lý lịch dạy của mình.
 
 **Why this priority**: Đảm bảo quyền tự chủ của gia sư đối với thời gian biểu và xác lập cam kết giảng dạy hai chiều giữa học viên và gia sư.
 
@@ -57,8 +65,8 @@ Là một Gia sư, tôi muốn nhận được thông báo khi có học viên g
 **Acceptance Scenarios**:
 
 1. **Given** Gia sư có yêu cầu học thử mới đang ở trạng thái Chờ duyệt (`PENDING`) với hình thức Online, **When** Gia sư bấm "Chấp nhận" và nhập/xác nhận link Google Meet, **Then** trạng thái buổi học chuyển sang `CONFIRMED`, khung giờ được chốt cố định trên lịch dạy và học viên nhận được link phòng học trên giao diện.
-2. **Given** Gia sư nhận yêu cầu học Offline, **When** Gia sư bấm "Chấp nhận", **Then** trạng thái chuyển sang `CONFIRMED` và địa chỉ hẹn gặp được lưu vào chi tiết buổi học.
-3. **Given** Gia sư bị trùng lịch đột xuất hoặc không phù hợp chuyên môn, **When** Gia sư bấm "Từ chối" và chọn lý do (ví dụ: bận lịch cá nhân, không đúng chuyên môn), **Then** trạng thái chuyển sang `DECLINED`, khung giờ được giải phóng và học viên nhận được thông báo giải thích lịch sự.
+2. **Given** Gia sư bị trùng lịch đột xuất hoặc không phù hợp chuyên môn, **When** Gia sư bấm "Từ chối" và nhập lý do (bắt buộc; ví dụ: bận lịch cá nhân, không đúng chuyên môn), **Then** trạng thái chuyển sang `DECLINED`, khung giờ được giải phóng, học viên nhận thông báo **kèm lý do** và yêu cầu này kết thúc. Học viên chỉ gửi lại được cho gia sư này sau thời gian chờ (`DECLINE_COOLDOWN_HOURS`).
+3. **Given** Gia sư không phản hồi trong thời hạn (`TRIAL_RESPONSE_HOURS`), **Then** yêu cầu chuyển sang `EXPIRED`, kết thúc và học viên được báo.
 
 ---
 
@@ -72,7 +80,7 @@ Là một Học viên hoặc Gia sư, tôi muốn theo dõi toàn bộ danh sác
 
 **Acceptance Scenarios**:
 
-1. **Given** người dùng truy cập trang danh sách yêu cầu kết nối, **When** trang tải xong, **Then** hiển thị danh sách các buổi học thử với đầy đủ thông tin: Tên đối tác, ngày học, khung giờ, thời lượng, hình thức (Online/Offline) và huy hiệu trạng thái rõ ràng bằng tiếng Việt.
+1. **Given** người dùng truy cập trang danh sách yêu cầu kết nối, **When** trang tải xong, **Then** hiển thị danh sách các buổi học thử với đầy đủ thông tin: Tên đối tác, ngày học, khung giờ, thời lượng, hình thức (Online) và huy hiệu trạng thái rõ ràng bằng tiếng Việt.
 2. **Given** buổi học ở trạng thái `CONFIRMED` và hình thức Online, **Then** hiển thị nút "Vào phòng học" dẫn thẳng tới đường link cuộc họp.
 3. **Given** danh sách chưa có yêu cầu nào, **Then** hiển thị trạng thái rỗng (Empty State) với nút dẫn đến trang Tìm gia sư.
 
@@ -93,11 +101,36 @@ Là một Học viên hoặc Gia sư, nếu có việc đột xuất trước bu
 
 ---
 
+### User Story 5 - Học viên quyết định học tiếp và gửi yêu cầu kết nối sau buổi học thử (Priority: P1) *(bổ sung 2026-11-28)*
+
+Là một Học viên, sau khi buổi học thử hoàn thành, tôi muốn tự quyết định có học tiếp với gia sư này không. Nếu có, tôi chọn lịch học hằng tuần (thứ + giờ bắt đầu) trong khung giờ rảnh của gia sư và gửi yêu cầu kết nối ngay từ thẻ buổi học thử, không phải quay lại trang tìm kiếm. Gia sư là người chấp nhận, đề nghị đổi giờ hoặc từ chối.
+
+**Why this priority**: Kết nối chính thức phải có sự đồng ý của cả hai bên; gia sư không được tự kết nối và tạo lớp khi học viên chưa đồng ý.
+
+**Independent Test**: Thẻ buổi học thử `COMPLETED` bên học viên có nút "Học tiếp với gia sư này", mở form kết nối của đúng gia sư đó. Gửi xong, gia sư thấy yêu cầu và phản hồi được bằng 1 trong 3 lựa chọn.
+
+**Acceptance Scenarios**:
+
+1. **Given** buổi học thử đã `COMPLETED`, **When** học viên chọn "Học tiếp với gia sư này", **Then** hệ thống hiển thị khung giờ rảnh của gia sư để học viên chọn thứ + giờ bắt đầu (không chọn số buổi, thời lượng), kiểm tra hợp lệ, rồi tạo yêu cầu kết nối `PENDING` và báo gia sư.
+2. **Given** buổi học thử đã `COMPLETED`, **When** học viên chọn không học tiếp hoặc không quyết định trong thời hạn 7 ngày (`TRIAL_DECISION_DEADLINE_DAYS`), **Then** yêu cầu kết nối gắn với buổi học thử được đóng và luồng kết thúc.
+3. **Given** khung giờ học viên chọn không hợp lệ (đã có người đặt, ngoài lịch rảnh), **Then** hệ thống báo lỗi và cho học viên chọn lại.
+4. **Given** yêu cầu kết nối `PENDING`, **When** gia sư **Chấp nhận**, **Then** yêu cầu chuyển `ACCEPTED`, cả hai bên được báo "đã kết nối" và luồng FE-05 kết thúc (tạo lớp ở FE-06).
+5. **Given** yêu cầu kết nối `PENDING`, **When** gia sư chọn **Đề nghị đổi giờ** và nhập lý do, **Then** yêu cầu chuyển `RESCHEDULE_REQUESTED`, học viên được báo kèm lý do và chọn:
+   - **Chọn giờ khác**: gửi yêu cầu mới (không bị thời gian chờ); yêu cầu cũ chuyển `CANCELLED`.
+   - **Không đổi giờ**: yêu cầu chuyển `CANCELLED`, gia sư được báo.
+   - Không chọn trong 24 giờ (`RESCHEDULE_CHOICE_HOURS`): yêu cầu chuyển `EXPIRED`, gia sư được báo.
+6. **Given** yêu cầu kết nối `PENDING`, **When** gia sư chọn **Từ chối kết nối** và nhập lý do, **Then** yêu cầu chuyển `DECLINED`, học viên được báo kèm lý do và luồng kết thúc.
+7. **Given** gia sư không phản hồi trong thời hạn (`DIRECT_RESPONSE_HOURS`), **Then** yêu cầu chuyển `EXPIRED`, học viên được báo và luồng kết thúc.
+
+---
+
 ## Edge Cases
 
 - **Đặt trùng khung giờ (Race Condition)**: Hai học viên cùng mở modal và bấm đặt cùng một khung giờ của một gia sư gần như đồng thời. Hệ thống sử dụng cơ chế khóa giao dịch (Optimistic/Pessimistic Locking) để người xác nhận trước được giữ chỗ, người sau nhận thông báo khung giờ vừa được đăng ký và hướng dẫn chọn giờ khác.
 - **Học viên đặt nhiều lịch trùng giờ**: Hệ thống ngăn chặn một học viên gửi yêu cầu học thử bị trùng khoảng thời gian với một buổi học đã xác nhận khác.
-- **Gia sư không phản hồi yêu cầu (Quá hạn - SLA Timeout)**: Nếu gia sư không bấm Chấp nhận hoặc Từ chối trước giờ học (hoặc quá 48 giờ kể từ khi gửi), yêu cầu tự động chuyển sang trạng thái Hết hạn (`EXPIRED`) để giải phóng lịch và báo cho học viên biết.
+- **Gia sư không phản hồi yêu cầu (Quá hạn - SLA Timeout)**: Nếu gia sư không bấm Chấp nhận hoặc Từ chối trước giờ học (hoặc quá 24 giờ kể từ khi gửi), yêu cầu tự động chuyển sang trạng thái Hết hạn (`EXPIRED`) để giải phóng lịch và báo cho học viên biết.
+- **Học viên không quyết định sau buổi học thử** *(2026-11-28)*: Quá 7 ngày sau giờ kết thúc buổi học thử mà học viên chưa chọn học tiếp hoặc không học tiếp thì yêu cầu của buổi học thử chuyển `EXPIRED`, không treo `PENDING` mãi.
+- **Gia sư đề nghị đổi giờ nhiều lần** *(2026-11-28)*: Mỗi lần đổi giờ đều kèm lý do; gia sư muốn dừng hẳn thì dùng "Từ chối kết nối".
 - **Tài khoản chưa đăng nhập**: Nếu khách vãng lai bấm "Đặt lịch học thử 1-1" trên trang hồ sơ gia sư, hệ thống hiển thị Modal đăng nhập nhanh (`#authModal`) để tiếp tục quy trình mà không làm mất thông tin gia sư đang xem.
 
 ---
@@ -109,16 +142,26 @@ Là một Học viên hoặc Gia sư, nếu có việc đột xuất trước bu
 - **FR-001**: Hệ thống PHẢI cho phép Học viên đã đăng nhập gửi yêu cầu kết nối và đăng ký buổi học thử 1-1 với một Gia sư có hồ sơ hợp lệ.
 - **FR-002**: Hệ thống PHẢI hiển thị các khung giờ rảnh thực tế của gia sư trong tuần để học viên lựa chọn trực quan, loại bỏ các khung giờ đã có người đặt trước.
 - **FR-003**: Buổi học thử 1-1 là **MIỄN PHÍ (0đ)** nhằm mục đích kết nối, trao đổi nhu cầu và đánh giá năng lực ban đầu (không thu học phí hay tiền cọc qua cổng thanh toán, tuân thủ Hiến pháp KizunaTutor). Yêu cầu sau khi tạo sẽ chuyển ngay sang trạng thái Chờ duyệt (`PENDING`) gửi tới Gia sư.
-- **FR-004**: Hệ thống PHẢI cho phép Học viên linh hoạt lựa chọn thời lượng buổi học thử là **25 phút** (buổi trao đổi & định hướng nhanh) hoặc **50 phút** (buổi trải nghiệm 1 tiết học đầy đủ).
-- **FR-005**: Hệ thống PHẢI hỗ trợ cả hai hình thức: **Học trực tuyến (Online)** và **Học trực tiếp (Offline)**:
-  - Nếu chọn **Học trực tuyến (Online)**: Khi Gia sư chấp nhận lịch, Gia sư PHẢI cung cấp liên kết phòng học trực tuyến (Google Meet / Zoom / Web Room) để lưu vào `meeting_link`.
-  - Nếu chọn **Học trực tiếp (Offline)**: Học viên nhập địa chỉ hoặc địa điểm mong muốn học (tại nhà hoặc quán cà phê học tập); chỉ khả dụng khi Gia sư có hỗ trợ dạy trực tiếp tại khu vực đó.
+- **FR-004** *(cập nhật 2026-11-28)*: Buổi học thử có thời lượng cố định **30 phút**; học viên không chọn thời lượng.
+- **FR-005** *(cập nhật 2026-11-28)*: Buổi học thử **chỉ học trực tuyến (Online)**. Khi Gia sư chấp nhận lịch, Gia sư PHẢI cung cấp liên kết phòng học trực tuyến (Google Meet / Zoom / Web Room) để lưu vào `meeting_link`.
 - **FR-006**: Hệ thống PHẢI tự động ghi nhận bản ghi vào bảng `connection_requests` và `trial_bookings` với trạng thái ban đầu là `PENDING`.
 - **FR-007**: Hệ thống PHẢI cho phép Gia sư xem danh sách các yêu cầu đang chờ duyệt, xem hồ sơ học viên, xem lời nhắn ban đầu và thực hiện thao tác Chấp nhận (`CONFIRMED`) hoặc Từ chối (`DECLINED`) kèm lý do.
 - **FR-008**: Hệ thống PHẢI ghi lại lịch sử thay đổi trạng thái của buổi học thử vào bảng `trial_booking_histories` để phục vụ tra cứu và kiểm toán.
 - **FR-009**: Hệ thống PHẢI cho phép hủy buổi học thử trước thời hạn quy định, cập nhật trạng thái `CANCELLED` và giải phóng khung giờ rảnh của gia sư.
 - **FR-010**: Mọi giao diện tương tác (modal đặt lịch, danh sách yêu cầu, thông báo, badge trạng thái) PHẢI hiển thị 100% bằng tiếng Việt tự nhiên, tuân thủ `design.md` và `UI_LOCALIZATION_RULES.md`.
-- **FR-011** *(bổ sung 2026-11-16, theo FE-09)*: Gia sư PHẢI có gói hội viên còn hạn mới nhận học viên mới. Backend chặn khi học viên đặt học thử hoặc gửi yêu cầu kết nối tới gia sư không có gói (kể cả gọi thẳng API), và khi gia sư không có gói bấm Chấp nhận học thử, Đồng ý kết nối hoặc Đồng ý học chính thức sau học thử. Gia sư hết gói vẫn được Từ chối và Hủy. Điều kiện kiểm tra giống trang tìm kiếm (`TutorMembershipService.hasActiveMembership`).
+- **FR-011** *(bổ sung 2026-11-16, theo FE-09)*: Gia sư PHẢI có gói hội viên còn hạn mới nhận học viên mới. Backend chặn khi học viên đặt học thử hoặc gửi yêu cầu kết nối tới gia sư không có gói (kể cả gọi thẳng API), và khi gia sư không có gói bấm Chấp nhận học thử hoặc Chấp nhận yêu cầu kết nối. Gia sư hết gói vẫn được Từ chối và Hủy. Điều kiện kiểm tra giống trang tìm kiếm (`TutorMembershipService.hasActiveMembership`).
+- **FR-012** *(2026-11-28)*: Gia sư từ chối học thử PHẢI nhập lý do; học viên nhận thông báo kèm lý do; yêu cầu kết thúc (`DECLINED`) và áp dụng thời gian chờ trước khi gửi lại cho cùng gia sư.
+- **FR-013** *(2026-11-28)*: Sau khi buổi học thử `COMPLETED`, CHỈ học viên quyết định học tiếp. Hệ thống PHẢI cho học viên gửi yêu cầu kết nối tới đúng gia sư đó ngay từ thẻ buổi học thử. Gia sư KHÔNG được tự xác lập kết nối sau học thử (bỏ endpoint `agree-connection`).
+- **FR-014** *(2026-11-28)*: Yêu cầu kết nối chỉ chứa thứ + giờ bắt đầu do học viên chọn trong khung giờ rảnh của gia sư; số buổi và thời lượng do gia sư chốt khi tạo lớp (FE-06).
+- **FR-015** *(2026-11-28)*: Gia sư phản hồi yêu cầu kết nối bằng một trong ba lựa chọn: Chấp nhận (`ACCEPTED`), Đề nghị đổi giờ (bắt buộc lý do, học viên chọn lại hoặc bỏ), Từ chối kết nối (bắt buộc lý do, `DECLINED`). Học viên luôn nhận được lý do.
+- **FR-016** *(2026-11-28)*: Hệ thống PHẢI tự đóng các yêu cầu quá hạn: gia sư không phản hồi (`EXPIRED`); học viên không quyết định trong 7 ngày sau buổi học thử (`EXPIRED`); học viên không chọn giờ khác trong 24 giờ sau đề nghị đổi giờ (`EXPIRED`, báo gia sư).
+- **FR-017** *(2026-11-28)*: Luồng FE-05 kết thúc khi yêu cầu kết nối `ACCEPTED` và cả hai bên được thông báo; tạo lớp thuộc FE-06 và chỉ thực hiện được khi đã có kết nối `ACCEPTED`.
+- **FR-018** *(2026-11-28)*: Điều kiện đăng ký học thử:
+  - Mỗi học viên có tối đa **3** buổi học thử đang mở (`PENDING`, `CONFIRMED`, `RESCHEDULED`) cùng lúc (`MAX_ACTIVE_TRIALS_PER_LEARNER`).
+  - Mỗi cặp học viên – gia sư có tối đa **1** buổi học thử đang mở.
+  - Không được học thử nếu cặp đã có hoặc đã từng có kết nối `ACCEPTED`.
+  - Không được học thử lại nếu đã từng học thử xong (`COMPLETED`) với gia sư đó; dùng yêu cầu kết nối thay thế. Buổi bị từ chối / hủy / hết hạn không tính là đã học thử.
+  - Bị từ chối thì vẫn áp dụng thời gian chờ `DECLINE_COOLDOWN_HOURS` (24 giờ).
 
 ### Key Entities
 

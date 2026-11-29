@@ -3,6 +3,8 @@ package com.kizuna.features.booking.service;
 import com.kizuna.core.entity.Tutor;
 import com.kizuna.core.entity.User;
 import com.kizuna.core.exception.BadRequestException;
+import com.kizuna.core.repository.UserRepository;
+import com.kizuna.core.util.PhoneNumbers;
 import com.kizuna.features.booking.entity.ConnectionRequest;
 
 import java.time.OffsetDateTime;
@@ -31,18 +33,14 @@ public final class ContactShare {
 
     /** "+84 912 345 678", "0912.345.678" → "0912345678"; null nếu để trống. */
     public static String normalizePhone(String raw) {
-        if (raw == null) return null;
-        String digits = raw.replaceAll("[^0-9+]", "");
-        if (digits.startsWith("+84")) digits = "0" + digits.substring(3);
-        else if (digits.startsWith("84") && digits.length() == 11) digits = "0" + digits.substring(2);
-        return digits.isEmpty() ? null : digits;
+        return PhoneNumbers.normalize(raw);
     }
 
     /**
      * Kiểm tra và ghi liên hệ học viên vào yêu cầu. Thiếu số điện thoại thì lấy trong hồ sơ; vẫn thiếu thì báo lỗi.
      * Email để trống thì dùng email tài khoản. Hồ sơ chưa có số điện thoại thì lưu luôn số vừa nhập.
      */
-    public static void attachLearnerContact(ConnectionRequest connection, User learnerUser,
+    public static void attachLearnerContact(UserRepository users, ConnectionRequest connection, User learnerUser,
                                             String email, String phone, Boolean consent) {
         if (!Boolean.TRUE.equals(consent)) {
             throw new BadRequestException("Vui lòng đồng ý chia sẻ hồ sơ, email và số điện thoại với gia sư để gia sư liên hệ với bạn.");
@@ -52,6 +50,8 @@ public final class ContactShare {
         if (p == null || !VN_PHONE.matcher(p).matches()) {
             throw new BadRequestException("Số điện thoại không hợp lệ. Vui lòng nhập 10 số, bắt đầu bằng 0.");
         }
+        // Số thuộc tài khoản khác thì không nhận (kể cả chỉ để liên hệ), như khi đổi số ở trang hồ sơ
+        PhoneNumbers.requireNotUsedByOther(users, p, learnerUser.getUserId());
         String e = email == null || email.isBlank() ? learnerUser.getEmail() : email.trim();
         if (e == null || e.length() > 255 || !EMAIL.matcher(e).matches()) {
             throw new BadRequestException("Email liên hệ không hợp lệ.");

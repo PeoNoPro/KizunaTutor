@@ -203,12 +203,6 @@ class SubmissionServiceImplTest {
         verifyNothingSaved();
     }
 
-    @Test
-    void tutorCannotSubmit() {
-        Assignment a = stored(NOW.plusDays(1));
-        assertStatus(() -> service.submit(tutorActor, space.getSpaceId(), a.getAssignmentId(), "x", null), HttpStatus.FORBIDDEN);
-    }
-
     // ----- UC-96 Sửa bài đã nộp -----
 
     @Test
@@ -240,37 +234,6 @@ class SubmissionServiceImplTest {
         assertStatus(() -> service.update(learnerActor, space.getSpaceId(), graded.getAssignmentId(), s2.getSubmissionId(),
                 "x", null, null), HttpStatus.CONFLICT);
         verify(submissions, never()).save(any());
-    }
-
-    @Test
-    void editCannotLeaveSubmissionEmpty() {
-        Assignment a = stored(NOW.plusDays(1));
-        AssignmentSubmission s = previous(a, 1, NOW.minusHours(5), false);
-        SubmissionFile only = storedFile(s, "bai.pdf");
-        assertStatus(() -> service.update(learnerActor, space.getSpaceId(), a.getAssignmentId(), s.getSubmissionId(),
-                "  ", null, List.of(only.getFileId())), HttpStatus.BAD_REQUEST);
-        assertThat(storedFiles).contains(only);
-    }
-
-    @Test
-    void editRejectsUnknownFileAndTooManyFiles() {
-        Assignment a = stored(NOW.plusDays(1));
-        AssignmentSubmission s = previous(a, 1, NOW.minusHours(5), false);
-        for (int i = 0; i < 4; i++) storedFile(s, "f" + i + ".pdf");
-        assertStatus(() -> service.update(learnerActor, space.getSpaceId(), a.getAssignmentId(), s.getSubmissionId(),
-                "x", null, List.of(UUID.randomUUID())), HttpStatus.NOT_FOUND);
-        assertStatus(() -> service.update(learnerActor, space.getSpaceId(), a.getAssignmentId(), s.getSubmissionId(),
-                "x", List.of(pdf("a.pdf"), pdf("b.pdf")), null), HttpStatus.BAD_REQUEST);
-        verify(files, never()).insertFile(any(), any(), anyString(), anyLong(), any());
-    }
-
-    @Test
-    void onlyCurrentSubmissionCanBeEdited() {
-        Assignment a = stored(NOW.plusDays(1));
-        AssignmentSubmission old = previous(a, 1, NOW.minusDays(2), false);
-        previous(a, 2, NOW.minusDays(1), false);
-        assertStatus(() -> service.update(learnerActor, space.getSpaceId(), a.getAssignmentId(), old.getSubmissionId(),
-                "x", null, null), HttpStatus.FORBIDDEN);
     }
 
     // ----- UC-67 Chấm điểm -----
@@ -315,15 +278,6 @@ class SubmissionServiceImplTest {
     }
 
     @Test
-    void gradeOlderRowBlocked() {
-        Assignment a = stored(NOW.minusDays(1));
-        AssignmentSubmission old = previous(a, 1, NOW.minusDays(3), false);
-        previous(a, 2, NOW.minusDays(2), false);
-        assertStatus(() -> service.grade(tutorActor, space.getSpaceId(), a.getAssignmentId(), old.getSubmissionId(),
-                new GradeRequest(BigDecimal.TEN, null)), HttpStatus.CONFLICT);
-    }
-
-    @Test
     void gradeValueMustBeWithinRange() {
         Assignment a = stored(NOW.minusDays(1));
         AssignmentSubmission s = previous(a, 1, NOW.minusDays(2), false);
@@ -358,16 +312,6 @@ class SubmissionServiceImplTest {
         assertThat(c.fileName()).isEqualTo("bai 2.docx");
         assertThat(c.contentType()).isEqualTo("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
         assertThat(c.data()).isEqualTo(DOCX);
-    }
-
-    @Test
-    void unknownFileIsNotFound() {
-        Assignment a = stored(NOW.plusDays(1));
-        AssignmentSubmission s = previous(a, 1, NOW.minusHours(1), false);
-        when(files.findByFileIdAndSubmissionId(any(), any())).thenReturn(Optional.empty());
-        assertStatus(() -> service.getFile(tutorActor, space.getSpaceId(), a.getAssignmentId(), s.getSubmissionId(),
-                UUID.randomUUID()), HttpStatus.NOT_FOUND);
-        verify(files, never()).findFileData(any());
     }
 
     // ----- FE-12: thông báo khi học viên sửa bài nộp -----

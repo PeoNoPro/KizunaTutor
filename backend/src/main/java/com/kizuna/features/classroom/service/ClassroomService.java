@@ -18,6 +18,15 @@ public interface ClassroomService {
 
     ClassroomSummaryResponse create(CurrentActor actor, ClassroomCreateRequest request);
 
+    /** Học viên đồng ý lớp gia sư vừa tạo (PENDING_CONFIRM → ACTIVE). */
+    ClassroomSummaryResponse confirm(CurrentActor actor, UUID spaceId);
+
+    /** Học viên từ chối lớp gia sư vừa tạo, kèm lý do (PENDING_CONFIRM → CLOSED). */
+    ClassroomSummaryResponse decline(CurrentActor actor, UUID spaceId, String reason);
+
+    /** Đóng các lớp chờ xác nhận đã quá hạn (tác vụ nền). @return số lớp vừa đóng */
+    int closeUnconfirmed();
+
     ClassroomSummaryResponse getDetail(CurrentActor actor, UUID spaceId);
 
     /** Gia sư của lớp đổi tên lớp (lớp đang hoạt động, gói hội viên còn hiệu lực). */

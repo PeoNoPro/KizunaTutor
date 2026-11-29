@@ -1,5 +1,7 @@
 # Research: FE-12 Notification Management
 
+> **Cập nhật 2026-11-22**: quyết định ở mục 2 (outbox, lease 60 giây, claim token, giữ chỗ slot) **không được triển khai**; thay bằng ghi trực tiếp vào dispatch cùng giao dịch nghiệp vụ + `SKIP LOCKED`, một máy chủ. Lý do: đã đủ chống trùng và rollback cùng nghiệp vụ (có test), không phải sửa thêm bốn module nguồn, phù hợp quy mô đồ án. Đánh đổi: không phát lại sự kiện từ hàng đợi; nhiều bản backend có thể gửi email trùng. Các quyết định về retry (4 lần: 30 giây, 2 phút, 5 phút), UNKNOWN không gửi lại và freeze người nhận khi đến hạn **vẫn áp dụng**.
+
 Ngày 2026-10-31. Căn cứ spec với năm quyết định clarify, constitution và mã nguồn hiện có. Chưa gửi thông báo/email, chạy migration hoặc kiểm thử ứng dụng.
 
 ## 1. Kiến trúc và schema hiện tại

@@ -1,5 +1,11 @@
 # Contracts: FE-12 Notification Management
 
+> **Rà soát 2026-11-22 (đối chiếu mã)**: Quy ước: phần "Hợp đồng hiện hành"/bản làm gọn là nguồn đúng; nội dung nhắc outbox, lease, claim_token, cohort table, gõ "Xác nhận" là thiết kế ban đầu, không áp dụng (xem `plan.md`, `implementation-readiness.md`).
+> - **Sáu nhóm thông báo (không phải năm)**: code có `SYSTEM` (Hệ thống), `TRIAL` (Học thử), `CONNECTION` (Kết nối gia sư), `ASSIGNMENT` (Bài tập), `PAYMENT` (Thanh toán), `TICKET` (Hỗ trợ). Nhóm `CONNECTION` được thêm sau thiết kế gốc; mọi chỗ ghi "năm nhóm" nay đọc là sáu. `PUT /preferences` bắt buộc gửi đủ sáu nhóm, gửi năm nhóm sẽ bị 400.
+> - `GET /api/v1/notifications` còn nhận thêm `fromDate`, `toDate` (lọc ngày nhận).
+> - Chưa làm: `GET /{id}/deliveries` (chi tiết từng người). Đã làm (khác với ghi chú "giai đoạn 3" bên dưới): thông báo tự động từ học thử, bài tập, thanh toán, hỗ trợ và cả kết nối, lớp học, xác minh gia sư (xem `integration-guide.md`).
+
+
 ## Hợp đồng hiện hành — đã triển khai 2026-11-09
 
 Phần này là nguồn đúng cho code hiện tại; các mục thiết kế bên dưới giữ để truy vết. SQL: `database/seeds/fe12_notification.sql` rồi `fe11_fe12_review_fixes.sql`. Cả hai không xóa dữ liệu, chạy lại được.
@@ -14,7 +20,7 @@ Phần này là nguồn đúng cho code hiện tại; các mục thiết kế b�
 | `GET /{id}` | Chi tiết có `content`; không tự đánh dấu đọc. Của người khác hoặc đã xóa → 404 |
 | `POST /{id}/read` | `{isRead:true,readAt,unreadCount}`; lặp lại không đổi `readAt` |
 | `DELETE /{id}` | Xóa mềm `{deleted:true,unreadCount}`; lặp lại đúng chủ vẫn 200 |
-| `GET /preferences` / `PUT /preferences` | `{version,groups:[{type,typeLabel,inAppEnabled,emailEnabled}]}`; PUT gửi đủ 5 nhóm + `expectedVersion`, phiên bản cũ → 409. Mặc định bật trong ứng dụng, tắt email |
+| `GET /preferences` / `PUT /preferences` | `{version,groups:[{type,typeLabel,inAppEnabled,emailEnabled}]}`; PUT gửi đủ **6** nhóm + `expectedVersion`, phiên bản cũ → 409. Mặc định bật trong ứng dụng, tắt email |
 
 **Quản trị — `/api/admin/operations/notification-broadcasts`** (Admin và Quản lý còn hoạt động — Quản lý bổ sung 2026-11-09; CSRF lấy ở `GET /notification-broadcasts/csrf`; đặt dưới khu vận hành để dùng chung kiểm quyền thay vì `/api/admin/notification-broadcasts` trong thiết kế)
 
@@ -32,7 +38,7 @@ Phần này là nguồn đúng cho code hiện tại; các mục thiết kế b�
 - Kênh trong ứng dụng: bật theo tùy chọn, khẩn thì luôn có. Email: chỉ người đã bật nhóm đó, kể cả khẩn; tắt thì ghi "bỏ qua theo tùy chọn". Kiểm lại tài khoản và tùy chọn ngay trước khi gửi email.
 - Email gửi ngoài transaction qua bộ gửi thư FE-11. Chắc chắn chưa gửi (không đăng nhập/kết nối được) → thử lại tối đa 4 lần sau 30 giây/2 phút/5 phút; máy chủ thư từ chối địa chỉ → thất bại; hết thời gian chờ hoặc đang gửi quá 2 phút → "chưa xác định", không gửi lại.
 - Trạng thái đợt: Đã lên lịch, Đang chờ, Đang gửi, Hoàn tất, Hoàn tất một phần, Thất bại, Không có người nhận, Cần kiểm tra (theo FR-012).
-- Chưa làm trong bản này: `GET /{id}/deliveries` chi tiết từng người, thông báo tự động từ học thử/bài tập/thanh toán/hỗ trợ (FR-015, giai đoạn 3).
+- Chưa làm: `GET /{id}/deliveries` chi tiết từng người. *(Cập nhật 2026-11-22: thông báo tự động từ học thử/bài tập/thanh toán/hỗ trợ đã làm, xem `integration-guide.md`.)*
 
 ## Thiết kế ban đầu (giữ để truy vết)
 
@@ -54,7 +60,7 @@ Thiết kế chưa triển khai. Auth hiện có cộng current DB account ACTIV
 | POST `/{id}/read` | Không |200 `{isRead:true,readAt,unreadCount}`, timestamp đầu tiên bất biến, repeat idempotent; client tự gọi sau load detail thành công hoặc nút danh sách |
 | DELETE `/{id}` | Không |200 `{deleted:true,unreadCount}`, soft-delete sau xác nhận UI; repeat đúng owner vẫn200, không giảm count lặp; người khác404 |
 | GET `/preferences` | Không | `{version,groups:[{type,typeLabel,inAppEnabled,emailEnabled}]}` năm nhóm, defaulttrue/false |
-| PUT `/preferences` | `{expectedVersion,groups}` | Whole matrix năm nhóm mỗi loại đúng1lần, bool thật; atomic version update,200 giá trị mới,409 stale |
+| PUT `/preferences` | `{expectedVersion,groups}` | Whole matrix **sáu** nhóm (xem ghi chú đầu file) mỗi loại đúng1lần, bool thật; atomic version update,200 giá trị mới,409 stale |
 
 GET detail/bất kỳ read-mark sau xóa trả404; DELETE repeat owner vẫn200 không hồi sinh. DTO cá nhân không có danh sách recipient khác/email address/internal notes. actionPath chỉ relative path allowlist do server tạo và nơi đến recheck quyền, không trust client URL.
 

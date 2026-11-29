@@ -1,10 +1,15 @@
 # Data Model: FE-12
 
+> **Cập nhật 2026-11-22**: nhóm thông báo hiện có **sáu** giá trị (thêm `CONNECTION` — "Kết nối gia sư"); mọi chỗ dưới đây ghi "năm nhóm" đọc là sáu. Kiểu `notification_type_enum` trong script gốc `DatabasePgAdmin4.txt` chỉ có năm giá trị; `CONNECTION` được thêm bằng migration 023 (xem `implementation-readiness.md`).
+
+
+> **Cập nhật 2026-11-22**: các thực thể `NotificationOutboxEvent`, `notification_dispatch_recipients` và `delivery_attempts`, cùng các cột `lease_*`/`claim_token`, **không được tạo**. Thực tế: `notification_dispatches` (kèm `origin=EVENT` cho sự kiện nghiệp vụ, `cancelled_at/by`), `notification_deliveries` (người nhận đã chốt + trạng thái từng kênh + `attempts`, `next_attempt_at`). SQL thật ở `database/seeds/fe12_notification.sql`.
+
 Ngày2026-10-31. Bảng mới UUID PK; timestamp TIMESTAMPTZ/OffsetDateTime, UI/schedule Asia/Ho_Chi_Minh; mapping snake_case explicit.
 
 ## Notification và UserNotification (hiện hữu)
 
-notifications: notification_id UUID; title varchar150 không trắng; content text1..10.000 không trắng; notification_type enum SYSTEM/TRIAL/ASSIGNMENT/PAYMENT/TICKET; created_at; source_dispatch_id FK mới nullable legacy. Content đã xác nhận bất biến; không dùng chung read state ở đây. Không kế thừa BaseEntity nếu không có updated_at.
+notifications: notification_id UUID; title varchar150 không trắng; content text1..10.000 không trắng; notification_type enum SYSTEM/TRIAL/ASSIGNMENT/PAYMENT/TICKET **và CONNECTION (thêm sau bằng `database/migrations/023_notification_type_connection.sql`, hiện là sáu giá trị)**; created_at; source_dispatch_id FK mới nullable legacy. Content đã xác nhận bất biến; không dùng chung read state ở đây. Không kế thừa BaseEntity nếu không có updated_at.
 
 user_notifications: user_notification_id UUID; notification_id FK; user_id FK; is_read bool defaultfalse; read_at nullable; received_at mới (legacy đánh dấu provenance nếu cần); deleted_at nullable soft-delete; UNIQUE(notification_id,user_id). Legacy không bịa read timestamp khi thiếu; preflight report trước backfill. Không giả định có created_at/updated_at từ BaseEntity.
 
@@ -12,7 +17,7 @@ Unread=owner AND deleted_at IS NULL AND is_read=false. First-read conditional up
 
 ## NotificationPreference
 
-notification_preference_state: state_id UUID; user_id unique FK; version bigint @Version; updated_at. notification_preferences: preference_id UUID; user_id FK; type enum năm nhóm; in_app_enabled bool; email_enabled bool; UNIQUE(user_id,type). Update cả matrix năm nhóm chung transaction/version; thiếu hàng dùng defaults true/false. Không tác động OTP/security emails.
+notification_preference_state: state_id UUID; user_id unique FK; version bigint @Version; updated_at. notification_preferences: preference_id UUID; user_id FK; type enum **sáu nhóm** (SYSTEM, TRIAL, CONNECTION, ASSIGNMENT, PAYMENT, TICKET); in_app_enabled bool; email_enabled bool; UNIQUE(user_id,type). Update cả matrix năm nhóm chung transaction/version; thiếu hàng dùng defaults true/false. Không tác động OTP/security emails.
 
 Khi tạo delivery, lock preference state và user hiện tại để tuyến tính hóa với update preferences/account khi cần. Quyết định phát dựa giá trị tại lúc claim gửi; đổi sau khi đã bắt đầu truyền không thu hồi thư đã gửi. Urgent flag chỉ admin all-users, in-app luôn chọn/eligible; email vẫn theo preference nhóm.
 

@@ -66,6 +66,20 @@ $('infoForm').addEventListener('submit', async event => {
   } catch (error) { showToast(error.status === 409 ? 'Đề vừa được thay đổi ở nơi khác. Hãy tải lại trang.' : error.message, 'error'); }
 });
 
+// Tháng thi: từ 2000-01 đến tháng hiện tại (giờ Việt Nam), giống quy tắc máy chủ.
+{
+  const month = $('infoForm').elements.examMonth;
+  month.min = '2000-01';
+  month.max = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 7);
+}
+
+// Báo ngay khi chọn file nghe sai định dạng hoặc quá 200 MB, không đợi tới lúc bấm tải lên.
+$('audioFile').addEventListener('change', () => {
+  const file = $('audioFile').files[0];
+  const problem = file && fileError(file, { extensions: ['mp3', 'm4a', 'aac', 'wav', 'ogg', 'webm'], maxMb: 200 });
+  if (problem) { showToast(problem, 'error'); $('audioFile').value = ''; }
+});
+
 $('audioUpload').addEventListener('click', async () => {
   const file = $('audioFile').files[0], button = $('audioUpload');
   if (!file) { showToast('Hãy chọn file nghe trước.', 'error'); return; }

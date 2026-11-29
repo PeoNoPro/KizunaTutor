@@ -79,6 +79,8 @@ public final class PracticeExcel {
             if (monthText != null) {
                 try { month = YearMonth.parse(monthText.trim().replace('/', '-')).atDay(1); }
                 catch (Exception exception) { problems.add(new Problem(0, "Sheet De: tháng thi ghi dạng YYYY-MM, ví dụ 2024-07.")); }
+                String monthError = examMonthError(month);
+                if (monthError != null) problems.add(new Problem(0, "Sheet De: " + monthError));
             }
             int[] defaults = DEFAULT_MINUTES.getOrDefault(level, new int[]{0, 0, 0});
             int vocab = minutes(meta, "phut tu vung", defaults[0], problems), grammar = minutes(meta, "phut ngu phap", defaults[1], problems),
@@ -113,6 +115,8 @@ public final class PracticeExcel {
                     options.add(c[i]);
                 }
                 if (options.size() < 2) problems.add(new Problem(line, "Mỗi câu cần ít nhất 2 lựa chọn."));
+                String duplicate = duplicateOptionError(options);
+                if (duplicate != null) problems.add(new Problem(line, duplicate));
                 if (correct == null || correct < 1 || correct > options.size()) problems.add(new Problem(line, "Đáp án phải là số thứ tự của một lựa chọn đã điền (1–" + Math.max(2, options.size()) + ")."));
                 for (int i : new int[]{2, 4, 7, 8, 9, 10, 11, 13, 14}) {
                     String error = markup(c[i]);
@@ -158,6 +162,34 @@ public final class PracticeExcel {
     private static final int[] IMAGE_COLUMNS = {5, 15};
     private static final long MAX_PICTURE = 5_000_000L;
     static final int MAX_TEXT = 5000, MAX_SCRIPT = 10000, MAX_OPTION = 1000;
+
+    /** Tháng thi sớm nhất được nhận; muộn nhất là tháng hiện tại (giờ Việt Nam). */
+    static final YearMonth FIRST_EXAM_MONTH = YearMonth.of(2000, 1);
+
+    /** Lỗi tháng thi nằm ngoài khoảng 2000-01 … tháng hiện tại; null nếu hợp lệ hoặc để trống. */
+    public static String examMonthError(LocalDate month) {
+        if (month == null) return null;
+        var value = YearMonth.from(month);
+        var now = YearMonth.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        if (value.isBefore(FIRST_EXAM_MONTH) || value.isAfter(now))
+            return "Tháng thi phải từ " + FIRST_EXAM_MONTH + " đến tháng hiện tại (" + now + ").";
+        return null;
+    }
+
+    /**
+     * Lỗi khi có hai lựa chọn giống nhau (không phân biệt hoa/thường, bỏ khoảng trắng thừa); null nếu không trùng.
+     * Ví dụ: "Lựa chọn 2 trùng với Lựa chọn 1."
+     */
+    public static String duplicateOptionError(List<String> options) {
+        var seen = new HashMap<String, Integer>();
+        for (int i = 0; i < options.size(); i++) {
+            String value = options.get(i);
+            if (value == null || value.isBlank()) continue;
+            Integer first = seen.putIfAbsent(value.strip().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT), i + 1);
+            if (first != null) return "Lựa chọn " + (i + 1) + " trùng với Lựa chọn " + first + ".";
+        }
+        return null;
+    }
 
     private static boolean isImageColumn(int column) { return column == 5 || column == 15; }
 
@@ -292,7 +324,7 @@ public final class PracticeExcel {
                     {"Từ vựng", "1", "＿＿＿の ことばは ひらがなで どう かきますか。１・２・３・４から いちばん いい ものを ひとつ えらんで ください。", "", "", "",
                             "1", "いえの {前|まえ}で __工事__を して います。", "こうじ", "こうごと", "こじ", "ここと", "1", "工事「こうじ」", "", ""},
                     {"Ngữ pháp – Đọc hiểu", "4", "つぎの （１）から（３）の ぶんしょうを よんで、しつもんに こたえて ください。", "D1", "（ここに đoạn văn đọc hiểu）", "",
-                            "22", "メールを 読んで、何を しなければ なりませんか。", "…", "…", "…", "…", "3", "", "", ""},
+                            "22", "メールを 読んで、何を しなければ なりませんか。", "（lựa chọn 1）", "（lựa chọn 2）", "（lựa chọn 3）", "（lựa chọn 4）", "3", "", "", ""},
                     {"Nghe", "1", "もんだい１では、はじめに しつもんを きいて ください。", "", "", "", "1", "", "1", "2", "3", "4", "2", "",
                             "レストランで女の人と店の人が話しています。…", ""}};
             for (int r = 0; r < samples.length; r++) { Row row = rows.createRow(r + 1); for (int i = 0; i < samples[r].length; i++) { row.createCell(i).setCellValue(samples[r][i]); row.getCell(i).setCellStyle(wrap); } }

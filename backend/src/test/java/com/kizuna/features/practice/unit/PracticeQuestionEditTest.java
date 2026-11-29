@@ -118,10 +118,10 @@ class PracticeQuestionEditTest extends PracticeAdminTestBase {
         assertEquals("a".repeat(5000), saved().get(0));
     }
 
-    @Test @DisplayName("UTCID11: Question 5001 characters (over boundary) -> 400 'Nội dung tối đa 5000 ký tự.'")
+    @Test @DisplayName("UTCID11: Question 5001 characters (over boundary) -> 400 'Câu hỏi tối đa 5000 ký tự.'")
     void utcid11_stem5001() {
         body.put("stem", "a".repeat(5001));
-        assertEquals("Nội dung tối đa 5000 ký tự.", rejected(400));
+        assertEquals("Câu hỏi tối đa 5000 ký tự.", rejected(400));
     }
 
     // ---------- Bất thường (A) ----------

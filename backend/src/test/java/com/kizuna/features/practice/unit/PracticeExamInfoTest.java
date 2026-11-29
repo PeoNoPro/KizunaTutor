@@ -94,18 +94,18 @@ class PracticeExamInfoTest extends PracticeAdminTestBase {
         assertEquals("a".repeat(200), saved().get(0));
     }
 
-    @Test @DisplayName("UTCID09: Tiêu đề 201 ký tự (vượt biên) -> 400 'Nội dung tối đa 200 ký tự.'")
+    @Test @DisplayName("UTCID09: Tiêu đề 201 ký tự (vượt biên) -> 400 'Tên đề tối đa 200 ký tự.'")
     void utcid09_title201() {
         body.put("title", "a".repeat(201));
-        assertEquals("Nội dung tối đa 200 ký tự.", rejected(400));
+        assertEquals("Tên đề tối đa 200 ký tự.", rejected(400));
     }
 
     // ---------- Bất thường (A) ----------
 
-    @Test @DisplayName("UTCID10: Tiêu đề để trống -> 400 'Vui lòng nhập đủ thông tin bắt buộc.'")
+    @Test @DisplayName("UTCID10: Tiêu đề để trống -> 400 'Vui lòng nhập tên đề.'")
     void utcid10_blankTitle() {
         body.put("title", "   ");
-        assertEquals("Vui lòng nhập đủ thông tin bắt buộc.", rejected(400));
+        assertEquals("Vui lòng nhập tên đề.", rejected(400));
     }
 
     @Test @DisplayName("UTCID11: Cấp độ không tồn tại ('N6') -> 400 'Cấp độ phải là N5, N4, N3, N2 hoặc N1.'")

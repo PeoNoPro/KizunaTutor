@@ -101,11 +101,33 @@ public class PracticeAdminService {
 
     // ------------------------------------------------------------------ tạo / nhập lại
 
+    // ------------------------------------------------------------------ tên đề không trùng
+
+    /** Câu báo khi tên đề đã có (dùng cho tạo đề, nhập lại đề và sửa tên đề). */
+    static String duplicateTitleMessage(String title) { return "Đã có đề \"" + title.strip() + "\". Vui lòng đặt tên khác."; }
+
+    /**
+     * Tên đề không được trùng đề khác (kể cả đề đang Ẩn); so không phân biệt hoa/thường, bỏ khoảng trắng thừa.
+     * {@code lock}: gọi trong transaction ghi thì khóa theo tên (pg_advisory_xact_lock) để hai người tạo cùng tên một lúc không lọt.
+     */
+    void requireUniqueTitle(String title, UUID exceptExamId, boolean lock) {
+        if (title == null || title.isBlank()) return;
+        if (lock) jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext('practice-title:' || lower(regexp_replace(btrim(?), '\\s+', ' ', 'g'))))::text",
+                String.class, title);
+        Boolean taken = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM practice_exams
+                               WHERE lower(regexp_replace(btrim(title), '\\s+', ' ', 'g')) = lower(regexp_replace(btrim(?), '\\s+', ' ', 'g'))
+                                 AND (?::uuid IS NULL OR exam_id <> ?::uuid))""", Boolean.class, title, exceptExamId, exceptExamId);
+        if (Boolean.TRUE.equals(taken)) throw new BusinessException(400, duplicateTitleMessage(title));
+    }
+
     public Map<String, Object> create(UUID actor, MultipartFile excel) {
         var parsed = parse(excel);
+        requireUniqueTitle(parsed.title(), null, false);   // báo sớm, trước khi tải ảnh
         UUID examId = UUID.randomUUID();
         var staged = stageImages(examId, parsed);   // tải và lưu ảnh trước, ngoài transaction
         writeOrDiscard(staged.values(), () -> {
+            requireUniqueTitle(parsed.title(), null, true);   // kiểm lại khi đã khóa theo tên
             jdbc.update("""
                 INSERT INTO practice_exams(exam_id,title,level,exam_month,source,minutes_vocab,minutes_grammar,minutes_listening,status,created_by)
                 VALUES (?,?,?,?,?,?,?,?,'DRAFT',?)""", examId, parsed.title(), parsed.level(), parsed.examMonth(), parsed.source(),
@@ -119,9 +141,11 @@ public class PracticeAdminService {
     public Map<String, Object> reimport(UUID actor, UUID examId, MultipartFile excel) {
         requireReimportable(exam(examId, false), examId);   // báo sớm, trước khi tải ảnh
         var parsed = parse(excel);
+        requireUniqueTitle(parsed.title(), examId, false);
         var staged = stageImages(examId, parsed);
         writeOrDiscard(staged.values(), () -> {
             requireReimportable(exam(examId, true), examId);   // kiểm lại khi đã khóa dòng đề
+            requireUniqueTitle(parsed.title(), examId, true);
             var oldImages = jdbc.queryForList("SELECT storage_key FROM practice_files WHERE exam_id=? AND kind='IMAGE'", String.class, examId);
             jdbc.update("DELETE FROM practice_questions WHERE exam_id=?", examId);
             jdbc.update("DELETE FROM practice_groups WHERE mondai_id IN (SELECT mondai_id FROM practice_mondai WHERE exam_id=?)", examId);
@@ -320,16 +344,19 @@ public class PracticeAdminService {
     public Map<String, Object> updateInfo(UUID examId, Map<String, Object> body) {
         var e = exam(examId, true);
         expectVersion(e, body);
-        String title = text(body.get("title"), 200, true);
+        String title = text(body.get("title"), 200, true, "tên đề");
+        requireUniqueTitle(title, examId, true);
         String level = level(String.valueOf(body.get("level")));
         if (!level.equals(e.get("level")) && used(examId)) throw new BusinessException(409, "Đề đã có học viên làm nên không đổi cấp độ được.");
         LocalDate month = null;
         Object m = body.get("examMonth");
         if (m != null && !String.valueOf(m).isBlank()) {
             try { month = java.time.YearMonth.parse(String.valueOf(m)).atDay(1); } catch (Exception ex) { throw new BusinessException(400, "Tháng thi ghi dạng YYYY-MM."); }
+            String monthError = PracticeExcel.examMonthError(month);
+            if (monthError != null) throw new BusinessException(400, monthError);
         }
         jdbc.update("UPDATE practice_exams SET title=?,level=?,exam_month=?,source=?,minutes_vocab=?,minutes_grammar=?,minutes_listening=?,updated_at=now(),version=version+1 WHERE exam_id=?",
-                title, level, month, text(body.get("source"), 300, false), minutes(body.get("minutesVocab")), minutes(body.get("minutesGrammar")),
+                title, level, month, text(body.get("source"), 300, false, "nguồn đề"), minutes(body.get("minutesVocab")), minutes(body.get("minutesGrammar")),
                 minutes(body.get("minutesListening")), examId);
         return detail(examId);
     }
@@ -344,15 +371,17 @@ public class PracticeAdminService {
         expectVersion(exam(examId, true), body);
         var rows = jdbc.queryForList("SELECT question_id,correct,stem,script,options::text AS options FROM practice_questions WHERE question_id=? AND exam_id=? FOR UPDATE", questionId, examId);
         if (rows.isEmpty()) throw BusinessException.missing();
-        String stem = text(body.get("stem"), 5000, false);
+        String stem = text(body.get("stem"), 5000, false, "câu hỏi");
         @SuppressWarnings("unchecked") var raw = body.get("options") instanceof List<?> list ? (List<Object>) list : List.of();
         var options = raw.stream().map(o -> o == null ? "" : String.valueOf(o).strip()).toList();
         if (options.size() < 2 || options.size() > 4 || options.stream().anyMatch(String::isEmpty)) throw new BusinessException(400, "Mỗi câu cần 2–4 lựa chọn, không để trống lựa chọn nào.");
         if (options.stream().anyMatch(o -> o.codePointCount(0, o.length()) > PracticeExcel.MAX_OPTION)) throw new BusinessException(400, "Mỗi lựa chọn tối đa " + PracticeExcel.MAX_OPTION + " ký tự.");
+        String duplicate = PracticeExcel.duplicateOptionError(options);
+        if (duplicate != null) throw new BusinessException(400, duplicate);
         int correct = body.get("correct") instanceof Number n ? n.intValue() : -1;
         if (correct < 1 || correct > options.size()) throw new BusinessException(400, "Đáp án phải là số thứ tự của một lựa chọn.");
         var current = rows.get(0);
-        String explanation = text(body.get("explanation"), 5000, false), script = text(body.get("script"), 10000, false);
+        String explanation = text(body.get("explanation"), 5000, false, "giải thích"), script = text(body.get("script"), 10000, false, "lời thoại");
         if (used(examId) && (correct != ((Number) current.get("correct")).intValue() || !options.equals(storedOptions(current.get("options")))
                 || !Objects.equals(stem, current.get("stem")) || !Objects.equals(script, current.get("script"))))
             throw new BusinessException(409, USED_LOCK);
@@ -512,10 +541,17 @@ public class PracticeAdminService {
         return n;
     }
 
-    private static String text(Object value, int max, boolean required) {
+    private static String text(Object value, int max, boolean required) { return text(value, max, required, null); }
+
+    /** Chữ đã bỏ khoảng trắng đầu/cuối; {@code name} (ví dụ "tên đề") để câu báo lỗi nói rõ ô nào. */
+    private static String text(Object value, int max, boolean required, String name) {
         String v = value == null ? null : String.valueOf(value).strip();
-        if (v == null || v.isEmpty()) { if (required) throw new BusinessException(400, "Vui lòng nhập đủ thông tin bắt buộc."); return null; }
-        if (v.codePointCount(0, v.length()) > max) throw new BusinessException(400, "Nội dung tối đa " + max + " ký tự.");
+        if (v == null || v.isEmpty()) {
+            if (required) throw new BusinessException(400, name == null ? "Vui lòng nhập đủ thông tin bắt buộc." : "Vui lòng nhập " + name + ".");
+            return null;
+        }
+        if (v.codePointCount(0, v.length()) > max)
+            throw new BusinessException(400, (name == null ? "Nội dung" : Character.toUpperCase(name.charAt(0)) + name.substring(1)) + " tối đa " + max + " ký tự.");
         return v;
     }
 

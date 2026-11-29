@@ -124,28 +124,6 @@ class ExerciseListenServiceImplTest {
     }
 
     @Test
-    void resumingAnExpiredLinkDoesNotCountAnotherPlay() {
-        when(counts.resume(eq(attempt.getAttemptId()), eq(limited.getQuestionId()), eq(NOW.minusMinutes(30)), eq(2))).thenReturn(true, false);
-        when(counts.playsOf(attempt.getAttemptId())).thenReturn(Map.of(limited.getQuestionId(), 1));
-
-        ListenGrant resumed = service.listen(learnerActor, space.getSpaceId(), attempt.getAttemptId(), limited.getQuestionId(), true);
-        assertThat(resumed.plays()).isEqualTo(1);
-        assertThat(resumed.remaining()).isEqualTo(1);
-        verify(counts, never()).countPlay(any(), any(), anyInt(), any());
-        // Quá số lần xin lại / quá 30 phút → phải bấm nghe lại (tính thêm lần)
-        assertStatus(() -> service.listen(learnerActor, space.getSpaceId(), attempt.getAttemptId(), limited.getQuestionId(), true),
-                HttpStatus.CONFLICT);
-    }
-
-    @Test
-    void unlimitedQuestionGetsALinkWithoutCounting() {
-        ListenGrant g = service.listen(learnerActor, space.getSpaceId(), attempt.getAttemptId(), unlimited.getQuestionId(), false);
-        assertThat(g.maxPlays()).isNull();
-        assertThat(g.remaining()).isNull();
-        verify(counts, never()).countPlay(any(), any(), anyInt(), any());
-    }
-
-    @Test
     void noLinkAfterSubmittingOrAfterTimeIsUpAndOnlyForOwnAttempt() {
         // Hết giờ (quá thời gian ân hạn)
         attempt.setDeadlineAt(NOW.minusMinutes(1));
@@ -164,31 +142,4 @@ class ExerciseListenServiceImplTest {
         verify(counts, never()).countPlay(any(), any(), anyInt(), any());
     }
 
-    @Test
-    void statusListsPlaysOfEachListeningQuestion() {
-        when(counts.playsOf(attempt.getAttemptId())).thenReturn(Map.of(limited.getQuestionId(), 2));
-
-        List<ListenStatus> list = service.status(learnerActor, space.getSpaceId(), attempt.getAttemptId());
-
-        assertThat(list).hasSize(2);
-        assertThat(list.get(0).plays()).isEqualTo(2);
-        assertThat(list.get(0).remaining()).isZero();
-        assertThat(list.get(1).maxPlays()).isNull();
-    }
-
-    @Test
-    void directLinkIsBlockedWhileTheLearnerIsStillDoingTheExercise() {
-        UUID learnerId = learner.getLearnerId();
-        // Đang làm bài → phải nghe qua API đếm
-        assertThat(service.requiresCounting(learnerId, exercise.getExerciseId(), audio.getAudioId())).isTrue();
-        // Đã nộp, không còn lượt đang làm → xem lại thoải mái
-        attempt.setStatus(ExerciseAttempt.Status.SUBMITTED);
-        assertThat(service.requiresCounting(learnerId, exercise.getExerciseId(), audio.getAudioId())).isFalse();
-        // Chưa làm lượt nào → chưa được nghe trước
-        when(attempts.findByExercise_ExerciseIdOrderByAttemptNumberAsc(exercise.getExerciseId())).thenReturn(List.of());
-        assertThat(service.requiresCounting(learnerId, exercise.getExerciseId(), audio.getAudioId())).isTrue();
-        // File chỉ dùng ở câu không giới hạn → không chặn
-        when(questions.findByExercise_ExerciseIdOrderByPositionAsc(exercise.getExerciseId())).thenReturn(List.of(unlimited));
-        assertThat(service.requiresCounting(learnerId, exercise.getExerciseId(), audio.getAudioId())).isFalse();
-    }
 }

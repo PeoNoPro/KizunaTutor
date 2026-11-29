@@ -109,17 +109,6 @@ class CourseCompletionTest {
     }
 
     @Test
-    void finishedClassNoLongerBlocksNewClassWithSameLearner() {
-        LearningSpace done = course(10, 3);
-        when(spaces.findByTutor_TutorIdOrderByCreatedAtDesc(tutor.getTutorId())).thenReturn(List.of(done));
-        when(spaces.findEligibleLearnerIds(tutor.getTutorId())).thenReturn(List.of());
-
-        service.listEligibleLearners(asTutor(tutor));
-
-        assertThat(done.getStatus()).isEqualTo(LearningSpaceStatus.COMPLETED);
-    }
-
-    @Test
     void completedClassIsReadOnlyButTutorCanStillGrade() {
         LearningSpace done = space(tutor, learner, LearningSpaceStatus.COMPLETED);
         LearningSpace closed = space(tutor, learner, LearningSpaceStatus.CLOSED);

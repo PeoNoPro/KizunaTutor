@@ -14,17 +14,23 @@ try {
   lastSelectedVocabDeckId = localStorage.getItem('kizuna_last_selected_deck_id') || '';
 } catch (e) {}
 
+const JLPT_TOPIC_LABELS = {
+  JLPT_N5: 'JLPT N5',
+  JLPT_N4: 'JLPT N4',
+  JLPT_N3: 'JLPT N3',
+  JLPT_N2: 'JLPT N2',
+  JLPT_N1: 'JLPT N1'
+};
+
 let currentTopics = [
-  { id: 'JLPT_N5', code: 'JLPT_N5', titleVn: 'JLPT N5 Căn bản', icon: '🌱', count: '650' },
-  { id: 'JLPT_N4', code: 'JLPT_N4', titleVn: 'JLPT N4 Sơ cấp', icon: '🌿', count: '750' },
-  { id: 'JLPT_N3', code: 'JLPT_N3', titleVn: 'JLPT N3 Trung cấp', icon: '🎋', count: '1.200' },
-  { id: 'JLPT_N2', code: 'JLPT_N2', titleVn: 'JLPT N2 Cao cấp', icon: '🌸', count: '1.800' },
-  { id: 'JLPT_N1', code: 'JLPT_N1', titleVn: 'JLPT N1 Thượng cấp', icon: '⛩️', count: '2.400' },
-  { id: 'LIFE_DAILY', code: 'LIFE_DAILY', titleVn: 'Giao tiếp hàng ngày', icon: '💬', count: '450' },
-  { id: 'WORKPLACE', code: 'WORKPLACE', titleVn: 'Tiếng Nhật công sở', icon: '💼', count: '380' }
+  { id: 'JLPT_N5', code: 'JLPT_N5', titleVn: 'JLPT N5', count: '650' },
+  { id: 'JLPT_N4', code: 'JLPT_N4', titleVn: 'JLPT N4', count: '750' },
+  { id: 'JLPT_N3', code: 'JLPT_N3', titleVn: 'JLPT N3', count: '1.200' },
+  { id: 'JLPT_N2', code: 'JLPT_N2', titleVn: 'JLPT N2', count: '1.800' },
+  { id: 'JLPT_N1', code: 'JLPT_N1', titleVn: 'JLPT N1', count: '2.400' }
 ];
 
-let activeTopic = 'JLPT_N5';
+let activeTopic = '';
 let vocabList = [];
 let currentFilteredList = [];
 let currentPage = 0;
@@ -96,8 +102,17 @@ async function initPage() {
   }
 
   await loadTopics();
-  renderTopicPills();
-  await loadVocabularies();
+  renderTopicSelect();
+  if (activeTopic) {
+    const matched = currentTopics.find(t => String(t.code || t.id) === activeTopic);
+    const badge = document.getElementById('activeTopicBadge');
+    if (badge && matched) {
+      badge.textContent = matched.titleVn;
+    }
+    await loadVocabularies();
+  } else {
+    renderVocabPage();
+  }
 
   const searchInput = document.getElementById('searchVocabInput');
   const clearBtn = document.getElementById('btnClearVocabSearch');
@@ -155,7 +170,7 @@ async function initPage() {
         }
         if (searchInput) searchInput.value = '';
         clearBtn?.classList.add('hidden');
-        renderTopicPills();
+        renderTopicSelect();
         loadVocabularies();
       } else if (search) {
         if (searchInput) searchInput.value = search;
@@ -254,7 +269,15 @@ async function loadTopics() {
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {
-        currentTopics = data;
+        const filtered = data
+          .filter(t => Object.prototype.hasOwnProperty.call(JLPT_TOPIC_LABELS, String(t.code || t.id || '')))
+          .map(t => {
+            const key = String(t.code || t.id || '');
+            return { ...t, titleVn: JLPT_TOPIC_LABELS[key] };
+          });
+        if (filtered.length > 0) {
+          currentTopics = filtered;
+        }
       }
     }
   } catch (e) {
@@ -262,47 +285,43 @@ async function loadTopics() {
   }
 }
 
-function renderTopicPills() {
-  const container = document.getElementById('topicPillsContainer');
-  if (!container) return;
+function renderTopicSelect() {
+  const select = document.getElementById('topicSelect');
+  if (!select) return;
 
-  container.innerHTML = currentTopics.map(t => {
-    const topicKey = String(t.code || t.id || '');
-    const isActive = topicKey === activeTopic;
-    return `
-      <button type="button"
-              data-topic="${topicKey}"
-              class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition flex items-center gap-1.5 cursor-pointer ${
-                isActive
-                  ? 'bg-[#E0F2FE] text-[#0369A1] border border-[#BAE6FD]'
-                  : 'bg-white border border-[#CBD5E1] text-[#1E293B] hover:bg-slate-50'
-              }">
-        <span>${t.icon || '📚'}</span>
-        <span>${t.titleVn}</span>
-      </button>
-    `;
-  }).join('');
+  select.innerHTML = [
+    '<option value="">-- Chọn cấp độ JLPT --</option>',
+    ...currentTopics.map(t => {
+      const topicKey = String(t.code || t.id || '');
+      return `<option value="${topicKey}">${t.titleVn}</option>`;
+    })
+  ].join('');
 
-  container.querySelectorAll('button[data-topic]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      activeTopic = btn.dataset.topic;
-      isStandbyMode = false;
-      const matched = currentTopics.find(t => String(t.code || t.id) === activeTopic);
+  select.value = activeTopic || '';
+
+  if (select.dataset.bound !== 'true') {
+    select.dataset.bound = 'true';
+    select.addEventListener('change', () => {
+      activeTopic = select.value;
       const badge = document.getElementById('activeTopicBadge');
-      if (badge && matched) {
-        badge.textContent = matched.titleVn;
-      }
       const searchInput = document.getElementById('searchVocabInput');
       if (searchInput) searchInput.value = '';
       document.getElementById('btnClearVocabSearch')?.classList.add('hidden');
-      renderTopicPills();
+
+      if (!activeTopic) {
+        isStandbyMode = true;
+        if (badge) badge.textContent = 'Chưa chọn';
+        renderVocabPage();
+        return;
+      }
+
+      isStandbyMode = false;
+      const matched = currentTopics.find(t => String(t.code || t.id) === activeTopic);
+      if (badge && matched) {
+        badge.textContent = matched.titleVn;
+      }
       loadVocabularies();
     });
-  });
-
-  const countSummary = document.getElementById('topicCountSummary');
-  if (countSummary) {
-    countSummary.textContent = `${currentTopics.length} chủ đề tuyển chọn`;
   }
 }
 
@@ -452,7 +471,7 @@ function renderVocabPage() {
         onPage: (p) => {
           currentPage = p;
           renderVocabPage();
-          const topAnchor = document.getElementById('activeTopicBadge') || grid;
+          const topAnchor = document.getElementById('topicSelect') || grid;
           topAnchor?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         },
         onSize: (s) => {

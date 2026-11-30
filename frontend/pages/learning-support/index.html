@@ -41,10 +41,12 @@
           <div class="bg-white border border-[#E2E8F0] rounded-xl p-4 sm:p-5 shadow-sm space-y-3">
             <div class="flex items-center justify-between gap-2.5 flex-wrap pb-2 border-b border-[#E2E8F0]">
               <div class="flex items-center gap-2">
-                <span class="text-xs font-bold text-[#0F172A] uppercase tracking-wider">Chủ đề từ vựng:</span>
-                <span id="activeTopicBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#E0F2FE] text-[#0369A1] border border-[#BAE6FD]">
-                  Tất cả JLPT
-                </span>
+                <label for="topicSelect" class="text-xs font-bold text-[#0F172A] uppercase tracking-wider whitespace-nowrap">Chủ đề từ vựng:</label>
+                <select id="topicSelect"
+                        aria-label="Chọn cấp độ JLPT"
+                        class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-[#CBD5E1] text-[#0F172A] focus:outline-none focus:border-[#006194] focus:ring-1 focus:ring-[#006194] transition cursor-pointer">
+                  <option value="">-- Chọn cấp độ JLPT --</option>
+                </select>
               </div>
 
               <!-- Ô Tìm Kiếm Nhanh Từ Vựng -->
@@ -63,13 +65,9 @@
               </div>
             </div>
 
-            <div class="flex items-center justify-between flex-wrap gap-2 text-xs text-slate-500 pt-0.5">
-              <span id="topicCountSummary" class="font-medium">
-                Đang nạp danh mục...
-              </span>
-
+            <div class="flex items-center justify-end flex-wrap gap-2 text-xs text-slate-500 pt-0.5">
               <!-- Cụm chuyển đổi chế độ hiển thị từ vựng JLPT -->
-              <div class="flex items-center gap-2 flex-wrap">
+              <div class="flex items-center gap-2 flex-wrap shrink-0">
                 <div class="inline-flex items-center p-0.5 bg-[#F1F5F9] rounded-lg border border-[#E2E8F0]">
                   <button type="button" id="btnModeJlpt" data-view-mode="jlpt"
                           class="px-2.5 py-1 text-xs font-bold rounded-md transition cursor-pointer bg-white text-[#006194] shadow-xs"
@@ -89,11 +87,6 @@
                 </div>
               </div>
             </div>
-
-            <!-- Dải nút chọn chủ đề (Topic Pills) -->
-            <div id="topicPillsContainer" class="flex gap-2 overflow-x-auto pb-1 scrollbar-none items-center min-w-0">
-              <!-- Render tự động bởi learning-support.js -->
-            </div>
           </div>
 
           <!-- MÀN HÌNH CHỜ TRA CỨU TỪ VỰNG (STANDBY STATE) -->
@@ -110,16 +103,10 @@
             <div class="pt-2 flex flex-wrap items-center justify-center gap-2 text-xs">
               <span class="font-bold text-[#64748B]">Gợi ý thử nhanh:</span>
               <button type="button" class="btn-vocab-quick-chip px-2.5 py-1 rounded-md bg-[#FFE5EC] text-[#831843] border border-[#FBCFE8] font-bold hover:bg-[#FBCFE8] transition cursor-pointer" data-quick-topic="JLPT_N5">
-                🌱 Từ vựng N5
+                JLPT N5
               </button>
               <button type="button" class="btn-vocab-quick-chip px-2.5 py-1 rounded-md bg-[#FFE5EC] text-[#831843] border border-[#FBCFE8] font-bold hover:bg-[#FBCFE8] transition cursor-pointer" data-quick-topic="JLPT_N4">
-                🌿 Từ vựng N4
-              </button>
-              <button type="button" class="btn-vocab-quick-chip px-2.5 py-1 rounded-md bg-amber-50 text-amber-900 border border-amber-200 font-semibold hover:bg-amber-100 transition cursor-pointer" data-quick-topic="LIFE_DAILY">
-                ☕ Giao tiếp hàng ngày
-              </button>
-              <button type="button" class="btn-vocab-quick-chip px-2.5 py-1 rounded-md bg-blue-50 text-blue-900 border border-blue-200 font-semibold hover:bg-blue-100 transition cursor-pointer" data-quick-topic="WORKPLACE">
-                💼 Tiếng Nhật công sở
+                JLPT N4
               </button>
               <button type="button" class="btn-vocab-quick-chip px-2.5 py-1 rounded-md bg-slate-100 text-[#0F172A] border border-slate-200 font-semibold hover:bg-slate-200 transition cursor-pointer" data-quick-search="食べる">
                 食べる (Ăn)

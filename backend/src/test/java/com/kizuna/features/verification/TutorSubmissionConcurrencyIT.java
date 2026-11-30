@@ -86,7 +86,7 @@ class TutorSubmissionConcurrencyIT {
                 .build());
         Path dir = Path.of(environment.getProperty("app.verification.storage-dir"));
         Files.createDirectories(dir);
-        for (CredentialType type : List.of(CredentialType.IDENTITY_DOCUMENT, CredentialType.JLPT_CERTIFICATE)) {
+        for (CredentialType type : List.of(CredentialType.IDENTITY_DOCUMENT, CredentialType.IDENTITY_DOCUMENT, CredentialType.JLPT_CERTIFICATE)) { // FE-17: CCCD mặt trước + mặt sau
             String key = UUID.randomUUID() + ".pdf";
             Files.writeString(dir.resolve(key), "%PDF-1.4 %%EOF");
             credentialRepository.save(TutorCredential.builder()

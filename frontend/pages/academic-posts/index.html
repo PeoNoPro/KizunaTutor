@@ -36,18 +36,48 @@
         <section class="rounded-xl bg-surface-container-lowest shadow-sm overflow-hidden">
           <div class="p-6 pb-4 flex flex-col gap-4">
             <div class="flex flex-wrap gap-2" role="tablist" aria-label="Trạng thái" id="statusTabs">
+              <button type="button" data-status="ALL" class="status-tab px-3 py-1.5 rounded-full text-label-sm">Tất cả</button>
               <button type="button" data-status="PENDING" class="status-tab px-3 py-1.5 rounded-full text-label-sm">Chờ duyệt <span data-count="pendingCount"></span></button>
               <button type="button" data-status="NEEDS_INFO" class="status-tab px-3 py-1.5 rounded-full text-label-sm">Cần bổ sung <span data-count="needsInfoCount"></span></button>
               <button type="button" data-status="APPROVED" class="status-tab px-3 py-1.5 rounded-full text-label-sm">Đã duyệt <span data-count="approvedCount"></span></button>
               <button type="button" data-status="REJECTED" class="status-tab px-3 py-1.5 rounded-full text-label-sm">Bị từ chối <span data-count="rejectedCount"></span></button>
-              <button type="button" data-status="ALL" class="status-tab px-3 py-1.5 rounded-full text-label-sm">Tất cả</button>
             </div>
-            <form id="filterForm" autocomplete="off">
-              <div class="relative flex items-center">
+            <!-- Bộ lọc giống trang Hồ sơ xác thực gia sư: từ khóa, trình độ, thứ tự, ngày gửi -->
+            <form id="filterForm" class="grid grid-cols-1 md:grid-cols-12 gap-3" autocomplete="off">
+              <div class="md:col-span-6 relative flex items-center">
                 <span class="material-symbols-outlined text-outline absolute left-3 text-[18px]">search</span>
                 <input id="keywordInput" maxlength="100" type="search" placeholder="Tìm theo tên, email gia sư hoặc tiêu đề bài..."
                        class="w-full h-10 pl-9 pr-3 rounded-lg bg-surface-container-low text-on-surface placeholder:text-outline text-body-sm outline-none focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary/20 transition-all">
               </div>
+              <div class="md:col-span-2">
+                <select id="levelSelect" aria-label="Trình độ" class="w-full h-10 px-3 rounded-lg bg-surface-container-low text-on-surface text-body-sm outline-none cursor-pointer focus:ring-2 focus:ring-primary/20">
+                  <option value="">Mọi trình độ</option>
+                  <option value="N1">JLPT N1</option>
+                  <option value="N2">JLPT N2</option>
+                  <option value="N3">JLPT N3</option>
+                  <option value="N4">JLPT N4</option>
+                  <option value="N5">JLPT N5</option>
+                </select>
+              </div>
+              <div class="md:col-span-2">
+                <select id="sortSelect" aria-label="Sắp xếp" class="w-full h-10 px-3 rounded-lg bg-surface-container-low text-on-surface text-body-sm outline-none cursor-pointer focus:ring-2 focus:ring-primary/20">
+                  <option value="newest">Mới nhất</option>
+                  <option value="oldest">Cũ nhất</option>
+                </select>
+              </div>
+              <div class="md:col-span-2">
+                <button id="toggleDateButton" type="button" class="w-full h-10 px-3 rounded-lg bg-surface-container-low text-on-surface text-body-sm inline-flex items-center justify-center gap-1.5 hover:bg-surface-container">
+                  <span class="material-symbols-outlined text-[18px]">date_range</span>Ngày gửi
+                </button>
+              </div>
+              <div id="dateRow" class="md:col-span-12 hidden grid grid-cols-1 sm:grid-cols-[auto_1fr_auto_1fr_auto] items-center gap-2">
+                <label for="fromInput" class="text-label-sm text-on-surface-variant">Từ ngày</label>
+                <input id="fromInput" type="date" class="h-10 px-3 rounded-lg bg-surface-container-low text-on-surface text-body-sm outline-none focus:ring-2 focus:ring-primary/20">
+                <label for="toInput" class="text-label-sm text-on-surface-variant">Đến ngày</label>
+                <input id="toInput" type="date" class="h-10 px-3 rounded-lg bg-surface-container-low text-on-surface text-body-sm outline-none focus:ring-2 focus:ring-primary/20">
+                <button id="clearFiltersButton" type="button" class="h-10 px-3 rounded-lg text-primary text-label-sm hover:bg-surface-container">Xóa bộ lọc</button>
+              </div>
+              <p id="filterError" class="md:col-span-12 hidden text-caption text-error"></p>
             </form>
           </div>
 

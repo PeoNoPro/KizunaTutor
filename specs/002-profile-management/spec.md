@@ -72,6 +72,10 @@ Là một Gia sư đã đăng nhập, tôi muốn xem trước hồ sơ công kh
    - **Given**: Gia sư mới được phê duyệt tài khoản nhưng chưa nhập học phí hoặc tiêu đề giảng dạy.
    - **When**: Gia sư xem trang cá nhân.
    - **Then**: Hệ thống hiển thị thông báo nhắc nhở nhẹ nhàng: "Hồ sơ giảng dạy của bạn hiện chưa đầy đủ thông tin học phí và tiêu đề. Vui lòng cập nhật để học viên có thể tìm thấy bạn."
+4. **Kịch bản 2.4 (Link phòng học trực tuyến mặc định)** — *bổ sung 2026-11-30*:
+   - **Given**: Gia sư mở form cập nhật hồ sơ giảng dạy.
+   - **When**: Gia sư nhập "Link phòng học trực tuyến (Google Meet)" `https://meet.google.com/abc-defg-hij` và lưu.
+   - **Then**: Hệ thống lưu link, phần xem trước hiện link; link được điền sẵn khi gia sư tạo lớp học trực tuyến hoặc chấp nhận học thử (vẫn sửa được ở từng nơi). Link không bắt đầu bằng `http://` / `https://` thì báo lỗi dưới ô; để trống thì xóa link.
 
 ---
 
@@ -156,6 +160,7 @@ Là một Quản lý vận hành, tôi muốn xem chi tiết hồ sơ của mộ
 - **FR-013**: Tuyệt đối không sử dụng dữ liệu tĩnh/giả trong luồng chạy thật; dữ liệu người dùng phải được nạp từ REST API thật và hiển thị Skeleton Loading trong lúc tải.
 - **FR-014**: Hệ thống PHẢI cung cấp API tải tệp ảnh đại diện (`POST /api/profile/avatar`, `multipart/form-data`), kiểm tra định dạng ảnh (`jpg`, `jpeg`, `png`, `webp`) và giới hạn dung lượng tối đa 5MB, lưu trữ an toàn và trả về đường dẫn URL ảnh, đồng thời vẫn cho phép cập nhật trực tiếp qua chuỗi link ảnh hợp lệ.
 - **FR-015**: Hệ thống PHẢI cố định địa chỉ Email ở chế độ chỉ đọc (Read-only) trong phân hệ Hồ sơ cá nhân; API cập nhật hồ sơ không cho phép thay đổi địa chỉ Email để bảo vệ tính toàn vẹn xác thực tài khoản.
+- **FR-016** *(bổ sung 2026-11-30)*: Hệ thống PHẢI cho phép gia sư lưu một "Link phòng học trực tuyến" mặc định (không bắt buộc, tối đa 500 ký tự, bắt đầu bằng `http://` hoặc `https://`); link này được điền sẵn vào ô link khi tạo lớp học trực tuyến, sửa hình thức học của lớp chưa có link và chấp nhận học thử, không ghi đè link riêng đã có.
 
 ---
 

@@ -122,6 +122,7 @@ Mọi chuyển trạng thái chạy trong một transaction có khóa dòng `tut
 Quyết định của người phụ trách (chưa có trong SRS, cần nhóm xác nhận). **Không thêm bảng mới**, dùng `tutor_verification_histories` + `tutor_credentials`:
 
 - Hồ sơ `APPROVED` sửa ngay (không thẩm định lại): SĐT, địa chỉ, giới thiệu, số năm kinh nghiệm. Họ tên, ngày sinh giữ nguyên.
+  - *Điều chỉnh 2026-11-30 (FE-17)*: chỉ còn **giới thiệu, số năm kinh nghiệm** sửa ngay; SĐT, địa chỉ (cùng họ tên, ngày sinh) không sửa được sau khi phê duyệt — máy chủ bỏ qua nếu gửi kèm. Đổi JLPT gửi từ khối Chuyên môn (vẫn là yêu cầu cập nhật, không kèm ghi chú).
 - Đổi trình độ JLPT hoặc bổ sung giấy tờ: gia sư gửi **yêu cầu cập nhật**; hồ sơ vẫn `APPROVED` trong lúc chờ.
   - Ghi một dòng `SUBMIT`: `notes` = "Yêu cầu cập nhật hồ sơ" (kèm ". Đề xuất đổi trình độ JLPT: N2 → N1" nếu đổi JLPT), `feedback` = ghi chú của gia sư.
   - Quyết định = dòng `APPROVE` / `REJECT` kế tiếp, `notes` = "Yêu cầu cập nhật hồ sơ", `reason_code` trống; lý do từ chối ở `feedback`.

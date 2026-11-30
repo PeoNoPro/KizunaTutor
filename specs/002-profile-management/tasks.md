@@ -181,4 +181,13 @@ Mục đích: Đối chiếu mã nguồn hiện tại của `002-profile-managem
 - [ ] T060 Chạy lại bộ kiểm thử backend của FE-02 trong môi trường Maven Wrapper hoạt động, sau đó thực hiện và ghi nhận đủ 3 kịch bản E2E trong `specs/002-profile-management/quickstart.md` với backend, cơ sở dữ liệu và tài khoản thật per `US1/AC1–3, US2/AC1–3, SC-001, SC-002, Constitution V.2` (partial)
 - [ ] T061 Xác nhận với phụ trách FE-03/FE-11 về các thay đổi ngoài phạm vi FE-02 trong `frontend/pages/academic-profile/` và `frontend/pages/admin-profile/`, kiểm chứng luồng hồ sơ nhân sự thật và ghi nhận không có hồi quy per `plan.md#6, Constitution V.3` (unrequested)
 
+## Bổ sung (2026-11-30) — Link phòng học trực tuyến mặc định
+
+Thực hiện bởi Hân (làm hộ người phụ trách FE-02); chỉ thêm, không đổi chức năng cũ của FE-02.
+
+- [x] T062 Cột `tutors.meeting_link` (`database/migrations/040_tutor_meeting_link.sql`, phải chạy trước khi khởi động backend mới); `Tutor.meetingLink`; `UpdateTutorProfileRequest` / `TutorProfileDetailDto` thêm `meetingLink` (giữ constructor cũ); `TutorProfileMapper` trả / ghi link; test `TutorProfileMeetingLinkTest` per `spec.md#FR-016, US2/AC2.4, contracts/profile-api.md#2.1,2.2`
+- [x] T063 `frontend/pages/tutor-teaching-profile/`: ô "Link phòng học trực tuyến (Google Meet)" trong form, dòng hiển thị ở phần xem trước, kiểm tra bằng `js/meeting-link-helpers.js`; tự điền link vào Tạo lớp học / Sửa hình thức học (`tutor-classrooms.js`) và Chấp nhận học thử (`tutor-connections.js`) qua `js/tutor-default-meeting-link.js` per `spec.md#FR-016`
+- [x] T064 Kiểm chứng trên giao diện với backend và DB thật sau khi chạy migration 040 per `spec.md#US2/AC2.4`
+  - 2026-11-30: đã chạy migration 040; kiểm tra chỉ đọc với tài khoản gia sư thật — API trả `meetingLink`, phần xem trước và form chỉnh sửa hiện link đã lưu. Người phụ trách đã thử trên giao diện thật: link được tự điền khi Tạo lớp học / Chấp nhận học thử.
+
 

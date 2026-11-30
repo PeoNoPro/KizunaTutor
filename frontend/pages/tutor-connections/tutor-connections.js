@@ -4,6 +4,7 @@
  */
 
 import { API, ApiError } from '/js/api.js';
+import { prefillMeetingLink } from '/js/tutor-default-meeting-link.js';
 import { contactHtml } from '/js/contact-card.js';
 import { mountTutorLayout, setTutorIdentity } from '/components/tutor-layout/tutor-layout.js';
 // Sắp xếp theo từng nhóm: chờ phản hồi (hạn phản hồi gần nhất) → đã xác nhận (buổi gần nhất) → lịch sử (mới nhất)
@@ -497,6 +498,7 @@ function openAcceptModal(booking) {
 
   const meetInput = $('acceptMeetingLink');
   meetInput.value = booking.meetingLink || '';
+  prefillMeetingLink(meetInput); // FE-02: buổi chưa có link → điền sẵn link phòng học mặc định
   meetInput.classList.remove('has-error');
   $('acceptMeetingLinkError').classList.add('hidden');
   $('acceptNote').value = '';

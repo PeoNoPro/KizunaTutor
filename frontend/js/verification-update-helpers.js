@@ -1,13 +1,13 @@
 /**
  * KizunaTutor - Quy tắc cập nhật hồ sơ xác minh sau khi đã phê duyệt (dùng chung giao diện + test).
- * - Thông tin liên hệ (SĐT, địa chỉ, giới thiệu, kinh nghiệm) lưu ngay.
+ * - FE-17: chỉ phần chuyên môn (giới thiệu, kinh nghiệm) sửa và lưu ngay; thông tin cá nhân khóa.
  * - Đổi JLPT / bổ sung giấy tờ / gỡ giấy tờ đã xác minh: gửi yêu cầu cập nhật để cán bộ học vụ thẩm định;
  *   hồ sơ vẫn "Đã phê duyệt". Giấy tờ đề nghị gỡ chỉ bị xóa khi cán bộ chấp nhận.
  * - Giấy tờ đã xác minh không sửa / gỡ trực tiếp; khi đang có yêu cầu chờ thẩm định thì khóa phần giấy tờ.
  */
 
-/** Trường sửa được khi hồ sơ đã phê duyệt (họ tên, ngày sinh gắn với giấy tờ tùy thân; JLPT đổi qua yêu cầu). */
-export const APPROVED_EDITABLE_FIELDS = ['phone', 'address', 'experienceYears', 'bio'];
+/** Trường sửa được khi hồ sơ đã phê duyệt: chỉ chuyên môn (FE-17); thông tin cá nhân khóa; JLPT đổi qua yêu cầu cập nhật. */
+export const APPROVED_EDITABLE_FIELDS = ['experienceYears', 'bio'];
 
 export const MSG_NO_CHANGES =
   'Chưa có thay đổi cần thẩm định. Hãy chọn trình độ JLPT mới, tải lên giấy tờ mới hoặc chọn giấy tờ cần gỡ.';

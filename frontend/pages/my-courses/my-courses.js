@@ -78,6 +78,14 @@ function renderStateBox(el, message, retry) {
   if (retry) el.querySelector('[data-retry]').addEventListener('click', retry);
 }
 
+/** Hình thức học của lớp để học viên kiểm tra trước khi xác nhận: "Học online" / "Học trực tiếp tại …". */
+function deliveryText(c, { lower = false } = {}) {
+  const offline = c?.learningMode === 'OFFLINE';
+  const place = offline && c?.locationDetails ? ` tại ${c.locationDetails}` : '';
+  const head = offline ? 'Học trực tiếp' : 'Học online';
+  return (lower ? head.toLowerCase() : head) + place;
+}
+
 function showError(message) {
   const toast = $('myCoursesToast');
   if (!toast) return;
@@ -127,7 +135,11 @@ async function loadCourses() {
         <div class="rounded-xl border border-sky-200 bg-sky-50/60 p-3 space-y-2.5">
           <p class="font-body-sm text-body-sm text-sky-900">
             Gia sư đã tạo lớp với <strong>${Number(c.totalSessions) || 0} buổi</strong> theo lịch trên.
-            Bạn hãy kiểm tra thời lượng mỗi buổi, số buổi rồi xác nhận${c.confirmDeadline ? ` trước <strong>${escapeHtml(formatDeadline(c.confirmDeadline))}</strong>` : ''}.
+            Bạn hãy kiểm tra lịch học, thời lượng mỗi buổi, số buổi và hình thức học rồi xác nhận${c.confirmDeadline ? ` trước <strong>${escapeHtml(formatDeadline(c.confirmDeadline))}</strong>` : ''}.
+          </p>
+          <p class="flex items-start gap-2 font-body-sm text-body-sm text-sky-900">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">${c.learningMode === 'OFFLINE' ? 'home_pin' : 'videocam'}</span>
+            <span class="min-w-0 [overflow-wrap:anywhere]">Hình thức: <strong>${escapeHtml(deliveryText(c))}</strong></span>
           </p>
           <div class="flex flex-wrap gap-2">
             <button type="button" class="kz-btn kz-btn-primary" data-confirm-course="${escapeHtml(c.spaceId)}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span>Đồng ý lớp học</button>
@@ -150,7 +162,7 @@ async function loadCourses() {
           tone: 'primary',
           icon: 'check_circle',
           title: 'Xác nhận lớp học',
-          text: `Bạn đồng ý tham gia lớp "${c?.title || ''}": ${Number(c?.totalSessions) || 0} buổi, lịch ${c?.schedules?.length ? summarizeSchedules(c.schedules) : 'như trên'}.`,
+          text: `Bạn đồng ý tham gia lớp "${c?.title || ''}": ${Number(c?.totalSessions) || 0} buổi, lịch ${c?.schedules?.length ? summarizeSchedules(c.schedules) : 'như trên'}, ${deliveryText(c, { lower: true })}.`,
           noteTitle: 'Sau khi xác nhận',
           noteText: 'Lớp học bắt đầu hoạt động và các buổi học hiện trong Lịch học của bạn. Muốn đổi lịch về sau, hãy trao đổi với gia sư.',
           okText: 'Đồng ý',

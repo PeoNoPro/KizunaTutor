@@ -17,7 +17,7 @@ import {
   REQUIRED_SLOTS, OPTIONAL_TYPES, documentsForSlot, otherIdentityDocuments, optionalDocuments, slotSatisfied,
   slotAcceptsUpload, slotDocumentTitle, optionalDocumentTitle, provinceOptions, wardOptions, addressFromChoice,
   choiceFromAddress, addressLabel, profileStepErrors, missingRequiredSlots, UPDATE_UPLOAD_CHOICES, uploadTarget,
-  resumeStep, startStep
+  resumeStep, startStep, duplicateDocumentMessage, experienceError
 } from '/js/verification-document-slots.js';
 import { mountAddressCascade } from '/js/address-cascade-select.js';
 
@@ -64,7 +64,9 @@ const state = {
   profileDirty: false,
   previewUrl: null,
   // Ảnh thu nhỏ giấy tờ: mã giấy tờ → Promise<{url}|null>
-  thumbs: new Map()
+  thumbs: new Map(),
+  // FE-17: mã SHA-256 nội dung tệp theo id giấy tờ, để chặn tải trùng tệp (vd CCCD mặt trước = mặt sau)
+  fileHashes: new Map()
 };
 
 const $ = (id) => document.getElementById(id);
@@ -631,6 +633,8 @@ async function confirmSubmit() {
       showFieldErrors(fields);
       showToast(missingDocs.length ? `Không thể nộp hồ sơ. Còn thiếu: ${missingDocs.join(', ')}.` : messageOf(err), 'error');
     } else {
+      // FE-17: số điện thoại bị trùng / sai định dạng → về bước 1 để thấy lỗi dưới ô
+      if (err.fields && err.fields.phone) goStep(1);
       showFieldErrors(err.fields || {});
       showToast(messageOf(err), 'error');
     }
@@ -703,6 +707,11 @@ async function saveExpertise(event) {
   const jlpt = $('expertiseJlpt').disabled ? (p.highestJlptLevel || '') : $('expertiseJlpt').value;
   if (bio.length < 20) {
     showFieldErrors({ bio: 'Vui lòng viết phần giới thiệu tối thiểu 20 ký tự.' });
+    return;
+  }
+  const experience = experienceError(p.dateOfBirth, experienceYears, todayIso());
+  if (experience) {
+    showFieldErrors({ experienceYears: experience });
     return;
   }
   const textChanged = bio !== (p.bio || '') || (experienceYears ?? 0) !== (p.experienceYears ?? 0);
@@ -889,6 +898,36 @@ function resolveTarget(target, docs) {
   return null;
 }
 
+/** SHA-256 (hex) nội dung tệp; trình duyệt không hỗ trợ → null (bỏ qua kiểm tra trùng). */
+async function hashOf(blob) {
+  if (!blob || !(window.crypto && window.crypto.subtle)) return null;
+  const digest = await window.crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Mã nội dung các giấy tờ đang có (tải tệp một lần rồi nhớ). Giấy tờ không đọc được tệp thì bỏ qua. */
+async function documentHashes(documents) {
+  await Promise.all((documents || []).filter((d) => d.fileAvailable !== false && !state.fileHashes.has(d.id))
+    .map(async (d) => {
+      try {
+        const hash = await hashOf(await API.tutorVerification.getDocumentFile(d.id));
+        if (hash) state.fileHashes.set(d.id, hash);
+      } catch (e) { /* không đọc được tệp: không so trùng với giấy tờ này */ }
+    }));
+  return state.fileHashes;
+}
+
+/** FE-17: câu báo lỗi nếu tệp vừa chọn trùng nội dung với giấy tờ khác trong hồ sơ, '' nếu không trùng. */
+async function duplicateError(file, title, excludeId = null) {
+  try {
+    const documents = state.data.documents || [];
+    const [hash, hashes] = await Promise.all([hashOf(file), documentHashes(documents)]);
+    return duplicateDocumentMessage(hash, title, documents, hashes, excludeId);
+  } catch (e) {
+    return '';
+  }
+}
+
 async function uploadChosenFile(file) {
   const target = state.uploadTarget;
   state.uploadTarget = null;
@@ -899,6 +938,12 @@ async function uploadChosenFile(file) {
   if (!isAcceptableFile(file)) {
     showFieldErrors({ file: MSG_INVALID_FILE });
     showToast(MSG_INVALID_FILE, 'error');
+    return;
+  }
+  const duplicate = await duplicateError(file, dest.title);
+  if (duplicate) {
+    showFieldErrors({ file: duplicate });
+    showToast(duplicate, 'error');
     return;
   }
   try {
@@ -921,9 +966,16 @@ async function replaceDocument(file) {
     showToast(MSG_INVALID_FILE, 'error');
     return;
   }
+  const doc = (state.data.documents || []).find((d) => d.id === id);
+  const duplicate = await duplicateError(file, doc ? doc.title : '', id);
+  if (duplicate) {
+    showToast(duplicate, 'error');
+    return;
+  }
   try {
     await API.tutorVerification.updateDocument(id, { file });
     state.thumbs.delete(id);
+    state.fileHashes.delete(id);
     showToast('Đã thay tệp giấy tờ.', 'success');
     await refreshQuietly();
   } catch (err) {

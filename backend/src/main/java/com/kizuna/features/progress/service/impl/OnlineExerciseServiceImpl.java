@@ -265,7 +265,8 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
                 .learner(actor.learner())
                 .attemptNumber(used + 1)
                 .startedAt(now)
-                .deadlineAt(e.getTimeLimitMinutes() == null ? null : now.plusMinutes(e.getTimeLimitMinutes()))
+                // Có giờ đóng đề thì hạn của lượt không vượt quá giờ đóng: bắt đầu muộn sẽ còn ít thời gian hơn
+                .deadlineAt(e.getTimeLimitMinutes() == null ? null : earliest(now.plusMinutes(e.getTimeLimitMinutes()), e.getClosesAt()))
                 .status(ExerciseAttempt.Status.IN_PROGRESS)
                 .maxScore(maxScore(eq))
                 .build());
@@ -395,14 +396,23 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
 
     // ================================================================== chấm / tự nộp
 
-    /** Hết giờ (hoặc đóng đề với bài không giới hạn thời gian) mà chưa nộp → tự nộp với các câu đã lưu. */
+    /**
+     * Hết giờ làm bài hoặc đến giờ đóng đề (mốc nào đến trước) mà chưa nộp → tự nộp với các câu đã lưu.
+     * Đóng đề luôn chặn cả lượt đang làm dở, kể cả lượt bắt đầu trước khi gia sư dời giờ đóng sớm hơn.
+     */
     void finalizeIfDue(ExerciseAttempt a, OnlineExercise e, List<ExerciseQuestion> eq, OffsetDateTime now) {
         if (a.getStatus() != ExerciseAttempt.Status.IN_PROGRESS) return;
-        if (a.getDeadlineAt() != null) {
-            if (now.isAfter(a.getDeadlineAt().plusSeconds(GRACE_SECONDS))) finalizeAttempt(a, e, eq, "TIMEOUT", a.getDeadlineAt());
-        } else if (e.getClosesAt() != null && now.isAfter(e.getClosesAt().plusSeconds(GRACE_SECONDS))) {
-            finalizeAttempt(a, e, eq, "CLOSED", e.getClosesAt());
-        }
+        OffsetDateTime due = earliest(a.getDeadlineAt(), e.getClosesAt());
+        if (due == null || !now.isAfter(due.plusSeconds(GRACE_SECONDS))) return;
+        boolean closed = e.getClosesAt() != null && !e.getClosesAt().isAfter(due);
+        finalizeAttempt(a, e, eq, closed ? "CLOSED" : "TIMEOUT", due);
+    }
+
+    /** Mốc sớm hơn trong hai mốc (bỏ qua mốc null). */
+    static OffsetDateTime earliest(OffsetDateTime x, OffsetDateTime y) {
+        if (x == null) return y;
+        if (y == null) return x;
+        return x.isBefore(y) ? x : y;
     }
 
     /** Nộp lượt: chấm từng câu, cộng điểm; còn câu tự luận chưa có đáp án → chờ gia sư chấm. */
@@ -504,12 +514,14 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
                     manual, comment, answersVisible ? engine.correctAnswer(q.getType(), q.getData()) : null, audioOf(q),
                     imageOf(q));
         }).toList();
-        Long remaining = inProgress && a.getDeadlineAt() != null
-                ? Math.max(0, Duration.between(now, a.getDeadlineAt()).getSeconds()) : null;
+        // Lượt có giới hạn thời gian: đồng hồ đếm tới mốc sớm hơn giữa hết giờ và giờ đóng đề
+        OffsetDateTime attemptDue = a.getDeadlineAt() == null ? null : earliest(a.getDeadlineAt(), e.getClosesAt());
+        Long remaining = inProgress && attemptDue != null
+                ? Math.max(0, Duration.between(now, attemptDue).getSeconds()) : null;
         User learnerUser = a.getLearner() == null ? null : a.getLearner().getUser();
         return new AttemptView(a.getAttemptId(), e.getExerciseId(), e.getTitle(), e.getInstructions(),
                 a.getAttemptNumber(), e.getMaxAttempts(), a.getStatus().name(),
-                a.getStartedAt(), a.getDeadlineAt(), e.getClosesAt(), a.getSubmittedAt(), now, remaining,
+                a.getStartedAt(), attemptDue, e.getClosesAt(), a.getSubmittedAt(), now, remaining,
                 a.getSubmitReason(), a.isLate(), inProgress ? null : a.getAutoScore(), a.getFinalScore(), a.getMaxScore(),
                 answersVisible, learnerUser == null ? null : learnerUser.getFullName(), items);
     }

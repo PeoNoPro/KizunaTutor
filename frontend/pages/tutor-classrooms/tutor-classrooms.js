@@ -51,6 +51,7 @@ import {
 import { initAssignmentOverview, showAssignmentOverview, hideAssignmentOverview } from './assignment-overview.js';
 import { createFileList } from '../../js/file-picker.js';
 import { mountAddressPicker } from '../../js/address-picker.js';
+import { prefillMeetingLink } from '../../js/tutor-default-meeting-link.js';
 import {
   normalizeTab,
   groupByWeek,
@@ -407,6 +408,7 @@ function prefillCreateMode() {
   const mode = learner?.learningMode === 'OFFLINE' ? 'OFFLINE' : 'ONLINE';
   setMode('createMode', mode);
   $('createLinkInput').value = '';
+  prefillMeetingLink($('createLinkInput')); // FE-02: điền sẵn link phòng học mặc định của gia sư
   setFieldError('createLinkError', '');
   createAddress.setValue(mode === 'OFFLINE' ? (learner?.locationDetails || '') : '',
     { sourceNote: 'Học viên ghi khi gửi yêu cầu kết nối' });
@@ -455,6 +457,7 @@ async function openAddLearner(preselectLearnerId = null) {
   eligibleLearners = [];
   setMode('createMode', 'ONLINE');
   $('createLinkInput').value = '';
+  prefillMeetingLink($('createLinkInput')); // FE-02: điền sẵn link phòng học mặc định của gia sư
   setFieldError('createLinkError', '');
   $('createModeNote').classList.add('hidden');
   createAddress.setValue('');
@@ -679,6 +682,7 @@ function openDeliveryModal() {
   const mode = c.learningMode === 'OFFLINE' ? 'OFFLINE' : 'ONLINE';
   document.querySelector(`input[name="deliveryMode"][value="${mode}"]`).checked = true;
   $('deliveryLinkInput').value = c.meetingLink || '';
+  prefillMeetingLink($('deliveryLinkInput')); // FE-02: lớp chưa có link → điền sẵn link mặc định
   deliveryAddress.setValue(c.learningMode === 'OFFLINE' ? (c.locationDetails || '') : '', { sourceNote: 'Địa điểm đang lưu' });
   ['deliveryLinkError', 'deliveryLocationError', 'deliveryFormError'].forEach((id) => setFieldError(id, ''));
   syncDeliveryFields();

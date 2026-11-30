@@ -107,6 +107,10 @@ public class Tutor {
     @Column(name = "verified_at")
     private OffsetDateTime verifiedAt;
 
+    /** FE-02: link phòng học trực tuyến mặc định (migration 040), tự điền khi tạo lớp / chấp nhận học thử. */
+    @Column(name = "meeting_link", length = 500)
+    private String meetingLink;
+
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;

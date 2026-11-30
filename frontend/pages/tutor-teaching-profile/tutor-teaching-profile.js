@@ -7,6 +7,7 @@ import { API, ApiError } from '/js/api.js';
 import { API_CONFIG } from '/js/config/api.config.js';
 import { mountTutorLayout, setTutorIdentity } from '/components/tutor-layout/tutor-layout.js';
 import { mountChangePasswordForm } from '/components/change-password/change-password.js';
+import { meetingLinkError } from '/js/meeting-link-helpers.js';
 import {
   DEFAULT_PROFILE_ERROR,
   INCOMPLETE_TUTOR_BANNER,
@@ -153,6 +154,8 @@ function renderPreview() {
   $('previewAddress').textContent = p.fullAddress || p.province || 'Chưa cập nhật khu vực';
   $('previewPhone').textContent = p.phone || 'Chưa cập nhật';
   $('previewUpdatedAt').textContent = formatDateTime(p.updatedAt) || 'Chưa ghi nhận';
+  // FE-02: link phòng học mặc định
+  $('previewMeetingLink').textContent = p.meetingLink || 'Chưa cập nhật';
   $('previewBio').textContent = p.bio || 'Chưa có phần giới thiệu bản thân.';
 
   const incomplete = isTutorProfileIncomplete(p);
@@ -179,6 +182,7 @@ function fillEditForm() {
   $('hourlyRate').value = p.hourlyRate ?? '';
   populateProvinceOptions(p.province || '');
   $('addressDetail').value = p.addressDetail || '';
+  $('meetingLink').value = p.meetingLink || '';
   $('bio').value = p.bio || '';
 
   const updated = formatDateTime(p.updatedAt);
@@ -240,7 +244,11 @@ async function handleSubmit(event) {
   };
 
   const check = validateTutorForm(values);
-  if (!check.valid) {
+  // FE-02: link phòng học mặc định (không bắt buộc); kiểm tra riêng, không đổi validateTutorForm dùng chung
+  const meetingLink = $('meetingLink').value.trim();
+  const linkError = meetingLinkError(meetingLink);
+  if (linkError) setFieldError('meetingLink', linkError);
+  if (!check.valid || linkError) {
     Object.entries(check.errors).forEach(([field, msg]) => setFieldError(field, msg));
     showFormMessage('Vui lòng kiểm tra lại các trường đang báo lỗi.', 'error');
     return;
@@ -254,7 +262,8 @@ async function handleSubmit(event) {
     const payload = {
       ...values,
       experienceYears: Number(values.experienceYears),
-      hourlyRate: Number(values.hourlyRate)
+      hourlyRate: Number(values.hourlyRate),
+      meetingLink
     };
     const updated = await API.profile.updateTutorProfile(payload);
     state.profile = updated;

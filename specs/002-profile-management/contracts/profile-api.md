@@ -102,10 +102,13 @@
     "avgRating": 5.0,
     "totalReviews": 0,
     "verificationStatus": "APPROVED",
-    "isOwner": true
+    "isOwner": true,
+    "meetingLink": "https://meet.google.com/abc-defg-hij"
   }
 }
 ```
+
+> *Bổ sung 2026-11-30*: `meetingLink` — link phòng học trực tuyến mặc định của gia sư, `null` nếu chưa có.
 
 ---
 
@@ -126,9 +129,12 @@
   "hourlyRate": 280000.00,
   "highestJlptLevel": "N2",
   "province": "Hà Nội",
-  "addressDetail": "Cầu Giấy"
+  "addressDetail": "Cầu Giấy",
+  "meetingLink": "https://meet.google.com/abc-defg-hij"
 }
 ```
+
+> *Bổ sung 2026-11-30*: `meetingLink` tùy chọn — không gửi / `null` thì giữ nguyên, `""` thì xóa; khác rỗng phải khớp `^https?://\S+$`, tối đa 500 ký tự, sai thì 400 với lỗi ở trường `meetingLink` ("Link phòng học phải bắt đầu bằng http:// hoặc https://" / "Link phòng học tối đa 500 ký tự."). Phản hồi trả `meetingLink` mới.
 
 #### Response (200 OK):
 ```json

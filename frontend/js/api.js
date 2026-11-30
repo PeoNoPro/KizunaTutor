@@ -1138,6 +1138,11 @@ API.classrooms = {
     return classroomRequest(`/${encodeURIComponent(spaceId)}/decline`, { method: 'PUT', body: { reason } });
   },
 
+  /** Gia sư hủy lớp vừa tạo khi học viên chưa xác nhận (Chờ học viên xác nhận → Đã đóng) */
+  withdraw(spaceId) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/withdraw`, { method: 'PUT' });
+  },
+
   /** Gia sư sửa khóa học: tổng số buổi (không nhỏ hơn số buổi đã học), ngày bắt đầu (khi chưa có buổi nào diễn ra) */
   updateCourse(spaceId, { startDate, totalSessions }) {
     return classroomRequest(`/${encodeURIComponent(spaceId)}/course`, { method: 'PUT', body: { startDate, totalSessions } });

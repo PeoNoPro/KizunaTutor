@@ -469,17 +469,23 @@ function renderSubmissions() {
 
   const note = $('gradeLockedNote');
   const graded = a.submissionState === 'GRADED';
-  if (a.canGrade) {
+  // Sửa điểm: bài đã chấm, trong 3 ngày kể từ lần chấm đầu → form điền sẵn điểm và nhận xét hiện tại
+  const regrading = !a.canGrade && a.canRegrade && s?.graded;
+  if (a.canGrade || regrading) {
     $('gradeMaxLabel').textContent = `(từ 0 đến ${formatPoints(a.totalPoints)})`;
-    $('gradeInput').value = '';
-    $('feedbackInput').value = '';
+    $('gradeInput').value = regrading && s.grade != null ? String(Number(s.grade)) : '';
+    $('feedbackInput').value = regrading ? (s.tutorFeedback || '') : '';
     ['gradeError', 'feedbackError', 'gradeFormError'].forEach((id) => setFieldError(id, ''));
+    $('gradeSubmit').textContent = regrading ? 'Lưu điểm mới' : 'Gửi điểm và nhận xét';
     $('gradeForm').classList.remove('hidden');
-    note.classList.add('hidden');
+    note.textContent = regrading
+      ? `Bài tập đã được chấm điểm. Bạn có thể sửa điểm và nhận xét${a.regradeDeadline ? ` đến ${formatDueDate(a.regradeDeadline)}` : ' trong 3 ngày kể từ lần chấm đầu'}.`
+      : '';
+    note.classList.toggle('hidden', !regrading);
   } else {
     $('gradeForm').classList.add('hidden');
     let message = '';
-    if (graded) message = 'Bài tập đã được chấm điểm.';
+    if (graded) message = 'Bài tập đã được chấm điểm (đã quá 3 ngày kể từ lần chấm đầu nên không thể sửa điểm).';
     else if (s && a.dueDate && !a.dueOver) message = 'Chưa hết hạn nộp bài nên chưa thể chấm điểm (học viên vẫn có thể sửa bài nộp).';
     note.textContent = message;
     note.classList.toggle('hidden', !message);
@@ -517,13 +523,14 @@ async function submitGrade(event) {
   if (gradeError || feedback.trim().length > 5000 || !s) return;
 
   const button = $('gradeSubmit');
-  busy(button, true, 'Đang gửi...');
+  const regrading = Boolean(s.graded);
+  busy(button, true, regrading ? 'Đang lưu...' : 'Đang gửi...');
   try {
     await API.assignments.grade(ctx.space.spaceId, a.assignmentId, s.submissionId, {
       grade: parsePoints(gradeValue),
       feedback: feedback.trim()
     });
-    ctx.toast('Đã gửi điểm và nhận xét.');
+    ctx.toast(regrading ? 'Đã cập nhật điểm. Học viên đã được thông báo.' : 'Đã gửi điểm và nhận xét.');
     ctx.detail = await API.assignments.detail(ctx.space.spaceId, a.assignmentId);
     renderSubmissions();
     await loadTutorAssignments(ctx.space);

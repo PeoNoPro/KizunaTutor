@@ -201,8 +201,12 @@ public class SubmissionServiceImpl implements SubmissionService {
         List<AssignmentSubmission> all = submissionRepository
                 .findByAssignment_AssignmentIdAndLearner_LearnerIdOrderByAttemptNumberAsc(
                         assignmentId, space.getLearner().getLearnerId());
+        // Bài đã chấm: gia sư được sửa điểm (ghi đè điểm và nhận xét) trong REGRADE_DAYS ngày kể từ lần chấm đầu
+        if (submission.isFinalized()) {
+            return regrade(space, assignment, submission, request, now);
+        }
         if (all.stream().anyMatch(AssignmentSubmission::isFinalized)) {
-            throw ClassroomException.conflict("Bài tập này đã được chấm điểm. Mỗi bài chỉ được chấm một lần.");
+            throw ClassroomException.conflict("Bài tập này đã được chấm điểm.");
         }
         if (assignment.getDueDate() != null && !AssignmentRules.dueOver(assignment.getDueDate(), now)) {
             throw ClassroomException.conflict("Chỉ được chấm điểm sau khi hết hạn nộp bài.");
@@ -225,6 +229,38 @@ public class SubmissionServiceImpl implements SubmissionService {
             notificationEvents.publish("assignment:" + saved.getSubmissionId() + ":graded", "ASSIGNMENT", "Bài tập đã được chấm điểm",
                     "Bài \"" + assignment.getTitle() + "\" đã có điểm: " + grade.stripTrailingZeros().toPlainString() + "/" + assignment.getTotalPoints().stripTrailingZeros().toPlainString() + ".",
                     "/learner/my-courses", java.util.List.of(space.getLearner().getUser().getUserId()));
+        }
+        return toResponse(saved, assignment);
+    }
+
+    /**
+     * Sửa điểm bài đã chấm: ghi đè điểm và nhận xét gần nhất (nhận xét không bắt buộc), giữ nguyên thời điểm chấm đầu
+     * để tính hạn sửa điểm; báo học viên điểm mới.
+     */
+    private SubmissionResponse regrade(LearningSpace space, Assignment assignment, AssignmentSubmission submission,
+                                       GradeRequest request, OffsetDateTime now) {
+        if (!AssignmentRules.canRegrade(submission.getGradedAt(), now, true, false)) {
+            throw ClassroomException.conflict("Đã quá " + AssignmentRules.REGRADE_DAYS
+                    + " ngày kể từ lần chấm đầu nên không thể sửa điểm bài tập này.");
+        }
+        BigDecimal oldGrade = submission.getGrade();
+        BigDecimal grade = normalizeGrade(request == null ? null : request.grade(), assignment.getTotalPoints());
+        String feedback = normalizeFeedback(request == null ? null : request.feedback());
+        submission.setGrade(grade);
+        submission.setTutorFeedback(feedback);
+        AssignmentSubmission saved = submissionRepository.save(submission);
+        boolean gradeChanged = oldGrade == null || oldGrade.compareTo(grade) != 0;
+        if (notificationEvents != null) {
+            String max = assignment.getTotalPoints().stripTrailingZeros().toPlainString();
+            String content = gradeChanged
+                    ? "Gia sư đã sửa điểm bài \"" + assignment.getTitle() + "\": "
+                            + (oldGrade == null ? "" : oldGrade.stripTrailingZeros().toPlainString() + "/" + max + " → ")
+                            + grade.stripTrailingZeros().toPlainString() + "/" + max + "."
+                    : "Gia sư đã cập nhật nhận xét bài \"" + assignment.getTitle() + "\".";
+            // Mỗi lần sửa là một sự kiện riêng (khóa có thời điểm) để học viên nhận đủ thông báo
+            notificationEvents.publish("assignment:" + saved.getSubmissionId() + ":regraded:" + now.toInstant().toEpochMilli(),
+                    "ASSIGNMENT", gradeChanged ? "Điểm bài tập đã được cập nhật" : "Nhận xét bài tập đã được cập nhật",
+                    content, "/learner/my-courses", java.util.List.of(space.getLearner().getUser().getUserId()));
         }
         return toResponse(saved, assignment);
     }

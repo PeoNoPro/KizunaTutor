@@ -179,12 +179,61 @@ class ConnectionCreateTest extends ConnectionUnitTestBase {
         verify(requests, never()).save(any());
     }
 
-    @Test @DisplayName("Lúc gửi chỉ xét giờ bắt đầu còn rảnh: ca 18:00–19:30 đè lên lịch đã có sau 18:30 vẫn gửi được (gia sư bị chặn lúc đồng ý)")
-    void createChecksStartOnly() {
+    @Test @DisplayName("Lúc gửi so CẢ CA 18:00–19:30 với lịch đã có (lịch gia sư và lịch học viên), không chỉ giờ bắt đầu")
+    void createChecksWholeSlot() {
         ready();
         service.createDirectRequest(LEARNER_EMAIL, request("ONLINE", null, slot(2, "18:00")));
-        verify(slots).existsLockedSlotOverlap(eq(tutor.getTutorId()), any(), eq(2), eq(LocalTime.of(18, 0)), eq(LocalTime.of(18, 30)));
+        verify(slots).existsLockedSlotOverlap(eq(tutor.getTutorId()), any(), eq(2), eq(LocalTime.of(18, 0)), eq(LocalTime.of(19, 30)));
+        verify(slots).existsLearnerHeldSlotOverlap(eq(learner.getLearnerId()), eq(tutor.getTutorId()), any(), eq(2),
+                eq(LocalTime.of(18, 0)), eq(LocalTime.of(19, 30)));
         verify(requests).save(argThat((ConnectionRequest cr) -> LocalTime.of(19, 30).equals(cr.getSlots().get(0).getEndTime())));
+    }
+
+    // ---- Lịch học viên (so cả ca 90 phút); Thứ ba = 3 theo quy ước 1 = Chủ nhật, lịch lớp dùng ISO (Thứ ba = 2) ----
+
+    @Test @DisplayName("Lịch học viên - Test 1: ca 09:00–10:30 khi học viên có lớp 10:00–13:00 -> chặn 409")
+    void learnerClassBlocksOverlappingSlot() {
+        ready();
+        when(trials.findClassScheduleClash(eq(tutor.getTutorId()), eq(learner.getLearnerId()), any(), eq(2),
+                eq(LocalTime.of(9, 0)), eq(LocalTime.of(10, 30)))).thenReturn(Optional.of("LEARNER"));
+        var ex = assertThrows(ConflictException.class,
+                () -> service.createDirectRequest(LEARNER_EMAIL, request("ONLINE", null, slot(3, "09:00"))));
+        assertEquals("Ca Thứ ba 09:00–10:30 trùng lớp học hiện tại của bạn. Vui lòng chọn giờ khác.", ex.getMessage());
+        verify(requests, never()).save(any());
+    }
+
+    @Test @DisplayName("Lịch học viên - Test 2: ca 08:30–10:00 (nối tiếp lớp 10:00) được gửi, so đúng cả ca")
+    void backToBackWithClassAllowed() {
+        ready();
+        service.createDirectRequest(LEARNER_EMAIL, request("ONLINE", null, slot(3, "08:30")));
+        verify(trials).findClassScheduleClash(eq(tutor.getTutorId()), eq(learner.getLearnerId()), any(), eq(2),
+                eq(LocalTime.of(8, 30)), eq(LocalTime.of(10, 0)));
+        verify(requests).save(any(ConnectionRequest.class));
+    }
+
+    @Test @DisplayName("Lịch học viên - Test 3: ca đã được gia sư A đồng ý (chưa mở lớp), gửi gia sư B cùng giờ -> chặn 409")
+    void learnerHeldSlotBlocksConnection() {
+        ready();
+        when(slots.existsLearnerHeldSlotOverlap(eq(learner.getLearnerId()), eq(tutor.getTutorId()), any(), eq(3), any(), any()))
+                .thenReturn(true);
+        var ex = assertThrows(ConflictException.class,
+                () -> service.createDirectRequest(LEARNER_EMAIL, request("ONLINE", null, slot(3, "10:00"))));
+        assertEquals("Ca Thứ ba 10:00–11:30 trùng ca bạn đã kết nối với gia sư khác. Vui lòng chọn giờ khác.", ex.getMessage());
+        verify(requests, never()).save(any());
+    }
+
+    @Test @DisplayName("Lịch học viên - Test 8: học thử đã chốt Thứ ba 08/12 10:00 -> vẫn gửi được, gia sư được báo lớp bắt đầu 15/12")
+    void confirmedTrialAllowsConnectionAndNotifiesTutor() {
+        ready();
+        when(trials.findLearnerConfirmedTrialsInSlot(learner.getLearnerId(), tutor.getTutorId(), 2,
+                LocalTime.of(10, 0), LocalTime.of(11, 30))).thenReturn(List.of("2026-12-08 10:00"));
+
+        service.createDirectRequest(LEARNER_EMAIL, request("ONLINE", null, slot(3, "10:00")));
+
+        verify(requests).save(any(ConnectionRequest.class));
+        verify(events).publish(contains(":created"), eq("CONNECTION"), any(),
+                contains("Học viên Hoc Vien A có lịch bận Thứ ba ngày 08/12 lúc 10:00. Nếu bạn đồng ý, lớp sẽ bắt đầu từ Thứ ba ngày 15/12."),
+                any(), eq(List.of(tutorUser.getUserId())));
     }
 
     @Test @DisplayName("UTCID12: Giờ bắt đầu ngoài lịch rảnh -> 400 nêu rõ ca")
@@ -202,7 +251,7 @@ class ConnectionCreateTest extends ConnectionUnitTestBase {
         when(slots.existsLockedSlotOverlap(eq(tutor.getTutorId()), any(), eq(2), any(), any())).thenReturn(true);
         var ex = assertThrows(ConflictException.class,
                 () -> service.createDirectRequest(LEARNER_EMAIL, request("ONLINE", null, slot(2, "18:00"))));
-        assertEquals("Giờ Thứ hai 18:00 gia sư đã nhận học viên khác. Vui lòng chọn giờ khác.", ex.getMessage());
+        assertEquals("Ca Thứ hai 18:00–19:30 gia sư đã nhận học viên khác. Vui lòng chọn giờ khác.", ex.getMessage());
     }
 
     @Test @DisplayName("UTCID14: Gia sư chỉ dạy online, học viên chọn trực tiếp -> 400 'Gia sư này chỉ dạy online...'")

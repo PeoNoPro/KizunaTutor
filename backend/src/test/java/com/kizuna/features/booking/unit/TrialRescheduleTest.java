@@ -76,6 +76,26 @@ class TrialRescheduleTest extends TrialUnitTestBase {
         assertThrows(ConflictException.class, () -> service.rescheduleTrialBooking(TUTOR_EMAIL, BOOKING_ID, to(NEW_START)));
     }
 
+    @Test @DisplayName("Lịch học viên - Test 7: học viên đổi giờ sang giờ trùng học thử đang chờ với gia sư khác -> 409, giữ giờ cũ")
+    void learnerReschedulesOntoOwnPendingTrial() {
+        asLearner();
+        TrialBooking b = booking(TrialBookingStatus.PENDING, 48);
+        OffsetDateTime oldStart = b.getScheduledStartTime();
+        busyAt(NEW_START, BusyKind.LEARNER_PENDING_TRIAL);
+
+        var ex = assertThrows(ConflictException.class, () -> service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(NEW_START)));
+        assertTrue(ex.getMessage().contains("bạn đang có yêu cầu học thử với gia sư khác"));
+        assertEquals(oldStart, b.getScheduledStartTime());
+    }
+
+    @Test @DisplayName("Lịch học viên - Test 7: học viên đổi giờ sang ca đã được gia sư khác đồng ý -> 409")
+    void learnerReschedulesOntoHeldSlot() {
+        asLearner();
+        booking(TrialBookingStatus.PENDING, 48);
+        busyAt(NEW_START, BusyKind.LEARNER_COURSE);
+        assertThrows(ConflictException.class, () -> service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(NEW_START)));
+    }
+
     @Test @DisplayName("UTCID05: Buổi đã xác nhận còn dưới 24 giờ (23 giờ) -> 400")
     void utcid05_lessThan24h() {
         asLearner();

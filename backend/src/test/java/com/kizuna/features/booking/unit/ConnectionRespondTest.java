@@ -4,7 +4,11 @@ import com.kizuna.core.exception.BadRequestException;
 import com.kizuna.core.exception.ConflictException;
 import com.kizuna.features.booking.dto.request.RespondConnectionRequestDTO;
 import com.kizuna.features.booking.entity.ConnectionRequest;
+import com.kizuna.core.entity.Tutor;
+import com.kizuna.core.entity.User;
+import com.kizuna.features.booking.entity.ConnectionRequestSlot;
 import com.kizuna.features.booking.entity.ConnectionRequestStatus;
+import com.kizuna.features.booking.entity.ConnectionRequestType;
 import com.kizuna.features.booking.entity.TrialBooking;
 import com.kizuna.features.booking.entity.TrialBookingStatus;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +41,92 @@ class ConnectionRespondTest extends ConnectionUnitTestBase {
 
     private static RespondConnectionRequestDTO reschedule(String message) {
         return RespondConnectionRequestDTO.builder().action("RESCHEDULE").message(message).build();
+    }
+
+    // ---- Lịch học viên: gia sư đồng ý trước thì được ----
+
+    /** Yêu cầu kết nối ĐANG CHờ của cùng học viên gửi một gia sư khác, một ca (thứ, bắt đầu, kết thúc). */
+    private ConnectionRequest pendingToOtherTutor(String tutorName, int dow, String start, String end) {
+        User u = User.builder().userId(UUID.randomUUID()).fullName(tutorName).build();
+        Tutor other = Tutor.builder().tutorId(UUID.randomUUID()).user(u).build();
+        ConnectionRequest cr = ConnectionRequest.builder().requestId(UUID.randomUUID()).learner(learner).tutor(other)
+                .requestType(ConnectionRequestType.DIRECT).status(ConnectionRequestStatus.PENDING).build();
+        cr.getSlots().add(ConnectionRequestSlot.builder().connectionRequest(cr).dayOfWeek(dow)
+                .startTime(LocalTime.parse(start)).endTime(LocalTime.parse(end)).build());
+        return cr;
+    }
+
+    /** Buổi học thử của cùng học viên với gia sư khác vào Thứ ba tuần sau lúc `hhmm` (giờ Việt Nam). */
+    private TrialBooking trialWithOtherTutor(String tutorName, String hhmm, TrialBookingStatus status) {
+        User u = User.builder().userId(UUID.randomUUID()).fullName(tutorName).build();
+        Tutor other = Tutor.builder().tutorId(UUID.randomUUID()).user(u).build();
+        OffsetDateTime start = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"))
+                .with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.TUESDAY))
+                .atTime(LocalTime.parse(hhmm)).atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toOffsetDateTime();
+        ConnectionRequest trialCr = ConnectionRequest.builder().requestId(UUID.randomUUID()).learner(learner).tutor(other)
+                .requestType(ConnectionRequestType.TRIAL).status(ConnectionRequestStatus.PENDING).build();
+        return TrialBooking.builder().bookingId(UUID.randomUUID()).learner(learner).tutor(other).connectionRequest(trialCr)
+                .scheduledStartTime(start).scheduledEndTime(start.plusMinutes(30)).bookingStatus(status).build();
+    }
+
+    @Test @DisplayName("Lịch học viên - Test 9: A đồng ý Thứ ba 10:00–11:30 -> yêu cầu gửi B trùng giờ và học thử đang chờ trùng giờ tự hủy, "
+            + "báo B và gia sư học thử; yêu cầu khác giờ giữ nguyên; học viên nhận một thông báo gộp")
+    void acceptCancelsOverlappingPendingOfLearner() {
+        asTutor();
+        ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 3, "10:00");
+        cr.getSlots().get(0).setEndTime(LocalTime.of(11, 30));
+        ConnectionRequest toB = pendingToOtherTutor("Gia Su B", 3, "10:30", "12:00");
+        ConnectionRequest toD = pendingToOtherTutor("Gia Su D", 4, "10:00", "11:30");
+        TrialBooking pendingTrial = trialWithOtherTutor("Gia Su X", "10:15", TrialBookingStatus.PENDING);
+        when(requests.findByLearnerLearnerIdAndRequestTypeAndStatus(learner.getLearnerId(), ConnectionRequestType.DIRECT,
+                ConnectionRequestStatus.PENDING)).thenReturn(List.of(cr, toB, toD));
+        when(trials.findByLearnerLearnerIdAndBookingStatusIn(learner.getLearnerId(), List.of(TrialBookingStatus.PENDING)))
+                .thenReturn(List.of(pendingTrial));
+
+        service.respond(TUTOR_EMAIL, REQUEST_ID, accept());
+
+        assertEquals(ConnectionRequestStatus.ACCEPTED, cr.getStatus());
+        assertEquals(ConnectionRequestStatus.CANCELLED, toB.getStatus());
+        assertEquals(ConnectionRequestStatus.PENDING, toD.getStatus(), "khác thứ thì giữ nguyên");
+        assertEquals(TrialBookingStatus.CANCELLED, pendingTrial.getBookingStatus());
+        verify(events).publish(eq("connection:" + toB.getRequestId() + ":auto-cancelled"), eq("CONNECTION"), any(),
+                contains("Khung giờ này của bạn đã trống lại."), any(), eq(List.of(toB.getTutor().getUser().getUserId())));
+        verify(events).publish(eq("trial:" + pendingTrial.getBookingId() + ":auto-cancelled"), eq("TRIAL"), any(),
+                contains("Khung giờ này của bạn đã trống lại."), any(), eq(List.of(pendingTrial.getTutor().getUser().getUserId())));
+        verify(events).publish(contains(":auto-cancel-summary"), eq("CONNECTION"), any(),
+                argThat((String s) -> s.startsWith("Gia sư Gia Su A đã nhận bạn ca Thứ ba 10:00–11:30. Yêu cầu gửi gia sư Gia Su B")
+                        && s.contains("buổi học thử với gia sư Gia Su X lúc 10:15")
+                        && s.endsWith("cùng giờ đã tự hủy.")),
+                any(), eq(List.of(learnerUser.getUserId())));
+    }
+
+    @Test @DisplayName("Lịch học viên: học thử ĐÃ CHỐT với gia sư khác được giữ khi gia sư đồng ý kết nối (chỉ hủy học thử đang chờ)")
+    void acceptKeepsConfirmedTrial() {
+        asTutor();
+        ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 3, "10:00");
+        cr.getSlots().get(0).setEndTime(LocalTime.of(11, 30));
+        TrialBooking confirmed = trialWithOtherTutor("Gia Su X", "10:00", TrialBookingStatus.CONFIRMED);
+
+        service.respond(TUTOR_EMAIL, REQUEST_ID, accept());
+
+        assertEquals(ConnectionRequestStatus.ACCEPTED, cr.getStatus());
+        verify(trials).findByLearnerLearnerIdAndBookingStatusIn(learner.getLearnerId(), List.of(TrialBookingStatus.PENDING));
+        assertEquals(TrialBookingStatus.CONFIRMED, confirmed.getBookingStatus());
+        verify(events, never()).publish(contains(":auto-cancel-summary"), any(), any(), any(), any(), any());
+    }
+
+    @Test @DisplayName("Lịch học viên - Test 10: học viên vừa được gia sư khác nhận cùng giờ -> gia sư bấm đồng ý bị chặn 409, vẫn Pending")
+    void acceptBlockedWhenLearnerJustGotBusy() {
+        asTutor();
+        ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 3, "10:00");
+        cr.getSlots().get(0).setEndTime(LocalTime.of(11, 30));
+        when(slots.existsLearnerHeldSlotOverlap(learner.getLearnerId(), tutor.getTutorId(), REQUEST_ID, 3,
+                LocalTime.of(10, 0), LocalTime.of(11, 30))).thenReturn(true);
+
+        var ex = assertThrows(ConflictException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept()));
+        assertEquals("Ca Thứ ba 10:00–11:30 trùng ca học viên đã kết nối với gia sư khác. Hãy từ chối và đề nghị học viên chọn ca khác.",
+                ex.getMessage());
+        assertEquals(ConnectionRequestStatus.PENDING, cr.getStatus());
     }
 
     // ---- UC-08.04 Accept ----

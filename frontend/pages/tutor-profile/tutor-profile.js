@@ -5,7 +5,7 @@
  */
 
 import { API } from '../../js/api.js';
-import { formatVND } from '../../js/main.js';
+import { formatVND, showToast } from '../../js/main.js';
 import { containsDetailedAddressOrGps, escapeHtml } from '../../js/profile-utils.js';
 import { isLoggedIn, friendlyError, buildBookingQuery } from '../../js/booking-form.js';
 import {
@@ -578,6 +578,29 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
 
+    // Luật đặt lịch (mỗi gia sư học thử 1 lần, học thử xong mới kết nối): hỏi backend lý do bị chặn
+    // và báo ngay khi bấm, áp cho mọi lối mở popup (nút, ô giờ trên lịch, link ?connect=...).
+    let eligibilityPromise = null;
+    async function blockedReason(type) {
+      if (!isLoggedIn()) return null;
+      // Gia sư / khách xem trang nhận 403 → không chặn ở đây, backend vẫn chặn khi gửi
+      if (!eligibilityPromise) eligibilityPromise = API.connectionRequests.eligibility(tutor.tutorId).catch(() => ({}));
+      const e = await eligibilityPromise;
+      return (type === 'trial' ? e.trialBlockedReason : e.directBlockedReason) || null;
+    }
+    const openTrialModal = pickers.openTrialModal;
+    const openDirectModal = pickers.openDirectModal;
+    pickers.openTrialModal = async (...args) => {
+      const reason = await blockedReason('trial');
+      if (reason) { showToast(reason, 'error'); return; }
+      openTrialModal(...args);
+    };
+    pickers.openDirectModal = async (...args) => {
+      const reason = await blockedReason('direct');
+      if (reason) { showToast(reason, 'error'); return; }
+      openDirectModal(...args);
+    };
+
     function renderWeeklyCalendar() {
       const gridEl = document.getElementById('weekly-calendar-grid');
       if (!gridEl) return;
@@ -610,13 +633,24 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (starts.length > MAX_PREVIEW_ITEMS) anyColumnTooLong = true;
         const shown = isWeeklySlotsExpanded ? starts : starts.slice(0, MAX_PREVIEW_ITEMS);
 
-        const itemsHtml = shown.map(start => `
+        const itemsHtml = shown.map(start => {
+          // Trùng lịch bận của học viên đang đăng nhập: xám, bấm thì báo lý do
+          const busy = date ? pickers.trialBlock(date, start) : null;
+          if (busy) {
+            return `
+            <button type="button" data-busy="${escapeHtml(busy)}" aria-disabled="true" title="${escapeHtml(busy)}"
+              class="weekly-busy-btn w-full py-1.5 px-1 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 line-through text-center cursor-not-allowed">
+              ${toHHMM(start)}
+            </button>`;
+          }
+          return `
             <button type="button"
               class="weekly-slot-btn w-full py-1.5 px-1 rounded-lg text-xs sm:text-sm font-semibold text-[#0F2545] hover:text-[#006194] hover:bg-sky-50 underline decoration-slate-300 hover:decoration-[#006194] underline-offset-4 transition-all text-center cursor-pointer active:scale-95"
               data-date="${date || ''}" data-start="${start}"
               title="Đặt học thử ${TRIAL_DURATION_MINUTES} phút: ${col.fullName} ${date ? fmtDMY(date) : ''} lúc ${toHHMM(start)}">
               ${toHHMM(start)}
-            </button>`).join('');
+            </button>`;
+        }).join('');
 
         const emptyText = isPast ? 'Đã qua' : 'Không có ca';
         return `
@@ -646,6 +680,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           if (!date) return;
           requireLogin(() => pickers.openTrialModal({ date, start }), 'connect=true');
         });
+      });
+      gridEl.querySelectorAll('.weekly-busy-btn').forEach(btn => {
+        btn.addEventListener('click', () => showToast(btn.dataset.busy, 'error'));
       });
     }
 
@@ -677,6 +714,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if ((tutor.availabilities || []).length) {
       pickers.showWeek();
+      // Học viên đã đăng nhập: tô xám giờ trùng lịch bận của mình trên bảng lịch rảnh
+      if (isLoggedIn()) pickers.refreshLearnerSchedule().then(() => { if (pickers.weekData) renderWeeklyCalendar(); });
     } else {
       renderWeeklyCalendar();
     }

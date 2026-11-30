@@ -18,6 +18,12 @@ public interface ConnectionRequestService {
 
     ConnectionRequestResponseDTO cancel(String learnerEmail, UUID requestId);
 
+    /** Lý do học viên chưa gửi được yêu cầu kết nối tới gia sư này (để trang gia sư khóa nút); null nếu gửi được. */
+    String directBlockReason(String learnerEmail, UUID tutorId);
+
+    /** Lịch bận của học viên (lớp đang mở, ca đã được đồng ý chưa mở lớp, học thử đang chờ / đã chốt) để lịch chọn giờ tô xám. */
+    java.util.Map<String, Object> learnerSchedule(String learnerEmail);
+
     /**
      * Chuyển các yêu cầu kết nối trực tiếp gia sư chưa phản hồi quá 24 giờ sang EXPIRED.
      * @return số yêu cầu vừa hết hạn

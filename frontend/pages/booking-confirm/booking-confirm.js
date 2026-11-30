@@ -9,7 +9,9 @@ import {
   isLoggedIn, friendlyError, renderLearnerLevel,
   readContact, parseBookingParams, buildBookingQuery
 } from '../../js/booking-form.js';
-import { createBookingPickers, connectSubjects, TRIAL_DURATION_MINUTES, toMinutes, toHHMM } from '../../js/booking-pickers.js';
+import {
+  createBookingPickers, connectSubjects, pendingTrialClashes, fmtDM, TRIAL_DURATION_MINUTES, toMinutes, toHHMM
+} from '../../js/booking-pickers.js';
 
 const DAY_NAMES = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
 // dayOfWeek của server: 1 = Chủ nhật ... 7 = Thứ bảy
@@ -82,6 +84,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   const isTrial = params.type === 'trial';
+  // Học viên đã xem cảnh báo "học thử đang chờ sẽ bị huỷ" (đổi giờ thì phải xem lại)
+  let clashAcknowledged = false;
 
   let tutor;
   try {
@@ -108,6 +112,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   /** Vẽ giờ đã chọn ở cột trái (gọi lại mỗi khi đổi giờ trong popup). */
   function renderSelection() {
+    clashAcknowledged = false;
+    $('bc-clash-alert').classList.add('hidden');
     $('bc-submit-text').textContent = isTrial
       ? (params.offSchedule ? 'Gửi đề xuất học thử' : 'Xác nhận gửi lịch học thử')
       : 'Gửi yêu cầu kết nối';
@@ -222,6 +228,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         learningGoals: subject.label,
         initialMessage: notes || null
       };
+    }
+
+    if (!isTrial && !clashAcknowledged) {
+      // Ca kết nối đè lên học thử ĐANG CHỜ với gia sư khác: nếu gia sư này đồng ý, buổi học thử đó tự huỷ → báo trước
+      await pickers.refreshLearnerSchedule();
+      const clashes = pendingTrialClashes(pickers.learnerSchedule, params.slots, subjectOf().minutes);
+      if (clashes.length) {
+        $('bc-clash-message').textContent = clashes.map(t => `Nếu gia sư ${tutor.fullName || 'này'} đồng ý, buổi học thử đang chờ `
+          + `với gia sư ${t.tutorName} lúc ${t.startTime} ngày ${fmtDM(t.date)} sẽ bị huỷ.`).join(' ');
+        $('bc-clash-alert').classList.remove('hidden');
+        $('bc-clash-alert').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        $('bc-submit-text').textContent = 'Vẫn gửi yêu cầu';
+        clashAcknowledged = true;
+        return;
+      }
     }
 
     submitBtn.disabled = true;

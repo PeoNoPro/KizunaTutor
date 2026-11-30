@@ -339,6 +339,16 @@ export const API = {
     /** Học viên hủy yêu cầu đang chờ, hoặc không đồng ý lịch gia sư đã chốt. */
     cancel(requestId) {
       return this._call(`/${requestId}/cancel`, { method: 'PUT' });
+    },
+
+    /** Lịch bận của học viên đang đăng nhập: { weekly: [{ dayOfWeek, startTime, endTime, kind, label }], trials: [{ date, startTime, endTime, status, tutorId, tutorName }] }. */
+    mySchedule() {
+      return this._call('/my-schedule', { timeout: 8000 });
+    },
+
+    /** Học viên còn đặt được học thử / gửi kết nối với gia sư này không: { trialBlockedReason, directBlockedReason } (null = được). */
+    eligibility(tutorId) {
+      return this._call(`/eligibility?tutorId=${encodeURIComponent(tutorId)}`, { timeout: 8000 });
     }
   },
 

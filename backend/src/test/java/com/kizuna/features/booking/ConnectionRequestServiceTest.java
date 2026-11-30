@@ -176,13 +176,44 @@ class ConnectionRequestServiceTest {
                 .requestType(ConnectionRequestType.TRIAL).status(ConnectionRequestStatus.PENDING).build();
         TrialBooking done = TrialBooking.builder().bookingId(UUID.randomUUID()).connectionRequest(trialRequest)
                 .learner(learner).tutor(tutor).bookingStatus(TrialBookingStatus.COMPLETED).build();
-        when(trialBookingRepository.findByTutorTutorIdAndLearnerLearnerIdAndBookingStatusIn(
-                tutorId, learner.getLearnerId(), List.of(TrialBookingStatus.COMPLETED))).thenReturn(List.of(done));
+        when(trialBookingRepository.findByTutorTutorIdAndLearnerLearnerIdAndBookingStatusIn(eq(tutorId), eq(learner.getLearnerId()), any()))
+                .thenReturn(List.of(done));
 
         service.createDirectRequest("learner@test.com", request(slot(2, "19:00", 60)));
 
         assertEquals(ConnectionRequestStatus.CANCELLED, trialRequest.getStatus());
         assertNotNull(trialRequest.getRespondedAt());
+    }
+
+    @Test
+    @DisplayName("Buổi học thử đã qua giờ kết thúc mà chưa kịp chuyển Đã hoàn thành: vẫn tính là đã xong, yêu cầu học thử đóng")
+    void create_afterTrialNotYetMarkedCompleted_closesTrialRequest() {
+        stubLearnerAndTutor();
+        when(tutorScheduleService.isSlotAvailable(eq(tutorId), anyInt(), any(), any())).thenReturn(true);
+        ConnectionRequest trialRequest = ConnectionRequest.builder().requestId(UUID.randomUUID()).learner(learner).tutor(tutor)
+                .requestType(ConnectionRequestType.TRIAL).status(ConnectionRequestStatus.PENDING).build();
+        TrialBooking ended = TrialBooking.builder().bookingId(UUID.randomUUID()).connectionRequest(trialRequest)
+                .learner(learner).tutor(tutor).bookingStatus(TrialBookingStatus.CONFIRMED)
+                .scheduledStartTime(OffsetDateTime.now().minusMinutes(40)).scheduledEndTime(OffsetDateTime.now().minusMinutes(10)).build();
+        when(trialBookingRepository.findByTutorTutorIdAndLearnerLearnerIdAndBookingStatusIn(eq(tutorId), eq(learner.getLearnerId()), any()))
+                .thenReturn(List.of(ended));
+
+        service.createDirectRequest("learner@test.com", request(slot(2, "19:00", 60)));
+
+        assertEquals(ConnectionRequestStatus.CANCELLED, trialRequest.getStatus());
+    }
+
+    @Test
+    @DisplayName("Còn buổi học thử chưa kết thúc với gia sư này: chưa gửi được yêu cầu kết nối (409)")
+    void create_withOpenTrial_conflict() {
+        stubLearnerAndTutor();
+        when(trialBookingRepository.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusInAndScheduledEndTimeAfter(
+                eq(learner.getLearnerId()), eq(tutorId), any(), any())).thenReturn(true);
+
+        ConflictException ex = assertThrows(ConflictException.class,
+                () -> service.createDirectRequest("learner@test.com", request(slot(2, "19:00", 60))));
+        assertTrue(ex.getMessage().contains("Hãy học thử xong hoặc hủy buổi học thử"));
+        verify(connectionRequestRepository, never()).save(any(ConnectionRequest.class));
     }
 
     @Test

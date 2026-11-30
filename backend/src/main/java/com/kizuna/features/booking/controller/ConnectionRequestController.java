@@ -6,6 +6,7 @@ import com.kizuna.features.booking.dto.request.CreateConnectionRequestDTO;
 import com.kizuna.features.booking.dto.request.RespondConnectionRequestDTO;
 import com.kizuna.features.booking.dto.response.ConnectionRequestResponseDTO;
 import com.kizuna.features.booking.service.ConnectionRequestService;
+import com.kizuna.features.booking.service.TrialBookingService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -30,6 +31,28 @@ import java.util.UUID;
 public class ConnectionRequestController {
 
     private final ConnectionRequestService connectionRequestService;
+    private final TrialBookingService trialBookingService;
+
+    /**
+     * Học viên còn đặt được học thử / gửi kết nối với gia sư này không, kèm lý do nếu không (trang gia sư khóa nút).
+     * Cùng luật với lúc tạo: { trialBlockedReason, directBlockedReason }, null = được phép.
+     */
+    /** Lịch bận của học viên đang đăng nhập: { weekly: [...], trials: [...] } để lịch chọn giờ tô xám giờ bận. */
+    @GetMapping("/my-schedule")
+    @PreAuthorize("hasAuthority('ROLE_LEARNER')")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> mySchedule() {
+        return ResponseEntity.ok(ApiResponse.ok("OK", connectionRequestService.learnerSchedule(currentEmail())));
+    }
+
+    @GetMapping("/eligibility")
+    @PreAuthorize("hasAuthority('ROLE_LEARNER')")
+    public ResponseEntity<ApiResponse<Map<String, String>>> eligibility(@RequestParam UUID tutorId) {
+        String email = currentEmail();
+        Map<String, String> data = new LinkedHashMap<>();
+        data.put("trialBlockedReason", trialBookingService.trialBlockReason(email, tutorId));
+        data.put("directBlockedReason", connectionRequestService.directBlockReason(email, tutorId));
+        return ResponseEntity.ok(ApiResponse.ok("OK", data));
+    }
 
     @PostMapping
     @PreAuthorize("hasAuthority('ROLE_LEARNER')")

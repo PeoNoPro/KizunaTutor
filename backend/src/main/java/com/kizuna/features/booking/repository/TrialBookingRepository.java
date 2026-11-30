@@ -179,6 +179,32 @@ public interface TrialBookingRepository extends JpaRepository<TrialBooking, UUID
                                  @Param("endTime") java.time.LocalTime endTime);
 
     /**
+     * Lịch của HỌC VIÊN: các buổi học thử ĐÃ CHỐT (CONFIRMED / RESCHEDULED), chưa kết thúc, với gia sư KHÁC,
+     * rơi vào ca hằng tuần này. Mỗi dòng "yyyy-MM-dd HH:mm" (giờ Việt Nam), tăng dần.
+     * Buổi học thử lẻ không chặn ca kết nối: lớp chỉ cần bắt đầu sau buổi đó (báo cho gia sư nhận kết nối).
+     * pgDow theo EXTRACT(DOW): 0 = Chủ nhật ... 6 = Thứ Bảy.
+     */
+    @Query(value = """
+            SELECT to_char(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI')
+                FROM trial_bookings tb
+                WHERE tb.learner_id = :learnerId
+                  AND tb.tutor_id <> :excludeTutorId
+                  AND tb.booking_status IN ('CONFIRMED', 'RESCHEDULED')
+                  AND tb.scheduled_end_time > CURRENT_TIMESTAMP
+                  AND EXTRACT(DOW FROM tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh') = :pgDow
+                  AND CAST(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS time) < :endTime
+                  AND (CAST(tb.scheduled_end_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS time) > :startTime
+                       OR CAST(tb.scheduled_end_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS date)
+                          > CAST(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS date))
+                ORDER BY tb.scheduled_start_time
+            """, nativeQuery = true)
+    List<String> findLearnerConfirmedTrialsInSlot(@Param("learnerId") UUID learnerId,
+                                                  @Param("excludeTutorId") UUID excludeTutorId,
+                                                  @Param("pgDow") int pgDow,
+                                                  @Param("startTime") java.time.LocalTime startTime,
+                                                  @Param("endTime") java.time.LocalTime endTime);
+
+    /**
      * Gia sư đã có buổi học của yêu cầu kết nối trực tiếp vào ngày/giờ này (giờ Việt Nam):
      * buổi cụ thể của yêu cầu ACCEPTED (và PENDING còn hạn nếu includePending), hoặc ca hằng tuần kiểu cũ
      * (yêu cầu ACCEPTED chưa có buổi cụ thể). pgDow theo EXTRACT(DOW): 0 = Chủ nhật ... 6 = Thứ Bảy.
@@ -258,6 +284,10 @@ public interface TrialBookingRepository extends JpaRepository<TrialBooking, UUID
 
     boolean existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(UUID learnerId, UUID tutorId,
                                                                        java.util.Collection<TrialBookingStatus> statuses);
+
+    /** Như trên nhưng chỉ buổi CHƯA kết thúc: buổi vừa học xong mà tác vụ nền chưa kịp chuyển "Đã hoàn thành" không tính. */
+    boolean existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusInAndScheduledEndTimeAfter(
+            UUID learnerId, UUID tutorId, java.util.Collection<TrialBookingStatus> statuses, OffsetDateTime after);
 
     /** Gia sư đã từ chối học viên này sau mốc thời gian cho trước hay chưa (thời gian chờ sau khi bị từ chối). */
     boolean existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusAndUpdatedAtAfter(UUID learnerId, UUID tutorId,

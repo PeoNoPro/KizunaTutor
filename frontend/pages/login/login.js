@@ -6,6 +6,7 @@
 import { showToast } from '/js/main.js';
 import { initPasswordVisibilityToggles, initForgotPasswordModal } from '/js/auth-features.js';
 import { resolveLoginErrorMessage } from '/js/auth-oauth-helpers.js';
+import { validatePassword } from '/js/auth-validation.js';
 
 // =========================================================================
 // 1. CẤU HÌNH & KHÓA LƯU TRỮ PHIÊN
@@ -221,6 +222,16 @@ async function handleFirstTimeChangePassword(e) {
     if (alertEl) {
       alertEl.className = 'mb-4 p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200';
       alertEl.textContent = 'Vui lòng điền đầy đủ tất cả các trường mật khẩu.';
+      alertEl.classList.remove('hidden');
+    }
+    return;
+  }
+
+  const passwordCheck = validatePassword(newPass);
+  if (!passwordCheck.valid) {
+    if (alertEl) {
+      alertEl.className = 'mb-4 p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200';
+      alertEl.textContent = passwordCheck.message;
       alertEl.classList.remove('hidden');
     }
     return;

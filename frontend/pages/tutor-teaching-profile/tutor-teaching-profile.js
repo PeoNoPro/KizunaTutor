@@ -139,7 +139,7 @@ function renderPreview() {
 
   const publicLink = $('previewPublicLink');
   if (p.tutorCode) {
-    publicLink.href = `/gs/${encodeURIComponent(p.tutorCode)}`;
+    publicLink.href = `/pages/tutor-profile/?code=${encodeURIComponent(p.tutorCode)}`;
     publicLink.classList.remove('hidden');
   } else {
     publicLink.classList.add('hidden');

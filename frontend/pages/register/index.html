@@ -91,6 +91,8 @@
                  id="regFullName"
                  name="fullName"
                  required
+                 minlength="2"
+                 maxlength="100"
                  placeholder="Nguyễn Văn A"
                  class="w-full px-3.5 py-2.5 bg-[#FAF8F2] border border-[#ECE8DE] rounded-xl text-sm text-[#0F2545] focus:bg-white focus:outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15 transition">
         </div>
@@ -121,8 +123,9 @@
                    id="regPassword"
                    name="password"
                    required
-                   minlength="6"
-                   placeholder="Tối thiểu 6 ký tự bảo mật"
+                   minlength="8"
+                   maxlength="72"
+                   placeholder="8–72 ký tự (chữ hoa, thường, số, ký tự đặc biệt)"
                    class="w-full pl-3.5 pr-11 py-2.5 bg-[#FAF8F2] border border-[#ECE8DE] rounded-xl text-sm text-[#0F2545] focus:bg-white focus:outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15 transition">
             <button type="button"
                     data-toggle-password
@@ -135,11 +138,36 @@
           </div>
         </div>
 
-        <!-- Nút gửi nhận mã OTP -->
+        <!-- Xác nhận mật khẩu -->
+        <div>
+          <label for="regConfirmPassword" class="block text-xs font-bold text-[#0F2545] uppercase tracking-wider mb-1.5">
+            Xác nhận mật khẩu
+          </label>
+          <div class="relative">
+            <input type="password"
+                   id="regConfirmPassword"
+                   name="confirmPassword"
+                   required
+                   minlength="8"
+                   maxlength="72"
+                   placeholder="Nhập lại mật khẩu vừa đặt"
+                   class="w-full pl-3.5 pr-11 py-2.5 bg-[#FAF8F2] border border-[#ECE8DE] rounded-xl text-sm text-[#0F2545] focus:bg-white focus:outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15 transition">
+            <button type="button"
+                    data-toggle-password
+                    data-password-target="#regConfirmPassword"
+                    aria-label="Hiện mật khẩu xác nhận"
+                    aria-pressed="false"
+                    class="absolute inset-y-0 right-0 flex items-center justify-center px-3.5 text-[#0F2545] hover:text-[#E0399A] transition-colors cursor-pointer focus:outline-none">
+              <i class="fa-solid fa-eye text-sm pointer-events-none"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Nút gửi đăng ký -->
         <button type="submit"
                 id="btnSubmitRegistration"
                 class="w-full py-3 px-4 rounded-xl bg-[#006194] hover:bg-[#004B73] text-white text-sm font-bold shadow-xs transition flex items-center justify-center gap-2 cursor-pointer mt-2">
-          <span>Nhận mã xác thực OTP</span>
+          <span>Đăng ký</span>
           <span class="material-symbols-outlined text-[18px]">send</span>
         </button>
       </form>
@@ -267,7 +295,6 @@
   <div id="footer-placeholder"></div>
 
   <script type="module" src="/js/main.js"></script>
-  <script type="module" src="/js/auth-stickers.js"></script>
   <script type="module" src="/pages/register/register.js"></script>
 </body>
 </html>

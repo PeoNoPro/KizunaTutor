@@ -4,6 +4,7 @@
  */
 import { apiClient } from '/js/api/apiClient.js';
 import { KizunaToast } from '/js/apiClient.js';
+import { validatePassword } from '/js/auth-validation.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -197,8 +198,9 @@ export function initForgotPasswordModal() {
         return;
       }
 
-      if (newPassword.length < 6) {
-        KizunaToast.danger('Mật khẩu mới phải có ít nhất 6 ký tự.');
+      const passwordCheck = validatePassword(newPassword);
+      if (!passwordCheck.valid) {
+        KizunaToast.danger(passwordCheck.message);
         newPasswordInput?.focus();
         return;
       }

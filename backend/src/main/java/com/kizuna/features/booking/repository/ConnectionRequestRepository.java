@@ -135,6 +135,24 @@ public interface ConnectionRequestRepository extends JpaRepository<ConnectionReq
             """, nativeQuery = true)
     java.util.List<ConnectionRequest> findPendingDirectWithStartedSession();
 
+    /**
+     * Kết nối trực tiếp (ca hằng tuần) gia sư đồng ý trước mốc {@code before} mà chưa có lớp học nào tạo sau lúc đồng ý:
+     * gia sư không tạo lớp kịp hạn → tự hủy, nhả ca (cùng điều kiện "lớp tạo sau lúc đồng ý" với ConnectionBusyLoader.ACCEPTED_SLOT_HELD).
+     * Khóa dòng (tác vụ tự hết hạn), như findPendingDirectWithStartedSession.
+     */
+    @org.springframework.data.jpa.repository.Query(value = """
+            SELECT cr.* FROM connection_requests cr
+            WHERE cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED'
+              AND COALESCE(cr.responded_at, cr.created_at) < :before
+              AND NOT EXISTS (SELECT 1 FROM connection_request_sessions x WHERE x.request_id = cr.request_id)
+              AND NOT EXISTS (SELECT 1 FROM learning_spaces ls
+                              WHERE ls.tutor_id = cr.tutor_id AND ls.learner_id = cr.learner_id
+                                AND ls.created_at >= COALESCE(cr.responded_at, cr.created_at))
+            FOR UPDATE OF cr
+            """, nativeQuery = true)
+    java.util.List<ConnectionRequest> findAcceptedDirectWithoutClassBefore(
+            @org.springframework.data.repository.query.Param("before") java.time.OffsetDateTime before);
+
     /** Khóa dòng (tác vụ tự hết hạn), như findPendingDirectWithStartedSession. */
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     java.util.List<ConnectionRequest> findByRequestTypeAndStatusAndCreatedAtBefore(

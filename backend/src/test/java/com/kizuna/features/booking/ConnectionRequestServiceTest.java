@@ -62,6 +62,7 @@ class ConnectionRequestServiceTest {
     @Mock private TutorScheduleService tutorScheduleService;
     @Mock private JdbcTemplate jdbcTemplate;
     @Mock private ConnectionBusyLoader busyLoader;
+    @Mock private com.kizuna.features.tutor_post.repository.TutorPostRepository tutorPostRepository;
 
     @InjectMocks
     private ConnectionRequestServiceImpl service;
@@ -92,6 +93,13 @@ class ConnectionRequestServiceTest {
         lenient().when(busyLoader.load(any(), any(), any(), any(), any())).thenReturn(BusyIndex.EMPTY);
         lenient().when(trialBookingRepository.findClassScheduleClash(any(), any(), any(), anyInt(), any(), any()))
                 .thenReturn(Optional.empty());
+        // Bài đăng của gia sư: JLPT N3 mỗi buổi 90 phút (độ dài ca kết nối theo môn)
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "tutorPostRepository", tutorPostRepository);
+        lenient().when(tutorPostRepository.findFirstByTutorTutorIdAndStatusOrderByReviewedAtDesc(any(), any()))
+                .thenReturn(Optional.of(com.kizuna.features.tutor_post.entity.TutorPost.builder()
+                        .priceItems(List.of(new com.kizuna.features.tutor_post.entity.PostPriceItem("JLPT_N3",
+                                java.math.BigDecimal.valueOf(200_000), 90, java.math.BigDecimal.valueOf(300_000))))
+                        .build()));
     }
 
     private void stubBusy(BusyIndex busy) {
@@ -110,7 +118,7 @@ class ConnectionRequestServiceTest {
 
     private CreateConnectionRequestDTO request(ConnectionSlotRequestDTO... slots) {
         return CreateConnectionRequestDTO.builder().contactPhone("0912345678").shareContact(true).tutorId(tutorId).slots(List.of(slots))
-                .currentLevel("N4").learningGoals("Thi JLPT N3").initialMessage("Em chào thầy").build();
+                .currentLevel("N4").subjectLevel("JLPT_N3").initialMessage("Em chào thầy").build();
     }
 
     @Test
@@ -128,17 +136,17 @@ class ConnectionRequestServiceTest {
         assertEquals(ConnectionRequestType.DIRECT, saved.getRequestType());
         assertEquals(ConnectionRequestStatus.PENDING, saved.getStatus());
         assertEquals(2, saved.getSlots().size());
-        // Học viên chỉ gửi giờ bắt đầu: độ dài ca (giờ kết thúc) gia sư chốt khi tạo lớp
-        assertNull(saved.getSlots().get(0).getEndTime());
+        // Độ dài ca theo môn JLPT N3 trong bài đăng (90 phút); độ dài học viên gửi kèm bị bỏ qua
+        assertEquals(LocalTime.of(20, 30), saved.getSlots().get(0).getEndTime());
 
         assertEquals("PENDING", res.getStatus());
         assertEquals("Chờ gia sư xác nhận", res.getStatusLabel());
         assertEquals("N4", res.getCurrentLevel());
-        assertEquals("Thi JLPT N3", res.getLearningGoals());
+        assertEquals("JLPT N3", res.getLearningGoals());
         assertEquals("Em chào thầy", res.getInitialMessage());
         assertEquals("Thứ hai", res.getSlots().get(0).getDayName());
-        assertNull(res.getSlots().get(0).getDurationMinutes());
-        assertNull(res.getSlots().get(0).getEndTime());
+        assertEquals(90, res.getSlots().get(0).getDurationMinutes());
+        assertEquals("20:30", res.getSlots().get(0).getEndTime());
     }
     @Test
     @DisplayName("Gia sư đề nghị đổi giờ rồi học viên chọn giờ khác: yêu cầu cũ chuyển Đã hủy, gửi được ngay (không bị thời gian chờ)")
@@ -244,7 +252,7 @@ class ConnectionRequestServiceTest {
         service.createDirectRequest("learner@test.com", request(slot(6, "18:00", 60)));
 
         verify(connectionRequestRepository).save(any());
-        verify(trialBookingRepository, never()).existsTrialClashFrom(any(), any(), any(), anyInt(), any(), any());
+        verify(trialBookingRepository, never()).findLastTrialClashFrom(any(), any(), anyInt(), any(), any());
     }
 
     @Test
@@ -288,11 +296,11 @@ class ConnectionRequestServiceTest {
     }
 
     @Test
-    @DisplayName("Độ dài ca học viên gửi kèm (client cũ) bị bỏ qua: hai giờ bắt đầu gần nhau vẫn gửi được")
+    @DisplayName("Độ dài ca học viên gửi kèm (client cũ) bị bỏ qua: hai ca cách nhau đúng 2 tiếng vẫn gửi được")
     void create_learnerDurationIgnored() {
         stubLearnerAndTutor();
         when(tutorScheduleService.isSlotAvailable(eq(tutorId), anyInt(), any(), any())).thenReturn(true);
-        service.createDirectRequest("learner@test.com", request(slot(3, "18:00", 120), slot(3, "19:00", 45)));
+        service.createDirectRequest("learner@test.com", request(slot(3, "18:00", 180), slot(3, "20:00", 45)));
         verify(connectionRequestRepository).save(any());
     }
 
@@ -356,7 +364,7 @@ class ConnectionRequestServiceTest {
     }
 
     @Test
-    @DisplayName("Gia sư đồng ý - kết nối ACCEPTED và hủy các buổi học thử còn mở giữa hai người")
+    @DisplayName("Gia sư đồng ý - kết nối ACCEPTED và hủy buổi học thử còn chờ duyệt giữa hai người")
     void respond_accept() {
         ConnectionRequest cr = pendingRequest();
         TrialBooking openTrial = TrialBooking.builder().bookingId(UUID.randomUUID()).learner(learner).tutor(tutor)
@@ -474,8 +482,21 @@ class ConnectionRequestServiceTest {
 
         String warning = viewAs(cr, tutorUser).getSlotWarning();
         assertNotNull(warning);
-        assertTrue(warning.contains("Thứ hai 19:00–20:30 bạn đã nhận cho học viên khác"));
+        assertTrue(warning.contains("Thứ hai 19:00–20:30 trùng ca bạn đã nhận cho học viên khác"));
+        assertTrue(viewAs(cr, tutorUser).isSlotBlocked(), "trùng ca đã nhận: nút đồng ý bị khóa");
         assertNull(viewAs(cr, learnerUser).getSlotWarning());
+        assertFalse(viewAs(cr, learnerUser).isSlotBlocked());
+    }
+
+    @Test
+    @DisplayName("Yêu cầu đang chờ đụng buổi học thử lẻ: gia sư chỉ thấy ghi chú bắt đầu lớp sau ngày học thử, không bị bảo từ chối")
+    void pending_trialClashIsOnlyANote() {
+        ConnectionRequest cr = pendingRequest(); // Thứ hai 19:00–20:30
+        when(trialBookingRepository.findLastTrialClashFrom(eq(tutorId), any(), anyInt(), any(), any())).thenReturn("2026-12-07");
+
+        String warning = viewAs(cr, tutorUser).getSlotWarning();
+        assertEquals("Ca Thứ hai 19:00–20:30 trùng buổi học thử bạn đã nhận ngày 07/12/2026, lớp nên bắt đầu sau ngày này.", warning);
+        assertFalse(viewAs(cr, tutorUser).isSlotBlocked(), "chỉ đụng học thử lẻ: vẫn đồng ý được");
     }
 
     @Test

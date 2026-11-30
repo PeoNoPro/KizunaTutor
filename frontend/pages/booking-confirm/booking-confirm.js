@@ -6,10 +6,10 @@ import { API } from '../../js/api.js';
 import { escapeHtml } from '../../js/profile-utils.js';
 import { closeModal } from '../../components/modal/modal.js';
 import {
-  isLoggedIn, friendlyError, renderGoalPickers, renderLearnerLevel,
-  selectedGoals, readContact, parseBookingParams, buildBookingQuery
+  isLoggedIn, friendlyError, renderLearnerLevel,
+  readContact, parseBookingParams, buildBookingQuery
 } from '../../js/booking-form.js';
-import { createBookingPickers, TRIAL_DURATION_MINUTES, toMinutes, toHHMM } from '../../js/booking-pickers.js';
+import { createBookingPickers, connectSubjects, TRIAL_DURATION_MINUTES, toMinutes, toHHMM } from '../../js/booking-pickers.js';
 
 const DAY_NAMES = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
 // dayOfWeek của server: 1 = Chủ nhật ... 7 = Thứ bảy
@@ -103,6 +103,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('bc-details-note').textContent = isTrial
     ? 'Miễn phí học thử 1-1 · Giờ chỉ được giữ khi gia sư đồng ý'
     : 'Giờ chỉ được giữ khi gia sư chấp nhận yêu cầu';
+  // Kết nối: môn đã chọn trong popup (quyết định độ dài mỗi ca); null nếu thiếu / gia sư không còn dạy môn đó
+  const subjectOf = () => (params.subject && connectSubjects(tutor).find(s => s.level === params.subject)) || null;
+
   /** Vẽ giờ đã chọn ở cột trái (gọi lại mỗi khi đổi giờ trong popup). */
   function renderSelection() {
     $('bc-submit-text').textContent = isTrial
@@ -113,7 +116,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       const [y, mo, d] = date.split('-').map(Number);
       const weekday = DAY_NAMES[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()];
       // Học thử luôn dài cố định TRIAL_DURATION_MINUTES nên hiện được cả giờ kết thúc
-      // (buổi học kết nối thì không: gia sư mới quyết định độ dài ca)
       const startMin = toMinutes(time);
       const endTime = toHHMM((startMin + TRIAL_DURATION_MINUTES) % (24 * 60));
       $('bc-summary').innerHTML = `
@@ -131,12 +133,17 @@ document.addEventListener('DOMContentLoaded', async () => {
           ${row('Học phí:', '<span class="text-emerald-600">0 VNĐ</span>')}
         </div>`;
     } else {
-      $('bc-summary').innerHTML = params.slots
+      const subject = subjectOf();
+      // Mỗi ca dài đúng thời lượng buổi gia sư đăng cho môn đã chọn
+      const range = (s) => subject ? `${s.startTime}–${toHHMM(toMinutes(s.startTime) + subject.minutes)}` : s.startTime;
+      $('bc-summary').innerHTML = (subject
+          ? `<div class="pb-1">${row('Môn học:', `${escapeHtml(subject.label)} · ${subject.minutes} phút/ca`)}</div>` : '')
+        + params.slots
         .map(s => `<div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
           <span class="material-symbols-outlined text-[18px] text-[#006194]">event_repeat</span>
-          <span class="font-bold text-sm">${dowName(s.dayOfWeek)} · ${s.startTime}</span>
+          <span class="font-bold text-sm">${dowName(s.dayOfWeek)} · ${range(s)}</span>
         </div>`).join('')
-        + '<div class="pt-1 text-[11px] text-slate-500">Giờ bắt đầu mong muốn. Gia sư sẽ quyết định độ dài mỗi ca khi đồng ý.</div>';
+        + (subject ? '' : '<div class="pt-1 text-[11px] text-rose-600">Chưa chọn môn học. Bấm "Đổi giờ" để chọn môn và giờ học.</div>');
     }
   }
 
@@ -157,14 +164,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (isTrial) {
       pickers.openTrialModal({ date: params.start.slice(0, 10), start: toMinutes(params.start.slice(11)), propose: params.offSchedule });
     } else {
-      pickers.openDirectModal(null, { slots: params.slots });
+      pickers.openDirectModal(null, { slots: params.slots, subject: params.subject });
     }
   });
 
   renderSelection();
   if (!isTrial) prepareMode(tutor);
 
-  renderGoalPickers(tutor, null, '#bc-goals');
   renderLearnerLevel();
   $('bc-loading').classList.add('hidden');
   $('bc-content').classList.remove('hidden');
@@ -191,12 +197,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         durationMinutes: TRIAL_DURATION_MINUTES,
         learningMode: 'ONLINE',
         locationDetails: null,
-        // Trình độ: server lấy từ hồ sơ học viên
-        learningGoals: selectedGoals('bc-goals'),
+        // Trình độ: server lấy từ hồ sơ học viên; học thử không chọn môn
         initialMessage: notes || 'Đăng ký học thử trực tuyến 1–1',
         offSchedule: params.offSchedule
       };
     } else {
+      const subject = subjectOf();
+      if (!subject) {
+        showError('Vui lòng chọn môn học: bấm "Đổi giờ" để chọn môn và giờ học.');
+        return;
+      }
       const learningMode = modeOf();
       const locationDetails = learningMode === 'OFFLINE' ? $('bc-location').value.trim() : null;
       if (learningMode === 'OFFLINE' && !locationDetails) {
@@ -206,9 +216,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       payload = {
         ...base,
         slots: params.slots,
+        subjectLevel: subject.level,
         learningMode,
         locationDetails,
-        learningGoals: selectedGoals('bc-goals'),
+        learningGoals: subject.label,
         initialMessage: notes || null
       };
     }

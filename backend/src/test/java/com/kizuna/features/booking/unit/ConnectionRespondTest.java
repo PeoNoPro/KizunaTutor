@@ -11,6 +11,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -53,18 +54,22 @@ class ConnectionRespondTest extends ConnectionUnitTestBase {
         verify(events).publish(contains(":accepted"), eq("CONNECTION"), any(), any(), any(), eq(List.of(learnerUser.getUserId())));
     }
 
-    @Test @DisplayName("UTCID02: Đồng ý -> hủy các buổi học thử còn mở giữa hai người")
-    void utcid02_cancelsOpenTrials() {
+    @Test @DisplayName("UTCID02: Đồng ý -> chỉ hủy buổi học thử còn chờ duyệt, buổi đã đồng ý giữ nguyên")
+    void utcid02_cancelsOnlyPendingTrials() {
         asTutor();
         ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "18:00");
-        TrialBooking open = TrialBooking.builder().bookingId(UUID.randomUUID()).learner(learner).tutor(tutor)
-                .scheduledStartTime(OffsetDateTime.now().plusDays(1)).bookingStatus(TrialBookingStatus.CONFIRMED).build();
-        when(trials.findByTutorTutorIdAndLearnerLearnerIdAndBookingStatusIn(eq(tutor.getTutorId()), eq(learner.getLearnerId()), any()))
-                .thenReturn(List.of(open));
+        TrialBooking pending = TrialBooking.builder().bookingId(UUID.randomUUID()).learner(learner).tutor(tutor)
+                .scheduledStartTime(OffsetDateTime.now().plusDays(1)).bookingStatus(TrialBookingStatus.PENDING).build();
+        TrialBooking confirmed = TrialBooking.builder().bookingId(UUID.randomUUID()).learner(learner).tutor(tutor)
+                .scheduledStartTime(OffsetDateTime.now().plusDays(2)).bookingStatus(TrialBookingStatus.CONFIRMED).build();
+        when(trials.findByTutorTutorIdAndLearnerLearnerIdAndBookingStatusIn(eq(tutor.getTutorId()), eq(learner.getLearnerId()),
+                eq(List.of(TrialBookingStatus.PENDING))))
+                .thenReturn(List.of(pending));
 
         service.respond(TUTOR_EMAIL, REQUEST_ID, accept());
 
-        assertEquals(TrialBookingStatus.CANCELLED, open.getBookingStatus());
+        assertEquals(TrialBookingStatus.CANCELLED, pending.getBookingStatus());
+        assertEquals(TrialBookingStatus.CONFIRMED, confirmed.getBookingStatus());
     }
 
     @Test @DisplayName("UTCID03: Từ chối không có lý do -> 400, yêu cầu vẫn Pending")
@@ -129,17 +134,29 @@ class ConnectionRespondTest extends ConnectionUnitTestBase {
         ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "18:00");
         when(slots.existsLockedSlotOverlap(eq(tutor.getTutorId()), eq(REQUEST_ID), eq(2), any(), any())).thenReturn(true);
         var ex = assertThrows(ConflictException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept()));
-        assertTrue(ex.getMessage().contains("đã được bạn nhận cho học viên khác"));
+        assertTrue(ex.getMessage().contains("trùng ca bạn đã nhận cho học viên khác"));
         assertEquals(ConnectionRequestStatus.PENDING, cr.getStatus());
     }
 
-    @Test @DisplayName("UTCID10: Ca trùng buổi học thử gia sư đã nhận với học viên khác -> 409")
+    @Test @DisplayName("Ca 18:00–19:30 (có giờ kết thúc theo môn) đè một phần lên ca đã nhận -> 409 theo cả khoảng")
+    void acceptChecksWholeSession() {
+        asTutor();
+        ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "18:00");
+        cr.getSlots().get(0).setEndTime(LocalTime.of(19, 30));
+        when(slots.existsLockedSlotOverlap(eq(tutor.getTutorId()), eq(REQUEST_ID), eq(2), eq(LocalTime.of(18, 0)), eq(LocalTime.of(19, 30))))
+                .thenReturn(true);
+        var ex = assertThrows(ConflictException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept()));
+        assertTrue(ex.getMessage().startsWith("Ca Thứ hai 18:00–19:30 trùng ca bạn đã nhận"));
+        assertEquals(ConnectionRequestStatus.PENDING, cr.getStatus());
+    }
+
+    @Test @DisplayName("UTCID10: Ca trùng buổi học thử (buổi lẻ) gia sư đã nhận với học viên khác -> vẫn đồng ý được, lớp bắt đầu sau buổi đó")
     void utcid10_trialClash() {
         asTutor();
         ConnectionRequest cr = request(ConnectionRequestStatus.PENDING, 2, 2, "18:00");
-        when(trials.existsTrialClashFrom(eq(tutor.getTutorId()), any(), any(), anyInt(), any(), any())).thenReturn(true);
-        var ex = assertThrows(ConflictException.class, () -> service.respond(TUTOR_EMAIL, REQUEST_ID, accept()));
-        assertTrue(ex.getMessage().contains("trùng buổi học thử bạn đã nhận"));
+        when(trials.findLastTrialClashFrom(eq(tutor.getTutorId()), any(), anyInt(), any(), any())).thenReturn("2026-12-07");
+        service.respond(TUTOR_EMAIL, REQUEST_ID, accept());
+        assertEquals(ConnectionRequestStatus.ACCEPTED, cr.getStatus());
     }
 
     @Test @DisplayName("UTCID11: Yêu cầu tạo quá 24 giờ -> 400 đã hết hạn")

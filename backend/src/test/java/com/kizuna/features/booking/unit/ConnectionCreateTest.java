@@ -33,7 +33,7 @@ class ConnectionCreateTest extends ConnectionUnitTestBase {
 
     private CreateConnectionRequestDTO request(String mode, String location, ConnectionSlotRequestDTO... s) {
         return CreateConnectionRequestDTO.builder().tutorId(tutor.getTutorId()).learningMode(mode).locationDetails(location)
-                .learningGoals("JLPT N3").contactEmail(LEARNER_EMAIL).contactPhone("0912345678").shareContact(true)
+                .subjectLevel(SUBJECT).contactEmail(LEARNER_EMAIL).contactPhone("0912345678").shareContact(true)
                 .slots(new ArrayList<>(List.of(s))).build();
     }
 
@@ -59,7 +59,8 @@ class ConnectionCreateTest extends ConnectionUnitTestBase {
         assertEquals(ConnectionRequestType.DIRECT, cr.getRequestType());
         assertEquals("ONLINE", cr.getLearningMode());
         assertEquals(2, cr.getSlots().size());
-        assertNull(cr.getSlots().get(0).getEndTime(), "độ dài ca do gia sư chọn khi đồng ý");
+        assertEquals(LocalTime.of(19, 30), cr.getSlots().get(0).getEndTime(), "ca dài 90 phút theo môn JLPT N3 của bài đăng");
+        assertTrue(cr.getInitialMessage().contains("JLPT N3"), "mục tiêu là đúng môn đã chọn");
         assertEquals("0912345678", cr.getContactPhone());
         verify(events).publish(contains(":created"), eq("CONNECTION"), any(), any(), any(), eq(List.of(tutorUser.getUserId())));
     }
@@ -117,10 +118,10 @@ class ConnectionCreateTest extends ConnectionUnitTestBase {
         assertEquals("Giờ bắt đầu ca học phải là giờ chẵn hoặc giờ rưỡi", ex.getMessage());
     }
 
-    @Test @DisplayName("UTCID08: Giờ bắt đầu 22:30 -> hợp lệ, lưu yêu cầu")
-    void utcid08_start2230() {
+    @Test @DisplayName("UTCID08: Giờ bắt đầu 22:00, ca 90 phút kết thúc 23:30 -> hợp lệ, lưu yêu cầu")
+    void utcid08_start2200() {
         ready();
-        service.createDirectRequest(LEARNER_EMAIL, request("ONLINE", null, slot(2, "22:30")));
+        service.createDirectRequest(LEARNER_EMAIL, request("ONLINE", null, slot(2, "22:00")));
         verify(requests).save(any(ConnectionRequest.class));
     }
 
@@ -133,10 +134,12 @@ class ConnectionCreateTest extends ConnectionUnitTestBase {
         verify(requests, never()).save(any());
     }
 
-    @Test @DisplayName("UTCID10: Giờ bắt đầu đúng 23:00 (biên) -> code hiện tại vẫn nhận (spec ghi 'trước 23:00')")
+    @Test @DisplayName("UTCID10: Giờ bắt đầu 23:00 với môn 90 phút -> 400 vì ca kết thúc sau nửa đêm")
     void utcid10_exactly23() {
         ready();
-        assertDoesNotThrow(() -> service.createDirectRequest(LEARNER_EMAIL, request("ONLINE", null, slot(2, "23:00"))));
+        var ex = assertThrows(BadRequestException.class,
+                () -> service.createDirectRequest(LEARNER_EMAIL, request("ONLINE", null, slot(2, "23:00"))));
+        assertEquals("Ca Thứ hai 23:00 dài 90 phút sẽ kết thúc sau nửa đêm. Vui lòng chọn giờ sớm hơn", ex.getMessage());
     }
 
     @Test @DisplayName("UTCID11: Chọn cùng một ca hai lần -> 400 'Ca Thứ hai 18:00 bị chọn trùng'")
@@ -145,6 +148,43 @@ class ConnectionCreateTest extends ConnectionUnitTestBase {
         var ex = assertThrows(BadRequestException.class,
                 () -> service.createDirectRequest(LEARNER_EMAIL, request("ONLINE", null, slot(2, "18:00"), slot(2, "18:00"))));
         assertEquals("Ca Thứ hai 18:00 bị chọn trùng", ex.getMessage());
+    }
+
+    @Test @DisplayName("Hai ca cùng ngày chồng giờ theo thời lượng môn (90 phút) -> 400; cách đúng 90 phút thì gửi được")
+    void slotsSameDayTooClose() {
+        ready();
+        var ex = assertThrows(BadRequestException.class,
+                () -> service.createDirectRequest(LEARNER_EMAIL, request("ONLINE", null, slot(2, "18:00"), slot(2, "19:00"))));
+        assertEquals("Ca Thứ hai 18:00–19:30 và 19:00–20:30 bị chồng giờ. Các ca cùng ngày phải cách nhau ít nhất 90 phút", ex.getMessage());
+        assertDoesNotThrow(() -> service.createDirectRequest(LEARNER_EMAIL, request("ONLINE", null, slot(2, "18:00"), slot(2, "19:30"))));
+    }
+
+    @Test @DisplayName("Không chọn môn -> 400 'Vui lòng chọn môn học.'")
+    void noSubject() {
+        ready();
+        CreateConnectionRequestDTO req = valid();
+        req.setSubjectLevel(null);
+        var ex = assertThrows(BadRequestException.class, () -> service.createDirectRequest(LEARNER_EMAIL, req));
+        assertEquals("Vui lòng chọn môn học.", ex.getMessage());
+        verify(requests, never()).save(any());
+    }
+
+    @Test @DisplayName("Môn không có trong bài đăng của gia sư -> 400, không dùng thời lượng mặc định")
+    void subjectNotPosted() {
+        ready();
+        CreateConnectionRequestDTO req = valid();
+        req.setSubjectLevel("JLPT_N1");
+        var ex = assertThrows(BadRequestException.class, () -> service.createDirectRequest(LEARNER_EMAIL, req));
+        assertTrue(ex.getMessage().startsWith("Gia sư không dạy môn này"));
+        verify(requests, never()).save(any());
+    }
+
+    @Test @DisplayName("Lúc gửi chỉ xét giờ bắt đầu còn rảnh: ca 18:00–19:30 đè lên lịch đã có sau 18:30 vẫn gửi được (gia sư bị chặn lúc đồng ý)")
+    void createChecksStartOnly() {
+        ready();
+        service.createDirectRequest(LEARNER_EMAIL, request("ONLINE", null, slot(2, "18:00")));
+        verify(slots).existsLockedSlotOverlap(eq(tutor.getTutorId()), any(), eq(2), eq(LocalTime.of(18, 0)), eq(LocalTime.of(18, 30)));
+        verify(requests).save(argThat((ConnectionRequest cr) -> LocalTime.of(19, 30).equals(cr.getSlots().get(0).getEndTime())));
     }
 
     @Test @DisplayName("UTCID12: Giờ bắt đầu ngoài lịch rảnh -> 400 nêu rõ ca")
@@ -213,7 +253,7 @@ class ConnectionCreateTest extends ConnectionUnitTestBase {
         ready();
         service.createDirectRequest(LEARNER_EMAIL, valid());
         verify(slots, atLeastOnce()).existsLockedSlotOverlap(any(), any(), anyInt(), any(), any());
-        verify(trials, never()).existsTrialClashFrom(any(), any(), any(), anyInt(), any(), any());
+        verify(trials, never()).findLastTrialClashFrom(any(), any(), anyInt(), any(), any());
         verify(requests).save(any(ConnectionRequest.class));
     }
 

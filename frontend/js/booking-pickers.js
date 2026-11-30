@@ -36,10 +36,21 @@ const addDaysIso = (iso, n) => {
   return new Date(Date.UTC(y, mo - 1, d + n)).toISOString().slice(0, 10);
 };
 const dayNameOf = (dow) => (WEEKDAY_COLUMNS.find(c => c.dow === dow) || {}).fullName || '';
-// Chỉ hiện giờ bắt đầu học viên mong muốn (không hiện giờ kết thúc)
-const slotLabel = (s) => `${dayNameOf(s.dow)} ${toHHMM(s.start)}`;
+// Ca kết nối: "Thứ hai 11:30–13:00" (dài đúng thời lượng buổi của môn đã chọn)
+const slotLabel = (s, minutes) => `${dayNameOf(s.dow)} ${toHHMM(s.start)}–${toHHMM(s.start + minutes)}`;
 const overlaps = (aStart, aEnd, bStart, bEnd) => aStart < bEnd && aEnd > bStart;
 const dowOrder = (d) => WEEKDAY_COLUMNS.findIndex(c => c.dow === d);
+
+/**
+ * Môn nhận kết nối: bảng học phí của bài đăng, chỉ môn đã có thời lượng buổi (độ dài ca kết nối theo đúng môn).
+ * Trả về [{ level, label, minutes }].
+ */
+export function connectSubjects(tutor) {
+  const items = Array.isArray(tutor?.priceItems) ? tutor.priceItems : [];
+  return items
+    .filter(p => p && p.level && Number(p.sessionMinutes) > 0)
+    .map(p => ({ level: String(p.level), label: String(p.levelLabel || p.level), minutes: Number(p.sessionMinutes) }));
+}
 
 /** Các giờ bắt đầu (bước 30 phút) đủ chỗ cho một ca dài `duration` phút trong các khoảng trống cho trước. */
 export function startTimesFrom(ranges, duration) {
@@ -74,6 +85,7 @@ function groupedTimesHtml(starts, renderItem) {
 const TIME_BTN = 'w-full py-1.5 px-1 border-solid rounded-lg text-xs text-center transition-all';
 const TIME_BTN_IDLE = `${TIME_BTN} border border-slate-200 bg-white hover:border-[#006194] hover:bg-sky-50 text-slate-800 font-medium cursor-pointer`;
 const TIME_BTN_ACTIVE = `${TIME_BTN} border-2 border-[#006194] bg-[#006194] text-white font-bold cursor-pointer`;
+const TIME_BTN_DISABLED = `${TIME_BTN} border border-slate-100 bg-slate-50 text-slate-300 cursor-not-allowed`;
 
 const MODALS_HTML = `
   <!-- Popup chọn giờ học thử -->
@@ -181,6 +193,10 @@ const MODALS_HTML = `
 
       <div class="overflow-y-auto flex-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div class="px-5 py-3 space-y-3">
+          <div class="space-y-1.5">
+            <div class="text-xs font-semibold text-slate-600">Môn học</div>
+            <div id="dc-subjects" class="flex flex-wrap gap-2" role="radiogroup" aria-label="Môn học"></div>
+          </div>
           <div class="space-y-1.5">
             <div class="text-xs font-semibold text-slate-600">Thứ trong tuần</div>
             <div id="dc-days" class="grid grid-cols-7 gap-1"></div>
@@ -321,11 +337,14 @@ export function createBookingPickers(tutor, options = {}) {
   }
 
   // ---------------------------------------------------------------- Popup kết nối
-  // Yêu cầu kết nối chỉ là giờ BẮT ĐẦU mong muốn: không giữ chỗ; gia sư quyết định độ dài mỗi ca khi đồng ý.
+  // Học viên chọn 1 môn + giờ bắt đầu các ca; mỗi ca dài đúng thời lượng buổi gia sư đăng cho môn đó.
+  // Không giữ chỗ: cả ca chỉ bị khóa khi gia sư đồng ý.
+  const subjects = connectSubjects(tutor);
+  let subject = subjects.length === 1 ? subjects[0] : null; // { level, label, minutes }
   let connectDay = null;    // dow đang xem trong form
   const selectedSlots = []; // { dow, start (phút từ 00:00) }
 
-  /** MẪU lịch rảnh hằng tuần: lịch rảnh trừ lịch lớp chính thức (lặp mọi tuần). */
+  /** MẪU lịch rảnh hằng tuần: lịch rảnh trừ lịch lớp chính thức và ca đã nhận cho học viên khác (lặp mọi tuần). */
   function patternRangesOf(dow) {
     const busy = [...(tutor.classSchedules || []), ...(tutor.lockedSlots || [])]
       .filter(b => Number(b.dayOfWeek) === dow && b.startTime && b.endTime)
@@ -349,9 +368,46 @@ export function createBookingPickers(tutor, options = {}) {
     return result.sort((x, y) => x.start - y.start);
   }
 
-  /** Giờ bắt đầu mong muốn: mọi mốc 30 phút trong giờ rảnh (gia sư nhận yêu cầu rồi tự sắp thời lượng). */
+  /**
+   * Giờ bắt đầu chọn được (chưa chọn môn thì chưa có): chỉ cần giờ bắt đầu nằm trong giờ gia sư còn rảnh
+   * (như backend). Cả ca đè lên lịch đã có thì gia sư mới bị chặn lúc đồng ý; ở đây chỉ bắt ca kết thúc trước nửa đêm.
+   */
   function startTimesOf(dow) {
-    return startTimesFrom(patternRangesOf(dow), 30);
+    if (!subject) return [];
+    return startTimesFrom(patternRangesOf(dow), 30).filter(t => t + subject.minutes < 24 * 60);
+  }
+
+  function renderSubjects() {
+    const box = $('dc-subjects');
+    if (!subjects.length) {
+      box.innerHTML = '<span class="text-xs text-slate-500">Gia sư chưa đăng môn dạy kèm thời lượng buổi học nên chưa nhận kết nối.</span>';
+      return;
+    }
+    box.innerHTML = subjects.map(s => {
+      const on = subject && subject.level === s.level;
+      return `<button type="button" role="radio" aria-checked="${on}" data-subject="${escapeHtml(s.level)}"
+        class="px-3 py-1.5 rounded-full text-xs font-semibold ring-1 transition-colors cursor-pointer ${on
+          ? 'bg-[#006194] text-white ring-[#006194]' : 'bg-white text-slate-700 ring-slate-300 hover:ring-[#006194]'}">${escapeHtml(s.label)} · ${s.minutes} phút</button>`;
+    }).join('');
+    box.querySelectorAll('[data-subject]').forEach(btn => btn.addEventListener('click', () => pickSubject(btn.dataset.subject)));
+  }
+
+  /** Đổi môn: giữ lại các ca còn hợp lệ với thời lượng mới, bỏ ca bị chồng giờ. */
+  function pickSubject(level) {
+    const next = subjects.find(s => s.level === level);
+    if (!next || (subject && subject.level === level)) return;
+    subject = next;
+    const previous = selectedSlots.splice(0);
+    previous.forEach(s => {
+      if (startTimesOf(s.dow).includes(s.start) && !tooCloseToSelected(s.dow, s.start)) addSlot(s.dow, s.start);
+    });
+    showDirectError(previous.length > selectedSlots.length
+      ? 'Một số ca đã chọn bị chồng giờ với thời lượng của môn này nên đã được bỏ chọn.' : '');
+    if (!connectDay || !startTimesOf(connectDay).length) {
+      const firstDay = WEEKDAY_COLUMNS.find(c => startTimesOf(c.dow).length > 0);
+      connectDay = firstDay ? firstDay.dow : connectDay;
+    }
+    renderConnectForm();
   }
 
   const directSubmitBtn = $('btn-direct-submit');
@@ -363,6 +419,7 @@ export function createBookingPickers(tutor, options = {}) {
 
   function renderConnectForm() {
     if (weekData) renderWeekHeader();
+    renderSubjects();
     const daysEl = $('dc-days');
     daysEl.innerHTML = WEEKDAY_COLUMNS.map(col => {
       const available = startTimesOf(col.dow).length > 0;
@@ -385,30 +442,36 @@ export function createBookingPickers(tutor, options = {}) {
 
     // Giờ bắt đầu của ngày đang chọn
     const timesEl = $('dc-times');
-    $('dc-times-label').textContent = connectDay ? `Giờ bắt đầu - ${dayNameOf(connectDay)}` : 'Giờ bắt đầu';
+    $('dc-times-label').textContent = connectDay && subject
+      ? `Giờ bắt đầu - ${dayNameOf(connectDay)} (mỗi ca ${subject.minutes} phút)` : 'Giờ bắt đầu';
     const starts = connectDay ? startTimesOf(connectDay) : [];
     const daySelected = selectedSlots.filter(s => s.dow === connectDay);
     const allStarts = [...new Set([...starts, ...daySelected.map(s => s.start)])].sort((a, b) => a - b);
-    if (!allStarts.length) {
+    if (!subject) {
+      timesEl.innerHTML = `<div class="py-4 text-center text-xs text-slate-500">${subjects.length
+        ? 'Hãy chọn môn học trước để xem các giờ còn trống.' : 'Chưa thể chọn giờ.'}</div>`;
+    } else if (!allStarts.length) {
       timesEl.innerHTML = `<div class="py-4 text-center text-xs text-slate-500">${connectDay
         ? `Không còn giờ trống vào ${dayNameOf(connectDay)}. Hãy chọn thứ khác.`
         : 'Gia sư chưa có khung giờ trống phù hợp.'}</div>`;
     } else {
+      const m = subject.minutes;
       timesEl.innerHTML = groupedTimesHtml(allStarts, t => {
-        // Chỉ chọn giờ bắt đầu nên không khóa giờ gần nhau; gia sư chọn độ dài và kiểm tra chồng ca khi đồng ý
-        if (daySelected.some(s => s.start === t)) return `<button type="button" data-start="${t}" class="${TIME_BTN_ACTIVE}" title="Bỏ chọn">${toHHMM(t)}</button>`;
-        return `<button type="button" data-start="${t}" class="${TIME_BTN_IDLE}" title="${dayNameOf(connectDay)} ${toHHMM(t)}">${toHHMM(t)}</button>`;
+        const range = `${toHHMM(t)}–${toHHMM(t + m)}`;
+        if (daySelected.some(s => s.start === t)) return `<button type="button" data-start="${t}" class="${TIME_BTN_ACTIVE}" title="Bỏ chọn ${range}">${toHHMM(t)}</button>`;
+        if (tooCloseToSelected(connectDay, t)) return `<button type="button" disabled class="${TIME_BTN_DISABLED}" title="Ca ${range} chồng giờ với ca đã chọn">${toHHMM(t)}</button>`;
+        return `<button type="button" data-start="${t}" class="${TIME_BTN_IDLE}" title="${dayNameOf(connectDay)} ${range}">${toHHMM(t)}</button>`;
       });
       timesEl.querySelectorAll('[data-start]').forEach(btn => btn.addEventListener('click', () => toggleSlot(connectDay, Number(btn.dataset.start))));
     }
 
     // Ca đã chọn
     const selEl = $('dc-selected');
-    selEl.innerHTML = selectedSlots.length
+    selEl.innerHTML = selectedSlots.length && subject
       ? selectedSlots.map((s, i) => `
           <span class="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-sky-50 border border-sky-200 text-xs font-semibold text-[#006194]">
-            ${slotLabel(s)}
-            <button type="button" data-remove-index="${i}" class="w-5 h-5 rounded-full hover:bg-sky-100 flex items-center justify-center cursor-pointer" aria-label="Bỏ chọn ${slotLabel(s)}">
+            ${slotLabel(s, subject.minutes)}
+            <button type="button" data-remove-index="${i}" class="w-5 h-5 rounded-full hover:bg-sky-100 flex items-center justify-center cursor-pointer" aria-label="Bỏ chọn ${slotLabel(s, subject.minutes)}">
               <span class="material-symbols-outlined text-[14px]">close</span>
             </button>
           </span>`).join('')
@@ -418,8 +481,13 @@ export function createBookingPickers(tutor, options = {}) {
       renderConnectForm();
     }));
 
-    // Nút tiếp tục chỉ bật khi đã chọn ít nhất một ca
-    directSubmitBtn.disabled = selectedSlots.length === 0;
+    // Nút tiếp tục chỉ bật khi đã chọn môn và ít nhất một ca
+    directSubmitBtn.disabled = !subject || selectedSlots.length === 0;
+  }
+
+  /** Ca bắt đầu lúc `start` sẽ chồng giờ với một ca đã chọn cùng ngày (cách nhau ít hơn thời lượng môn). */
+  function tooCloseToSelected(dow, start) {
+    return !!subject && selectedSlots.some(s => s.dow === dow && s.start !== start && Math.abs(s.start - start) < subject.minutes);
   }
 
   function addSlot(dow, start) {
@@ -432,6 +500,9 @@ export function createBookingPickers(tutor, options = {}) {
     const idx = selectedSlots.findIndex(s => s.dow === dow && s.start === start);
     if (idx >= 0) {
       selectedSlots.splice(idx, 1);
+    } else if (tooCloseToSelected(dow, start)) {
+      showDirectError(`Các ca cùng ngày phải cách nhau ít nhất ${subject.minutes} phút (thời lượng một buổi).`);
+      return;
     } else if (selectedSlots.length >= MAX_SELECTED_SLOTS) {
       showDirectError('Bạn đã chọn quá nhiều ca. Hãy bỏ bớt một số ca.');
       return;
@@ -443,7 +514,7 @@ export function createBookingPickers(tutor, options = {}) {
 
   /**
    * preselect: { dow, start } khi học viên bấm một giờ trên bảng lịch rảnh.
-   * initial:   { slots: [{ dayOfWeek, startTime }] } khi mở lại từ trang xác nhận.
+   * initial:   { slots: [{ dayOfWeek, startTime }], subject: mã môn } khi mở lại từ trang xác nhận.
    */
   function openDirectModal(preselect = null, initial = null) {
     if (!weekData && hasAvailability()) {
@@ -451,6 +522,7 @@ export function createBookingPickers(tutor, options = {}) {
       showWeek().then(() => { if (weekData) openDirectModal(preselect, initial); });
       return;
     }
+    if (initial && initial.subject) subject = subjects.find(s => s.level === initial.subject) || subject;
     if (initial) {
       // Nạp lại đúng các ca đã chọn trước đó
       selectedSlots.length = 0;
@@ -459,7 +531,8 @@ export function createBookingPickers(tutor, options = {}) {
     } else if (preselect) {
       connectDay = preselect.dow;
       const already = selectedSlots.some(s => s.dow === preselect.dow && s.start === preselect.start);
-      if (!already && selectedSlots.length < MAX_SELECTED_SLOTS && startTimesOf(preselect.dow).includes(preselect.start)) {
+      if (!already && selectedSlots.length < MAX_SELECTED_SLOTS && !tooCloseToSelected(preselect.dow, preselect.start)
+          && startTimesOf(preselect.dow).includes(preselect.start)) {
         addSlot(preselect.dow, preselect.start);
       }
     }
@@ -474,6 +547,10 @@ export function createBookingPickers(tutor, options = {}) {
 
   directSubmitBtn.addEventListener('click', () => {
     showDirectError('');
+    if (!subject) {
+      showDirectError('Hãy chọn môn học.');
+      return;
+    }
     if (!selectedSlots.length) {
       showDirectError('Hãy chọn ít nhất một ca học hằng tuần.');
       return;
@@ -481,6 +558,7 @@ export function createBookingPickers(tutor, options = {}) {
     onContinue && onContinue({
       type: 'connect',
       tutorId: tutor.tutorId,
+      subject: subject.level,
       slots: selectedSlots.map(s => ({ dayOfWeek: s.dow, startTime: toHHMM(s.start) }))
     });
   });

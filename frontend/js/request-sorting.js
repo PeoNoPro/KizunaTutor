@@ -13,6 +13,8 @@
  */
 
 export const RESPONSE_HOURS = 24;
+/** Gia sư đồng ý kết nối rồi phải tạo lớp trong chừng này giờ, quá hạn kết nối tự hủy (BookingLimits.CLASS_CREATE_HOURS). */
+export const CLASS_CREATE_HOURS = 24;
 const HOUR = 3600 * 1000;
 const FAR_FUTURE = Number.MAX_SAFE_INTEGER;
 
@@ -97,6 +99,12 @@ export function directDeadline(r) {
   return Math.min(byResponse, first);
 }
 
+/** Thời điểm (ms) kết nối đã đồng ý sẽ tự hủy nếu gia sư chưa tạo lớp; null nếu không xác định. */
+export function classCreateDeadline(r) {
+  const accepted = ts(r.respondedAt);
+  return accepted != null ? accepted + CLASS_CREATE_HOURS * HOUR : null;
+}
+
 /**
  * @param {Array} list danh sách ConnectionRequestResponseDTO
  * @param {'tutor'|'learner'} viewer
@@ -119,20 +127,21 @@ export function sortDirect(list, viewer) {
 
 /**
  * Dòng "Còn 3 giờ để phản hồi" cho thẻ đang chờ (phía gia sư). Đỏ khi còn dưới 6 giờ.
+ * @param {string} action việc phải làm trước hạn ("phản hồi", "tạo lớp"...)
  * @returns {string} HTML, rỗng nếu không xác định được hạn
  */
-export function responseDeadlineHtml(deadline, now = Date.now()) {
+export function responseDeadlineHtml(deadline, now = Date.now(), action = 'phản hồi') {
   if (deadline == null) return '';
   const left = deadline - now;
   let text;
   if (left <= 0) {
-    text = 'Đã hết hạn phản hồi';
+    text = `Đã hết hạn ${action}`;
   } else if (left < HOUR) {
-    text = `Còn ${Math.max(1, Math.round(left / 60000))} phút để phản hồi`;
+    text = `Còn ${Math.max(1, Math.round(left / 60000))} phút để ${action}`;
   } else if (left < 48 * HOUR) {
-    text = `Còn ${Math.floor(left / HOUR)} giờ để phản hồi`;
+    text = `Còn ${Math.floor(left / HOUR)} giờ để ${action}`;
   } else {
-    text = `Còn ${Math.floor(left / (24 * HOUR))} ngày để phản hồi`;
+    text = `Còn ${Math.floor(left / (24 * HOUR))} ngày để ${action}`;
   }
   const urgent = left < 6 * HOUR;
   const cls = urgent

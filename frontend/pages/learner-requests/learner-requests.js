@@ -9,7 +9,7 @@
 import { initLearnerShell } from '/components/learner-layout/learner-layout.js';
 import { API, ApiError } from '/js/api.js';
 import { contactHtml } from '/js/contact-card.js';
-import { createBookingPickers } from '/js/booking-pickers.js';
+import { createBookingPickers, connectSubjects } from '/js/booking-pickers.js';
 import { buildBookingQuery } from '/js/booking-form.js';
 // Sắp xếp theo từng nhóm: chờ phản hồi (buổi học gần nhất) → đã chấp nhận (buổi gần nhất) → lịch sử (mới nhất)
 import { sortTrials, sortDirect } from '/js/request-sorting.js';
@@ -820,7 +820,7 @@ function renderDirect() {
       EXPIRED: ['bg-slate-100 text-slate-600', 'timer_off']
     }[r.status] || ['bg-slate-100 text-slate-600', 'info'];
     const badgeHtml = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${badge[0]} flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">${badge[1]}</span>${escapeHtml(r.statusLabel || '')}</span>`;
-    const slotsText = (r.slots || []).map(s => `${s.dayName} ${s.startTime}${s.durationMinutes ? ` (${s.durationMinutes} phút)` : ''}`).join(', ');
+    const slotsText = (r.slots || []).map(s => `${s.dayName} ${s.startTime}${s.endTime ? `–${s.endTime}` : ''}`).join(', ');
     const isOffline = r.learningMode === 'OFFLINE';
     // Khung hành động cùng kiểu với card học thử: icon + nội dung bên trái, nút bên phải
     const box = (tone, icon, text, buttons = '') => `
@@ -851,9 +851,9 @@ function renderDirect() {
         </div>`;
     } else if (r.status === 'ACCEPTED') {
       footer = box('bg-emerald-50/60 border-emerald-200 text-emerald-800', 'handshake',
-        `Gia sư đã đồng ý kết nối. Lớp học chính thức sẽ xuất hiện trong Lịch học khi gia sư tạo lớp.${r.responseMessage ? ` Lời nhắn: "${escapeHtml(r.responseMessage)}".` : ''}`, `
-            <a href="/learner/connections" class="px-4 py-1.5 rounded-lg bg-[#006194] hover:bg-[#004b73] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-all no-underline">
-              <span class="material-symbols-outlined text-[15px]">calendar_month</span><span>Xem lịch học</span>
+        `Gia sư đã đồng ý kết nối. Khi gia sư tạo lớp (trong 24 giờ, nếu không kết nối sẽ tự hủy), bạn xác nhận hoặc từ chối lớp trong mục Lớp học của tôi.${r.responseMessage ? ` Lời nhắn: "${escapeHtml(r.responseMessage)}".` : ''}`, `
+            <a href="/pages/my-courses/" class="px-4 py-1.5 rounded-lg bg-[#006194] hover:bg-[#004b73] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-all no-underline">
+              <span class="material-symbols-outlined text-[15px]">school</span><span>Lớp học của tôi</span>
             </a>`);
     } else if (r.status === 'RESCHEDULE_REQUESTED') {
       // Gia sư đề nghị đổi giờ: học viên chọn giờ khác (gửi lại, không bị thời gian chờ) hoặc không đổi (đóng yêu cầu)
@@ -912,7 +912,7 @@ function renderDirect() {
           ${r.learningGoals ? `
             <div class="flex items-center gap-2 text-[#64748B]">
               <span class="material-symbols-outlined text-[18px] text-[#006194] shrink-0">flag</span>
-              <span>Mục tiêu: <span class="text-[#0F172A] font-medium">${escapeHtml(r.learningGoals)}</span></span>
+              <span>Môn học: <span class="text-[#0F172A] font-medium">${escapeHtml(r.learningGoals)}</span></span>
             </div>` : ''}
         </div>
 
@@ -1015,10 +1015,12 @@ async function openConnectPopup(btn) {
       onContinue: (sel) => { window.location.href = `/pages/booking-confirm/?${buildBookingQuery(sel)}`; },
       onWeekError: (err) => showToast(err?.message || 'Không tải được lịch rảnh của gia sư. Vui lòng thử lại.', 'error')
     });
-    // "Chọn giờ khác": nạp sẵn các ca của yêu cầu cũ để học viên sửa
+    // "Chọn giờ khác": nạp sẵn môn + các ca của yêu cầu cũ để học viên sửa
     const previous = btn.dataset.requestId
       ? directRequests.find(r => String(r.requestId) === btn.dataset.requestId) : null;
-    pickers.openDirectModal(null, previous ? { slots: previous.slots || [] } : null);
+    const previousSubject = previous
+      ? connectSubjects(tutor).find(s => s.label === previous.learningGoals)?.level : null;
+    pickers.openDirectModal(null, previous ? { slots: previous.slots || [], subject: previousSubject } : null);
   } catch (err) {
     showToast(err.message || 'Không tải được lịch rảnh của gia sư. Vui lòng thử lại.', 'error');
   } finally {

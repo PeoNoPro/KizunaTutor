@@ -120,6 +120,33 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
         return mode;
     }
 
+    /** Môn học viên chọn và độ dài một buổi gia sư đã đăng cho môn đó. */
+    record Subject(String label, int sessionMinutes) {
+    }
+
+    /**
+     * Môn phải có trong bảng học phí của bài đăng đang hiển thị, kèm thời lượng buổi gia sư đã đăng:
+     * độ dài ca kết nối luôn theo đúng bài đăng, không có giá trị mặc định.
+     */
+    Subject resolveSubject(UUID tutorId, String subjectLevel) {
+        String code = trimToNull(subjectLevel);
+        if (code == null) {
+            throw new BadRequestException("Vui lòng chọn môn học.");
+        }
+        var item = tutorPostRepository == null ? null
+                : tutorPostRepository.findFirstByTutorTutorIdAndStatusOrderByReviewedAtDesc(
+                        tutorId, com.kizuna.features.tutor_post.entity.TutorPostStatus.PUBLISHED)
+                .map(com.kizuna.features.tutor_post.entity.TutorPost::getPriceItems)
+                .orElse(List.of()).stream()
+                .filter(i -> i != null && code.equalsIgnoreCase(i.level()) && i.sessionMinutes() != null && i.sessionMinutes() > 0)
+                .findFirst().orElse(null);
+        if (item == null) {
+            throw new BadRequestException("Gia sư không dạy môn này hoặc chưa đăng thời lượng buổi học cho môn này. Vui lòng chọn môn khác.");
+        }
+        var level = com.kizuna.features.tutor_post.entity.PriceLevel.fromCode(item.level());
+        return new Subject(level != null ? level.label() : item.level(), item.sessionMinutes());
+    }
+
 
     public ConnectionRequestServiceImpl(UserRepository userRepository,
                                         LearnerRepository learnerRepository,
@@ -166,11 +193,13 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
         if ("OFFLINE".equals(learningMode) && location == null) {
             throw new BadRequestException("Vui lòng nhập khu vực / địa điểm học khi chọn học trực tiếp.");
         }
+        Subject subject = resolveSubject(tutor.getTutorId(), request.getSubjectLevel());
 
         Learner learner = learnerRepository.findByUser(learnerUser)
                 .orElseGet(() -> learnerRepository.save(Learner.builder().user(learnerUser).build()));
         String level = trimToNull(request.getCurrentLevel());
-        String goals = trimToNull(request.getLearningGoals());
+        // Mục tiêu của yêu cầu kết nối là đúng môn đã chọn (thẻ của gia sư hiện "Mục tiêu: JLPT N3")
+        String goals = subject.label();
         if (level != null) learner.setCurrentLevel(level);
         if (goals != null) learner.setLearningGoals(goals);
         learner = learnerRepository.save(learner);
@@ -203,9 +232,9 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
         }
 
         // Yêu cầu kết nối chỉ là ĐỀ NGHỊ: học viên gửi thứ + giờ bắt đầu mong muốn. KHÔNG tạo buổi học, KHÔNG giữ chỗ;
-        // gia sư trao đổi với học viên rồi đồng ý (lúc đó ca mới "Đã có học viên") và tạo lớp học.
-        // Học viên chỉ chọn thứ + giờ bắt đầu; độ dài ca do gia sư chọn khi đồng ý (end_time để trống tới lúc đó)
-        List<SlotRange> ranges = normalizeSlots(request.getSlots());
+        // gia sư trao đổi với học viên rồi đồng ý (lúc đó cả ca bị khóa) và tạo lớp học.
+        // Độ dài mỗi ca = thời lượng buổi của môn trong bài đăng của gia sư → lưu luôn end_time.
+        List<SlotRange> ranges = normalizeSlots(request.getSlots(), subject.sessionMinutes());
         for (SlotRange r : ranges) {
             // Chỉ cần GIỜ BẮT ĐẦU nằm trong lịch rảnh
             SlotRange startOnly = new SlotRange(r.dayOfWeek(), r.start(), r.start().plusMinutes(30));
@@ -213,8 +242,9 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
                 throw new BadRequestException("Giờ " + dayName(r.dayOfWeek()) + " " + r.start().format(HH_MM)
                         + " nằm ngoài lịch rảnh của gia sư. Vui lòng chọn giờ khác.");
             }
-            // Chỉ chặn khi giờ đó đã bị lịch ĐÃ CHẤP NHẬN chiếm (ca gia sư đã nhận cho học viên khác, lịch lớp)
-            SlotConflict taken = slotConflict(tutorId, learnerId, NO_REQUEST, startOnly, today(), false);
+            // Học viên chỉ cần chọn giờ gia sư còn rảnh: chặn khi GIỜ BẮT ĐẦU đã bị lịch ĐÃ CHẤP NHẬN chiếm
+            // (ca gia sư đã nhận cho học viên khác, lịch lớp). Cả ca đè lên lịch đã có thì chặn lúc gia sư đồng ý.
+            SlotConflict taken = slotConflict(tutorId, learnerId, NO_REQUEST, startOnly, today());
             if (taken != null) {
                 throw new ConflictException(taken.learnerText(startOnly));
             }
@@ -257,13 +287,13 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
                     .connectionRequest(connection)
                     .dayOfWeek(r.dayOfWeek())
                     .startTime(r.start())
-                    .endTime(null)
+                    .endTime(r.end())
                     .build());
         }
         connection = connectionRequestRepository.save(connection);
 
         notify("connection:" + connection.getRequestId() + ":created", "Có yêu cầu kết nối mới",
-                learnerUser.getFullName() + " muốn kết nối học với bạn vào " + startSummary(connection) + " hằng tuần. "
+                learnerUser.getFullName() + " muốn kết nối học " + subject.label() + " với bạn vào " + slotSummary(connection) + " hằng tuần. "
                         + "Hãy liên hệ học viên để trao đổi, rồi đồng ý hoặc từ chối trong " + BookingLimits.DIRECT_RESPONSE_HOURS + " giờ.",
                 TUTOR_DIRECT_PATH, tutor.getUser());
         log.info("Learner {} sent direct connection request {} to tutor {} ({} slot(s))",
@@ -346,16 +376,14 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
             if (!connection.getSessions().isEmpty()) {
                 ensureSessionsFreeForAccept(connection, learnerId);
             } else {
-                // Ca hằng tuần: chỉ có giờ bắt đầu; độ dài ca và số buổi gia sư chốt khi tạo lớp (FE-06),
-                // nên ở đây kiểm tra trùng lịch theo giờ bắt đầu (30 phút đầu, giống lúc học viên gửi)
+                // Ca hằng tuần dài theo thời lượng môn (end_time lưu lúc học viên gửi): cả ca không được đè lên
+                // ca đã nhận cho học viên khác hay lớp chính thức. Buổi học thử lẻ không chặn (lớp bắt đầu sau buổi đó).
                 for (ConnectionRequestSlot slot : connection.getSlots()) {
-                    SlotRange r = new SlotRange(slot.getDayOfWeek(), slot.getStartTime(),
-                            slot.getEndTime() != null ? slot.getEndTime() : slot.getStartTime().plusMinutes(30));
+                    SlotRange r = rangeOf(slot);
                     ensureSlotFree(tutor.getTutorId(), learnerId, connection.getRequestId(), r, today(),
-                            "Ca " + r.label() + " đã được bạn nhận cho học viên khác. Hãy từ chối và đề nghị học viên chọn ca khác.",
+                            "Ca " + r.label() + " trùng ca bạn đã nhận cho học viên khác. Hãy từ chối và đề nghị học viên chọn ca khác.",
                             "Ca " + r.label() + " trùng lịch dạy lớp chính thức của bạn. Hãy từ chối và đề nghị học viên chọn ca khác.",
-                            "Ca " + r.label() + " trùng lịch học lớp chính thức hiện tại của học viên. Hãy từ chối và đề nghị học viên chọn ca khác.",
-                            "Ca " + r.label() + " trùng buổi học thử bạn đã nhận với học viên khác. Hãy từ chối hoặc dời buổi học thử đó.");
+                            "Ca " + r.label() + " trùng lịch học lớp chính thức hiện tại của học viên. Hãy từ chối và đề nghị học viên chọn ca khác.");
                 }
             }
             connection.setStatus(ConnectionRequestStatus.ACCEPTED);
@@ -458,6 +486,27 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
                 TUTOR_DIRECT_PATH, cr.getTutor().getUser());
     }
 
+    static final String NO_CLASS_REASON = "Tự hủy vì gia sư không tạo lớp học trong " + BookingLimits.CLASS_CREATE_HOURS
+            + " giờ sau khi đồng ý kết nối";
+
+    /** Kết nối đã đồng ý nhưng gia sư không tạo lớp kịp hạn: hủy (Đã hết hạn), nhả ca, báo cả hai bên. */
+    private void cancelUncreatedClass(ConnectionRequest cr, OffsetDateTime now) {
+        cr.setStatus(ConnectionRequestStatus.EXPIRED);
+        cr.setRespondedAt(now);
+        cr.setResponseMessage(NO_CLASS_REASON);
+        connectionRequestRepository.save(cr);
+        String learnerName = cr.getLearner().getUser().getFullName();
+        String tutorName = cr.getTutor().getUser().getFullName();
+        notify("connection:" + cr.getRequestId() + ":no-class:learner", "Kết nối đã bị hủy",
+                tutorName + " chưa tạo lớp học trong " + BookingLimits.CLASS_CREATE_HOURS + " giờ sau khi đồng ý nên kết nối đã tự hủy. "
+                        + "Bạn có thể gửi lại yêu cầu kết nối hoặc chọn gia sư khác.",
+                LEARNER_DIRECT_PATH, cr.getLearner().getUser());
+        notify("connection:" + cr.getRequestId() + ":no-class:tutor", "Kết nối đã bị hủy",
+                "Bạn chưa tạo lớp học cho " + learnerName + " trong " + BookingLimits.CLASS_CREATE_HOURS
+                        + " giờ sau khi đồng ý nên kết nối đã tự hủy và các ca đã được trả lại cho học viên khác đặt.",
+                TUTOR_DIRECT_PATH, cr.getTutor().getUser());
+    }
+
     @Override
     @Transactional
     public int expireStaleDirectRequests() {
@@ -496,6 +545,16 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
         if (!noNewTime.isEmpty()) {
             log.info("Closed {} reschedule-requested connection request(s) without a new time", noNewTime.size());
         }
+        // 4) Gia sư đồng ý mà không tạo lớp trong CLASS_CREATE_HOURS giờ → hủy kết nối, trả các ca cho học viên khác đặt
+        List<ConnectionRequest> noClass = connectionRequestRepository.findAcceptedDirectWithoutClassBefore(
+                now.minusHours(BookingLimits.CLASS_CREATE_HOURS));
+        for (ConnectionRequest cr : noClass) {
+            cancelUncreatedClass(cr, now);
+        }
+        if (!noClass.isEmpty()) {
+            log.info("Cancelled {} accepted direct connection(s) without a class after {} hours", noClass.size(),
+                    BookingLimits.CLASS_CREATE_HOURS);
+        }
         if (!stale.isEmpty()) {
             log.info("Auto-expired {} pending direct connection request(s)", stale.size());
         }
@@ -512,10 +571,10 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
     // ------------------------------------------------------------------ hỗ trợ
 
     /**
-     * Chuẩn hóa ca học viên gửi: chỉ thứ + giờ bắt đầu (mốc 30 phút), không trùng nhau.
-     * Trả về khoảng 30 phút tính từ giờ bắt đầu (chỉ để kiểm tra lịch rảnh); độ dài thật do gia sư chọn khi đồng ý.
+     * Chuẩn hóa ca học viên gửi: thứ + giờ bắt đầu (mốc 30 phút); mỗi ca dài {@code sessionMinutes} phút
+     * (thời lượng buổi của môn), kết thúc trong ngày và không chồng lên ca khác cùng ngày.
      */
-    List<SlotRange> normalizeSlots(List<ConnectionSlotRequestDTO> slots) {
+    List<SlotRange> normalizeSlots(List<ConnectionSlotRequestDTO> slots, int sessionMinutes) {
         if (slots == null || slots.isEmpty()) {
             throw new BadRequestException("Vui lòng chọn ít nhất một ca học hằng tuần");
         }
@@ -534,64 +593,69 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
             if (start.isAfter(LocalTime.of(23, 0))) {
                 throw new BadRequestException("Ca học phải bắt đầu trước 23:00");
             }
-            ranges.add(new SlotRange(s.getDayOfWeek(), start, start.plusMinutes(30)));
+            // time không lưu được 24:00 nên ca phải kết thúc trước nửa đêm
+            if (start.toSecondOfDay() / 60 + sessionMinutes >= 24 * 60) {
+                throw new BadRequestException("Ca " + dayName(s.getDayOfWeek()) + " " + start.format(HH_MM)
+                        + " dài " + sessionMinutes + " phút sẽ kết thúc sau nửa đêm. Vui lòng chọn giờ sớm hơn");
+            }
+            ranges.add(new SlotRange(s.getDayOfWeek(), start, start.plusMinutes(sessionMinutes)));
         }
         ranges.sort(Comparator.comparing(SlotRange::dayOfWeek).thenComparing(SlotRange::start));
         for (int i = 1; i < ranges.size(); i++) {
             SlotRange prev = ranges.get(i - 1);
             SlotRange cur = ranges.get(i);
-            if (prev.dayOfWeek().equals(cur.dayOfWeek()) && prev.start().equals(cur.start())) {
+            if (!prev.dayOfWeek().equals(cur.dayOfWeek())) continue;
+            if (prev.start().equals(cur.start())) {
                 throw new BadRequestException("Ca " + dayName(cur.dayOfWeek()) + " " + cur.start().format(HH_MM) + " bị chọn trùng");
+            }
+            if (prev.end().isAfter(cur.start())) {
+                throw new BadRequestException("Ca " + prev.label() + " và " + cur.start().format(HH_MM) + "–" + cur.end().format(HH_MM)
+                        + " bị chồng giờ. Các ca cùng ngày phải cách nhau ít nhất " + sessionMinutes + " phút");
             }
         }
         return ranges;
     }
 
     private void ensureSlotFree(UUID tutorId, UUID learnerId, UUID excludeRequestId, SlotRange r, LocalDate startDate,
-                                String lockedMessage, String tutorClassMessage, String learnerClassMessage,
-                                String trialMessage) {
-        SlotConflict c = slotConflict(tutorId, learnerId, excludeRequestId, r, startDate, true);
+                                String lockedMessage, String tutorClassMessage, String learnerClassMessage) {
+        SlotConflict c = slotConflict(tutorId, learnerId, excludeRequestId, r, startDate);
         if (c == null) return;
         throw new ConflictException(switch (c) {
             case LOCKED -> lockedMessage;
             case TUTOR_CLASS -> tutorClassMessage;
             case LEARNER_CLASS -> learnerClassMessage;
-            case TRIAL -> trialMessage;
         });
     }
 
     /** Ca hằng tuần bị lịch ĐÃ CHẤP NHẬN chiếm (yêu cầu đang chờ không tính). */
     enum SlotConflict {
-        LOCKED, TUTOR_CLASS, LEARNER_CLASS, TRIAL;
+        LOCKED, TUTOR_CLASS, LEARNER_CLASS;
 
+        /** Báo cho học viên lúc gửi: chỉ xét giờ bắt đầu nên chỉ nêu giờ bắt đầu. */
         String learnerText(SlotRange r) {
             String when = dayName(r.dayOfWeek()) + " " + r.start().format(HH_MM);
             return switch (this) {
                 case LOCKED -> "Giờ " + when + " gia sư đã nhận học viên khác. Vui lòng chọn giờ khác.";
                 case TUTOR_CLASS -> "Giờ " + when + " gia sư đã có lớp học. Vui lòng chọn giờ khác.";
                 case LEARNER_CLASS -> "Giờ " + when + " trùng lớp học hiện tại của bạn. Vui lòng chọn giờ khác.";
-                case TRIAL -> "Giờ " + when + " gia sư đã có buổi học thử. Vui lòng chọn giờ khác.";
             };
         }
 
         String tutorText(SlotRange r) {
             String when = r.label();
             return switch (this) {
-                case LOCKED -> "Ca " + when + " bạn đã nhận cho học viên khác";
+                case LOCKED -> "Ca " + when + " trùng ca bạn đã nhận cho học viên khác";
                 case TUTOR_CLASS -> "Ca " + when + " trùng lịch lớp học của bạn";
                 case LEARNER_CLASS -> "Ca " + when + " trùng lớp học hiện tại của học viên";
-                case TRIAL -> "Ca " + when + " trùng buổi học thử bạn đã nhận";
             };
         }
     }
 
     /**
      * Loại trùng của ca hằng tuần {@code r} với lịch đã chấp nhận, hoặc null nếu còn trống.
-     * includeTrials: tính cả buổi học thử đã nhận (buổi lẻ) — khi học viên chỉ GỬI yêu cầu thì không tính,
-     * vì đó là một buổi lẻ, ca hằng tuần vẫn có thể học các tuần khác.
+     * Buổi học thử (buổi lẻ) không tính ở đây: chỉ đụng một tuần, lớp bắt đầu sau buổi đó là được (xem trialClashNote).
      */
-    private SlotConflict slotConflict(UUID tutorId, UUID learnerId, UUID excludeRequestId, SlotRange r, LocalDate startDate,
-                                      boolean includeTrials) {
+    private SlotConflict slotConflict(UUID tutorId, UUID learnerId, UUID excludeRequestId, SlotRange r, LocalDate startDate) {
         if (slotRepository.existsLockedSlotOverlap(tutorId, excludeRequestId, r.dayOfWeek(), r.start(), r.end())) {
             return SlotConflict.LOCKED;
         }
@@ -603,26 +667,52 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
         if (clash.isPresent()) {
             return "TUTOR".equals(clash.get()) ? SlotConflict.TUTOR_CLASS : SlotConflict.LEARNER_CLASS;
         }
-        // Ca lặp lại hằng tuần: mọi buổi học thử cùng thứ, trùng giờ, từ buổi đầu tiên trở đi đều bị đụng
-        if (includeTrials && trialBookingRepository.existsTrialClashFrom(tutorId, learnerId, first, r.dayOfWeek() - 1, r.start(), r.end())) {
-            return SlotConflict.TRIAL;
-        }
         return null;
     }
 
-    /** Cảnh báo cho gia sư trên yêu cầu đang chờ: ca nào đã bị lịch đã chấp nhận chiếm (null nếu không có). */
-    private String slotWarningForTutor(ConnectionRequest cr) {
-        if (cr.getStatus() != ConnectionRequestStatus.PENDING || cr.getSlots().isEmpty()) return null;
+    /**
+     * Ghi chú khi ca hằng tuần đụng buổi học thử gia sư đã nhận, kể cả với chính học viên này (chỉ cảnh báo, không chặn):
+     * "Ca Thứ hai 13:30–15:30 trùng buổi học thử ngày 01/12/2026, lớp nên bắt đầu sau ngày này". null nếu không đụng.
+     */
+    private String trialClashNote(UUID tutorId, SlotRange r) {
+        // Tính từ hôm nay: buổi học thử hôm nay chưa kết thúc vẫn báo (truy vấn đã bỏ buổi đã kết thúc)
+        String last = trialBookingRepository.findLastTrialClashFrom(tutorId, today(), r.dayOfWeek() - 1, r.start(), r.end());
+        return last == null ? null : "Ca " + r.label() + " trùng buổi học thử bạn đã nhận ngày "
+                + LocalDate.parse(last).format(DMY) + ", lớp nên bắt đầu sau ngày này";
+    }
+
+    /** Ca đã lưu; yêu cầu cũ chưa có giờ kết thúc thì tính 30 phút đầu. */
+    private static SlotRange rangeOf(ConnectionRequestSlot slot) {
+        LocalTime end = slot.getEndTime() != null ? slot.getEndTime() : slot.getStartTime().plusMinutes(30);
+        return new SlotRange(slot.getDayOfWeek(), slot.getStartTime(), end);
+    }
+
+    /**
+     * Cảnh báo cho gia sư trên yêu cầu đang chờ. blocked = có ca trùng lịch đã chấp nhận (đồng ý sẽ bị chặn);
+     * chỉ đụng buổi học thử lẻ thì chỉ là ghi chú, vẫn đồng ý được.
+     */
+    record SlotWarning(String text, boolean blocked) {
+        static final SlotWarning NONE = new SlotWarning(null, false);
+    }
+
+    /** Cảnh báo cho gia sư trên yêu cầu đang chờ: ca nào đã bị lịch đã chấp nhận chiếm / đụng học thử. */
+    private SlotWarning slotWarningForTutor(ConnectionRequest cr) {
+        if (cr.getStatus() != ConnectionRequestStatus.PENDING || cr.getSlots().isEmpty()) return SlotWarning.NONE;
+        UUID tutorId = cr.getTutor().getTutorId();
+        UUID learnerId = cr.getLearner().getLearnerId();
         List<String> issues = new ArrayList<>();
+        List<String> trialNotes = new ArrayList<>();
         for (ConnectionRequestSlot slot : cr.getSlots()) {
-            // Chưa có độ dài ca (gia sư chưa chọn): chỉ xét giờ bắt đầu
-            LocalTime end = slot.getEndTime() != null ? slot.getEndTime() : slot.getStartTime().plusMinutes(30);
-            SlotRange r = new SlotRange(slot.getDayOfWeek(), slot.getStartTime(), end);
-            SlotConflict c = slotConflict(cr.getTutor().getTutorId(), cr.getLearner().getLearnerId(), cr.getRequestId(),
-                    r, today(), true);
+            SlotRange r = rangeOf(slot);
+            SlotConflict c = slotConflict(tutorId, learnerId, cr.getRequestId(), r, today());
             if (c != null) issues.add(c.tutorText(r));
+            String note = trialClashNote(tutorId, r);
+            if (note != null) trialNotes.add(note);
         }
-        return issues.isEmpty() ? null : String.join("; ", issues) + ". Hãy trao đổi giờ khác với học viên hoặc từ chối.";
+        List<String> parts = new ArrayList<>();
+        if (!issues.isEmpty()) parts.add(String.join("; ", issues) + ". Hãy trao đổi giờ khác với học viên hoặc từ chối.");
+        if (!trialNotes.isEmpty()) parts.add(String.join("; ", trialNotes) + ".");
+        return parts.isEmpty() ? SlotWarning.NONE : new SlotWarning(String.join(" ", parts), !issues.isEmpty());
     }
 
     private static LocalDate today() {
@@ -662,13 +752,6 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
         return cr.getSlots().stream()
                 .map(s -> dayName(s.getDayOfWeek()) + " " + s.getStartTime().format(HH_MM)
                         + (s.getEndTime() != null ? "–" + s.getEndTime().format(HH_MM) : ""))
-                .collect(java.util.stream.Collectors.joining(", "));
-    }
-
-    /** Ví dụ: "Thứ hai 19:00, Thứ năm 19:00" (giờ bắt đầu mong muốn của học viên). */
-    private static String startSummary(ConnectionRequest cr) {
-        return cr.getSlots().stream()
-                .map(s -> dayName(s.getDayOfWeek()) + " " + s.getStartTime().format(HH_MM))
                 .collect(java.util.stream.Collectors.joining(", "));
     }
 
@@ -776,11 +859,14 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
         }
     }
 
-    /** Đã kết nối trực tiếp: các buổi học thử còn mở giữa hai người không còn cần thiết → chuyển "Đã hủy". */
+    /**
+     * Đã kết nối trực tiếp: buổi học thử giữa hai người còn CHỜ DUYỆT không còn cần thiết → chuyển "Đã hủy".
+     * Buổi gia sư đã đồng ý (CONFIRMED / RESCHEDULED) là lời hẹn đã chốt nên giữ nguyên.
+     */
     private void cancelOpenTrials(ConnectionRequest accepted, User tutorUser, OffsetDateTime now) {
         List<TrialBooking> open = trialBookingRepository.findByTutorTutorIdAndLearnerLearnerIdAndBookingStatusIn(
                 accepted.getTutor().getTutorId(), accepted.getLearner().getLearnerId(),
-                List.of(TrialBookingStatus.PENDING, TrialBookingStatus.CONFIRMED, TrialBookingStatus.RESCHEDULED));
+                List.of(TrialBookingStatus.PENDING));
         for (TrialBooking trial : open) {
             TrialBookingStatus previous = trial.getBookingStatus();
             trial.setBookingStatus(TrialBookingStatus.CANCELLED);
@@ -871,6 +957,7 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
 
     private ConnectionRequestResponseDTO toDTO(ConnectionRequest cr, User viewer) {
         boolean viewerIsLearner = cr.getLearner().getUser().getUserId().equals(viewer.getUserId());
+        SlotWarning warning = viewerIsLearner ? SlotWarning.NONE : slotWarningForTutor(cr);
         User partner = viewerIsLearner ? cr.getTutor().getUser() : cr.getLearner().getUser();
 
         String statusLabel = switch (cr.getStatus()) {
@@ -936,7 +1023,8 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
                 .statusLabel(statusLabel)
                 .createdAt(cr.getCreatedAt())
                 .respondedAt(cr.getRespondedAt())
-                .slotWarning(viewerIsLearner ? null : slotWarningForTutor(cr))
+                .slotWarning(warning.text())
+                .slotBlocked(warning.blocked())
                 .partnerEmail(contact.email())
                 .partnerPhone(contact.phone())
                 .build();

@@ -27,6 +27,17 @@ public class ConnectionBusyLoader {
 
     private static final UUID NONE = new UUID(0L, 0L);
 
+    /**
+     * SQL (bí danh cr = connection_requests): ca của kết nối đã đồng ý còn giữ chỗ khi cặp gia sư - học viên đang có lớp mở,
+     * hoặc chưa có lớp nào tạo SAU lúc đồng ý. Lớp cũ đã đóng từ trước không nhả kết nối mới
+     * (cùng quy tắc với ConnectionRequestSlotRepository.existsLockedSlotOverlap).
+     */
+    public static final String ACCEPTED_SLOT_HELD =
+            "(EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id "
+            + "         AND x.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM')) "
+            + " OR NOT EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id "
+            + "         AND x.created_at >= COALESCE(cr.responded_at, cr.created_at)))";
+
     private final JdbcTemplate jdbcTemplate;
 
     public BusyIndex load(UUID tutorId, UUID learnerId, UUID excludeRequestId,
@@ -50,9 +61,7 @@ public class ConnectionBusyLoader {
                 + "FROM connection_request_slots sl JOIN connection_requests cr ON cr.request_id = sl.request_id "
                 + "WHERE cr.tutor_id = ? AND cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED' AND cr.request_id <> ? "
                 + "  AND NOT EXISTS (SELECT 1 FROM connection_request_sessions x WHERE x.request_id = cr.request_id) "
-                + "  AND (EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id "
-                + "               AND x.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM')) "
-                + "       OR NOT EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id)) "
+                + "  AND " + ACCEPTED_SLOT_HELD + " "
                 + "UNION ALL "
                 // Buổi học cụ thể của các yêu cầu kết nối khác
                 + "SELECT CASE WHEN cr.status = 'ACCEPTED' THEN 'SA' ELSE 'SP' END, NULL, s.session_date, "
@@ -86,9 +95,7 @@ public class ConnectionBusyLoader {
                 + "FROM connection_request_slots sl JOIN connection_requests cr ON cr.request_id = sl.request_id "
                 + "WHERE cr.learner_id = ? AND cr.tutor_id <> ? AND cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED' "
                 + "  AND NOT EXISTS (SELECT 1 FROM connection_request_sessions x WHERE x.request_id = cr.request_id) "
-                + "  AND (EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id "
-                + "               AND x.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM')) "
-                + "       OR NOT EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id)) "
+                + "  AND " + ACCEPTED_SLOT_HELD + " "
                 + "UNION ALL "
                 // Buổi học thử đã được gia sư khác xác nhận (kể cả gia sư đã dời lịch)
                 + "SELECT 'LT', NULL, CAST(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS date), "

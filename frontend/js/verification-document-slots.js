@@ -217,3 +217,15 @@ export function resumeStep(data, today) {
   if (Object.keys(profileStepErrors(p, today)).length) return 1;
   return missingRequiredSlots((data && data.documents) || []).length ? 2 : 3;
 }
+
+/**
+ * Bước mở khi vào lại trang: ưu tiên bước gia sư đang đứng lúc rời trang (lưu ở trình duyệt), nhưng không vượt
+ * quá bước dữ liệu cho phép (resumeStep). Chưa có bước đã nhớ → dùng resumeStep.
+ * @param {number|null} rememberedStep 1..3 hoặc null
+ * @param {number} allowedStep kết quả resumeStep
+ */
+export function startStep(rememberedStep, allowedStep) {
+  const n = Number(rememberedStep);
+  if (!Number.isInteger(n) || n < 1 || n > 3) return allowedStep;
+  return Math.min(n, allowedStep);
+}

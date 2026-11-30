@@ -156,3 +156,14 @@ test('địa chỉ lưu từ trang Hồ sơ cá nhân ("Tỉnh - Khu vực") đ�
   assert.equal(onlyProvince.province, 'Hà Nội');
   assert.equal(onlyProvince.needsReview, true);
 });
+
+import { startStep } from '../js/verification-document-slots.js';
+
+test('vào lại trang: mở bước đang đứng lúc rời trang, không vượt quá bước dữ liệu cho phép', () => {
+  assert.equal(startStep(1, 3), 1, 'đang ở bước 1 thì vẫn mở bước 1 dù thông tin đã đủ');
+  assert.equal(startStep(2, 3), 2);
+  assert.equal(startStep(3, 2), 2, 'nhớ bước 3 nhưng thiếu giấy tờ thì lùi về bước 2');
+  assert.equal(startStep(null, 2), 2, 'chưa nhớ bước nào thì theo dữ liệu');
+  assert.equal(startStep('x', 3), 3);
+  assert.equal(startStep(5, 3), 3);
+});

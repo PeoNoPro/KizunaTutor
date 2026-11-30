@@ -15,13 +15,13 @@ Các dấu [x] cũ là bằng chứng phạm vi trước, không chứng nhận 
 - [ ] T077 [FR-023–026] Rà schema/consumer cấu hình; thiết kế mapping theo data-model và contracts; xác định vị trí thông tin chung/footer hiện có, dữ liệu liên hệ do nhóm cung cấp. Không chạy migration trên DB chung khi chỉ rà tài liệu.
 - [ ] T078 [FR-023/026] Triển khai API đọc/sửa thông tin nền tảng và API công khai tối thiểu; Admin ACTIVE, kiểm mật khẩu lần đầu/CSRF/version/validation; audit và cấu hình nguyên tử, không dữ liệu giả.
 - [ ] T079 [FR-024/026] Form cấu hình và xác nhận trước/sau/lý do; tích hợp các vị trí thông tin chung thực tế, phân biệt thiếu dữ liệu/lỗi; kiểm desktop/mobile. Phụ thuộc T078.
-- [ ] T080 [FR-025] Rà/hoàn thiện giới hạn đính kèm hỗ trợ 1–10 MB; frontend và backend cùng nguồn; kiểm dưới/đúng/vượt giới hạn và giữ tệp cũ. Không mở ô chỉnh upload chưa có API.
-- [ ] T081 [FR-027] Rà/gỡ nút và API phân công/phân công lại; tự nhận và trả lại đúng quyền/trạng thái/version, giao dịch và event nguyên tử; giữ lịch sử cũ; kiểm hai Admin nhận đồng thời.
+- [X] T080 [Đã có mã 2026-11-22, chưa nghiệm thu: `SystemSettingService` khóa `SUPPORT_ATTACHMENT_MAX_MB`, 1–10 MB, `TicketAttachmentValidator` đọc cùng nguồn, API `/settings/attachment-limit`] [FR-025] Rà/hoàn thiện giới hạn đính kèm hỗ trợ 1–10 MB; frontend và backend cùng nguồn; kiểm dưới/đúng/vượt giới hạn và giữ tệp cũ. Không mở ô chỉnh upload chưa có API.
+- [X] T081 [HẾT HIỆU LỰC 2026-11-16: chức năng sự cố kỹ thuật đã xóa theo yêu cầu thầy, FR-027 không còn đối tượng] [FR-027] Rà/gỡ nút và API phân công/phân công lại; tự nhận và trả lại đúng quyền/trạng thái/version, giao dịch và event nguyên tử; giữ lịch sử cũ; kiểm hai Admin nhận đồng thời.
 - [ ] T082 [FR-028] Rà/hoàn thiện hàng đợi email DB không lưu mật khẩu rõ, retry/trạng thái, căn cứ bổ nhiệm Manager; kiểm chặn API FE-11 trước đổi mật khẩu. API feature khác ghi phụ thuộc FE-01.
 - [ ] T083 [FR-029] Rà báo cáo học thử offline và mua gói, bỏ chỉ số/bộ lọc/biểu đồ hoàn tiền; không sửa gói; kiểm phân biệt rỗng/chưa tích hợp/lỗi và nguồn trạng thái hoàn thành học thử.
 - [ ] T084 [SC-012–014] Sau T078–T083, nghiệm thu bằng đăng nhập thật và dữ liệu kiểm chứng trên môi trường demo được phép; cập nhật validation, không suy kết quả từ mock hay dấu kiểm cũ.
 - [ ] T085 [HOÃN] Banner bảo trì: chờ người dùng tải code mới, rà lại rồi cập nhật hợp đồng/task trước triển khai; không chặn nghiệm thu phạm vi hiện tại.
-- [ ] T086 [PHỤ THUỘC] Kiểm điều kiện bàn giao khi điều chuyển/thăng chức sau khi nhóm có hợp đồng dữ liệu công việc đang giữ; không tự sửa repository feature khác hoặc tuyên bố đã hoàn thành.
+- [X] T086 [THAY THẾ 2026-11-16: Admin đổi vai trò khi sửa nhân viên `PUT /staff/{id}` có `roleId`; không còn luồng bàn giao/đề xuất] [PHỤ THUỘC] Kiểm điều kiện bàn giao khi điều chuyển/thăng chức sau khi nhóm có hợp đồng dữ liệu công việc đang giữ; không tự sửa repository feature khác hoặc tuyên bố đã hoàn thành.
 
 Các task cũ đang mở: T011/T016/T019 thuộc booking cũ cần rà phụ thuộc, không dùng để chặn cấu hình mới; T042/chính sách và T059/AI hoãn; T048 nghiệm thu cũ chưa hoàn tất; T060 phụ thuộc FE-12. Thứ tự mới: T077 → T078 → T079; T080–T083 theo hợp đồng hiện hành → T084. T085/T086 không tự đánh dấu hoàn thành.
 
@@ -246,7 +246,7 @@ Ví dụ là cơ hội chia công việc, không khởi chạy agent trong lư�
 - [x] T056 Danh mục vai trò hiển thị đủ 6, bổ sung cờ staffAssignable; chỉ 4 vai trò nội bộ xuất hiện trong biểu mẫu nhân viên; kiểm API từ chối gán learner/tutor. Maven 6 test và browser với DB QA thật đạt; API cục bộ 8085 trả 6 vai trò/4 có thể gán.
 - [x] T057 Hợp đồng báo cáo dùng cohort ngày tạo/trạng thái hiện tại, không snapshot cuối kỳ lịch sử; tỷ lệ null khi mẫu số0. Nguồn qua public service FE-04/05; kiểm bằng DB test có trạng thái và mốc ngày cụ thể.
 - [x] T058 Triển khai API/UI báo cáo tổng hợp Admin/Manager, kiểm số liệu và quyền; Manager không đọc staff/cấu hình. Browser với hai tài khoản thật trên DB QA riêng đạt.
-- [ ] T059 Để sau theo yêu cầu trực tiếp của người dùng: cấu hình tích hợp/giới hạn AI. Chưa thêm endpoint/schema/giá trị quota; cần chốt với FE-08 trước khi tiếp tục.
+- [X] T059 [Đã làm ngoài kế hoạch: cấu hình AI `/settings/ai` (FR-032), chưa nghiệm thu] Để sau theo yêu cầu trực tiếp của người dùng: cấu hình tích hợp/giới hạn AI. Chưa thêm endpoint/schema/giá trị quota; cần chốt với FE-08 trước khi tiếp tục.
 - [ ] T060 Tích hợp lối tắt thông báo với FE-12 khi có hợp đồng; xác nhận riêng yêu cầu xuất tệp trước khi triển khai.
 - [x] T061 Mở Hồ sơ cá nhân từ sidebar/tên header; chỉ đọc hồ sơ của tài khoản nội bộ đang dùng. Kiểm quyền và thử tham số userId không xem được người khác; kiểm Admin/Manager và desktop/mobile.
 
@@ -282,3 +282,23 @@ Danh sách bao phủ công việc không chứng minh đã thực hiện. T001 g
 
 - Bỏ luồng Manager đề xuất đổi vai trò/thăng chức: xóa `StaffRoleChange*`, trang `manager-staff-roles`, `admin-roles`, test liên quan, thẻ KPI trên dashboard Manager. Thay T067 và T086 bằng: Admin đổi vai trò khi sửa thông tin nhân viên (`PUT /staff/{id}` có `roleId`). Chưa chạy test cần DB cho phần này.
 - Xóa chức năng sự cố kỹ thuật theo yêu cầu của thầy: backend (`TechnicalIncident*`, `OperationsIncidentReportService`, các API `/incidents`, `/reported-incidents`, `/reports/incidents`), trang `operations-incidents`, `operations-incident`, `operations-reports`, thẻ và biểu đồ sự cố ở tổng quan Admin, Manager và thống kê, nút báo sự cố của Manager ở yêu cầu hỗ trợ. Giữ `ReportPeriods` (khoảng ngày dùng chung). Các task T021, T025–T032, T036 về sự cố không còn hiệu lực. Chưa chạy test cần DB.
+
+## Đối chiếu hiện trạng mã (2026-11-22)
+
+`[X]` có chú thích = mã đã có hoặc task hết hiệu lực/được thay thế, **chưa** nghiệm thu. Chạy được 25 unit test không cần DB (xem `validation.md`).
+
+| Task | Hiện trạng |
+| --- | --- |
+| T077–T079 (thông tin nền tảng FR-023/024: tên, email, số điện thoại hỗ trợ; footer/liên hệ) | **Chưa có mã**: không có endpoint hay màn hình cho tên/email/số điện thoại nền tảng; không có trang liên hệ/footer lấy từ cấu hình. `SystemSettingController` chỉ có kho đám mây, giới hạn đính kèm, email gửi thư, AI. |
+| T080 | Đã có mã (xem trên). |
+| T081 | Hết hiệu lực (sự cố đã xóa). |
+| T082 (FR-028 email tạo tài khoản) | **Phần lớn có mã**: bảng `staff_credential_emails`, `StaffCredentialService` (hàng đợi, trạng thái SENT/FAILED, `resumePending`, gửi lại `/staff/{id}/resend-credentials`), `OperationsActorResolver` trả 403 khi chưa đổi mật khẩu lần đầu. Chưa xác minh "căn cứ bổ nhiệm Manager". |
+| T083 (FR-029 báo cáo học thử offline/mua gói, bỏ hoàn tiền) | **Chưa xác minh**: có `BusinessReportService` (doanh thu, gia sư) và `ManagementReportService`; chưa tìm thấy báo cáo học thử offline riêng. Không thấy chỉ số hoàn tiền. |
+| T084 | Chưa chạy (nghiệm thu thật). |
+| T085 | Vẫn hoãn. |
+| T086 | Được thay thế (xem trên). |
+| T011/T016/T019 (booking dùng chính sách cấu hình) | **Vẫn mở**: `TrialBookingServiceImpl` nay có ~1.200 dòng (không còn stub) nhưng chưa gọi `BookingPolicySnapshotProvider`/chính sách FE-11. |
+| T042, T048 | Vẫn mở (không có tài liệu chính sách đã duyệt; chưa nghiệm thu tổng). |
+| T060 (lối tắt thông báo FE-12) | Một phần: `ManagedUserService` gửi thông báo "tài khoản đã mở lại" qua FE-12. |
+
+**Phạm vi đã đổi sau các lần chốt**: bỏ sự cố kỹ thuật và luồng Manager đề xuất đổi vai trò (2026-11-16); thêm FR-030–034 (quản lý người dùng, AI, email gửi thư, lưu trữ đám mây; 2026-11-19). Các task T021, T025–T032, T036 (sự cố) không còn hiệu lực.

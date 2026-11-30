@@ -12,7 +12,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="/components/tutor-layout/tailwind-theme.js"></script>
   <link rel="stylesheet" href="/styles/tutor-theme.css">
-  <link rel="stylesheet" href="/styles/practice.css?v=20261117">
+  <link rel="stylesheet" href="/styles/practice.css?v=20261125">
   <style>
     .ap-table{width:100%;border-collapse:collapse}
     .ap-table th{font-size:12px;font-weight:700;color:#6b7580;text-align:left;padding:10px 12px;border-bottom:1px solid #e5e1d8;background:#faf8f2}
@@ -40,7 +40,7 @@
             <p class="text-body-md text-on-surface-variant">Nhập đề JLPT từ tệp Excel, tải file nghe, kiểm tra lại rồi đăng để học viên luyện đề.</p>
           </div>
           <div class="flex flex-wrap gap-2">
-            <button id="downloadTemplate" type="button" class="pr-btn"><span class="material-symbols-outlined">download</span>Tải tệp mẫu</button>
+            <button id="downloadTemplate" type="button" class="pr-btn"><span class="material-symbols-outlined">download</span>Mẫu tạo đề</button>
             <button id="openCreate" type="button" class="pr-btn pr-btn-primary"><span class="material-symbols-outlined">add</span>Tạo đề từ Excel</button>
           </div>
         </div>
@@ -65,9 +65,9 @@
   <dialog id="createDialog" class="pr-dialog" aria-labelledby="createTitle">
     <form id="createForm" class="pr-dialog-body">
       <div class="pr-dialog-head"><h2 id="createTitle">Tạo đề từ Excel</h2><button type="button" class="pr-btn" data-close>Đóng</button></div>
-      <p class="text-[14px] text-on-surface-variant">Dùng đúng tệp mẫu (.xlsx, tối đa 5 MB). Nếu câu hỏi có ảnh, chọn kèm các ảnh có tên đúng như trong tệp. File nghe tải lên sau, ở trang chi tiết đề.</p>
-      <label class="pr-field">Tệp Excel đề<input name="file" type="file" accept=".xlsx" required></label>
-      <label class="pr-field">Ảnh dùng trong đề (không bắt buộc)<input name="images" type="file" accept="image/png,image/jpeg,image/webp" multiple></label>
+      <p class="text-[14px] text-on-surface-variant">Dùng đúng mẫu tạo đề (.xlsx, tối đa 25 MB). Nếu câu hỏi có ảnh, dán thẳng ảnh vào ô ở cột "Ảnh câu" hoặc "Ảnh nhóm" trong tệp (hoặc ghi link https://…). File nghe tải lên sau, ở trang chi tiết đề.</p>
+      <label class="pr-field"><span>Tệp Excel đề <b class="pr-req">*</b></span><input name="file" type="file" accept=".xlsx" required></label>
+      <p class="text-[13px] text-on-surface-variant">Khi bấm "Kiểm tra và tạo đề", hệ thống đọc toàn bộ tệp. Còn lỗi thì chưa tạo đề và liệt kê lỗi theo từng dòng để bạn sửa.</p>
       <div id="createNotice" class="pr-notice" role="alert" hidden></div>
       <div class="flex justify-end gap-2"><button type="button" class="pr-btn" data-close>Hủy</button><button id="createSubmit" type="submit" class="pr-btn pr-btn-primary">Kiểm tra và tạo đề</button></div>
     </form>

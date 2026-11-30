@@ -111,12 +111,6 @@
                     </div>
                   </div>
                 </div>
-                <div data-form-message class="hidden rounded-lg px-4 py-3 text-sm"></div>
-                <div class="flex justify-end">
-                  <button type="submit" data-save class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#006194] text-white text-sm font-semibold hover:bg-[#004b73] disabled:opacity-50 disabled:cursor-not-allowed" disabled>
-                    <span class="material-symbols-outlined text-[18px]">save</span><span data-save-label>Lưu thay đổi</span>
-                  </button>
-                </div>
               </div>
             </form>
 
@@ -130,26 +124,24 @@
                 <p class="text-xs text-[#68737D] mt-1 leading-relaxed">Giúp tìm gia sư gần bạn khi học trực tiếp. Địa chỉ chi tiết chỉ bạn xem được.</p>
               </div>
               <div class="space-y-4 min-w-0">
-                <div class="grid grid-cols-1 sm:grid-cols-[minmax(0,2fr),minmax(0,3fr)] gap-4">
+                <!-- Ô chọn có ô tìm kiếm (js/searchable-select.js); danh mục 34 tỉnh / phường xã sau 01/07/2025 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label for="province" class="block text-sm text-[#0F2545] mb-1.5">Tỉnh / Thành phố</label>
-                    <input id="province" type="text" maxlength="100" list="provinceOptions" placeholder="Ví dụ: Hà Nội" autocomplete="address-level1"
-                           class="w-full rounded-lg border border-[#D9DEE5] px-3 py-2.5 text-sm focus:outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15">
-                    <datalist id="provinceOptions"></datalist>
+                    <div id="provinceSelect"></div>
                     <p data-error-for="province" class="hidden mt-1 text-xs text-[#BA1A1A]"></p>
                   </div>
                   <div>
-                    <label for="address" class="block text-sm text-[#0F2545] mb-1.5">Địa chỉ chi tiết</label>
-                    <input id="address" type="text" maxlength="255" placeholder="Số nhà, đường, phường/xã, quận/huyện" autocomplete="street-address"
-                           class="w-full rounded-lg border border-[#D9DEE5] px-3 py-2.5 text-sm focus:outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15">
-                    <p data-error-for="address" class="hidden mt-1 text-xs text-[#BA1A1A]"></p>
+                    <label for="ward" class="block text-sm text-[#0F2545] mb-1.5">Phường / Xã</label>
+                    <div id="wardSelect"></div>
+                    <p data-error-for="ward" class="hidden mt-1 text-xs text-[#BA1A1A]"></p>
                   </div>
                 </div>
-                <div data-form-message class="hidden rounded-lg px-4 py-3 text-sm"></div>
-                <div class="flex justify-end">
-                  <button type="submit" data-save class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#006194] text-white text-sm font-semibold hover:bg-[#004b73] disabled:opacity-50 disabled:cursor-not-allowed" disabled>
-                    <span class="material-symbols-outlined text-[18px]">save</span><span data-save-label>Lưu thay đổi</span>
-                  </button>
+                <div>
+                  <label for="address" class="block text-sm text-[#0F2545] mb-1.5">Địa chỉ chi tiết</label>
+                  <input id="address" type="text" maxlength="255" placeholder="Số nhà, tên đường" autocomplete="street-address"
+                         class="w-full rounded-lg border border-[#D9DEE5] px-3 py-2.5 text-sm focus:outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15">
+                  <p data-error-for="address" class="hidden mt-1 text-xs text-[#BA1A1A]"></p>
                 </div>
               </div>
             </form>
@@ -195,14 +187,18 @@
                             class="w-full rounded-lg border border-[#D9DEE5] px-3 py-2.5 text-sm focus:outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15"></textarea>
                   <p data-error-for="learningGoals" class="hidden mt-1 text-xs text-[#BA1A1A]"></p>
                 </div>
-                <div data-form-message class="hidden rounded-lg px-4 py-3 text-sm"></div>
-                <div class="flex justify-end">
-                  <button type="submit" data-save class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#006194] text-white text-sm font-semibold hover:bg-[#004b73] disabled:opacity-50 disabled:cursor-not-allowed" disabled>
-                    <span class="material-symbols-outlined text-[18px]">save</span><span data-save-label>Lưu thay đổi</span>
-                  </button>
-                </div>
               </div>
             </form>
+
+            <!-- Một nút lưu chung cho 3 khối trên (thông tin cá nhân, địa chỉ, trình độ & mục tiêu) -->
+            <div id="profileSaveBar" class="p-6 space-y-3">
+              <div data-form-message class="hidden rounded-lg px-4 py-3 text-sm" role="status"></div>
+              <div class="flex justify-end">
+                <button id="btnSaveProfile" type="button" data-save class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-[#006194] text-white text-sm font-semibold hover:bg-[#004b73] disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                  <span class="material-symbols-outlined text-[18px]">save</span><span data-save-label>Lưu thay đổi</span>
+                </button>
+              </div>
+            </div>
 
             <!-- 4. Số điện thoại -->
             <form id="phoneForm" novalidate class="grid grid-cols-1 md:grid-cols-[240px,1fr] gap-4 md:gap-8 p-6">

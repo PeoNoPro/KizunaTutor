@@ -14,10 +14,16 @@ import static org.mockito.Mockito.mock;
 
 @org.springframework.boot.test.context.TestConfiguration @EnableWebMvc @EnableTransactionManagement(proxyTargetClass=true)
 @ComponentScan(basePackages={"com.kizuna.features.admin.service","com.kizuna.features.admin.repository","com.kizuna.features.admin.controller","com.kizuna.features.booking.service"})
-@EnableJpaRepositories(basePackages={"com.kizuna.features.admin.repository"})
+// core.repository: StaffAccountService / PersonalProfileService kiểm tra trùng số điện thoại qua UserRepository (PhoneNumbers)
+@EnableJpaRepositories(basePackages={"com.kizuna.features.admin.repository","com.kizuna.core.repository"})
 @Import({com.kizuna.core.security.SecurityConfig.class,com.kizuna.features.admin.config.OperationsWebConfig.class,com.kizuna.core.exception.GlobalExceptionHandler.class,
     com.kizuna.features.tutor_search.service.impl.ConnectionActivityReportServiceImpl.class,com.kizuna.features.tutor_search.repository.ConnectionActivityReportRepository.class,
-    com.kizuna.features.booking.repository.BookingActivityReportRepository.class})
+    com.kizuna.features.booking.repository.BookingActivityReportRepository.class,
+    // FE-11 chỉ dùng 2 lớp này của gói đặt lịch; quét cả gói sẽ kéo theo toàn bộ nghiệp vụ đặt lịch không liên quan.
+    com.kizuna.features.booking.service.impl.BookingActivityReportServiceImpl.class,com.kizuna.features.booking.service.BookingPolicyEvaluator.class,
+    // Các service FE-11 / đặt lịch gửi thông báo qua FE-12: dùng bộ ghi thông báo thật trên DB test.
+    com.kizuna.features.notification.service.NotificationEvents.class,com.kizuna.features.notification.service.NotificationEvents.Writer.class,
+    com.kizuna.features.notification.repository.NotificationDispatchRepository.class})
 public class OperationsIntegrationConfig {
     @Bean public DataSource dataSource() throws Exception {
         DataSource ds=OperationsTestEnvironment.dataSource();
@@ -31,6 +37,10 @@ public class OperationsIntegrationConfig {
             c.createStatement().execute("CREATE TABLE IF NOT EXISTS system_configurations(config_key varchar(100) PRIMARY KEY,config_value text NOT NULL,data_type varchar(20) NOT NULL,description varchar(255),updated_at timestamptz NOT NULL DEFAULT now())");
             c.createStatement().execute("INSERT INTO system_configurations(config_key,config_value,data_type) VALUES ('TRIAL_DEFAULT_DURATION_MINUTES','45','NUMBER'),('BOOKING_MIN_HOURS_IN_ADVANCE','12','NUMBER') ON CONFLICT DO NOTHING");
             c.createStatement().execute(OperationsTestEnvironment.fe11Schema());
+            c.createStatement().execute(java.nio.file.Files.readString(java.nio.file.Path.of("../database/seeds/fe12_notification.sql")));
+            // Nhật ký vận hành đọc cả lịch sử khóa/mở tài khoản (Quản lý người dùng, FE-11).
+            c.createStatement().execute(java.nio.file.Files.readString(java.nio.file.Path.of("../database/seeds/fe11_manager_user_management.sql")));
+            c.createStatement().execute(java.nio.file.Files.readString(java.nio.file.Path.of("../database/seeds/fe11_fe12_review_fixes.sql")));
         }
         return ds;
     }
@@ -40,13 +50,21 @@ public class OperationsIntegrationConfig {
         f.setJpaVendorAdapter(new HibernateJpaVendorAdapter()); f.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto","none","hibernate.jdbc.time_zone","UTC")); return f;
     }
     @Bean public JpaTransactionManager transactionManager(jakarta.persistence.EntityManagerFactory f) { return new JpaTransactionManager(f); }
-    @Bean("operationsIdentityJdbc") public JdbcTemplate identityJdbc(DataSource ds) { var j=new JdbcTemplate(ds); j.setQueryTimeout(2); return j; }
+    @Bean("operationsIdentityJdbc") @Primary public JdbcTemplate identityJdbc(DataSource ds) { var j=new JdbcTemplate(ds); j.setQueryTimeout(2); return j; }
     /** Không gửi thư thật khi test; test đọc mật khẩu từ thư giả để chứng minh hash khớp. */
     @Bean public org.springframework.mail.javamail.JavaMailSender javaMailSender() {
         var sender=mock(org.springframework.mail.javamail.JavaMailSender.class);
         org.mockito.Mockito.when(sender.createMimeMessage()).thenAnswer(call->new jakarta.mail.internet.MimeMessage((jakarta.mail.Session)null));
         return sender;
     }
+    @Bean("notificationJdbc") public JdbcTemplate notificationJdbc(DataSource ds) { return new JdbcTemplate(ds); }
     @Bean public Clock operationsClock() { return Clock.systemUTC(); }
     @Bean public JwtTokenVerifier jwtTokenVerifier() { return mock(JwtTokenVerifier.class); }
+    // SecurityConfig chung cũng dựng bộ lọc JWT cho các trang ngoài FE-11; khi test chỉ cần đối tượng giả.
+    @Bean public com.kizuna.core.security.JwtAuthenticationFilter jwtAuthenticationFilter() {
+        return new com.kizuna.core.security.JwtAuthenticationFilter(mock(com.kizuna.core.security.JwtTokenProvider.class), mock(com.kizuna.core.repository.UserRepository.class));
+    }
+    @Bean public com.kizuna.core.security.RestAuthErrorHandlers restAuthErrorHandlers() {
+        return new com.kizuna.core.security.RestAuthErrorHandlers(new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules());
+    }
 }

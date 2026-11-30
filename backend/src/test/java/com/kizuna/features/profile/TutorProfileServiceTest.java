@@ -121,7 +121,7 @@ class TutorProfileServiceTest {
         Tutor existing = Tutor.builder().tutorId(UUID.randomUUID()).user(tutorUser).build();
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(tutorUser));
         when(tutorRepository.findByUser_UserId(tutorUser.getUserId())).thenReturn(Optional.of(existing));
-        when(userRepository.exists(any(Specification.class))).thenReturn(false);
+        when(userRepository.existsOtherActiveUserWithPhone(any(), any())).thenReturn(false);
         when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         when(tutorRepository.saveAndFlush(any(Tutor.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -145,7 +145,7 @@ class TutorProfileServiceTest {
     @DisplayName("Từ chối cập nhật nếu số điện thoại trùng với người dùng khác (409)")
     void rejectsDuplicatePhone() {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(tutorUser));
-        when(userRepository.exists(any(Specification.class))).thenReturn(true);
+        when(userRepository.existsOtherActiveUserWithPhone(any(), any())).thenReturn(true);
 
         assertThatThrownBy(() -> service.updateMyProfile(EMAIL, validRequest("0900000001", "Hà Nội", "Ba Đình")))
                 .isInstanceOf(ConflictException.class);

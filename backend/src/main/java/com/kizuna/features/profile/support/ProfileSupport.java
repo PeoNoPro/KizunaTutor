@@ -3,7 +3,7 @@ package com.kizuna.features.profile.support;
 import com.kizuna.core.entity.User;
 import com.kizuna.core.exception.BadRequestException;
 import com.kizuna.core.repository.UserRepository;
-import org.springframework.data.jpa.domain.Specification;
+import com.kizuna.core.util.PhoneNumbers;
 import org.springframework.security.core.Authentication;
 
 import java.time.OffsetDateTime;
@@ -22,8 +22,7 @@ public final class ProfileSupport {
     private static final Pattern DETAILED_STREET_PATTERN =
             Pattern.compile("(?iu)(?:^|[\\s,])(?:\\d+[A-Za-z]?(?:/\\d+)*\\s+\\S+|(?:số\\s*nhà|ngõ|ngách|hẻm|kiệt|căn\\s*hộ|tòa\\s*nhà|đường)\\s+\\S+|số\\s+\\d+|(?<!thành\\s)phố\\s+\\S+)");
 
-    public static final String PHONE_TAKEN_MESSAGE =
-            "Số điện thoại này đã được liên kết với một tài khoản khác trong hệ thống.";
+    public static final String PHONE_TAKEN_MESSAGE = PhoneNumbers.TAKEN_MESSAGE;
     public static final String COARSE_ADDRESS_MESSAGE =
             "Địa chỉ công khai chỉ nên ghi Quận/Huyện hoặc khu vực chung, không ghi số nhà, tên đường hay tọa độ chi tiết.";
 
@@ -48,15 +47,9 @@ public final class ProfileSupport {
         return b != null && b.isAfter(a) ? b : a;
     }
 
+    /** Giữ cho code gọi cũ; quy tắc trùng chung nằm ở PhoneNumbers (so theo số đã chuẩn hóa). */
     public static boolean isPhoneUsedByOther(UserRepository userRepository, String phone, UUID userId) {
-        if (phone == null) {
-            return false;
-        }
-        Specification<User> spec = (root, query, cb) -> cb.and(
-                cb.equal(root.get("phone"), phone),
-                cb.notEqual(root.get("userId"), userId),
-                cb.isNull(root.get("deletedAt")));
-        return userRepository.exists(spec);
+        return PhoneNumbers.isUsedByOther(userRepository, phone, userId);
     }
 
     public static boolean containsDetailedStreetOrGps(String addressDetail) {

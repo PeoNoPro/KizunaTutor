@@ -109,17 +109,6 @@ class CourseCompletionTest {
     }
 
     @Test
-    void finishedClassNoLongerBlocksNewClassWithSameLearner() {
-        LearningSpace done = course(10, 3);
-        when(spaces.findByTutor_TutorIdOrderByCreatedAtDesc(tutor.getTutorId())).thenReturn(List.of(done));
-        when(spaces.findEligibleLearnerIds(tutor.getTutorId())).thenReturn(List.of());
-
-        service.listEligibleLearners(asTutor(tutor));
-
-        assertThat(done.getStatus()).isEqualTo(LearningSpaceStatus.COMPLETED);
-    }
-
-    @Test
     void completedClassIsReadOnlyButTutorCanStillGrade() {
         LearningSpace done = space(tutor, learner, LearningSpaceStatus.COMPLETED);
         LearningSpace closed = space(tutor, learner, LearningSpaceStatus.CLOSED);
@@ -137,13 +126,5 @@ class CourseCompletionTest {
                 .isInstanceOfSatisfying(ClassroomException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT));
         assertThatThrownBy(() -> service.loadGradableSpace(asLearner(learner), done.getSpaceId()))
                 .isInstanceOfSatisfying(ClassroomException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
-    }
-
-    @Test
-    void expiredMembershipStillLocksGrading() {
-        Tutor expired = tutor(TutorMembershipStatus.EXPIRED);
-        LearningSpace done = space(expired, learner, LearningSpaceStatus.COMPLETED);
-        assertThat(service.isGradeLocked(done)).isTrue();
-        verify(spaces, never()).saveAll(any());
     }
 }

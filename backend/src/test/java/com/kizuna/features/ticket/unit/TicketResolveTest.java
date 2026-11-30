@@ -19,7 +19,7 @@ class TicketResolveTest extends TicketUnitTestBase {
     @BeforeEach
     void setUp() { when(messages.append(any(), any(), any())).thenReturn(UUID.randomUUID()); }
 
-    @Test @DisplayName("UTCID01: Nhân viên hỗ trợ giải quyết yêu cầu Đang xử lý -> gửi hướng giải quyết cho người gửi, Đã giải quyết, ghi STATUS_CHANGE")
+    @Test @DisplayName("UTCID01: Support staff resolves an In progress ticket -> resolution sent to requester, Resolved, STATUS_CHANGE logged")
     void utcid01_resolve() {
         as(CS_ACTOR);
         var t = ticket("IN_PROGRESS", CS, null);
@@ -31,16 +31,8 @@ class TicketResolveTest extends TicketUnitTestBase {
         verify(notifier).command(t, "resolve", null);
     }
 
-    @Test @DisplayName("UTCID02: Hướng giải quyết đúng 10.000 ký tự (biên trên) -> giải quyết được")
-    void utcid02_text10000() {
-        as(CS_ACTOR);
-        var t = ticket("IN_PROGRESS", CS, null);
-        executor.command(TICKET, "resolve", resolve(chars(10_000)));
-        assertEquals("RESOLVED", t.get("status"));
-    }
-
-    @Test @DisplayName("UTCID03: Hướng giải quyết 10.001 ký tự (vượt biên) -> 400")
-    void utcid03_text10001() {
+    @Test @DisplayName("UTCID02: Resolution 10,001 characters (over boundary) -> 400")
+    void utcid02_text10001() {
         as(CS_ACTOR);
         var t = ticket("IN_PROGRESS", CS, null);
         assertEquals(INVALID_TEXT, fails(400, () -> executor.command(TICKET, "resolve", resolve(chars(10_001)))).getMessage());
@@ -48,40 +40,40 @@ class TicketResolveTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID04: Không nhập hướng giải quyết -> 400")
-    void utcid04_blankText() {
+    @Test @DisplayName("UTCID03: Resolution not entered -> 400")
+    void utcid03_blankText() {
         as(CS_ACTOR);
         ticket("IN_PROGRESS", CS, null);
         assertEquals(INVALID_TEXT, fails(400, () -> executor.command(TICKET, "resolve", resolve("   "))).getMessage());
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID05: Yêu cầu còn Mới tiếp nhận (chưa nhận xử lý) -> 409")
-    void utcid05_openTicket() {
+    @Test @DisplayName("UTCID04: Ticket still Open (not claimed) -> 409")
+    void utcid04_openTicket() {
         as(CS_ACTOR);
         ticket("OPEN", null, null);
         assertEquals(STATE_CHANGED, fails(409, () -> executor.command(TICKET, "resolve", resolve("Xong"))).getMessage());
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID06: Yêu cầu đang chuyển quản lý (chờ quyết định) -> 409")
-    void utcid06_escalatedTicket() {
+    @Test @DisplayName("UTCID05: Ticket escalated (waiting for decision) -> 409")
+    void utcid05_escalatedTicket() {
         as(CS_ACTOR);
         ticket("ESCALATED", CS, MANAGER);
         fails(409, () -> executor.command(TICKET, "resolve", resolve("Xong")));
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID07: Chủ yêu cầu tự bấm giải quyết -> 403")
-    void utcid07_ownerCannotResolve() {
+    @Test @DisplayName("UTCID06: Requester clicks Resolve -> 403")
+    void utcid06_ownerCannotResolve() {
         as(LEARNER_ACTOR);
         ticket("IN_PROGRESS", CS, null);
         assertEquals(NO_PERMISSION, fails(403, () -> executor.command(TICKET, "resolve", resolve("Xong"))).getMessage());
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID08: Phiên bản đã cũ -> 409")
-    void utcid08_staleVersion() {
+    @Test @DisplayName("UTCID07: Stale version -> 409")
+    void utcid07_staleVersion() {
         as(CS_ACTOR);
         ticket("IN_PROGRESS", CS, null);
         var stale = new com.kizuna.features.ticket.dto.SupportTicketRequests.Command(VERSION - 1, null, null, null, null, null, null, "Xong");

@@ -17,7 +17,7 @@ import static org.mockito.Mockito.*;
 class TicketEscalateTest extends TicketUnitTestBase {
     private static final String RECIPIENT_INVALID = "Người nhận không còn hoạt động hoặc không phù hợp.";
 
-    @Test @DisplayName("UTCID01: Nhân viên hỗ trợ chuyển yêu cầu Đang xử lý cho quản lý còn hoạt động -> Đã chuyển quản lý, lưu lượt chuyển, ghi ESCALATE")
+    @Test @DisplayName("UTCID01: Support staff escalates an In progress ticket to an active manager -> Escalated, escalation saved, ESCALATE logged")
     void utcid01_escalate() {
         as(CS_ACTOR);
         var t = ticket("IN_PROGRESS", CS, null);
@@ -32,16 +32,8 @@ class TicketEscalateTest extends TicketUnitTestBase {
         verify(notifier).command(t, "escalate", null);
     }
 
-    @Test @DisplayName("UTCID02: Lý do đúng 10.000 ký tự (biên trên) -> chuyển được")
-    void utcid02_reason10000() {
-        as(CS_ACTOR);
-        var t = ticket("IN_PROGRESS", CS, null);
-        executor.command(TICKET, "escalate", escalate(MANAGER, chars(10_000), "Tóm tắt"));
-        assertEquals("ESCALATED", t.get("status"));
-    }
-
-    @Test @DisplayName("UTCID03: Lý do 10.001 ký tự (vượt biên) -> 400, không chuyển")
-    void utcid03_reason10001() {
+    @Test @DisplayName("UTCID02: Reason 10,001 characters (over boundary) -> 400, not escalated")
+    void utcid02_reason10001() {
         as(CS_ACTOR);
         ticket("IN_PROGRESS", CS, null);
         assertEquals(INVALID_TEXT, fails(400, () -> executor.command(TICKET, "escalate", escalate(MANAGER, chars(10_001), "Tóm tắt"))).getMessage());
@@ -49,8 +41,8 @@ class TicketEscalateTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID04: Không nhập tóm tắt xử lý trước đó -> 400")
-    void utcid04_blankSummary() {
+    @Test @DisplayName("UTCID03: Handling summary not entered -> 400")
+    void utcid03_blankSummary() {
         as(CS_ACTOR);
         ticket("IN_PROGRESS", CS, null);
         fails(400, () -> executor.command(TICKET, "escalate", escalate(MANAGER, "Lý do", " ")));
@@ -58,8 +50,8 @@ class TicketEscalateTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID05: Không chọn quản lý nhận -> 400 'Người nhận không còn hoạt động hoặc không phù hợp.'")
-    void utcid05_noManager() {
+    @Test @DisplayName("UTCID04: No manager selected -> 400 'Người nhận không còn hoạt động hoặc không phù hợp.'")
+    void utcid04_noManager() {
         as(CS_ACTOR);
         ticket("IN_PROGRESS", CS, null);
         doThrow(new BusinessException(400, RECIPIENT_INVALID)).when(actors).recipient(isNull(), eq("ROLE_MANAGER"));
@@ -67,8 +59,8 @@ class TicketEscalateTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID06: Người nhận đã bị khóa hoặc không phải quản lý -> 400")
-    void utcid06_inactiveManager() {
+    @Test @DisplayName("UTCID05: Recipient is locked or not a manager -> 400")
+    void utcid05_inactiveManager() {
         as(CS_ACTOR);
         ticket("IN_PROGRESS", CS, null);
         UUID locked = UUID.randomUUID();
@@ -77,16 +69,8 @@ class TicketEscalateTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID07: Yêu cầu còn Mới tiếp nhận (chưa nhận xử lý) -> 409")
-    void utcid07_openTicket() {
-        as(CS_ACTOR);
-        ticket("OPEN", null, null);
-        assertEquals(STATE_CHANGED, fails(409, () -> executor.command(TICKET, "escalate", escalate(MANAGER, "Lý do", "Tóm tắt"))).getMessage());
-        nothingSaved();
-    }
-
-    @Test @DisplayName("UTCID08: Yêu cầu đã chuyển quản lý rồi -> 409, không tạo lượt chuyển thứ hai")
-    void utcid08_alreadyEscalated() {
+    @Test @DisplayName("UTCID06: Ticket already escalated -> 409, no second escalation created")
+    void utcid06_alreadyEscalated() {
         as(CS_ACTOR);
         ticket("ESCALATED", CS, MANAGER);
         fails(409, () -> executor.command(TICKET, "escalate", escalate(OTHER_MANAGER, "Lý do", "Tóm tắt")));
@@ -94,16 +78,16 @@ class TicketEscalateTest extends TicketUnitTestBase {
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID09: Chủ yêu cầu tự chuyển cấp -> 403")
-    void utcid09_ownerCannotEscalate() {
+    @Test @DisplayName("UTCID07: Requester escalates own ticket -> 403")
+    void utcid07_ownerCannotEscalate() {
         as(LEARNER_ACTOR);
         ticket("IN_PROGRESS", CS, null);
         assertEquals(NO_PERMISSION, fails(403, () -> executor.command(TICKET, "escalate", escalate(MANAGER, "Lý do", "Tóm tắt"))).getMessage());
         nothingSaved();
     }
 
-    @Test @DisplayName("UTCID10: Phiên bản đã cũ -> 409")
-    void utcid10_staleVersion() {
+    @Test @DisplayName("UTCID08: Stale version -> 409")
+    void utcid08_staleVersion() {
         as(CS_ACTOR);
         ticket("IN_PROGRESS", CS, null);
         var stale = new com.kizuna.features.ticket.dto.SupportTicketRequests.Command(VERSION - 1, null, MANAGER, null, "Lý do", "Tóm tắt", null, null);

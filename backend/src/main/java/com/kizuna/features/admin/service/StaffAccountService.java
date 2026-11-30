@@ -20,6 +20,7 @@ public class StaffAccountService {
     private final com.kizuna.features.admin.repository.StaffCredentialRepository emails;
     private static final Map<String,String> EMAIL_STATES=Map.of("PENDING","Email đang chờ gửi","SENT","Đã gửi email","FAILED","Gửi email thất bại");
     private final Clock operationsClock;
+    private final com.kizuna.core.repository.UserRepository users;
     static final Map<String,String> ROLES=Map.of("ROLE_ADMIN","Quản trị viên hệ thống","ROLE_MANAGER","Quản lý vận hành","ROLE_ACADEMIC_OFFICER","Cán bộ học vụ","ROLE_CS_STAFF","Chăm sóc khách hàng","ROLE_LEARNER","Học viên","ROLE_TUTOR","Gia sư");
     // Admin gán vai trò lúc tạo hoặc đổi khi sửa thông tin, chỉ trong ba vai trò nội bộ này; không cấp quyền Admin.
     private static final Set<String> CREATABLE_ROLES=Set.of("ROLE_MANAGER","ROLE_ACADEMIC_OFFICER","ROLE_CS_STAFF");
@@ -65,20 +66,30 @@ public class StaffAccountService {
         if(staff.lockedStaffEmails(List.of(email)).contains(email))throw new BusinessException(400,LOCKED_EMAIL_MESSAGE);
         throw new BusinessException(400,"Email này đã được sử dụng. Vui lòng chọn email khác.");
     }
+    /** Số điện thoại không được trùng tài khoản khác (quy tắc chung PhoneNumbers); id = tài khoản đang sửa hoặc id mới khi tạo. */
+    void uniquePhone(String phone,UUID id) {
+        if(phoneTaken(phone,id))throw new BusinessException(400,com.kizuna.core.util.PhoneNumbers.TAKEN_MESSAGE);
+    }
+    /** Nhập Excel báo lỗi theo dòng thay vì ném lỗi; id = null khi tài khoản chưa tạo. */
+    boolean phoneTaken(String phone,UUID id) {
+        return com.kizuna.core.util.PhoneNumbers.isUsedByOther(users,phone,id);
+    }
     @Transactional(timeout=5)
     public Map<String,Object> create(Create r) {
-        UUID actor=beginWrite(),id=UUID.randomUUID();String email=r.email().trim().toLowerCase(Locale.ROOT);uniqueEmail(email,id);String createdRole=staff.activeRole(r.roleId());if(!CREATABLE_ROLES.contains(createdRole))throw new BusinessException(400,"Không cấp quyền Quản trị viên khi tạo tài khoản.");
+        UUID actor=beginWrite(),id=UUID.randomUUID();String email=r.email().trim().toLowerCase(Locale.ROOT);uniqueEmail(email,id);uniquePhone(r.phone(),id);String createdRole=staff.activeRole(r.roleId());if(!CREATABLE_ROLES.contains(createdRole))throw new BusinessException(400,"Không cấp quyền Quản trị viên khi tạo tài khoản.");
         boolean manager=createdRole.equals("ROLE_MANAGER");String appointment=r.appointmentReason()==null?"":r.appointmentReason().trim();
         if(manager&&appointment.isEmpty())throw new BusinessException(400,"Vui lòng nhập lý do hoặc căn cứ bổ nhiệm Quản lý.");
         var time=now();
-        staff.create(id,r.fullName().trim(),email,r.phone()==null?null:r.phone().trim(),r.roleId(),StaffCredentialService.UNUSABLE_HASH,time);
-        staff.audit(actor,id,"CREATE",manager?"Tạo tài khoản Quản lý. Căn cứ: "+appointment:"Tạo tài khoản nhân viên",time);credentials.enqueue(id,actor,time);return view(staff.get(id,false),actor);
+        // Mật khẩu tạm ghi cùng lúc với tài khoản; luồng gửi thư không sửa users nữa nên updated_at trả về vẫn đúng.
+        var issued=credentials.prepare();
+        staff.create(id,r.fullName().trim(),email,r.phone()==null?null:r.phone().trim(),r.roleId(),issued.hash(),time);
+        staff.audit(actor,id,"CREATE",manager?"Tạo tài khoản Quản lý. Căn cứ: "+appointment:"Tạo tài khoản nhân viên",time);credentials.enqueue(id,actor,time,issued);return view(staff.get(id,false),actor);
     }
     @Transactional(timeout=5)
     public Map<String,Object> update(UUID id,Update r) {
         UUID actor=beginWrite();var a=checked(id,r.expectedUpdatedAt());String email=r.email().trim().toLowerCase(Locale.ROOT);
         if(actor.equals(id)&&!a.email().equalsIgnoreCase(email))throw new BusinessException(400,"Không đổi email của tài khoản đang sử dụng trong màn hình này.");
-        uniqueEmail(email,id);var time=nextTime(a);
+        uniqueEmail(email,id);uniquePhone(r.phone(),id);var time=nextTime(a);
         boolean roleChanged=r.roleId()!=null&&r.roleId()!=a.roleId();
         if(roleChanged){
             protect(a,actor,true);
@@ -96,8 +107,9 @@ public class StaffAccountService {
         if(actor.equals(id))throw new BusinessException(400,"Không cấp lại mật khẩu cho tài khoản đang sử dụng.");
         if(!a.mustChangePassword())throw new BusinessException(409,"Nhân viên này đã đổi mật khẩu nên không thể cấp lại.");
         if(!a.status().equals("ACTIVE"))throw new BusinessException(409,"Chỉ cấp lại cho tài khoản đang hoạt động.");
-        var time=nextTime(a);staff.resetPassword(id,StaffCredentialService.UNUSABLE_HASH,time);staff.audit(actor,id,"UPDATE","Cấp lại mật khẩu tạm qua email",time);
-        credentials.enqueue(id,actor,time);
+        var time=nextTime(a);var issued=credentials.prepare();
+        staff.resetPassword(id,issued.hash(),time);staff.audit(actor,id,"UPDATE","Cấp lại mật khẩu tạm qua email",time);
+        credentials.enqueue(id,actor,time,issued);
         return view(staff.get(id,false),actor);
     }
     private void protect(Account a,UUID actor,boolean removesAdmin) {

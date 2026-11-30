@@ -1,5 +1,8 @@
 /** Khung quản trị dùng chung cho dashboard và các trang vận hành FE-11. */
 import { fetchAPI } from '../../js/api.js';
+import { startFormRules } from '../../js/form-rules.js';
+/** Trang trong khung quản trị nhưng thuộc phân hệ khác (gói hội viên, thanh toán): không tự thêm dấu sao/kiểm tra. */
+const FORM_RULES_EXCLUDED = ['/pages/manager-membership-plans/', '/pages/manager-tutor-memberships/'];
 // Sidebar quản trị: mỗi nhóm chức năng là một mục thả xuống; mục con giữ đường dẫn riêng để mở trực tiếp.
 // [tên mục, đường dẫn, mô tả ngắn hiện dưới tiêu đề trang, chỉ dành cho Quản lý]
 const ADMIN_NAV = [
@@ -106,6 +109,8 @@ function bindSidebarAccount() {
 }
 export function mountAdminShell() {
   if (!document.body.classList.contains('admin-dashboard') || document.getElementById('adminSidebar')) return;
+  // Ô bắt buộc có dấu * đỏ; bấm gửi thì kiểm tra ô trống, định dạng, khoảng ngày của bộ lọc trước khi gọi máy chủ.
+  if (!FORM_RULES_EXCLUDED.some(path => location.pathname.startsWith(path))) startFormRules();
   const csWorkspace=document.body.dataset.workspace==='cs';
   // Khung thống nhất cho Quản trị viên / Quản lý / CS: bố cục Cổng học vụ, màu Quản trị viên.
   document.body.classList.add('staff-unified');
@@ -252,7 +257,12 @@ export function mountAdminShell() {
     identity.before(avatar);
     // Thẻ tài khoản ở góc dưới trái sidebar
     document.getElementById('sidebarAccountName').textContent = account.displayName;
-    document.getElementById('sidebarAccountRole').textContent = identity.querySelector('small').textContent;
+    // Dòng chữ xám dưới tên hiện email (giống mọi sidebar); /admin/operations/me không trả email nên lấy từ phiên đăng nhập
+    let sidebarEmail = '';
+    try { sidebarEmail = String(JSON.parse(localStorage.getItem('kizuna_user') || 'null')?.email || '').trim(); } catch { /* phiên hỏng: hiện vai trò */ }
+    const sidebarRole = document.getElementById('sidebarAccountRole');
+    sidebarRole.textContent = sidebarEmail || identity.querySelector('small').textContent;
+    if (sidebarEmail) sidebarRole.title = sidebarEmail;
     const sidebarAvatar = avatar.cloneNode(true); sidebarAvatar.id = 'sidebarAccountAvatar';
     document.getElementById('sidebarAccountAvatar').replaceWith(sidebarAvatar);
   }).catch(error => {

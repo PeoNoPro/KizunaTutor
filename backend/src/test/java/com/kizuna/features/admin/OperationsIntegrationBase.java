@@ -22,12 +22,14 @@ abstract class OperationsIntegrationBase {
         mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         jdbc.execute("TRUNCATE policy_document_versions");
         String[] roles={"ROLE_ADMIN","ROLE_LEARNER","ROLE_TUTOR","ROLE_MANAGER","ROLE_CS_STAFF","ROLE_ACADEMIC_OFFICER"};
+        // DB test có thể đã có vai trò đánh số khác (role_name là duy nhất): đổi tạm tên trước rồi mới gán lại theo số thứ tự của test.
+        jdbc.update("UPDATE roles SET role_name='TMP_TEST_ROLE_'||role_id WHERE role_id BETWEEN 1 AND 6");
         for(int i=0;i<roles.length;i++) {
             jdbc.update("INSERT INTO roles(role_id,role_name,is_active) VALUES (?,?,true) ON CONFLICT(role_id) DO UPDATE SET role_name=excluded.role_name,is_active=true",i+1,roles[i]);
             UUID id=i==0?ADMIN:UUID.nameUUIDFromBytes(roles[i].getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            jdbc.update("INSERT INTO users(user_id,role_id,email,full_name,password_hash) VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET role_id=excluded.role_id,account_status='ACTIVE',deleted_at=NULL",id,i+1,roles[i]+"@test.invalid","Người kiểm thử "+i,"not-a-login-password");
+            jdbc.update("INSERT INTO users(user_id,role_id,email,full_name,password_hash) VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET email=excluded.email,must_change_password=false,role_id=excluded.role_id,account_status='ACTIVE',deleted_at=NULL",id,i+1,roles[i]+"@test.invalid","Người kiểm thử "+i,"not-a-login-password");
         }
-        jdbc.update("INSERT INTO users(user_id,role_id,email,full_name,password_hash) VALUES (?,1,'second@test.invalid','Người kiểm thử thứ hai','unused') ON CONFLICT(user_id) DO UPDATE SET role_id=1,account_status='ACTIVE',deleted_at=NULL",ADMIN2);
+        jdbc.update("INSERT INTO users(user_id,role_id,email,full_name,password_hash) VALUES (?,1,'second@test.invalid','Người kiểm thử thứ hai','unused') ON CONFLICT(user_id) DO UPDATE SET email=excluded.email,must_change_password=false,role_id=1,account_status='ACTIVE',deleted_at=NULL",ADMIN2);
     }
     org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.UserRequestPostProcessor admin() {
         return org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("ROLE_ADMIN@test.invalid").authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"));

@@ -71,7 +71,7 @@ function groupedTimesHtml(starts, renderItem) {
       </div>`;
   }).join('');
 }
-const TIME_BTN = 'w-full py-1.5 px-1 rounded-lg text-xs text-center transition-all';
+const TIME_BTN = 'w-full py-1.5 px-1 border-solid rounded-lg text-xs text-center transition-all';
 const TIME_BTN_IDLE = `${TIME_BTN} border border-slate-200 bg-white hover:border-[#006194] hover:bg-sky-50 text-slate-800 font-medium cursor-pointer`;
 const TIME_BTN_ACTIVE = `${TIME_BTN} border-2 border-[#006194] bg-[#006194] text-white font-bold cursor-pointer`;
 
@@ -373,7 +373,7 @@ export function createBookingPickers(tutor, options = {}) {
         : available ? 'border border-slate-200 hover:bg-slate-50 text-slate-800 font-semibold' : 'border border-transparent text-slate-300';
       return `
         <button type="button" data-day="${col.dow}" ${available || count ? '' : 'disabled'}
-          class="relative py-2 rounded-xl text-[11px] sm:text-xs transition-all ${available || count ? 'cursor-pointer' : 'cursor-not-allowed'} ${cls}">
+          class="relative py-2 border-solid rounded-xl text-[11px] sm:text-xs transition-all ${available || count ? 'cursor-pointer' : 'cursor-not-allowed'} ${cls}">
           ${col.shortName === 'Chủ nhật' ? 'CN' : col.shortName.replace('Thứ ', 'T')}
           ${count ? `<span class="absolute -top-1.5 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#006194] text-white text-[10px] leading-4">${count}</span>` : ''}
         </button>`;
@@ -537,7 +537,7 @@ export function createBookingPickers(tutor, options = {}) {
         : count ? 'border border-slate-200 hover:bg-slate-50 text-slate-800 font-semibold' : 'border border-transparent text-slate-300';
       return `
         <button type="button" data-trial-day="${d.date}" ${count ? '' : 'disabled'}
-          class="py-1.5 rounded-xl text-[11px] leading-tight transition-all ${count ? 'cursor-pointer' : 'cursor-not-allowed'} ${cls}">
+          class="py-1.5 border-solid rounded-xl text-[11px] leading-tight transition-all ${count ? 'cursor-pointer' : 'cursor-not-allowed'} ${cls}">
           <span class="block">${short}</span><span class="block text-[10px] font-medium">${fmtDM(d.date)}</span>
         </button>`;
     }).join('');

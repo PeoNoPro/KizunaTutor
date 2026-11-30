@@ -39,6 +39,9 @@ public class NotificationDispatchWorker {
     private final JavaMailSender mail;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    /** Người gửi giống thư OTP; thiếu thì máy chủ thư (Brevo) từ chối vì không có địa chỉ người gửi đã xác minh. */
+    @org.springframework.beans.factory.annotation.Value("${app.mail.sender-email:${spring.mail.username:}}")
+    String senderEmail;
 
     public NotificationDispatchWorker(NotificationDispatchRepository dispatches, JavaMailSender mail, PlatformTransactionManager transactionManager,
                                       @org.springframework.beans.factory.annotation.Qualifier("notificationClock") Clock clock) {
@@ -76,6 +79,7 @@ public class NotificationDispatchWorker {
         if (target.email() == null || target.email().isBlank()) { dispatches.finish(claimed.deliveryId(), "SKIPPED", "NO_EMAIL", null); return; }
         dispatches.touch(claimed.deliveryId());
         var message = new SimpleMailMessage();
+        if (senderEmail != null && !senderEmail.isBlank()) message.setFrom("KizunaTutor <" + senderEmail.strip() + ">");
         message.setTo(target.email());
         message.setSubject("[KizunaTutor] " + target.title().replaceAll("\\p{Cntrl}+", " ").strip());
         message.setText(target.content() + "\n\n—\nBạn nhận thư này vì đã bật nhận thông báo qua email trên KizunaTutor."

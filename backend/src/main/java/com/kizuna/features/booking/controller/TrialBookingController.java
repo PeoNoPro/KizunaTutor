@@ -119,15 +119,15 @@ public class TrialBookingController {
         return ResponseEntity.ok(ApiResponse.ok("Đã xác nhận hoàn thành buổi học thử thành công", response));
     }
 
-    /** Gia sư đồng ý kết nối sau khi học thử xong; buổi học chính thức được xếp ở trang lớp học (FE-06). */
-    @PutMapping("/{bookingId}/agree-connection")
-    @PreAuthorize("hasAuthority('ROLE_TUTOR')")
-    public ResponseEntity<ApiResponse<TrialBookingResponseDTO>> agreeConnectionAfterTrial(
+    /** Học viên không học tiếp sau buổi học thử đã hoàn thành (học tiếp thì gửi yêu cầu kết nối). */
+    @PutMapping("/{bookingId}/decline-continue")
+    @PreAuthorize("hasAuthority('ROLE_LEARNER')")
+    public ResponseEntity<ApiResponse<TrialBookingResponseDTO>> declineContinueAfterTrial(
             @PathVariable UUID bookingId,
             Principal principal) {
         String userEmail = getAuthenticatedEmail(principal);
-        TrialBookingResponseDTO response = trialBookingService.agreeConnectionAfterTrial(userEmail, bookingId);
-        return ResponseEntity.ok(ApiResponse.ok("Đã đồng ý kết nối với học viên. Bạn có thể tạo lớp học chính thức.", response));
+        TrialBookingResponseDTO response = trialBookingService.declineContinueAfterTrial(userEmail, bookingId);
+        return ResponseEntity.ok(ApiResponse.ok("Đã ghi nhận bạn không học tiếp với gia sư này.", response));
     }
 
     private String getAuthenticatedEmail(Principal principal) {

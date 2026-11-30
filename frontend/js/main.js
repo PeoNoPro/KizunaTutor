@@ -461,7 +461,19 @@ export async function loadSharedComponents() {
   const headerPlaceholder = document.getElementById('header-placeholder') || 
                             document.getElementById('header-container') || 
                             document.querySelector('[data-component="header"]');
-  if (headerPlaceholder) {
+  // Header tối giản (chỉ logo, không bấm được) cho các bước trong luồng đặt lịch:
+  // giữ học viên trong luồng, không có menu đưa về trang chủ. Trang tự thoát bằng nút "Quay lại".
+  if (headerPlaceholder?.dataset.headerVariant === 'minimal') {
+    headerPlaceholder.outerHTML = `
+      <header class="fixed top-0 inset-x-0 z-50 bg-white border-b border-[#E5EAF0] shadow-sm">
+        <div class="h-16 w-full px-4 md:px-8 lg:px-12 flex items-center">
+          <div class="flex items-center gap-2.5 select-none">
+            <img alt="" class="h-9 w-9 object-contain rounded-full shadow-sm border border-[#E5EAF0] shrink-0" src="/assets/logos/kizuna-logo.png">
+            <span class="font-bold text-xl tracking-tight text-[#0F2545]">Kizuna<span class="text-[#006194]">Tutor</span></span>
+          </div>
+        </div>
+      </header>`;
+  } else if (headerPlaceholder) {
     try {
       const res = await fetch('/components/header/header.html');
       if (res.ok) {

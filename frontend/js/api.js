@@ -29,10 +29,22 @@ export async function fetchMultipartAPI(path, payload, files = []) {
   return request(path, { method: 'POST', headers: { [csrf.headerName]: csrf.token }, body }, deadline);
 }
 
+/**
+ * FE-12: thông báo gửi kèm token đăng nhập (giống các trang khác) để máy chủ nhận đúng tài khoản đang dùng.
+ * Chỉ dựa vào cookie thì cookie cũ của tài khoản khác (đã bị khóa...) làm trang Thông báo và chuông báo 403, mất khung.
+ */
+const NOTIFICATION_PATH = /^\/v1\/notifications(?:[/?]|$)/;
+function sessionHeaders(path, headers) {
+  if (!NOTIFICATION_PATH.test(path)) return headers;
+  let token = null;
+  try { token = localStorage.getItem('kizuna_token') || localStorage.getItem('token'); } catch (e) { token = null; }
+  return token ? { ...(headers || {}), Authorization: `Bearer ${token}` } : headers;
+}
+
 async function request(path, options, deadline) {
   try {
     const response = await fetch(API_CONFIG.BASE_URL + path, {
-      ...options, credentials: 'include',
+      ...options, headers: sessionHeaders(path, options.headers), credentials: 'include',
       signal: AbortSignal.timeout(Math.max(1, deadline - Date.now()))
     });
     const result = await response.json();
@@ -527,11 +539,11 @@ export const API = {
         throw err;
       }
     },
-    /** Gia sư đồng ý kết nối sau khi buổi học thử đã hoàn thành (sau đó tạo lớp ở trang Lớp học FE-06) */
-    async agreeConnection(bookingId) {
+    /** Học viên không học tiếp sau buổi học thử đã hoàn thành (học tiếp = gửi yêu cầu kết nối ở hồ sơ gia sư) */
+    async declineContinue(bookingId) {
       const token = localStorage.getItem('kizuna_token') || localStorage.getItem('token');
       try {
-        const response = await fetch(`${API_BASE_URL}/v1/trial-bookings/${bookingId}/agree-connection`, {
+        const response = await fetch(`${API_BASE_URL}/v1/trial-bookings/${bookingId}/decline-continue`, {
           method: 'PUT',
           headers: {
             'Accept': 'application/json',
@@ -541,13 +553,13 @@ export const API = {
         });
         const resData = await response.json().catch(() => ({}));
         if (!response.ok) {
-          const err = new Error(resData.message || 'Không thể đồng ý kết nối lúc này. Vui lòng thử lại.');
+          const err = new Error(resData.message || 'Không thể ghi nhận lựa chọn lúc này. Vui lòng thử lại.');
           err.status = response.status;
           throw err;
         }
         return resData.data || resData;
       } catch (err) {
-        console.error(`API.trialBookings.agreeConnection(${bookingId}) error:`, err);
+        console.error(`API.trialBookings.declineContinue(${bookingId}) error:`, err);
         throw err;
       }
     }
@@ -1109,8 +1121,21 @@ API.classrooms = {
    * Gia sư tạo lớp: học viên, tên lớp, lịch hằng tuần, ngày bắt đầu khóa ("yyyy-MM-dd") và tổng số buổi của khóa.
    * Lịch tự sinh cho đủ số buổi rồi dừng.
    */
-  create({ learnerId, title, schedules, startDate, totalSessions }) {
-    return classroomRequest('', { method: 'POST', body: { learnerId, title, schedules, startDate, totalSessions } });
+  create({ learnerId, title, schedules, startDate, totalSessions, learningMode, meetingLink, locationDetails }) {
+    return classroomRequest('', {
+      method: 'POST',
+      body: { learnerId, title, schedules, startDate, totalSessions, learningMode, meetingLink, locationDetails }
+    });
+  },
+
+  /** Học viên đồng ý lớp gia sư vừa tạo (Chờ học viên xác nhận → Đang hoạt động) */
+  confirm(spaceId) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/confirm`, { method: 'PUT' });
+  },
+
+  /** Học viên từ chối lớp gia sư vừa tạo, kèm lý do (bắt buộc) */
+  decline(spaceId, reason) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/decline`, { method: 'PUT', body: { reason } });
   },
 
   /** Gia sư sửa khóa học: tổng số buổi (không nhỏ hơn số buổi đã học), ngày bắt đầu (khi chưa có buổi nào diễn ra) */

@@ -231,3 +231,5 @@ body.notifications-page[data-notification-role=tutor],body.notifications-page[da
 @keyframes nt-dialog-in{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.nt-dialog{animation:none}.nt-related{transition:none}}
 @media(max-width:520px){.nt-hero{padding:22px 18px 18px}.nt-hero h2{font-size:19px;line-height:26px}.nt-dialog .nt-dialog-body{padding:18px 18px 6px}.nt-related{margin:10px 18px 4px}.nt-dialog .nt-dialog-foot{padding:12px 16px}}
+/* Hộp chi tiết không có nút ở chân: mở thông báo là tính đã đọc, đóng bằng nút X. */
+.nt-dialog{padding-bottom:20px}

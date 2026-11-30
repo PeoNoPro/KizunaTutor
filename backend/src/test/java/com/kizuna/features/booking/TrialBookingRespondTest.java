@@ -51,6 +51,9 @@ class TrialBookingRespondTest {
     @Mock
     private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
+    @Mock
+    private com.kizuna.features.booking.repository.ConnectionRequestRepository connectionRequestRepository;
+
     @InjectMocks
     private TrialBookingServiceImpl trialBookingService;
 
@@ -182,26 +185,24 @@ class TrialBookingRespondTest {
         when(trialBookingRepository.save(any(TrialBooking.class))).thenAnswer(inv -> inv.getArgument(0));
 
         trialBookingService.respondTrialBooking("tutor@test.com", bookingId,
-                RespondTrialBookingRequestDTO.builder().action("DECLINE").build());
+                RespondTrialBookingRequestDTO.builder().action("DECLINE").declineReason("Bận lịch").build());
 
         assertEquals(TrialBookingStatus.DECLINED, mockBooking.getBookingStatus());
     }
 
     @Test
-    @DisplayName("Gia sư hết gói hội viên không đồng ý kết nối chính thức sau học thử được")
-    void testAgreeConnectionAfterTrial_BlockedWithoutMembership() {
-        expiredMembership();
+    @DisplayName("Học viên không học tiếp sau buổi học thử đã hoàn thành - yêu cầu của buổi học thử chuyển Đã hủy")
+    void testDeclineContinueAfterTrial_ClosesTrialRequest() {
         mockBooking.setBookingStatus(TrialBookingStatus.COMPLETED);
-        when(userRepository.findByEmail("tutor@test.com")).thenReturn(Optional.of(mockTutorUser));
-        when(tutorRepository.findByUser(mockTutorUser)).thenReturn(Optional.of(mockTutor));
+        User learnerUser = mockBooking.getLearner().getUser();
+        when(userRepository.findByEmail("learner@test.com")).thenReturn(Optional.of(learnerUser));
         when(trialBookingRepository.findLockedById(bookingId)).thenReturn(Optional.of(mockBooking));
 
-        assertThrows(BadRequestException.class,
-                () -> trialBookingService.agreeConnectionAfterTrial("tutor@test.com", bookingId));
+        trialBookingService.declineContinueAfterTrial("learner@test.com", bookingId);
 
-        assertEquals(ConnectionRequestStatus.PENDING, mockRequest.getStatus());
-        assertNotEquals(Boolean.TRUE, mockBooking.getOfficialArrangementAgreed());
-        verify(trialBookingRepository, never()).save(any());
+        assertEquals(ConnectionRequestStatus.CANCELLED, mockRequest.getStatus());
+        assertNotNull(mockRequest.getRespondedAt());
+        assertEquals(TrialBookingStatus.COMPLETED, mockBooking.getBookingStatus());
     }
 
     @Test
@@ -224,55 +225,37 @@ class TrialBookingRespondTest {
         assertEquals("CONFIRMED", response.getBookingStatus());
         assertEquals("Đã xác nhận", response.getStatusLabel());
         assertEquals("https://meet.google.com/abc-xyz-123", response.getMeetingLink());
-        // Chấp nhận lịch học thử chưa phải là kết nối: chỉ ACCEPTED sau khi học thử xong và gia sư đồng ý.
+        // Chấp nhận lịch học thử chưa phải là kết nối: chỉ ACCEPTED khi học viên gửi yêu cầu kết nối và gia sư chấp nhận.
         assertEquals(ConnectionRequestStatus.PENDING, mockRequest.getStatus());
         verify(trialBookingHistoryRepository, times(1)).save(any(TrialBookingHistory.class));
     }
 
     @Test
-    @DisplayName("Đồng ý kết nối sau khi học thử hoàn thành - kết nối ACCEPTED, đánh dấu đã thỏa thuận học chính thức")
-    void testAgreeConnectionAfterTrial_Success() {
-        mockBooking.setBookingStatus(TrialBookingStatus.COMPLETED);
+    @DisplayName("Gia sư từ chối học thử không có lý do - báo lỗi, yêu cầu vẫn Chờ xác nhận")
+    void testRespondTrialBooking_Decline_RequiresReason() {
         when(userRepository.findByEmail("tutor@test.com")).thenReturn(Optional.of(mockTutorUser));
         when(tutorRepository.findByUser(mockTutorUser)).thenReturn(Optional.of(mockTutor));
         when(trialBookingRepository.findLockedById(bookingId)).thenReturn(Optional.of(mockBooking));
-        when(trialBookingRepository.save(any(TrialBooking.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        TrialBookingResponseDTO response = trialBookingService.agreeConnectionAfterTrial("tutor@test.com", bookingId);
-
-        assertEquals(ConnectionRequestStatus.ACCEPTED, mockRequest.getStatus());
-        assertNotNull(mockRequest.getRespondedAt());
-        assertEquals(Boolean.TRUE, mockBooking.getOfficialArrangementAgreed());
-        assertEquals(Boolean.TRUE, response.isOfficialArrangementAgreed());
+        BadRequestException ex = assertThrows(BadRequestException.class, () -> trialBookingService.respondTrialBooking(
+                "tutor@test.com", bookingId, RespondTrialBookingRequestDTO.builder().action("DECLINE").declineReason(" ").build()));
+        assertEquals("Vui lòng nhập lý do từ chối để học viên được biết.", ex.getMessage());
+        assertEquals(TrialBookingStatus.PENDING, mockBooking.getBookingStatus());
+        verify(trialBookingRepository, never()).save(any(TrialBooking.class));
     }
 
     @Test
-    @DisplayName("Đồng ý kết nối thì các buổi học thử khác chưa diễn ra giữa hai người tự chuyển sang Đã hủy")
-    void testAgreeConnectionAfterTrial_CancelsOtherOpenTrials() {
+    @DisplayName("Học viên đã quyết định rồi (yêu cầu không còn chờ) thì gọi lại không đổi gì")
+    void testDeclineContinueAfterTrial_AlreadyDecided() {
         mockBooking.setBookingStatus(TrialBookingStatus.COMPLETED);
-        ConnectionRequest otherRequest = ConnectionRequest.builder()
-                .requestId(UUID.randomUUID()).learner(mockBooking.getLearner()).tutor(mockTutor)
-                .status(ConnectionRequestStatus.PENDING).build();
-        TrialBooking otherTrial = TrialBooking.builder()
-                .bookingId(UUID.randomUUID()).connectionRequest(otherRequest)
-                .learner(mockBooking.getLearner()).tutor(mockTutor)
-                .scheduledStartTime(OffsetDateTime.now().plusDays(1))
-                .scheduledEndTime(OffsetDateTime.now().plusDays(1).plusMinutes(25))
-                .bookingStatus(TrialBookingStatus.CONFIRMED).build();
-
-        when(userRepository.findByEmail("tutor@test.com")).thenReturn(Optional.of(mockTutorUser));
-        when(tutorRepository.findByUser(mockTutorUser)).thenReturn(Optional.of(mockTutor));
+        mockRequest.setStatus(ConnectionRequestStatus.CANCELLED);
+        when(userRepository.findByEmail("learner@test.com")).thenReturn(Optional.of(mockBooking.getLearner().getUser()));
         when(trialBookingRepository.findLockedById(bookingId)).thenReturn(Optional.of(mockBooking));
-        when(trialBookingRepository.save(any(TrialBooking.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(trialBookingRepository.findByTutorTutorIdAndLearnerLearnerIdAndBookingStatusIn(any(), any(), any()))
-                .thenReturn(java.util.List.of(otherTrial));
 
-        trialBookingService.agreeConnectionAfterTrial("tutor@test.com", bookingId);
+        trialBookingService.declineContinueAfterTrial("learner@test.com", bookingId);
 
-        assertEquals(TrialBookingStatus.CANCELLED, otherTrial.getBookingStatus());
-        assertEquals(ConnectionRequestStatus.CANCELLED, otherRequest.getStatus());
-        assertEquals(ConnectionRequestStatus.ACCEPTED, mockRequest.getStatus());
-        verify(trialBookingHistoryRepository, times(1)).save(any(TrialBookingHistory.class));
+        assertEquals(ConnectionRequestStatus.CANCELLED, mockRequest.getStatus());
+        verify(connectionRequestRepository, never()).save(any());
     }
 
     @Test
@@ -311,17 +294,15 @@ class TrialBookingRespondTest {
     }
 
     @Test
-    @DisplayName("Không cho đồng ý kết nối khi buổi học thử chưa hoàn thành")
-    void testAgreeConnectionAfterTrial_NotCompleted() {
+    @DisplayName("Không cho học viên quyết định học tiếp khi buổi học thử chưa hoàn thành")
+    void testDeclineContinueAfterTrial_NotCompleted() {
         mockBooking.setBookingStatus(TrialBookingStatus.CONFIRMED);
-        when(userRepository.findByEmail("tutor@test.com")).thenReturn(Optional.of(mockTutorUser));
-        when(tutorRepository.findByUser(mockTutorUser)).thenReturn(Optional.of(mockTutor));
+        when(userRepository.findByEmail("learner@test.com")).thenReturn(Optional.of(mockBooking.getLearner().getUser()));
         when(trialBookingRepository.findLockedById(bookingId)).thenReturn(Optional.of(mockBooking));
 
         assertThrows(BadRequestException.class,
-                () -> trialBookingService.agreeConnectionAfterTrial("tutor@test.com", bookingId));
+                () -> trialBookingService.declineContinueAfterTrial("learner@test.com", bookingId));
         assertEquals(ConnectionRequestStatus.PENDING, mockRequest.getStatus());
-        verify(trialBookingRepository, never()).save(any(TrialBooking.class));
     }
 
     @Test

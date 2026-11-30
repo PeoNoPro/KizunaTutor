@@ -1,5 +1,9 @@
 # Quickstart Validation: FE-11
 
+> **Rà soát 2026-11-22**: Quy ước nhãn: **[HẾT HIỆU LỰC]** = chức năng đã xóa/bỏ, không dùng làm tiêu chí; **[LỊCH SỬ]** = giữ để truy vết; **[CHƯA CÓ MÃ]** = còn là yêu cầu nhưng chưa triển khai. Thứ tự ưu tiên: bảng "Hiệu lực hiện hành" trong `spec.md` rồi các mục mới nhất. Không chạy DB hoặc migration trong lượt rà này.
+> Trong danh sách nghiệm thu hiện hành: mục 1 (thông tin nền tảng) **chưa có mã nên chưa chạy được**; mục 3 (tự nhận sự cố) **hết hiệu lực**; mục 2, 4, 5 có mã, chưa nghiệm thu thật. Các ca `Commands after implementation`/`Scenario validation` nhắc sự cố, sức khỏe, Manager đổi vai trò là lịch sử.
+
+
 ## Nghiệm thu phạm vi hiện hành — 2026-11-05
 
 Sau khi triển khai T077–T083, dùng đăng nhập thật và dữ liệu thử cách ly trên môi trường được phép. Không tự chạy seed/migration vào DB chung. Theo hợp đồng hiện hành trong contracts/operations.md:

@@ -34,5 +34,9 @@ public record ClassroomSummaryResponse(
         @JsonFormat(pattern = "yyyy-MM-dd") LocalDate courseEndDate,
         String learningMode,
         String meetingLink,
-        String locationDetails) {
+        String locationDetails,
+        /** Lý do lớp đóng khi chưa bắt đầu (học viên từ chối / quá hạn xác nhận). */
+        String statusNote,
+        /** Lớp đang chờ học viên xác nhận: hạn xác nhận (tạo lớp + 24 giờ); null nếu không chờ. */
+        OffsetDateTime confirmDeadline) {
 }

@@ -104,7 +104,7 @@ public interface TrialBookingRepository extends JpaRepository<TrialBooking, UUID
                            JOIN class_schedules cs2 ON cs2.schedule_id = ch.schedule_id
                            WHERE cs2.space_id = ls.space_id), CAST(:date AS date))) AS horizon
                 FROM learning_spaces ls
-                WHERE ls.status IN ('ACTIVE', 'PAUSED')
+                WHERE ls.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM')
                   AND (ls.tutor_id = :tutorId OR ls.learner_id = :learnerId)
                   AND :dayOfWeek BETWEEN 1 AND 7
             ),
@@ -200,9 +200,11 @@ public interface TrialBookingRepository extends JpaRepository<TrialBooking, UUID
                 JOIN connection_requests cr ON cr.request_id = sl.request_id
                 WHERE cr.tutor_id = :tutorId AND cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED'
                   AND NOT EXISTS (SELECT 1 FROM connection_request_sessions x WHERE x.request_id = cr.request_id)
-                  AND sl.day_of_week = :pgDow + 1 AND sl.start_time < :endTime AND sl.end_time > :startTime
+                  AND sl.day_of_week = :pgDow + 1 AND sl.start_time < :endTime
+                  -- Ca chưa có giờ kết thúc (độ dài chốt khi tạo lớp FE-06) tính 30 phút đầu
+                  AND COALESCE(sl.end_time, sl.start_time + INTERVAL '30 minutes') > :startTime
                   AND (EXISTS (SELECT 1 FROM learning_spaces ls WHERE ls.tutor_id = cr.tutor_id
-                               AND ls.learner_id = cr.learner_id AND ls.status IN ('ACTIVE', 'PAUSED'))
+                               AND ls.learner_id = cr.learner_id AND ls.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM'))
                        OR NOT EXISTS (SELECT 1 FROM learning_spaces ls WHERE ls.tutor_id = cr.tutor_id
                                       AND ls.learner_id = cr.learner_id))
             )
@@ -253,8 +255,8 @@ public interface TrialBookingRepository extends JpaRepository<TrialBooking, UUID
                                  @Param("endTime") java.time.LocalTime endTime);
 
     /** Cặp học viên - gia sư đang có buổi học thử ở một trong các trạng thái (dùng để chặn gửi trùng). */
-    /** Số yêu cầu học thử của học viên đang ở trạng thái cho trước (với mọi gia sư). */
-    long countByLearnerLearnerIdAndBookingStatus(UUID learnerId, TrialBookingStatus status);
+    /** Số buổi học thử của học viên đang ở một trong các trạng thái cho trước (với mọi gia sư). */
+    long countByLearnerLearnerIdAndBookingStatusIn(UUID learnerId, java.util.Collection<TrialBookingStatus> statuses);
 
     boolean existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(UUID learnerId, UUID tutorId,
                                                                        java.util.Collection<TrialBookingStatus> statuses);
@@ -280,5 +282,15 @@ public interface TrialBookingRepository extends JpaRepository<TrialBooking, UUID
     /** Khóa dòng (tác vụ tự hoàn thành): buổi vừa bị hủy / dời lịch thì không còn khớp và bị bỏ qua. */
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     List<TrialBooking> findByBookingStatusInAndScheduledEndTimeBefore(List<TrialBookingStatus> statuses, OffsetDateTime time);
+
+    /**
+     * Buổi học thử đã xong (status) trước mốc endedBefore mà yêu cầu kết nối của nó vẫn ở crStatus:
+     * học viên chưa quyết định học tiếp trong thời hạn. Trạng thái truyền bằng tham số (tránh Hibernate ép kiểu enum).
+     */
+    @Query("SELECT tb FROM TrialBooking tb JOIN tb.connectionRequest cr " +
+           "WHERE tb.bookingStatus = :status AND tb.scheduledEndTime < :endedBefore AND cr.status = :crStatus")
+    List<TrialBooking> findUndecidedAfterTrial(@Param("status") TrialBookingStatus status,
+                                               @Param("crStatus") com.kizuna.features.booking.entity.ConnectionRequestStatus crStatus,
+                                               @Param("endedBefore") OffsetDateTime endedBefore);
 }
 

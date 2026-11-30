@@ -75,17 +75,19 @@ public class StaffImportService {
     public Map<String,Object> confirm(Confirm r) {
         actors.requireAdmin();
         var rows=r.rows().stream().map(StaffImportService::normalized).toList();
+        // Băm mật khẩu tạm (song song) TRƯỚC khi mở giao dịch: giao dịch chỉ còn ghi dữ liệu nên vẫn ngắn với lô 100 dòng.
+        var issued=credentials.prepare(rows.size());
         var transaction=new TransactionTemplate(transactions);transaction.setTimeout(15);
         return transaction.execute(status->{
             UUID actor=accounts.beginWrite();
             var checked=check(rows);
             if(!checked.isEmpty())throw new BusinessException(409,"Dữ liệu đã thay đổi sau khi xem trước nên chưa tạo tài khoản nào. "+summary(checked)+" Vui lòng kiểm tra lại tệp.");
             var time=accounts.now();var emails=new ArrayList<String>();
-            for(var row:rows){
-                UUID id=UUID.randomUUID();
-                staff.create(id,row.fullName(),row.email(),row.phone(),staff.activeRoleId(ROLES.get(row.role())),StaffCredentialService.UNUSABLE_HASH,time);
+            for(int n=0;n<rows.size();n++){
+                var row=rows.get(n);UUID id=UUID.randomUUID();
+                staff.create(id,row.fullName(),row.email(),row.phone(),staff.activeRoleId(ROLES.get(row.role())),issued.get(n).hash(),time);
                 staff.audit(actor,id,"CREATE","Nhập tài khoản từ tệp Excel",time);
-                credentials.enqueue(id,actor,time);emails.add(row.email());
+                credentials.enqueue(id,actor,time,issued.get(n));emails.add(row.email());
             }
             return Map.of("created",emails.size(),"pendingEmails",emails.size(),"emails",emails);
         });
@@ -99,7 +101,7 @@ public class StaffImportService {
     private Map<Integer,List<Map<String,String>>> check(List<Row> rows) {
         var existing=staff.existingEmails(rows.stream().map(Row::email).filter(Objects::nonNull).filter(email->!email.isEmpty()).distinct().toList());
         var locked=staff.lockedStaffEmails(existing);
-        var seen=new HashMap<String,Integer>();var result=new TreeMap<Integer,List<Map<String,String>>>();
+        var seen=new HashMap<String,Integer>();var seenPhones=new HashMap<String,Integer>();var result=new TreeMap<Integer,List<Map<String,String>>>();
         for(var row:rows){
             var errors=new ArrayList<Map<String,String>>();
             VALIDATOR.validate(row).forEach(violation->errors.add(Map.of("field",violation.getPropertyPath().toString(),"message",violation.getMessage())));
@@ -108,6 +110,13 @@ public class StaffImportService {
                 var first=seen.putIfAbsent(row.email(),row.rowNumber());
                 if(first!=null)errors.add(Map.of("field","email","message","Email trùng với dòng "+first+" trong tệp."));
                 else if(existing.contains(row.email()))errors.add(Map.of("field","email","message",locked.contains(row.email())?StaffAccountService.LOCKED_EMAIL_MESSAGE:"Email này đã được sử dụng."));
+            }
+            // Số điện thoại: không trùng dòng khác trong tệp (so số đã chuẩn hóa) và không thuộc tài khoản khác
+            String phone=com.kizuna.core.util.PhoneNumbers.normalize(row.phone());
+            if(phone!=null){
+                var firstPhone=seenPhones.putIfAbsent(phone,row.rowNumber());
+                if(firstPhone!=null)errors.add(Map.of("field","phone","message","Số điện thoại trùng với dòng "+firstPhone+" trong tệp."));
+                else if(accounts.phoneTaken(row.phone(),null))errors.add(Map.of("field","phone","message",com.kizuna.core.util.PhoneNumbers.TAKEN_MESSAGE));
             }
             if(!errors.isEmpty())result.put(row.rowNumber(),errors);
         }

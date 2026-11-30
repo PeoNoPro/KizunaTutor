@@ -139,7 +139,6 @@ Tất cả các trang **BẮT BUỘC sử dụng Footer 4 cột nền tối** th
   4. **Hỗ trợ & Pháp lý**: 4 link (Điều khoản, Bảo mật, Khiếu nại, Trung tâm trợ giúp) + Khung nổi bật: `Hotline: 0838 445 533 (8:00 – 22:00)`.
 - **Dải bản quyền chân trang**:
   - `© 2024 KizunaTutor. Tất cả quyền được bảo lưu. Giữ trọn tinh thần kết nối Nhật – Việt 『絆』.`
-  - Cụm bên phải: Biểu tượng `lock` *"Bảo mật SSL 256-bit"* và biểu tượng `translate` *"Hỗ trợ Song ngữ Tiếng Việt • 日本語"*.
 
 ---
 

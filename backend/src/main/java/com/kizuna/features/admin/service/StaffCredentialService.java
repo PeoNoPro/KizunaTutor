@@ -18,11 +18,19 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** Mật khẩu tạm chỉ sinh ngay lúc gửi thư, nên hàng đợi trong DB không chứa bí mật và gửi lại luôn dùng mật khẩu mới. */
+/**
+ * Mật khẩu tạm được sinh và băm TRƯỚC khi lưu tài khoản (xem {@link #prepare()}), rồi ghi cùng lúc với tài khoản.
+ * Luồng nền chỉ gửi thư, không ghi lại bảng users, nên updated_at Admin nhận được không bị đổi sau lưng (tránh 409 giả).
+ * Mật khẩu chỉ nằm trong bộ nhớ tới khi gửi xong; hàng đợi trong DB không chứa bí mật.
+ */
 @Slf4j @Service @RequiredArgsConstructor
 public class StaffCredentialService {
-    /** Không phải hash BCrypt nên không mật khẩu nào khớp cho tới khi thư được gửi. */
+    /** Không phải hash BCrypt nên không mật khẩu nào khớp. */
     public static final String UNUSABLE_HASH="!CREDENTIAL-NOT-ISSUED";
+    /** Mật khẩu tạm và hash BCrypt của nó, sinh sẵn trước giao dịch. */
+    public record Issued(String password,String hash) {
+        @Override public String toString() { return "Issued[***]"; }
+    }
     private static final String ALPHABET="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789@#$%*";
     private static final int LENGTH=16;
     private static final SecureRandom RANDOM=new SecureRandom();
@@ -37,15 +45,44 @@ public class StaffCredentialService {
     private final SystemSettingService settings;
     @Value("${app.frontend-url:http://localhost:3000}") private String frontendUrl;
 
+    /** Sinh một mật khẩu tạm và băm (BCrypt khoảng 50 ms). Gọi trước khi ghi tài khoản. */
+    public Issued prepare() {
+        String password=temporaryPassword();
+        return new Issued(password,ENCODER.encode(password));
+    }
+
+    /** Sinh sẵn cho cả lô nhập Excel, băm song song để không kéo dài giao dịch ghi (100 dòng khoảng 1–2 giây). */
+    public List<Issued> prepare(int count) {
+        return java.util.stream.IntStream.range(0,count).parallel().mapToObj(n->prepare()).toList();
+    }
+
     /** Ghi vào hàng đợi cùng giao dịch tạo tài khoản; rollback thì không có thư nào đi. */
-    public void enqueue(UUID user,UUID actor,OffsetDateTime now) {
+    public void enqueue(UUID user,UUID actor,OffsetDateTime now,Issued issued) {
         queue.enqueue(user,actor,now);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override public void afterCommit() {MAIL.execute(()->process(user));}
+            @Override public void afterCommit() {MAIL.execute(()->deliver(user,issued.password()));}
         });
     }
 
-    /** Tiếp tục các thư còn chờ, kể cả khi ứng dụng từng khởi động lại giữa chừng. */
+    /** Gửi mật khẩu đã ghi sẵn cùng tài khoản: chỉ cập nhật hàng đợi, không chạm bảng users. */
+    private void deliver(UUID user,String password) {
+        try {
+            var recipient=new TransactionTemplate(transactions).execute(status->queue.lockPending(user).map(found->{
+                queue.attempt(user,OffsetDateTime.now(operationsClock));
+                return found;
+            }).orElse(null));
+            if(recipient==null)return;
+            boolean sent=send(recipient,password);
+            new TransactionTemplate(transactions).executeWithoutResult(status->queue.finish(user,sent?"SENT":"FAILED",OffsetDateTime.now(operationsClock)));
+        } catch(RuntimeException exception) {
+            log.warn("[STAFF MAIL] Chưa xử lý được hàng đợi: {}",exception.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Tiếp tục các thư còn chờ khi ứng dụng từng khởi động lại giữa chừng: mật khẩu trong bộ nhớ đã mất
+     * nên phải cấp mật khẩu mới (ghi lại users) qua {@link #process(UUID)}.
+     */
     @Scheduled(fixedDelay=60000,initialDelay=30000)
     public void resumePending() {
         try {

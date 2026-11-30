@@ -1,17 +1,22 @@
 # Data Model: FE-11
 
+> **Rà soát 2026-11-22**: Quy ước nhãn: **[HẾT HIỆU LỰC]** = chức năng đã xóa/bỏ, không dùng làm tiêu chí; **[LỊCH SỬ]** = giữ để truy vết; **[CHƯA CÓ MÃ]** = còn là yêu cầu nhưng chưa triển khai. Thứ tự ưu tiên: bảng "Hiệu lực hiện hành" trong `spec.md` rồi các mục mới nhất. Không chạy DB hoặc migration trong lượt rà này.
+> - Các thực thể sự cố (`TechnicalIncident*`) và quan sát sức khỏe (`OperationsComponent`, `HealthObservation`) có mã đã xóa; bảng trong DB có thể còn nhưng không có mã sử dụng. Luồng đề xuất đổi vai trò: bảng `staff_role_change_requests` giữ lại để đọc lịch sử.
+> - Thông tin nền tảng (FR-023) **chưa có mã**. Bảng thật cho cấu hình: `system_configurations` (khóa như `SUPPORT_ATTACHMENT_MAX_MB`), cấu hình email/AI/kho đám mây trong `SystemSettingService`/`CloudStorageSettingService`, `staff_credential_emails` cho hàng đợi email tạo tài khoản.
+
+
 ## Mô hình hiện hành — đồng bộ 2026-11-05
 
 Thiết kế cần đối chiếu schema/code trước migration; không khẳng định các bảng sau đã tồn tại. FR-023–029 trong spec.md ưu tiên hơn mô hình cũ bên dưới. Cấu hình học thử/snapshot và health giữ để truy vết/phụ thuộc, không mở lại trên giao diện.
 
 - **Thông tin nền tảng:** một nhóm cấu hình định danh UUID, tên hiển thị tối đa100, email hỗ trợ tối đa254, số hỗ trợ tối đa20; version tăng khi sửa, updated_at và changed_by. Không seed liên hệ giả; thiếu dữ liệu biểu diễn chưa cấu hình. Nếu schema hiện hữu hỗ trợ nhóm/version thì tái sử dụng, không tạo nguồn thứ hai. Định dạng theo FR-023.
-- **Giới hạn đính kèm hỗ trợ:** số nguyên 1–10 MB, quy đổi maxBytes bằng 1.048.576 byte/MB; version và thời điểm/tác giả. Cùng nguồn cho upload validator và UI. Không tác động tệp cũ. Chưa thêm cấu hình ảnh đại diện/tài liệu hồ sơ.
+- **Giới hạn đính kèm hỗ trợ:** số nguyên 1–10 MB, quy đổi maxBytes bằng 1.000.000 byte/MB; version và thời điểm/tác giả. Cùng nguồn cho upload validator và UI. Không tác động tệp cũ. Chưa thêm cấu hình ảnh đại diện/tài liệu hồ sơ.
 - **Lịch sử cấu hình:** UUID, nhóm, trước/sau chỉ gồm trường được phép, actor FK users, occurred_at, reason 1–2.000 ký tự; append-only, ghi cùng transaction với cấu hình và version; không chứa bí mật.
 - **Sự cố:** bỏ write assignment, giữ event cũ. CLAIM kiểm chưa có assignee; RELEASE xóa assignee, đưa NEW, lưu trước/sau/lý do/tác giả. Chỉ người phụ trách hoặc Admin khi người phụ trách không còn hoạt động; CLOSED không nhận RELEASE. Khóa/version bảo đảm chỉ một người nhận thành công.
 - **Email cấp tài khoản:** hàng đợi DB có ID, user ID, trạng thái chờ/đã gửi/thất bại, số lần thử, thời điểm thử/gửi và lỗi đã lọc; không lưu mật khẩu rõ hoặc payload thư chứa mật khẩu. Sinh mật khẩu lúc gửi theo thiết kế hiện có; phải kiểm retry/crash và đồng bộ hash với thư, không coi SMTP là transaction DB. Tạo Manager lưu căn cứ bổ nhiệm; must_change_password dùng chung với xác thực.
 - **Hoãn:** không thêm mô hình banner bảo trì đến khi có code mới; không thêm bảng quản lý gói hoặc hoàn tiền trong FE-11.
 
-## Mô hình lịch sử trước đồng bộ
+## [LỊCH SỬ] Mô hình lịch sử trước đồng bộ
 
 Ngày 2026-10-30. UUID cho bảng mới, TIMESTAMPTZ/OffsetDateTime cho timestamp; thời gian tính kỳ theo Asia/Ho_Chi_Minh. Mapping explicit snake_case. Dữ liệu cấu hình nguồn không phải bằng chứng DB live.
 
@@ -34,7 +39,7 @@ policy_revision_id FK nullable cho booking legacy; policy_duration_minutes int n
 
 Booking legacy không tự nhận config hiện tại hoặc bị tính lại. Không dựng lịch sử snapshot giả. Consumer thật tạo booking và snapshot trong cùng transaction; nếu workflow chưa có thì chỉ thiết kế/model không đủ đạt FR-004.
 
-## OperationsComponent và HealthObservation
+## [HẾT HIỆU LỰC] OperationsComponent và HealthObservation
 
 Component code allowlist internal, nhãn Việt, observation kind, enabled, verified probe available. Danh mục từ deployment config được quản lý, không cho client nhập URL (tránh probe thành công cụ truy cập tùy ý).
 
@@ -42,7 +47,7 @@ Observation immutable snapshot: componentCode, status HEALTHY/DEGRADED/UNAVAILAB
 
 Collector mỗi 30 giây, timeout probe 2 giây/budget 4 giây; không chạy chồng; snapshot thread-safe in-memory, không bắt buộc lưu telemetry DB. Collector vẫn giữ snapshot khi DB lỗi; API chỉ trả dữ liệu sau khi xác minh quyền hiện tại. Nếu identity DB không khả dụng, API trả lỗi hữu hạn và giữ fail-closed. History báo cáo là lịch sử incident, không giả định có chuỗi telemetry dài hạn.
 
-## TechnicalIncident và TechnicalIncidentEvent
+## [HẾT HIỆU LỰC] TechnicalIncident và TechnicalIncidentEvent
 
 Incident: incident_id UUID PK; subject 1..200 ký tự không trắng; description 1..10.000 không trắng; severity LOW/NORMAL/HIGH/CRITICAL; status NEW/IN_PROGRESS/RESOLVED/CLOSED; reporter_id users bắt buộc; assignee_id nullable trước claim; created_at/updated_at; version bigint @Version; recurrence_of UUID self-FK nullable. Thành phần ảnh hưởng một hoặc nhiều từ allowlist qua incident_components; mức độ/thành phần bất biến sau tạo trong scope bản này.
 
@@ -70,7 +75,7 @@ document_version_id UUID PK; document_type (terms, usage policy, other regulatio
 
 Đọc khi PUBLISHED và effective_from <= now và (effective_to null hoặc now < effective_to). Mỗi loại tối đa một bản hiệu lực: import kiểm overlap trong transaction, query fail closed nếu dữ liệu legacy vi phạm. Không editor/publish API. Nếu không có approved corpus: empty, không seed placeholder. Ngày hiển thị múi giờ dự án; text escaped, không HTML thực thi.
 
-## Reporting projection
+## [phần sự cố hết hiệu lực] Reporting projection
 
 - startDate/endDate gồm cả hai ngày, tối đa 366 ngày tính inclusive; endDate <= hôm nay. cutoff = min(đầu ngày kế tiếp endDate, reportNow), đầu kỳ = đầu ngày startDate.
 - Created count: created_at thuộc [start,cutoff). Resolved count: COUNT DISTINCT incident có RESOLVE event trong [start,cutoff).

@@ -129,7 +129,10 @@ export function stateBox(symbol, title, message, retry) {
 
 function showError(target, error, retry) {
   if (error?.status === 401) { location.assign('/login'); return; }
-  target.replaceChildren(stateBox('error', 'Chưa tải được dữ liệu', error?.message || 'Chưa kết nối được hệ thống. Vui lòng thử lại sau.', retry));
+  // Lỗi lập trình (TypeError...) có câu tiếng Anh kỹ thuật: chỉ ghi ra console, không hiện cho người dùng.
+  const technical = error instanceof TypeError || error instanceof ReferenceError || error instanceof SyntaxError;
+  if (technical) console.error(error);
+  target.replaceChildren(stateBox('error', 'Chưa tải được dữ liệu', (!technical && error?.message) || 'Chưa kết nối được hệ thống. Vui lòng thử lại sau.', retry));
 }
 
 /** Trang danh sách: lọc tất cả/chưa đọc và nhóm; mở một thông báo thì hiện hộp chi tiết và tự đánh dấu đã đọc. */
@@ -164,13 +167,8 @@ export async function startNotificationsPage() {
     open.append(typeIcon, body);
     if (!item.isRead) { const dot = element('span', null, 'nt-dot'); dot.setAttribute('aria-hidden', 'true'); open.append(dot); }
     open.onclick = () => openDetail(item.id);
+    // Chỉ còn nút Xóa trên từng dòng; không có nút "đã đọc" vì mở thông báo là tính đã đọc.
     const actions = element('div', null, 'nt-item-actions');
-    if (!item.isRead) {
-      const mark = element('button', null, 'nt-icon-button'); mark.type = 'button'; mark.title = 'Đánh dấu đã đọc';
-      mark.setAttribute('aria-label', 'Đánh dấu đã đọc: ' + item.title); mark.append(icon('done_all'));
-      mark.onclick = () => markRead(item.id, mark);
-      actions.append(mark);
-    }
     const remove = element('button', null, 'nt-icon-button danger'); remove.type = 'button'; remove.title = 'Xóa';
     remove.setAttribute('aria-label', 'Xóa thông báo: ' + item.title); remove.append(icon('delete'));
     remove.onclick = () => removeItem(item.id, remove);
@@ -208,7 +206,7 @@ export async function startNotificationsPage() {
   }
 
   /** Vẽ hộp chi tiết; `loading` = đang lấy nội dung đầy đủ (danh sách chỉ có bản rút gọn). */
-  function renderDetail(id, item, loading) {
+  function renderDetail(item, loading) {
     // Phần đầu tô màu theo nhóm thông báo (Hệ thống, Hỗ trợ, Thanh toán...), giống nhau ở cả 6 vai trò.
     dialog.dataset.type = item.type || 'SYSTEM';
     const hero = element('div', null, 'nt-hero');
@@ -218,7 +216,9 @@ export async function startNotificationsPage() {
     const chip = element('span', null, 'nt-hero-chip'); chip.append(icon(TYPE_ICONS[item.type] || 'notifications'), document.createTextNode(item.typeLabel || 'Thông báo'));
     const title = element('h2', item.title); title.id = 'notificationDetailTitle'; title.tabIndex = -1;
     const meta = element('div', null, 'nt-hero-meta');
-    const time = element('time', `${relativeDate(item.receivedAt)} · ${formatDate(item.receivedAt)}`); time.dateTime = item.receivedAt || '';
+    // Quá 7 ngày thì relativeDate đã là ngày giờ đầy đủ, không ghi lặp hai lần.
+    const relative = relativeDate(item.receivedAt), full = formatDate(item.receivedAt);
+    const time = element('time', relative === full ? full : `${relative} · ${full}`); time.dateTime = item.receivedAt || '';
     meta.append(icon('schedule'), time);
     hero.append(close, typeIcon, chip, title, meta);
 
@@ -234,12 +234,7 @@ export async function startNotificationsPage() {
       parts.push(go);
     }
     const status = element('p', '', 'nt-dialog-status'); status.setAttribute('role', 'status');
-    const foot = element('div', null, 'nt-dialog-foot');
-    const remove = element('button', null, 'nt-button ghost-danger'); remove.type = 'button'; remove.append(icon('delete'), document.createTextNode('Xóa thông báo'));
-    remove.onclick = async () => { if (await removeItem(id, remove)) dialog.close(); };
-    const done = element('button', 'Đã xem', 'nt-button primary'); done.type = 'button'; done.onclick = () => dialog.close();
-    foot.append(remove, done);
-    dialog.replaceChildren(...parts, status, foot);
+    dialog.replaceChildren(...parts, status);
     return {title, body, status};
   }
 
@@ -250,7 +245,7 @@ export async function startNotificationsPage() {
   async function openDetail(id) {
     const cached = state.items.get(id);
     let view = null;
-    if (cached) view = renderDetail(id, cached, true);
+    if (cached) view = renderDetail(cached, true);
     else dialog.replaceChildren(stateBox('hourglass_top', 'Đang tải thông báo…'));
     if (!dialog.open) dialog.showModal();
     view?.title.focus();
@@ -266,7 +261,7 @@ export async function startNotificationsPage() {
     }
     if (!dialog.open) return;
     if (view) { view.body.textContent = item.content; view.body.removeAttribute('aria-busy'); }
-    else { view = renderDetail(id, item, false); view.title.focus(); }
+    else { view = renderDetail(item, false); view.title.focus(); }
     if (!item.isRead) {
       try {
         const result = await notificationApi(`/${id}/read`, {method: 'POST'});
@@ -279,22 +274,15 @@ export async function startNotificationsPage() {
     }
   }
 
-  async function markRead(id, button) {
-    button.disabled = true;
-    try { const result = await notificationApi(`/${id}/read`, {method: 'POST'}); setUnread(result.unreadCount); await loadList(); }
-    catch (error) { button.disabled = false; showToast(error.message, 'error'); }
-  }
-
   async function removeItem(id, button) {
-    if (!confirm('Xóa thông báo này khỏi danh sách của bạn? Không khôi phục được.')) return false;
+    if (!confirm('Xóa thông báo này khỏi danh sách của bạn? Không khôi phục được.')) return;
     button.disabled = true;
     try {
       const result = await notificationApi('/' + id, {method: 'DELETE'});
       setUnread(result.unreadCount);
       showToast('Đã xóa thông báo.', 'success');
       await loadList();
-      return true;
-    } catch (error) { button.disabled = false; showToast(error.message, 'error'); return false; }
+    } catch (error) { button.disabled = false; showToast(error.message, 'error'); }
   }
 
   // Bấm ra ngoài hộp chi tiết thì đóng.

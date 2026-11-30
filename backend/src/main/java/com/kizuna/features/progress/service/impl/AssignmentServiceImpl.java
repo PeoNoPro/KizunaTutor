@@ -235,6 +235,8 @@ public class AssignmentServiceImpl implements AssignmentService {
                                                 List<FileAttachmentResponse> attachments) {
         AssignmentSubmission latest = subs.isEmpty() ? null : subs.get(subs.size() - 1);
         boolean graded = subs.stream().anyMatch(AssignmentSubmission::isFinalized);
+        OffsetDateTime gradedAt = subs.stream().filter(AssignmentSubmission::isFinalized)
+                .map(AssignmentSubmission::getGradedAt).filter(Objects::nonNull).findFirst().orElse(null);
         return AssignmentSummaryResponse.builder()
                 .assignmentId(a.getAssignmentId())
                 .title(a.getTitle())
@@ -256,6 +258,8 @@ public class AssignmentServiceImpl implements AssignmentService {
                         && AssignmentRules.canEditSubmission(a.getDueDate(), now, latest != null, graded, readOnly))
                 .canGrade(actor.isTutor()
                         && AssignmentRules.canGrade(a.getDueDate(), now, latest != null, graded, gradeLocked))
+                .canRegrade(actor.isTutor() && AssignmentRules.canRegrade(gradedAt, now, graded, gradeLocked))
+                .regradeDeadline(actor.isTutor() ? AssignmentRules.regradeDeadline(gradedAt) : null)
                 .canEdit(actor.isTutor() && !readOnly && !graded)
                 .build();
     }

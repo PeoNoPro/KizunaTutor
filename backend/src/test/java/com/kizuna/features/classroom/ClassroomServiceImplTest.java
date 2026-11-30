@@ -330,6 +330,45 @@ class ClassroomServiceImplTest {
     }
 
     @Test
+    void createExplainsWhenLearnerAlreadyHasPendingClass() {
+        allowConnection();
+        when(spaces.existsByTutor_TutorIdAndLearner_LearnerIdAndStatusIn(eq(tutor.getTutorId()), eq(learner.getLearnerId()), any()))
+                .thenReturn(true);
+        assertThatThrownBy(() -> service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp")))
+                .isInstanceOf(ClassroomException.class)
+                .hasMessageContaining("lớp chờ xác nhận");
+        verify(spaces, never()).save(any());
+    }
+
+    @Test
+    void tutorWithdrawsPendingClass() {
+        LearningSpace s = space(tutor, learner, LearningSpaceStatus.PENDING_CONFIRM);
+        when(spaces.findWithParticipantsBySpaceId(s.getSpaceId())).thenReturn(Optional.of(s));
+        when(spaces.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        assertStatus(() -> service.withdraw(asLearner(learner), s.getSpaceId()), HttpStatus.FORBIDDEN);
+        ClassroomSummaryResponse r = service.withdraw(asTutor(tutor), s.getSpaceId());
+        assertThat(r.status()).isEqualTo(LearningSpaceStatus.CLOSED);
+        assertThat(r.statusNote()).contains("Gia sư đã hủy lớp");
+        verify(spaces, atLeastOnce()).lockById(s.getSpaceId());
+        // Lớp đã đóng thì không hủy lại được nữa
+        assertStatus(() -> service.withdraw(asTutor(tutor), s.getSpaceId()), HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void pendingClassHoldsSlotsOnlyWithinConfirmWindow() {
+        OffsetDateTime now = OffsetDateTime.now();
+        LearningSpace pending = space(tutor, learner, LearningSpaceStatus.PENDING_CONFIRM);
+        pending.setCreatedAt(now.minusHours(10));
+        assertThat(ClassScheduleRules.holdsSlots(pending, now)).isTrue();   // còn 14 giờ để xác nhận
+        pending.setCreatedAt(now.minusHours(25));
+        assertThat(ClassScheduleRules.holdsSlots(pending, now)).isFalse();  // quá hạn: không chặn trùng lịch nữa
+        LearningSpace active = space(tutor, learner, LearningSpaceStatus.ACTIVE);
+        active.setCreatedAt(now.minusDays(30));
+        assertThat(ClassScheduleRules.holdsSlots(active, now)).isTrue();
+    }
+
+    @Test
     void onlyLearnerOfPendingClassCanConfirm() {
         LearningSpace s = space(tutor, learner, LearningSpaceStatus.PENDING_CONFIRM);
         when(spaces.findWithParticipantsBySpaceId(s.getSpaceId())).thenReturn(Optional.of(s));

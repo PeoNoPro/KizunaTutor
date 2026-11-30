@@ -48,7 +48,7 @@ public class ClassroomServiceImpl implements ClassroomService {
             LearningSpaceStatus.PENDING_CONFIRM);
     private static final DateTimeFormatter DD_MM_YYYY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     /** Học viên có chừng này giờ (tính từ lúc gia sư tạo lớp) để xác nhận lớp; quá hạn thì lớp đóng. */
-    public static final int CONFIRM_HOURS = ClassScheduleRules.CONFIRM_HOURS;
+    public static final int CONFIRM_HOURS = 24;
     private static final String LEARNER_CLASSES_PATH = "/pages/my-courses/";
 
     private final LearningSpaceRepository spaceRepository;

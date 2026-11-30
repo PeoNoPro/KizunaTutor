@@ -53,6 +53,7 @@ public class TutorVerificationServiceImpl implements TutorVerificationService {
     public static final String MSG_REMOVE_KEEPS_REQUIRED =
             "Hồ sơ cần giữ ít nhất một giấy tờ tùy thân và một chứng chỉ năng lực tiếng Nhật. "
                     + "Hãy tải lên giấy tờ thay thế trước khi gỡ.";
+    public static final String MSG_PHONE_INVALID = "Số điện thoại không hợp lệ (ví dụ 0912345678).";
     private static final int MAX_TITLE_LENGTH = 150;
     private static final int MAX_NOTE_LENGTH = 1000;
 
@@ -67,6 +68,14 @@ public class TutorVerificationServiceImpl implements TutorVerificationService {
     /** FE-12 (thêm 2026-11-13): thông báo tự động trong ứng dụng. Không bắt buộc, nên test dựng service bằng tay vẫn chạy. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.kizuna.features.notification.service.NotificationEvents notificationEvents;
+
+    /** FE-17: chặn số điện thoại đã thuộc tài khoản khác (quy tắc chung PhoneNumbers). Không bắt buộc để test dựng tay vẫn chạy. */
+    private com.kizuna.core.repository.UserRepository userRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setUserRepository(com.kizuna.core.repository.UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
 
 
     @Override
@@ -91,14 +100,24 @@ public class TutorVerificationServiceImpl implements TutorVerificationService {
         if (request.getDateOfBirth() != null && !VerificationViewAssembler.isAdult(request.getDateOfBirth())) {
             throw VerificationException.validation(null, Map.of("dateOfBirth", "Gia sư cần đủ 18 tuổi trở lên."));
         }
+        // FE-17: ngày sinh hợp lý và số năm kinh nghiệm không vượt quá số năm kể từ khi đủ 18 tuổi
+        if (VerificationViewAssembler.isTooOld(request.getDateOfBirth())) {
+            throw VerificationException.validation(null, Map.of("dateOfBirth", VerificationViewAssembler.MSG_TOO_OLD));
+        }
+        requireExperienceFitsAge(request.getDateOfBirth(), request.getExperienceYears());
         String fullName = trimToNull(request.getFullName());
         if (fullName != null) {
             if (fullName.length() < 2) {
                 throw VerificationException.validation(null, Map.of("fullName", "Họ tên cần tối thiểu 2 ký tự."));
             }
+            if (!VerificationViewAssembler.isLettersOnlyName(fullName)) {
+                throw VerificationException.validation(null, Map.of("fullName", VerificationViewAssembler.MSG_NAME_LETTERS));
+            }
             tutor.getUser().setFullName(fullName);
         }
-        tutor.setPhone(trimToNull(request.getPhone()));
+        String phone = trimToNull(request.getPhone());
+        validatePhone(tutor, phone);
+        tutor.setPhone(phone);
         tutor.setDateOfBirth(request.getDateOfBirth());
         tutor.setAddress(trimToNull(request.getAddress()));
         tutor.setBio(trimToNull(request.getBio()));
@@ -117,6 +136,7 @@ public class TutorVerificationServiceImpl implements TutorVerificationService {
         if (bio == null || bio.length() < VerificationViewAssembler.MIN_BIO_LENGTH) {
             throw VerificationException.validation(null, Map.of("bio", "Vui lòng viết phần giới thiệu tối thiểu 20 ký tự."));
         }
+        requireExperienceFitsAge(tutor.getDateOfBirth(), request.getExperienceYears());
         tutor.setBio(bio);
         tutor.setExperienceYears(request.getExperienceYears() != null ? request.getExperienceYears().shortValue() : (short) 0);
         tutorRepository.save(tutor);
@@ -310,6 +330,8 @@ public class TutorVerificationServiceImpl implements TutorVerificationService {
         if (!check.isComplete()) {
             throw VerificationException.incomplete(check.fields(), check.missingDocuments());
         }
+        // FE-17: số có thể đã bị tài khoản khác dùng sau lần lưu trước
+        validatePhone(tutor, tutor.getPhone());
         boolean resubmitted = tutor.getSubmittedAt() != null;
         stateMachine.submit(tutor, resubmitAvailableAt, now);
         tutorRepository.save(tutor);
@@ -327,6 +349,32 @@ public class TutorVerificationServiceImpl implements TutorVerificationService {
                 .map(content -> new DocumentFile(content, storage.contentType(credential.getStorageKey()),
                         VerificationViewAssembler.displayFileName(credential)))
                 .orElseThrow(VerificationException::notFound);
+    }
+
+    /**
+     * FE-17: số điện thoại đúng định dạng (0 hoặc +84, 10–11 số) và chưa thuộc tài khoản khác
+     * hay hồ sơ xác minh của gia sư khác. Số trống để bước nộp hồ sơ báo thiếu.
+     */
+    private void validatePhone(Tutor tutor, String phone) {
+        if (phone == null) return;
+        String compact = phone.replaceAll("[\\s.-]", "");
+        if (!compact.matches("^(\\+84|0)\\d{9,10}$")) {
+            throw VerificationException.validation(null, Map.of("phone", MSG_PHONE_INVALID));
+        }
+        String normalized = com.kizuna.core.util.PhoneNumbers.normalize(phone);
+        UUID ownUserId = tutor.getUser() != null ? tutor.getUser().getUserId() : null;
+        boolean takenByAccount = userRepository != null
+                && com.kizuna.core.util.PhoneNumbers.isUsedByOther(userRepository, phone, ownUserId);
+        if (takenByAccount || tutorRepository.existsOtherTutorWithPhone(normalized, tutor.getTutorId())) {
+            throw VerificationException.validation(null, Map.of("phone", com.kizuna.core.util.PhoneNumbers.TAKEN_MESSAGE));
+        }
+    }
+
+    private static void requireExperienceFitsAge(java.time.LocalDate dateOfBirth, Integer experienceYears) {
+        String error = VerificationViewAssembler.experienceError(dateOfBirth, experienceYears);
+        if (error != null) {
+            throw VerificationException.validation(null, Map.of("experienceYears", error));
+        }
     }
 
     private boolean hasPendingUpdate(Tutor tutor) {

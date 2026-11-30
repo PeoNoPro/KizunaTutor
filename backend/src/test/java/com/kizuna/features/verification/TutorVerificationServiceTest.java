@@ -94,6 +94,103 @@ class TutorVerificationServiceTest {
         VerificationViewAssembler assembler = new VerificationViewAssembler(credentialRepository, historyRepository, storage);
         service = new TutorVerificationServiceImpl(tutorRepository, credentialRepository, storage, stateMachine,
                 assembler, currentUserProvider, historyRepository);
+        userRepository = mock(com.kizuna.core.repository.UserRepository.class);
+        service.setUserRepository(userRepository);
+    }
+
+    private com.kizuna.core.repository.UserRepository userRepository;
+
+    @Test
+    void fe17_phoneOfAnotherAccountIsRejectedAndNotSaved() {
+        when(userRepository.existsOtherActiveUserWithPhone("0905123456", userId)).thenReturn(true);
+        VerificationException ex = assertThrows(VerificationException.class, () -> service.updateProfile(
+                UpdateVerificationProfileRequest.builder().phone("+84 905 123 456").build()));
+        assertEquals(com.kizuna.core.util.PhoneNumbers.TAKEN_MESSAGE, ex.getFields().get("phone"));
+        assertNull(tutor.getPhone());
+    }
+
+    @Test
+    void fe17_phoneInAnotherTutorsVerificationProfileIsRejected() {
+        when(tutorRepository.existsOtherTutorWithPhone("0905123456", tutor.getTutorId())).thenReturn(true);
+        VerificationException ex = assertThrows(VerificationException.class, () -> service.updateProfile(
+                UpdateVerificationProfileRequest.builder().phone("0905123456").build()));
+        assertEquals(com.kizuna.core.util.PhoneNumbers.TAKEN_MESSAGE, ex.getFields().get("phone"));
+        assertNull(tutor.getPhone());
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"12345", "0905abc456", "090512345678", "1905123456"})
+    void fe17_phoneWithWrongFormatIsRejected(String phone) {
+        VerificationException ex = assertThrows(VerificationException.class, () -> service.updateProfile(
+                UpdateVerificationProfileRequest.builder().phone(phone).build()));
+        assertEquals(TutorVerificationServiceImpl.MSG_PHONE_INVALID, ex.getFields().get("phone"));
+        assertNull(tutor.getPhone());
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"Nguyen123", "@@@ ###", "Trần Văn_B"})
+    void fe17_nameWithDigitsOrSymbolsIsRejected(String name) {
+        VerificationException ex = assertThrows(VerificationException.class, () -> service.updateProfile(
+                UpdateVerificationProfileRequest.builder().fullName(name).build()));
+        assertEquals(VerificationViewAssembler.MSG_NAME_LETTERS, ex.getFields().get("fullName"));
+        assertEquals("Nguyễn Gia Sư", tutor.getUser().getFullName());
+    }
+
+    @Test
+    void fe17_vietnameseNameWithAccentsIsAccepted() {
+        service.updateProfile(UpdateVerificationProfileRequest.builder().fullName("Nguyễn  Đức Hân").build());
+        assertEquals("Nguyễn  Đức Hân", tutor.getUser().getFullName());
+    }
+
+    @Test
+    void fe17_birthDateOlderThan80IsRejected() {
+        LocalDate dob = LocalDate.now(VerificationViewAssembler.ZONE).minusYears(81);
+        VerificationException ex = assertThrows(VerificationException.class, () -> service.updateProfile(
+                UpdateVerificationProfileRequest.builder().dateOfBirth(dob).build()));
+        assertEquals(VerificationViewAssembler.MSG_TOO_OLD, ex.getFields().get("dateOfBirth"));
+        assertNull(tutor.getDateOfBirth());
+    }
+
+    @Test
+    void fe17_experienceMustNotExceedYearsSinceEighteen() {
+        LocalDate dob = LocalDate.now(VerificationViewAssembler.ZONE).minusYears(25);
+        VerificationException ex = assertThrows(VerificationException.class, () -> service.updateProfile(
+                UpdateVerificationProfileRequest.builder().dateOfBirth(dob).experienceYears(8).build()));
+        assertEquals(VerificationViewAssembler.experienceTooHighMessage(7), ex.getFields().get("experienceYears"));
+
+        service.updateProfile(UpdateVerificationProfileRequest.builder().dateOfBirth(dob).experienceYears(7).build());
+        assertEquals((short) 7, tutor.getExperienceYears());
+    }
+
+    @Test
+    void fe17_submitReportsExperienceTooHighForSavedBirthDate() {
+        fillCompleteProfile();
+        tutor.setDateOfBirth(LocalDate.now(VerificationViewAssembler.ZONE).minusYears(20));
+        tutor.setExperienceYears((short) 5);
+        addIdentityBothSides();
+        addDocument(CredentialType.JLPT_CERTIFICATE);
+        VerificationException ex = assertThrows(VerificationException.class,
+                () -> service.submit(new SubmitVerificationRequest(true)));
+        assertEquals(VerificationViewAssembler.experienceTooHighMessage(2), ex.getFields().get("experienceYears"));
+    }
+
+    @Test
+    void fe17_ownAccountPhoneIsAccepted() {
+        service.updateProfile(UpdateVerificationProfileRequest.builder().phone("0905 123 456").build());
+        assertEquals("0905 123 456", tutor.getPhone());
+        verify(userRepository).existsOtherActiveUserWithPhone("0905123456", userId);
+    }
+
+    @Test
+    void fe17_submitIsBlockedWhenPhoneWasTakenAfterSaving() {
+        fillCompleteProfile();
+        addIdentityBothSides();
+        addDocument(CredentialType.JLPT_CERTIFICATE);
+        when(tutorRepository.existsOtherTutorWithPhone("0905123456", tutor.getTutorId())).thenReturn(true);
+        VerificationException ex = assertThrows(VerificationException.class,
+                () -> service.submit(new SubmitVerificationRequest(true)));
+        assertEquals(com.kizuna.core.util.PhoneNumbers.TAKEN_MESSAGE, ex.getFields().get("phone"));
+        assertEquals(TutorVerificationStatus.UNVERIFIED, tutor.getVerificationStatus());
     }
 
     private void fillCompleteProfile() {

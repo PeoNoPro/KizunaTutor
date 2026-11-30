@@ -41,6 +41,10 @@ public class VerificationViewAssembler {
     public static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     public static final int MIN_AGE = 18;
     public static final int MIN_BIO_LENGTH = 20;
+    /** FE-17: tuổi tối đa hợp lý theo ngày sinh. */
+    public static final int MAX_AGE = 80;
+    public static final String MSG_NAME_LETTERS = "Họ tên chỉ gồm chữ cái và khoảng trắng.";
+    public static final String MSG_TOO_OLD = "Ngày sinh không hợp lệ. Gia sư tối đa 80 tuổi.";
     /** FE-17: căn cước công dân mặt trước + mặt sau. */
     public static final int MIN_IDENTITY_DOCUMENTS = 2;
 
@@ -148,6 +152,8 @@ public class VerificationViewAssembler {
         String fullName = tutor.getUser() != null ? tutor.getUser().getFullName() : null;
         if (fullName == null || fullName.trim().length() < 2) {
             fields.put("fullName", "Vui lòng nhập họ tên.");
+        } else if (!isLettersOnlyName(fullName)) {
+            fields.put("fullName", MSG_NAME_LETTERS);
         }
         if (isBlank(tutor.getPhone())) {
             fields.put("phone", "Vui lòng nhập số điện thoại.");
@@ -156,6 +162,12 @@ public class VerificationViewAssembler {
             fields.put("dateOfBirth", "Vui lòng nhập ngày sinh.");
         } else if (!isAdult(tutor.getDateOfBirth())) {
             fields.put("dateOfBirth", "Gia sư cần đủ 18 tuổi trở lên.");
+        } else if (isTooOld(tutor.getDateOfBirth())) {
+            fields.put("dateOfBirth", MSG_TOO_OLD);
+        } else {
+            String experience = experienceError(tutor.getDateOfBirth(),
+                    tutor.getExperienceYears() == null ? null : tutor.getExperienceYears().intValue());
+            if (experience != null) fields.put("experienceYears", experience);
         }
         if (isBlank(tutor.getAddress())) {
             fields.put("address", "Vui lòng chọn địa chỉ.");
@@ -189,7 +201,35 @@ public class VerificationViewAssembler {
     }
 
     public static boolean isAdult(LocalDate dateOfBirth) {
-        return Period.between(dateOfBirth, LocalDate.now(ZONE)).getYears() >= MIN_AGE;
+        return ageOf(dateOfBirth) >= MIN_AGE;
+    }
+
+    public static int ageOf(LocalDate dateOfBirth) {
+        return Period.between(dateOfBirth, LocalDate.now(ZONE)).getYears();
+    }
+
+    /** FE-17: họ tên chỉ gồm chữ cái (có dấu) và khoảng trắng — phải khớp căn cước công dân. */
+    public static boolean isLettersOnlyName(String fullName) {
+        return fullName != null && fullName.trim().matches("^[\\p{L}\\p{M}]+(\\s+[\\p{L}\\p{M}]+)*$");
+    }
+
+    /** FE-17: ngày sinh không hợp lý (quá MAX_AGE tuổi). */
+    public static boolean isTooOld(LocalDate dateOfBirth) {
+        return dateOfBirth != null && ageOf(dateOfBirth) > MAX_AGE;
+    }
+
+    /**
+     * FE-17: số năm kinh nghiệm không vượt quá số năm kể từ khi đủ 18 tuổi. Chưa có ngày sinh thì chưa kiểm tra.
+     * @return câu báo lỗi, null nếu hợp lệ
+     */
+    public static String experienceError(LocalDate dateOfBirth, Integer experienceYears) {
+        if (dateOfBirth == null || experienceYears == null) return null;
+        int max = Math.max(0, ageOf(dateOfBirth) - MIN_AGE);
+        return experienceYears > max ? experienceTooHighMessage(max) : null;
+    }
+
+    public static String experienceTooHighMessage(int max) {
+        return "Số năm kinh nghiệm không được vượt quá số năm kể từ khi đủ 18 tuổi (tối đa " + max + " năm).";
     }
 
     public VerificationDocumentResponse document(TutorCredential credential) {

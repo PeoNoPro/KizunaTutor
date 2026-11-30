@@ -49,6 +49,19 @@ public final class AssignmentRules {
         return dueDate == null || dueOver(dueDate, now);
     }
 
+    /** Gia sư được sửa điểm bài đã chấm trong chừng này ngày kể từ lần chấm đầu (kể cả khi khóa đã hoàn thành). */
+    public static final int REGRADE_DAYS = 3;
+
+    /** Hạn sửa điểm: lần chấm đầu + {@value #REGRADE_DAYS} ngày; null nếu chưa chấm. */
+    public static OffsetDateTime regradeDeadline(OffsetDateTime gradedAt) {
+        return gradedAt == null ? null : gradedAt.plusDays(REGRADE_DAYS);
+    }
+
+    /** Sửa điểm: bài đã chấm, còn trong hạn sửa điểm và lớp còn cho chấm (đang học hoặc đã hoàn thành). */
+    public static boolean canRegrade(OffsetDateTime gradedAt, OffsetDateTime now, boolean graded, boolean gradeLocked) {
+        return graded && !gradeLocked && gradedAt != null && regradeDeadline(gradedAt).isAfter(now);
+    }
+
     public static SubmissionState state(OffsetDateTime dueDate, OffsetDateTime now, AssignmentSubmission latest) {
         if (latest == null) {
             return dueOver(dueDate, now) ? SubmissionState.OVERDUE_NOT_SUBMITTED : SubmissionState.NOT_SUBMITTED;

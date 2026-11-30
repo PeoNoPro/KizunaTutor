@@ -107,28 +107,33 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-2.5 mt-2">
-          <button type="submit"
-                  id="btnLoginSubmit"
-                  class="flex-1 py-3 px-4 rounded-xl bg-[#006194] hover:bg-[#004B73] text-white text-sm font-bold shadow-xs transition flex items-center justify-center gap-2 cursor-pointer">
-            <span>Đăng nhập</span>
-            <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
-          </button>
-
-          <!-- Nút Đăng nhập bằng Google (chỉ logo) -->
-          <a href="/oauth2/authorization/google"
-             title="Đăng nhập với Google"
-             aria-label="Đăng nhập với Google"
-             class="shrink-0 w-12 h-[44px] rounded-xl border border-[#ECE8DE] hover:border-[#CBD5E1] bg-[#FAF8F2] hover:bg-[#F2EFE6] transition flex items-center justify-center no-underline group">
-            <svg class="w-5 h-5 transition-transform group-hover:scale-110" viewBox="0 0 24 24">
-              <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
-              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"/>
-              <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/>
-              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
-            </svg>
-          </a>
-        </div>
+        <button type="submit"
+                id="btnLoginSubmit"
+                class="w-full py-3 px-4 rounded-xl bg-[#006194] hover:bg-[#004B73] text-white text-sm font-bold shadow-xs transition flex items-center justify-center gap-2 cursor-pointer mt-2">
+          <span>Đăng nhập</span>
+          <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+        </button>
       </form>
+
+      <!-- Phân cách tiếp tục với Google -->
+      <div class="my-5 flex items-center gap-3">
+        <div class="h-px bg-[#ECE8DE] flex-1"></div>
+        <span class="text-[11px] font-bold uppercase tracking-wider text-[#68737D]">Hoặc đăng nhập bằng</span>
+        <div class="h-px bg-[#ECE8DE] flex-1"></div>
+      </div>
+
+      <!-- Nút Google OAuth2 -->
+      <a id="btnGoogleLogin"
+         href="/oauth2/authorization/google"
+         class="w-full py-2.5 px-4 rounded-xl border border-[#ECE8DE] hover:border-[#CBD5E1] bg-[#FAF8F2] hover:bg-[#F2EFE6] text-[#0F2545] text-sm font-semibold transition flex items-center justify-center gap-3 no-underline group">
+        <svg class="w-4 h-4 transition-transform group-hover:scale-110" viewBox="0 0 24 24">
+          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"/>
+          <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/>
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
+        </svg>
+        <span>Đăng nhập trực tiếp với Google</span>
+      </a>
 
       <!-- Điều hướng sang trang Đăng ký -->
       <p class="text-center mt-6 text-xs text-[#68737D]">
@@ -178,7 +183,8 @@
                  id="firstTimeNewPassword"
                  required
                  minlength="8"
-                 placeholder="Tối thiểu 8 ký tự (chữ hoa, số/ký tự đặc biệt)"
+                 maxlength="72"
+                 placeholder="8–72 ký tự (chữ hoa, thường, số, ký tự đặc biệt)"
                  class="w-full px-3.5 py-2.5 bg-[#FAF8F2] border border-[#ECE8DE] rounded-xl text-sm text-[#0F2545] focus:bg-white focus:outline-none focus:border-[#006194] transition">
         </div>
 
@@ -190,6 +196,7 @@
                  id="firstTimeConfirmPassword"
                  required
                  minlength="8"
+                 maxlength="72"
                  placeholder="Nhập lại mật khẩu mới vừa đặt"
                  class="w-full px-3.5 py-2.5 bg-[#FAF8F2] border border-[#ECE8DE] rounded-xl text-sm text-[#0F2545] focus:bg-white focus:outline-none focus:border-[#006194] transition">
         </div>
@@ -330,8 +337,9 @@
                      id="resetNewPassword"
                      name="newPassword"
                      required
-                     minlength="6"
-                     placeholder="Tối thiểu 6 ký tự"
+                     minlength="8"
+                     maxlength="72"
+                     placeholder="8–72 ký tự (chữ hoa, thường, số, ký tự đặc biệt)"
                      class="w-full pl-3.5 pr-11 py-2.5 bg-white border-2 border-[#0F172A] rounded-lg text-sm font-semibold text-[#0F172A] placeholder-[#0F172A]/40 focus:outline-none shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] transition-all">
               <button type="button"
                       data-toggle-password
@@ -354,7 +362,8 @@
                      id="resetConfirmPassword"
                      name="confirmPassword"
                      required
-                     minlength="6"
+                     minlength="8"
+                     maxlength="72"
                      placeholder="Nhập lại mật khẩu mới"
                      class="w-full pl-3.5 pr-11 py-2.5 bg-white border-2 border-[#0F172A] rounded-lg text-sm font-semibold text-[#0F172A] placeholder-[#0F172A]/40 focus:outline-none shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] transition-all">
               <button type="button"
@@ -385,7 +394,6 @@
   <div id="footer-placeholder"></div>
 
   <script type="module" src="/js/main.js"></script>
-  <script type="module" src="/js/auth-stickers.js"></script>
   <script type="module" src="/pages/login/login.js"></script>
 </body>
 </html>

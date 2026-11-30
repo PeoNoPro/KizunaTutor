@@ -99,8 +99,8 @@ const JLPT_DESCRIPTIONS = {
 // 2. TRẠNG THÁI TOÀN CỤC CỦA TRANG
 // =========================================================================
 let currentFilterMode = 'jlpt'; // 'jlpt' hoặc 'domain'
-let currentLevel = 'N5';
-let currentDomain = 'daily';
+let currentLevel = '';
+let currentDomain = '';
 let currentDomainLevel = 'ALL'; // 'ALL', 'N5', 'N4', 'N3', 'N2', 'N1'
 let currentSearchKeyword = '';
 let currentGrammarPage = 0;
@@ -308,24 +308,19 @@ async function loadGrammarData() {
  * Cập nhật số lượng đếm mẫu câu tương ứng trên các nút lọc cấp độ của Khối Ứng dụng
  */
 function updateDomainSubLevelCounts() {
-  const domainList = masterGrammarList.filter(r => r.domains.includes(currentDomain));
-  document.querySelectorAll('#domainJlptTabs button').forEach(btn => {
-    const lvl = btn.dataset.domainLevel;
-    let count = 0;
+  const select = document.getElementById('grammarDomainLevelSelect');
+  if (!select) return;
+  const domainList = currentDomain ? masterGrammarList.filter(r => r.domains.includes(currentDomain)) : [];
+  Array.from(select.options).forEach(opt => {
+    const lvl = opt.value;
     if (lvl === 'ALL') {
-      count = domainList.length;
-      btn.innerHTML = `<span>Tất cả</span> <span class="opacity-80 text-[10px]">(${count})</span>`;
+      opt.textContent = currentDomain ? `Tất cả (${domainList.length})` : 'Tất cả';
     } else {
-      count = domainList.filter(r => r.level === lvl).length;
-      btn.innerHTML = `<span>${lvl}</span> <span class="opacity-80 text-[10px]">(${count})</span>`;
-    }
-
-    if (lvl === currentDomainLevel) {
-      btn.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-[#831843] text-white shadow-xs transition cursor-pointer flex items-center gap-1';
-    } else {
-      btn.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#F8FAFC] text-[#334155] hover:bg-[#F1F5F9] border border-[#E2E8F0] transition cursor-pointer flex items-center gap-1';
+      const count = domainList.filter(r => r.level === lvl).length;
+      opt.textContent = currentDomain ? `${lvl} (${count})` : lvl;
     }
   });
+  select.value = currentDomainLevel || 'ALL';
 }
 
 // =========================================================================
@@ -741,13 +736,8 @@ function closeGrammarDetail(fromPopState = false) {
 
   if (currentFilterMode === 'jlpt') {
     renderGrammarCards();
-    document.querySelectorAll('#jlptLevelTabs button').forEach(t => {
-      if (t.dataset.level === currentLevel) {
-        t.className = 'px-4 py-2 rounded-xl text-xs font-bold bg-[#831843] text-white shadow-xs transition cursor-pointer';
-      } else {
-        t.className = 'px-4 py-2 rounded-xl text-xs font-semibold bg-[#F8FAFC] text-[#334155] hover:bg-[#F1F5F9] border border-[#E2E8F0] transition cursor-pointer';
-      }
-    });
+    const jlptSelect = document.getElementById('grammarJlptSelect');
+    if (jlptSelect) jlptSelect.value = currentLevel || '';
   }
 
   if (!fromPopState) {
@@ -857,23 +847,15 @@ document.addEventListener('DOMContentLoaded', () => {
     domainJlptSubFilter?.classList.remove('hidden');
   }
 
-  // Cập nhật trạng thái active cho tab JLPT
-  document.querySelectorAll('#jlptLevelTabs button').forEach(t => {
-    if (t.dataset.level === currentLevel) {
-      t.className = 'px-4 py-2 rounded-xl text-xs font-bold bg-[#831843] text-white shadow-xs transition cursor-pointer';
-    } else {
-      t.className = 'px-4 py-2 rounded-xl text-xs font-semibold bg-[#F8FAFC] text-[#334155] hover:bg-[#F1F5F9] border border-[#E2E8F0] transition cursor-pointer';
-    }
-  });
+  // Đồng bộ giá trị dropdown JLPT và Domain
+  const jlptSelectEl = document.getElementById('grammarJlptSelect');
+  if (jlptSelectEl) jlptSelectEl.value = currentLevel || '';
 
-  // Cập nhật trạng thái active cho tab Domain
-  document.querySelectorAll('#domainTabs button').forEach(t => {
-    if (t.dataset.domain === currentDomain) {
-      t.className = 'px-3.5 py-2 rounded-xl text-xs font-bold bg-[#831843] text-white shadow-xs transition cursor-pointer flex items-center gap-1.5 shrink-0';
-    } else {
-      t.className = 'px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#F8FAFC] text-[#334155] hover:bg-[#F1F5F9] border border-[#E2E8F0] transition cursor-pointer flex items-center gap-1.5 shrink-0';
-    }
-  });
+  const domainSelectEl = document.getElementById('grammarDomainSelect');
+  if (domainSelectEl) domainSelectEl.value = currentDomain || '';
+
+  const domainLevelSelectEl = document.getElementById('grammarDomainLevelSelect');
+  if (domainLevelSelectEl) domainLevelSelectEl.value = currentDomainLevel || 'ALL';
 
   loadGrammarData();
 
@@ -904,7 +886,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (selectedMode === currentFilterMode) return;
 
       currentFilterMode = selectedMode;
-      isStandbyMode = false;
+      const hasSelection = currentFilterMode === 'jlpt' ? Boolean(currentLevel) : Boolean(currentDomain);
+      isStandbyMode = !hasSelection && !currentSearchKeyword;
 
       // Cập nhật giao diện Segmented Control
       modeSwitcherBtns.forEach(b => {
@@ -932,71 +915,42 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // 2. Chuyển tab cấp độ N5 -> N1
-  document.querySelectorAll('#jlptLevelTabs button').forEach(tab => {
-    tab.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      currentLevel = tab.dataset.level;
+  // 2. Chọn cấp độ JLPT qua dropdown
+  const grammarJlptSelect = document.getElementById('grammarJlptSelect');
+  if (grammarJlptSelect) {
+    grammarJlptSelect.addEventListener('change', () => {
+      currentLevel = grammarJlptSelect.value;
       currentGrammarPage = 0;
-      isStandbyMode = false;
-
-      document.querySelectorAll('#jlptLevelTabs button').forEach(t => {
-        if (t.dataset.level === currentLevel) {
-          t.className = 'px-4 py-2 rounded-xl text-xs font-bold bg-[#006194] text-white shadow-xs transition cursor-pointer';
-        } else {
-          t.className = 'px-4 py-2 rounded-xl text-xs font-semibold bg-[#F8FAFC] text-[#334155] hover:bg-[#F1F5F9] border border-[#E2E8F0] transition cursor-pointer';
-        }
-      });
-
+      isStandbyMode = !currentLevel && !currentSearchKeyword;
       updateUrlParams();
       renderGrammarCards();
     });
-  });
+  }
 
-  // 3. Chuyển tab Khối Ứng dụng (Đời thường, Nhà hàng, Du lịch, Công việc, Sức khỏe, Học thuật)
-  document.querySelectorAll('#domainTabs button').forEach(tab => {
-    tab.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      currentDomain = tab.dataset.domain;
+  // 3. Chọn Khối Ứng dụng qua dropdown
+  const grammarDomainSelect = document.getElementById('grammarDomainSelect');
+  if (grammarDomainSelect) {
+    grammarDomainSelect.addEventListener('change', () => {
+      currentDomain = grammarDomainSelect.value;
       currentGrammarPage = 0;
-      isStandbyMode = false;
-
-      document.querySelectorAll('#domainTabs button').forEach(t => {
-        if (t.dataset.domain === currentDomain) {
-          t.className = 'px-3.5 py-2 rounded-xl text-xs font-bold bg-[#006194] text-white shadow-xs transition cursor-pointer flex items-center gap-1.5 shrink-0';
-        } else {
-          t.className = 'px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#F8FAFC] text-[#334155] hover:bg-[#F1F5F9] border border-[#E2E8F0] transition cursor-pointer flex items-center gap-1.5 shrink-0';
-        }
-      });
-
+      isStandbyMode = !currentDomain && !currentSearchKeyword;
+      updateDomainSubLevelCounts();
       updateUrlParams();
       renderGrammarCards();
     });
-  });
+  }
 
-  // 3b. Lọc cấp độ JLPT cho Khối Ứng Dụng đã chọn (Tất cả, N5, N4, N3, N2, N1)
-  document.querySelectorAll('#domainJlptTabs button').forEach(tab => {
-    tab.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      currentDomainLevel = tab.dataset.domainLevel;
+  // 3b. Lọc cấp độ JLPT cho Khối Ứng Dụng qua dropdown
+  const grammarDomainLevelSelect = document.getElementById('grammarDomainLevelSelect');
+  if (grammarDomainLevelSelect) {
+    grammarDomainLevelSelect.addEventListener('change', () => {
+      currentDomainLevel = grammarDomainLevelSelect.value || 'ALL';
       currentGrammarPage = 0;
-      isStandbyMode = false;
-
-      document.querySelectorAll('#domainJlptTabs button').forEach(t => {
-        if (t.dataset.domainLevel === currentDomainLevel) {
-          t.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-[#006194] text-white shadow-xs transition cursor-pointer flex items-center gap-1';
-        } else {
-          t.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#F8FAFC] text-[#334155] hover:bg-[#F1F5F9] border border-[#E2E8F0] transition cursor-pointer flex items-center gap-1';
-        }
-      });
-
+      isStandbyMode = !currentDomain && !currentSearchKeyword;
       updateUrlParams();
       renderGrammarCards();
     });
-  });
+  }
 
   // 4. Tìm kiếm mẫu câu (Debounce)
   const searchInput = document.getElementById('searchGrammarInput');
@@ -1054,13 +1008,7 @@ document.addEventListener('DOMContentLoaded', () => {
         jlptTabsContainer?.classList.remove('hidden');
         domainTabsContainer?.classList.add('hidden');
         domainJlptSubFilter?.classList.add('hidden');
-        document.querySelectorAll('#jlptLevelTabs button').forEach(t => {
-          if (t.dataset.level === currentLevel) {
-            t.className = 'px-4 py-2 rounded-xl text-xs font-bold bg-[#006194] text-white shadow-xs transition cursor-pointer';
-          } else {
-            t.className = 'px-4 py-2 rounded-xl text-xs font-semibold bg-[#F8FAFC] text-[#334155] hover:bg-[#F1F5F9] border border-[#E2E8F0] transition cursor-pointer';
-          }
-        });
+        if (grammarJlptSelect) grammarJlptSelect.value = currentLevel || '';
       } else if (type === 'domain') {
         currentFilterMode = 'domain';
         currentDomain = val;
@@ -1075,13 +1023,8 @@ document.addEventListener('DOMContentLoaded', () => {
         jlptTabsContainer?.classList.add('hidden');
         domainTabsContainer?.classList.remove('hidden');
         domainJlptSubFilter?.classList.remove('hidden');
-        document.querySelectorAll('#domainTabs button').forEach(t => {
-          if (t.dataset.domain === currentDomain) {
-            t.className = 'px-3.5 py-2 rounded-xl text-xs font-bold bg-[#006194] text-white shadow-xs transition cursor-pointer flex items-center gap-1.5 shrink-0';
-          } else {
-            t.className = 'px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#F8FAFC] text-[#334155] hover:bg-[#F1F5F9] border border-[#E2E8F0] transition cursor-pointer flex items-center gap-1.5 shrink-0';
-          }
-        });
+        if (grammarDomainSelect) grammarDomainSelect.value = currentDomain || '';
+        updateDomainSubLevelCounts();
       } else if (type === 'search') {
         if (searchInput) searchInput.value = val;
         if (clearBtn) clearBtn.classList.remove('hidden');

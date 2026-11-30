@@ -795,7 +795,7 @@ export const API = {
       return authRequest('/academic/posts/summary');
     },
 
-    /** status (PENDING | APPROVED | REJECTED | ALL), keyword, page, size */
+    /** status (PENDING | NEEDS_INFO | APPROVED | REJECTED | ALL), keyword, jlptLevel, submittedFrom, submittedTo, sort (newest | oldest), page, size */
     list(params = {}) {
       const query = new URLSearchParams();
       Object.entries(params).forEach(([key, value]) => {
@@ -1146,6 +1146,11 @@ API.classrooms = {
   /** Học viên từ chối lớp gia sư vừa tạo, kèm lý do (bắt buộc) */
   decline(spaceId, reason) {
     return classroomRequest(`/${encodeURIComponent(spaceId)}/decline`, { method: 'PUT', body: { reason } });
+  },
+
+  /** Gia sư hủy lớp vừa tạo khi học viên chưa xác nhận (Chờ học viên xác nhận → Đã đóng) */
+  withdraw(spaceId) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/withdraw`, { method: 'PUT' });
   },
 
   /** Gia sư sửa khóa học: tổng số buổi (không nhỏ hơn số buổi đã học), ngày bắt đầu (khi chưa có buổi nào diễn ra) */

@@ -187,6 +187,11 @@ public class ClassroomServiceImpl implements ClassroomService {
         completeFinishedOfTutor(tutor.getTutorId());
         if (spaceRepository.existsByTutor_TutorIdAndLearner_LearnerIdAndStatusIn(
                 tutor.getTutorId(), learner.getLearnerId(), OPEN_STATUSES)) {
+            if (spaceRepository.existsByTutor_TutorIdAndLearner_LearnerIdAndStatusIn(
+                    tutor.getTutorId(), learner.getLearnerId(), List.of(LearningSpaceStatus.PENDING_CONFIRM))) {
+                throw ClassroomException.conflict("Học viên này đang có một lớp chờ xác nhận với bạn. "
+                        + "Hãy chờ học viên phản hồi hoặc hủy lớp đó trước khi tạo lớp mới.");
+            }
             throw ClassroomException.conflict("Học viên này đã có lớp học đang hoạt động với bạn.");
         }
         ensureMatchesChosenSlots(tutor.getTutorId(), learner.getLearnerId(), slots);
@@ -314,6 +319,30 @@ public class ClassroomServiceImpl implements ClassroomService {
 
     @Override
     @Transactional
+    public ClassroomSummaryResponse withdraw(CurrentActor actor, UUID spaceId) {
+        spaceRepository.lockById(spaceId);
+        LearningSpace space = loadAccessibleSpace(actor, spaceId);
+        if (!isTutorOf(actor, space)) {
+            throw ClassroomException.forbidden("Chỉ gia sư của lớp mới được hủy lớp đang chờ xác nhận.");
+        }
+        if (space.getStatus() != LearningSpaceStatus.PENDING_CONFIRM) {
+            throw ClassroomException.conflict("Lớp học này không còn chờ học viên xác nhận nên không thể hủy.");
+        }
+        space.setStatus(LearningSpaceStatus.CLOSED);
+        space.setStatusNote("Gia sư đã hủy lớp trước khi học viên xác nhận");
+        LearningSpace saved = spaceRepository.save(space);
+        if (notificationEvents != null && saved.getLearner() != null && saved.getLearner().getUser() != null) {
+            String tutorName = saved.getTutor().getUser() != null ? saved.getTutor().getUser().getFullName() : "Gia sư";
+            notificationEvents.publish("classroom:" + saved.getSpaceId() + ":withdrawn", "CONNECTION",
+                    "Gia sư đã hủy lớp học đang chờ xác nhận",
+                    tutorName + " đã hủy lớp \"" + saved.getTitle() + "\" trước khi bạn xác nhận. Bạn không cần làm gì thêm.",
+                    LEARNER_CLASSES_PATH, List.of(saved.getLearner().getUser().getUserId()));
+        }
+        return toSummary(saved, actor);
+    }
+
+    @Override
+    @Transactional
     public int closeUnconfirmed() {
         List<LearningSpace> stale = spaceRepository.findByStatusAndCreatedAtBefore(
                 LearningSpaceStatus.PENDING_CONFIRM, OffsetDateTime.now(clock).minusHours(CONFIRM_HOURS));
@@ -329,11 +358,13 @@ public class ClassroomServiceImpl implements ClassroomService {
     }
 
     private LearningSpace loadPendingOfLearner(CurrentActor actor, UUID spaceId) {
+        // Khóa dòng lớp TRƯỚC khi đọc: hai thao tác xác nhận / từ chối / gia sư hủy gửi cùng lúc chạy lần lượt,
+        // thao tác sau đọc trạng thái mới nhất (không còn PENDING_CONFIRM) nên bị từ chối
+        spaceRepository.lockById(spaceId);
         LearningSpace space = loadAccessibleSpace(actor, spaceId);
         if (!isLearnerOf(actor, space)) {
             throw ClassroomException.forbidden("Chỉ học viên của lớp mới được xác nhận lớp học.");
         }
-        spaceRepository.lockById(space.getSpaceId());
         if (space.getStatus() != LearningSpaceStatus.PENDING_CONFIRM) {
             throw ClassroomException.conflict("Lớp học này không còn chờ bạn xác nhận.");
         }

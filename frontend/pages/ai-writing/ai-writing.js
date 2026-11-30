@@ -160,10 +160,6 @@ function applySelectedGrammar(rule) {
 // 4. ĐĂNG KÝ EVENT LISTENERS
 // =========================================================================
 function initEventListeners() {
-  // Tab Switcher (Chế độ tự do vs Theo ngữ pháp)
-  document.getElementById('btnModeFree')?.addEventListener('click', () => switchMode('free'));
-  document.getElementById('btnModeGrammar')?.addEventListener('click', () => switchMode('grammar'));
-
   // Nút xem chi tiết / thu gọn cẩm nang ngữ pháp đồng hành
   document.getElementById('btnToggleGrammarDetails')?.addEventListener('click', toggleCompanionGrammarDetails);
 
@@ -222,15 +218,11 @@ function initEventListeners() {
 // =========================================================================
 function switchMode(mode) {
   currentMode = mode;
-  const btnFree = document.getElementById('btnModeFree');
-  const btnGrammar = document.getElementById('btnModeGrammar');
   const banner = document.getElementById('activeGrammarCompanionBanner');
   const labelEl = document.getElementById('writingInputLabel');
   const inputEl = document.getElementById('writingInput');
 
   if (mode === 'free') {
-    if (btnFree) btnFree.className = 'px-3.5 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1.5 cursor-pointer bg-[#006194] hover:bg-[#007bb9] text-white border border-transparent shadow-xs';
-    if (btnGrammar) btnGrammar.className = 'px-3.5 py-1.5 rounded-md text-xs font-semibold text-[#64748B] hover:text-[#0F172A] transition flex items-center gap-1.5 cursor-pointer';
     banner?.classList.add('hidden');
 
     if (labelEl) labelEl.textContent = 'Viết câu tiếng Nhật của bạn để nhờ AI đánh giá';
@@ -239,8 +231,6 @@ function switchMode(mode) {
     }
   } else {
     if (activeGrammarRule) {
-      if (btnGrammar) btnGrammar.className = 'px-3.5 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1.5 cursor-pointer bg-[#006194] hover:bg-[#007bb9] text-white border border-transparent shadow-xs';
-      if (btnFree) btnFree.className = 'px-3.5 py-1.5 rounded-md text-xs font-semibold text-[#64748B] hover:text-[#0F172A] transition flex items-center gap-1.5 cursor-pointer';
       banner?.classList.remove('hidden');
 
       if (labelEl) {

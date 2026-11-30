@@ -6,6 +6,7 @@ import com.kizuna.features.classroom.entity.LearningSpace;
 import com.kizuna.features.classroom.entity.LearningSpaceStatus;
 import com.kizuna.features.classroom.exception.ClassroomException;
 import com.kizuna.features.classroom.repository.ClassScheduleRepository;
+import com.kizuna.features.classroom.service.impl.ClassroomServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -13,6 +14,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -39,6 +41,8 @@ public class ClassScheduleRules {
     // Lớp chờ học viên xác nhận cũng giữ ca và chặn mở thêm lớp với cùng học viên
     static final List<LearningSpaceStatus> OPEN_STATUSES = List.of(LearningSpaceStatus.ACTIVE, LearningSpaceStatus.PAUSED,
             LearningSpaceStatus.PENDING_CONFIRM);
+    /** Hạn học viên xác nhận lớp: dùng chung hằng số của luồng xác nhận lớp (ClassroomServiceImpl), không khai báo lại. */
+    static final int CONFIRM_HOURS = ClassroomServiceImpl.CONFIRM_HOURS;
     /** Khoảng thời gian tới để kiểm tra các buổi dời / thêm riêng khi đặt lịch hằng tuần. */
     static final int LOOKAHEAD_WEEKS = 26;
     private static final String[] DAY_LABELS = {"Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"};
@@ -137,11 +141,12 @@ public class ClassScheduleRules {
             if (p.totalSessions() != null && p.startedSessions() >= p.totalSessions()) ended.add(id);
         });
         List<ClassSchedule> existing = scheduleRepository.findOpenSchedulesOfParticipants(tutorId, learnerId, OPEN_STATUSES);
+        OffsetDateTime nowTs = OffsetDateTime.now(VN_ZONE);
         for (ClassScheduleRequest candidate : candidates) {
             for (ClassSchedule other : existing) {
                 if (Objects.equals(other.getScheduleId(), excludeScheduleId) || !overlaps(candidate, other)) continue;
                 LearningSpace otherSpace = other.getSpace();
-                if (ended.contains(otherSpace.getSpaceId())) continue;
+                if (ended.contains(otherSpace.getSpaceId()) || !holdsSlots(otherSpace, nowTs)) continue;
                 throw scheduleConflict(otherSpace, tutorId, currentSpaceId, describe(candidate), FIELD);
             }
         }
@@ -184,11 +189,25 @@ public class ClassScheduleRules {
                     + (ofTutor ? " của bạn" : " của học viên") + " (" + ts.format(HH_MM) + "–" + te.format(HH_MM) + ").");
         }
 
-        for (ClassSessionCalendar.Session s : calendar.sessionsOfParticipants(tutorId, learnerId, date, date)) {
+        // Lớp đang chờ học viên xác nhận (còn hạn) cũng giữ giờ: dời / thêm buổi không được chiếm các buổi của lớp đó
+        OffsetDateTime nowTs = OffsetDateTime.now(VN_ZONE);
+        List<ClassSessionCalendar.SpaceData> busy = calendar.loadOfParticipants(tutorId, learnerId, OPEN_STATUSES).stream()
+                .filter(d -> holdsSlots(d.space(), nowTs))
+                .toList();
+        for (ClassSessionCalendar.Session s : ClassSessionCalendar.sessionsIn(busy, date, date)) {
             if (self != null && self.test(s)) continue;
             if (!overlaps(day, start, end, day, s.startTime(), s.endTime())) continue;
             throw scheduleConflict(s.space(), tutorId, currentSpaceId, when, SESSION_FIELD);
         }
+    }
+
+    /**
+     * Lớp còn giữ khung giờ của mình không. Lớp chờ học viên xác nhận chỉ giữ giờ trong {@value #CONFIRM_HOURS} giờ
+     * kể từ lúc gia sư tạo lớp; hết hạn mà học viên chưa xác nhận thì không còn chặn trùng lịch (dù tác vụ nền chưa kịp đóng lớp).
+     */
+    public static boolean holdsSlots(LearningSpace space, OffsetDateTime now) {
+        if (space == null || space.getStatus() != LearningSpaceStatus.PENDING_CONFIRM) return true;
+        return space.getCreatedAt() == null || space.getCreatedAt().plusHours(CONFIRM_HOURS).isAfter(now);
     }
 
     private static ClassroomException scheduleConflict(LearningSpace other, UUID tutorId, UUID currentSpaceId,

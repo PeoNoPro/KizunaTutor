@@ -54,5 +54,18 @@ public record UpdateTutorProfileRequest(
         String province,
 
         @Size(max = 150, message = "Quận/Huyện hoặc khu vực tối đa 150 ký tự.")
-        String addressDetail) {
+        String addressDetail,
+
+        /** FE-02: link phòng học trực tuyến mặc định; null = giữ nguyên, rỗng = xóa. */
+        @Size(max = 500, message = "Link phòng học tối đa 500 ký tự.")
+        @Pattern(regexp = "^(https?://\\S+)?$", message = "Link phòng học phải bắt đầu bằng http:// hoặc https://")
+        String meetingLink) {
+
+    /** Giữ cách gọi cũ (trước khi có link phòng học): không gửi link → giữ nguyên link đang lưu. */
+    public UpdateTutorProfileRequest(String fullName, String phone, String avatarUrl, String headline, String bio,
+                                     Integer experienceYears, BigDecimal hourlyRate, String highestJlptLevel,
+                                     String province, String addressDetail) {
+        this(fullName, phone, avatarUrl, headline, bio, experienceYears, hourlyRate, highestJlptLevel,
+                province, addressDetail, null);
+    }
 }

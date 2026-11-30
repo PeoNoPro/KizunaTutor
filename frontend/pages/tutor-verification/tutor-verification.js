@@ -17,7 +17,7 @@ import {
   REQUIRED_SLOTS, OPTIONAL_TYPES, documentsForSlot, otherIdentityDocuments, optionalDocuments, slotSatisfied,
   slotAcceptsUpload, slotDocumentTitle, optionalDocumentTitle, provinceOptions, wardOptions, addressFromChoice,
   choiceFromAddress, addressLabel, profileStepErrors, missingRequiredSlots, UPDATE_UPLOAD_CHOICES, uploadTarget,
-  resumeStep
+  resumeStep, startStep
 } from '/js/verification-document-slots.js';
 import { mountAddressCascade } from '/js/address-cascade-select.js';
 
@@ -192,7 +192,8 @@ function render() {
   setVisible($('wizard'), editable && !showStart);
   setVisible($('viewArea'), !editable);
   if (editable && !showStart && !state.stepResumed) {
-    state.step = resumeStep(data, todayIso());
+    // Mở bước đang đứng lúc rời trang; không vượt quá bước dữ liệu cho phép
+    state.step = startStep(rememberedStep(), resumeStep(data, todayIso()));
     state.stepResumed = true;
   }
   if (editable) renderWizard(data);
@@ -337,8 +338,34 @@ function renderStepper() {
   }).join('');
 }
 
+// Nhớ bước gia sư đang đứng (chỉ trên trình duyệt này) để vào lại trang mở đúng bước
+function stepStorageKey() {
+  try {
+    const user = JSON.parse(localStorage.getItem('kizuna_user') || '{}');
+    return `kizuna_verification_step_${user.userId || user.email || 'me'}`;
+  } catch (e) {
+    return 'kizuna_verification_step_me';
+  }
+}
+
+function rememberStep(n) {
+  try {
+    if (n) localStorage.setItem(stepStorageKey(), String(n));
+    else localStorage.removeItem(stepStorageKey());
+  } catch (e) { /* trình duyệt chặn lưu trữ: bỏ qua */ }
+}
+
+function rememberedStep() {
+  try {
+    return localStorage.getItem(stepStorageKey());
+  } catch (e) {
+    return null;
+  }
+}
+
 function goStep(n) {
   state.step = n;
+  rememberStep(n);
   render();
   $('wizard').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -587,7 +614,10 @@ async function confirmSubmit() {
     state.data = await API.tutorVerification.submit(true);
     closeModal('confirmModal');
     $('commitmentInput').checked = false;
+    // Đã nộp: bỏ bước đã nhớ; lần sau được sửa lại (cần bổ sung / nộp lại) sẽ chọn bước theo dữ liệu
+    rememberStep(null);
     state.step = 1;
+    state.stepResumed = false;
     render();
     showToast(state.data.message, 'success');
     window.scrollTo({ top: 0, behavior: 'smooth' });

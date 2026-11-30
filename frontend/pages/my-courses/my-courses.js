@@ -78,6 +78,61 @@ function renderStateBox(el, message, retry) {
   if (retry) el.querySelector('[data-retry]').addEventListener('click', retry);
 }
 
+/** Hình thức học của lớp để học viên kiểm tra trước khi xác nhận: "Học online" / "Học trực tiếp tại …". */
+function deliveryText(c, { lower = false } = {}) {
+  const offline = c?.learningMode === 'OFFLINE';
+  const place = offline && c?.locationDetails ? ` tại ${c.locationDetails}` : '';
+  const head = offline ? 'Học trực tiếp' : 'Học online';
+  return (lower ? head.toLowerCase() : head) + place;
+}
+
+/**
+ * Lý do đóng lớp nói theo góc nhìn học viên. Hai lý do do hệ thống ghi là câu cố định
+ * (ClassroomServiceImpl.withdraw / closeUnconfirmed); còn lại là lý do học viên nhập khi Từ chối.
+ */
+function closedReasonText(note) {
+  const text = String(note || '').trim();
+  if (!text) return 'Lớp đã đóng.';
+  if (text.startsWith('Gia sư đã hủy lớp')) return 'Gia sư đã hủy lớp trước khi bạn xác nhận.';
+  if (text.startsWith('Học viên chưa xác nhận trong')) {
+    const hours = text.match(/\d+/)?.[0] || '24';
+    return `Lớp đã đóng vì bạn chưa xác nhận trong ${hours} giờ.`;
+  }
+  return null; // học viên tự từ chối → hiện kèm lý do đã nhập
+}
+
+/** Mục "Lớp đã đóng (n)" ở cuối danh sách: bấm tiêu đề để thu gọn / mở; mỗi lớp chỉ có tên, gia sư, nhãn, lý do. */
+function closedCoursesHtml(list) {
+  if (!list.length) return '';
+  const cards = list.map((c) => {
+    const fixed = closedReasonText(c.statusNote);
+    const reason = fixed !== null
+      ? escapeHtml(fixed)
+      : `Bạn đã từ chối lớp này. Lý do: <em>${escapeHtml(c.statusNote)}</em>`;
+    const expired = String(c.statusNote || '').startsWith('Học viên chưa xác nhận trong');
+    return `
+      <li class="kz-item p-4 flex items-start gap-3">
+        <span class="w-10 h-10 shrink-0 rounded-xl bg-surface-container-high text-on-surface-variant flex items-center justify-center" aria-hidden="true">
+          <span class="material-symbols-outlined text-[22px]">${expired ? 'schedule' : 'block'}</span></span>
+        <div class="min-w-0 space-y-0.5">
+          <p class="flex flex-wrap items-center gap-2"><span class="font-semibold text-on-surface [overflow-wrap:anywhere]">${escapeHtml(c.title)}</span>
+            <span class="kz-badge" data-tone="${classroomStatusTone(c.status)}">${escapeHtml(classroomStatusLabel(c.status))}</span></p>
+          <p class="font-body-sm text-body-sm text-on-surface-variant">Gia sư ${escapeHtml(c.tutorName || '')}</p>
+          <p class="font-body-sm text-body-sm text-on-surface-variant [overflow-wrap:anywhere]">${reason}</p>
+        </div>
+      </li>`;
+  }).join('');
+  return `
+    <details class="col-span-full group border-t border-outline-variant pt-4 mt-2" open>
+      <summary class="flex items-center gap-2 cursor-pointer select-none list-none font-title-sm text-title-sm text-on-surface [&::-webkit-details-marker]:hidden">
+        <span class="material-symbols-outlined text-[22px] transition-transform group-open:rotate-180" aria-hidden="true">expand_more</span>
+        Lớp đã đóng <span class="kz-badge" data-tone="neutral">${list.length}</span>
+      </summary>
+      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1 ml-8">Lớp chưa bắt đầu học và đã đóng. Bạn không cần làm gì thêm.</p>
+      <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 mt-3">${cards}</ul>
+    </details>`;
+}
+
 function showError(message) {
   const toast = $('myCoursesToast');
   if (!toast) return;
@@ -102,7 +157,10 @@ async function loadCourses() {
       renderStateBox(stateBox, 'Bạn chưa tham gia lớp học nào. Sau khi gia sư chấp nhận kết nối và mở lớp, lớp học sẽ hiển thị tại đây.');
       return;
     }
-    grid.innerHTML = courses.map((c) => {
+    // Lớp đã đóng (từ chối / gia sư hủy / quá hạn xác nhận) chưa từng học: gom xuống mục riêng ở cuối, thẻ gọn
+    const openCourses = courses.filter((c) => c.status !== 'CLOSED');
+    const closedCourses = courses.filter((c) => c.status === 'CLOSED');
+    grid.innerHTML = openCourses.map((c) => {
       const lines = courseCardLines(c);
       const active = c.status === 'ACTIVE';
       return `
@@ -127,17 +185,20 @@ async function loadCourses() {
         <div class="rounded-xl border border-sky-200 bg-sky-50/60 p-3 space-y-2.5">
           <p class="font-body-sm text-body-sm text-sky-900">
             Gia sư đã tạo lớp với <strong>${Number(c.totalSessions) || 0} buổi</strong> theo lịch trên.
-            Bạn hãy kiểm tra thời lượng mỗi buổi, số buổi rồi xác nhận${c.confirmDeadline ? ` trước <strong>${escapeHtml(formatDeadline(c.confirmDeadline))}</strong>` : ''}.
+            Bạn hãy kiểm tra lịch học, thời lượng mỗi buổi, số buổi và hình thức học rồi xác nhận${c.confirmDeadline ? ` trước <strong>${escapeHtml(formatDeadline(c.confirmDeadline))}</strong>` : ''}.
+          </p>
+          <p class="flex items-start gap-2 font-body-sm text-body-sm text-sky-900">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">${c.learningMode === 'OFFLINE' ? 'home_pin' : 'videocam'}</span>
+            <span class="min-w-0 [overflow-wrap:anywhere]">Hình thức: <strong>${escapeHtml(deliveryText(c))}</strong></span>
           </p>
           <div class="flex flex-wrap gap-2">
             <button type="button" class="kz-btn kz-btn-primary" data-confirm-course="${escapeHtml(c.spaceId)}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span>Đồng ý lớp học</button>
             <button type="button" class="kz-btn" data-decline-course="${escapeHtml(c.spaceId)}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>Từ chối</button>
           </div>
-        </div>` : c.status === 'CLOSED' && c.statusNote ? `
-        <p class="font-body-sm text-body-sm text-on-surface-variant [overflow-wrap:anywhere]">Lớp đã đóng: ${escapeHtml(c.statusNote)}</p>` : `
+        </div>` : `
         <button type="button" class="kz-btn ${active ? 'kz-btn-primary' : ''} mt-auto h-11" data-open-course="${escapeHtml(c.spaceId)}">${active ? 'Vào lớp học<span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>' : 'Xem lớp học'}</button>`}
       </article>`;
-    }).join('');
+    }).join('') + closedCoursesHtml(closedCourses);
     grid.querySelectorAll('[data-open-course]').forEach((btn) => {
       btn.addEventListener('click', () => showCourse(btn.dataset.openCourse));
     });
@@ -150,7 +211,7 @@ async function loadCourses() {
           tone: 'primary',
           icon: 'check_circle',
           title: 'Xác nhận lớp học',
-          text: `Bạn đồng ý tham gia lớp "${c?.title || ''}": ${Number(c?.totalSessions) || 0} buổi, lịch ${c?.schedules?.length ? summarizeSchedules(c.schedules) : 'như trên'}.`,
+          text: `Bạn đồng ý tham gia lớp "${c?.title || ''}": ${Number(c?.totalSessions) || 0} buổi, lịch ${c?.schedules?.length ? summarizeSchedules(c.schedules) : 'như trên'}, ${deliveryText(c, { lower: true })}.`,
           noteTitle: 'Sau khi xác nhận',
           noteText: 'Lớp học bắt đầu hoạt động và các buổi học hiện trong Lịch học của bạn. Muốn đổi lịch về sau, hãy trao đổi với gia sư.',
           okText: 'Đồng ý',

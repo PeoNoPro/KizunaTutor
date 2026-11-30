@@ -1,6 +1,7 @@
-package com.kizuna.features.practice.storage;
+package com.kizuna.features.practice.service.impl;
 
 import com.kizuna.core.exception.BusinessException;
+import com.kizuna.features.practice.service.PracticeFileStorage;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;

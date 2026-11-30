@@ -1,6 +1,6 @@
 package com.kizuna.features.practice.unit;
 
-import com.kizuna.features.practice.service.PracticeExcel;
+import com.kizuna.features.practice.util.PracticeExcel;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

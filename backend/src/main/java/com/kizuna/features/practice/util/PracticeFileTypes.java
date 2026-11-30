@@ -1,4 +1,4 @@
-package com.kizuna.features.practice.service;
+package com.kizuna.features.practice.util;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
@@ -7,20 +7,20 @@ import java.io.IOException;
  * Kiểm tra nội dung thật của file luyện đề bằng chữ ký đầu tệp (magic bytes), không chỉ tin Content-Type trình duyệt gửi.
  * Đọc trước tối đa 16 byte rồi trả luồng về vị trí đầu để lưu nguyên vẹn.
  */
-final class PracticeFileTypes {
+public final class PracticeFileTypes {
     private static final int HEAD = 16;
 
     private PracticeFileTypes() { }
 
     /** Đọc 16 byte đầu mà không làm mất dữ liệu của luồng. */
-    static byte[] head(BufferedInputStream in) throws IOException {
+    public static byte[] head(BufferedInputStream in) throws IOException {
         in.mark(HEAD);
         byte[] bytes = in.readNBytes(HEAD);
         in.reset();
         return bytes;
     }
 
-    static boolean image(String ext, byte[] b) {
+    public static boolean image(String ext, byte[] b) {
         return switch (ext) {
             case "png" -> starts(b, 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A);
             case "jpg" -> starts(b, 0xFF, 0xD8, 0xFF);
@@ -29,7 +29,7 @@ final class PracticeFileTypes {
         };
     }
 
-    static boolean audio(String ext, byte[] b) {
+    public static boolean audio(String ext, byte[] b) {
         return switch (ext) {
             // MP3 có thẻ ID3 ở đầu, hoặc bắt đầu ngay bằng khung MPEG (11 bit đồng bộ).
             case "mp3" -> starts(b, 'I', 'D', '3') || mpegFrame(b);

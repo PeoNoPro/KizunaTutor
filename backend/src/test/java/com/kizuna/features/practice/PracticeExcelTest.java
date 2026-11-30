@@ -1,6 +1,6 @@
 package com.kizuna.features.practice;
 
-import com.kizuna.features.practice.service.PracticeExcel;
+import com.kizuna.features.practice.util.PracticeExcel;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;

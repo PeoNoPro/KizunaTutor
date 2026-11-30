@@ -1,12 +1,10 @@
 package com.kizuna.features.practice.unit;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kizuna.core.exception.BusinessException;
-import com.kizuna.features.practice.service.PracticeAdminService;
-import com.kizuna.features.practice.service.PracticeExcel;
-import com.kizuna.features.practice.service.PracticeImageDownloader;
-import com.kizuna.features.practice.service.PracticeMediaTokens;
-import com.kizuna.features.practice.storage.PracticeFileStorage;
+import com.kizuna.features.practice.service.impl.PracticeAdminServiceImpl;
+import com.kizuna.features.practice.util.PracticeExcel;
+import com.kizuna.features.practice.util.PracticeImageDownloader;
+import com.kizuna.features.practice.service.PracticeFileStorage;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -32,8 +30,8 @@ import static org.mockito.Mockito.*;
 class PracticeImportTest {
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     private final PracticeFileStorage storage = mock(PracticeFileStorage.class);
-    private final PracticeAdminService service = spy(new PracticeAdminService(jdbc, new ObjectMapper(), storage,
-            new PracticeMediaTokens("test-secret"), mock(PlatformTransactionManager.class), mock(PracticeImageDownloader.class)));
+    private final PracticeAdminServiceImpl service = spy(PracticeAdminTestBase.newService(jdbc, storage,
+            mock(PlatformTransactionManager.class), mock(PracticeImageDownloader.class)));
 
     /** Khóa các ảnh đã lưu thành công và đã bị xóa. */
     private final Set<String> saved = ConcurrentHashMap.newKeySet(), deleted = ConcurrentHashMap.newKeySet();

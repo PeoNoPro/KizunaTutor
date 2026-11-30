@@ -2,8 +2,12 @@ package com.kizuna.features.practice.unit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kizuna.core.exception.BusinessException;
-import com.kizuna.features.practice.service.PracticeLearnerService;
-import com.kizuna.features.practice.service.PracticeMediaTokens;
+import com.kizuna.features.practice.mapper.PracticeQuestionMapper;
+import com.kizuna.features.practice.repository.PracticeAttemptRepository;
+import com.kizuna.features.practice.repository.PracticeExamRepository;
+import com.kizuna.features.practice.repository.PracticeQuestionRepository;
+import com.kizuna.features.practice.service.impl.PracticeLearnerServiceImpl;
+import com.kizuna.features.practice.util.PracticeMediaTokens;
 import org.junit.jupiter.api.function.Executable;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -16,7 +20,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * Dữ liệu và mock dùng chung cho unit test luyện đề JLPT phía học viên (PracticeLearnerService).
+ * Dữ liệu và mock dùng chung cho unit test luyện đề JLPT phía học viên (PracticeLearnerServiceImpl).
  * JdbcTemplate là mock nên không chạm DB thật; mỗi lệnh ghi được ghi lại để kiểm tra.
  * Việc chấm điểm (đếm câu đúng) chạy bằng câu SQL nên ở đây chỉ kiểm tra hệ thống có gọi bước chấm hay không;
  * số câu đúng thật được kiểm tra ở integration test với DB.
@@ -34,7 +38,8 @@ abstract class PracticeLearnerTestBase {
     static final String ATTEMPT_MISSING = "Không tìm thấy bài làm.";
 
     final JdbcTemplate jdbc = mock(JdbcTemplate.class);
-    final PracticeLearnerService service = spy(new PracticeLearnerService(jdbc, new ObjectMapper(), new PracticeMediaTokens("test-secret")));
+    final PracticeLearnerServiceImpl service = spy(new PracticeLearnerServiceImpl(new PracticeAttemptRepository(jdbc), new PracticeExamRepository(jdbc),
+            new PracticeQuestionRepository(jdbc), new PracticeQuestionMapper(new ObjectMapper(), new PracticeMediaTokens("test-secret"))));
 
     /** Mọi lệnh jdbc.update(sql, args...) đã chạy, theo thứ tự. */
     final List<Object[]> updates = new ArrayList<>();

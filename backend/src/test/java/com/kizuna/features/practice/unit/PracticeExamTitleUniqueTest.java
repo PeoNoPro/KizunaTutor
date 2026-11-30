@@ -1,9 +1,11 @@
 package com.kizuna.features.practice.unit;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kizuna.core.exception.BusinessException;
 import com.kizuna.features.practice.service.*;
-import com.kizuna.features.practice.storage.PracticeFileStorage;
+import com.kizuna.features.practice.service.impl.PracticeAdminServiceImpl;
+import com.kizuna.features.practice.util.PracticeExcel;
+import com.kizuna.features.practice.util.PracticeImageDownloader;
+import com.kizuna.features.practice.service.PracticeFileStorage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -77,8 +79,8 @@ class PracticeExamTitleUniqueTest extends PracticeAdminTestBase {
     /** Tạo đề cần transaction thật (mock) nên dùng service riêng như PracticeImportTest. */
     private final JdbcTemplate createJdbc = mock(JdbcTemplate.class);
     private final PracticeFileStorage createStorage = mock(PracticeFileStorage.class);
-    private final PracticeAdminService creator = spy(new PracticeAdminService(createJdbc, new ObjectMapper(), createStorage,
-            new PracticeMediaTokens("test-secret"), mock(PlatformTransactionManager.class), mock(PracticeImageDownloader.class)));
+    private final PracticeAdminServiceImpl creator = spy(PracticeAdminTestBase.newService(createJdbc, createStorage,
+            mock(PlatformTransactionManager.class), mock(PracticeImageDownloader.class)));
     { doReturn(Map.<String, Object>of()).when(creator).detail(any()); }
 
     @Test @DisplayName("Tạo đề từ Excel có tên trùng đề đã có -> 400, không tạo đề, không lưu ảnh")

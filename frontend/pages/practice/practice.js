@@ -21,12 +21,20 @@ function init(root) {
     label.append(input, document.createTextNode(SECTION_LABELS[code]), el('small', '')); sectionBox.append(label);
   });
 
+  /** Tên đề kèm tháng thi trong ngoặc; tên đã ghi sẵn tháng (vd "Tháng 7/2024") thì không lặp lại. */
+  function examLabel(exam) {
+    const month = monthLabel(exam.examMonth);
+    if (!month) return exam.title;
+    const short = month.replace('Tháng ', '');   // "7/2024"
+    const compact = exam.title.replace(/\s+/g, '');
+    return compact.includes(short) || compact.includes(exam.examMonth) ? exam.title : `${exam.title} (${month})`;
+  }
   function levelData() { return options?.levels.find(l => l.level === form.elements.level.value); }
 
   function refresh() {
     const data = levelData(), select = form.elements.examId;
     const selected = select.value;
-    select.replaceChildren(...(data?.exams.length ? data.exams.map(exam => { const o = el('option', exam.title + (exam.examMonth ? ' (' + monthLabel(exam.examMonth) + ')' : '')); o.value = exam.examId; return o; }) : [el('option', 'Chưa có đề')]));
+    select.replaceChildren(...(data?.exams.length ? data.exams.map(exam => { const o = el('option', examLabel(exam)); o.value = exam.examId; return o; }) : [el('option', 'Chưa có đề')]));
     if ([...select.options].some(o => o.value === selected)) select.value = selected;
     select.disabled = !data?.exams.length;
     const exam = data?.exams.find(e => e.examId === select.value);

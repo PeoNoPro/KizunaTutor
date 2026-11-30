@@ -36,7 +36,7 @@ function render() {
   $('publishButton').hidden = exam.status === 'PUBLISHED';
   $('publishButton').lastChild.textContent = exam.status === 'HIDDEN' ? 'Đăng lại' : 'Đăng cho học viên';
   $('hideButton').hidden = exam.status !== 'PUBLISHED';
-  $('deleteButton').hidden = !(exam.status === 'DRAFT' && !exam.publishedAt && !exam.used);
+  $('deleteButton').hidden = !!exam.used;   // xóa được khi chưa học viên nào làm (đã có người làm thì chỉ Ẩn)
   $('reimportButton').hidden = !(exam.status === 'DRAFT' && !exam.used);
 
   const form = $('infoForm').elements;
@@ -55,15 +55,35 @@ function render() {
   preview.replaceChildren(...(exam.mondai.length ? exam.mondai.map(m => renderMondai(m, { showAnswers: true, editable: question => openQuestion(question) })) : [el('p', 'Đề chưa có câu hỏi.', 'pr-empty pr-card')]));
 }
 
+// ---- Kiểm trùng tên đề ngay khi gõ (so giống máy chủ: bỏ khoảng trắng thừa, không phân biệt hoa/thường).
+const titleKey = value => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+let otherTitles = new Set();
+async function loadOtherTitles() {
+  try {
+    const list = await api('/academic/practice/exams');
+    otherTitles = new Set(list.filter(e => String(e.examId) !== examId).map(e => titleKey(e.title)));
+  } catch { /* không tải được thì máy chủ vẫn kiểm khi lưu */ }
+}
+const duplicateTitle = field => field.value.trim() && otherTitles.has(titleKey(field.value))
+  ? `Đã có đề "${field.value.trim()}". Vui lòng đặt tên khác.` : '';
+
 $('infoForm').addEventListener('submit', async event => {
   event.preventDefault();
-  const f = event.target.elements;
+  const f = event.target.elements, save = $('infoSave');
+  if (save.disabled) return;
+  save.disabled = true; save.textContent = 'Đang lưu…';
   try {
     exam = await api('/academic/practice/exams/' + examId, { method: 'PUT', body: {
       version: exam.version, title: f.title.value, level: f.level.value, examMonth: f.examMonth.value, source: f.source.value,
       minutesVocab: Number(f.minutesVocab.value), minutesGrammar: Number(f.minutesGrammar.value), minutesListening: Number(f.minutesListening.value) } });
     render(); showToast('Đã lưu thông tin đề.', 'success');
-  } catch (error) { showToast(error.status === 409 ? 'Đề vừa được thay đổi ở nơi khác. Hãy tải lại trang.' : error.message, 'error'); }
+  } catch (error) {
+    if (String(error.message).startsWith('Đã có đề')) {
+      // Có người vừa tạo đề trùng tên: báo ngay tại ô Tên đề và nhớ tên đó.
+      otherTitles.add(titleKey(f.title.value));
+      f.title.setCustomValidity(error.message); f.title.reportValidity();
+    } else showToast(error.status === 409 ? 'Đề vừa được thay đổi ở nơi khác. Hãy tải lại trang.' : error.message, 'error');
+  } finally { save.disabled = false; save.textContent = 'Lưu thông tin'; }
 });
 
 // Tháng thi: từ 2000-01 đến tháng hiện tại (giờ Việt Nam), giống quy tắc máy chủ.
@@ -91,17 +111,23 @@ $('audioUpload').addEventListener('click', async () => {
   finally { button.disabled = false; button.textContent = 'Tải file nghe lên'; }
 });
 
+/** Đăng / Ẩn / Xóa: khóa các nút thao tác trong lúc chờ máy chủ để không bấm trùng nhiều lần. */
 async function command(path, done, method = 'POST') {
+  const buttons = ['publishButton', 'hideButton', 'deleteButton', 'reimportButton'].map($);
+  if (buttons.some(b => b.disabled)) return false;
+  buttons.forEach(b => { b.disabled = true; });
   try { const result = await api(`/academic/practice/exams/${examId}${path}`, { method }); if (result) { exam = result; render(); } showToast(done, 'success'); return true; }
   catch (error) { showToast(error.message, 'error'); return false; }
+  finally { buttons.forEach(b => { b.disabled = false; }); }
 }
 $('publishButton').addEventListener('click', () => command('/publish', 'Đã đăng đề. Học viên đã có thể luyện.'));
 $('hideButton').addEventListener('click', async () => {
   if (await askConfirm({ title: 'Ẩn đề này?', message: 'Học viên sẽ không chọn được đề này nữa, lịch sử điểm vẫn giữ.', ok: 'Ẩn đề', iconName: 'visibility_off' })) command('/hide', 'Đã ẩn đề.');
 });
 $('deleteButton').addEventListener('click', async () => {
-  if (!await askConfirm({ title: 'Xóa đề nháp?', message: 'Đề nháp này cùng toàn bộ câu hỏi, ảnh và file nghe sẽ bị xóa, không khôi phục được.', ok: 'Xóa đề', danger: true })) return;
-  if (await command('', 'Đã xóa đề nháp.', 'DELETE')) location.assign(listUrl);
+  const live = exam.status === 'PUBLISHED' ? ' Đề đang mở cho học viên sẽ biến mất khỏi danh sách luyện đề.' : '';
+  if (!await askConfirm({ title: 'Xóa đề này?', message: 'Đề cùng toàn bộ câu hỏi, ảnh và file nghe sẽ bị xóa, không khôi phục được.' + live, ok: 'Xóa đề', danger: true })) return;
+  if (await command('', 'Đã xóa đề.', 'DELETE')) location.assign(listUrl);
 });
 
 // ---- Sửa một câu
@@ -211,12 +237,40 @@ $('reimportForm').addEventListener('submit', async event => {
 document.querySelectorAll('dialog [data-close]').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()));
 const optionGap = (index, fields) => !fields['o' + index].value.trim() && [3, 4].some(i => i > index && fields['o' + i].value.trim())
   ? 'Hãy điền các lựa chọn liền nhau, không bỏ trống ở giữa.' : '';
-vietnameseValidation($('infoForm'));
+/** Cú pháp furigana {chữ|cách đọc} và gạch chân __...__ — cùng quy tắc với máy chủ (PracticeExcel.markup). */
+function markupError(value) {
+  if (!value) return '';
+  let depth = 0, bar = false;
+  for (const ch of value) {
+    if (ch === '{') { if (depth) return 'Sai cú pháp: furigana không được lồng nhau.'; depth = 1; bar = false; }
+    else if (ch === '|' && depth === 1) bar = true;
+    else if (ch === '}') { if (!depth) return 'Sai cú pháp: thừa dấu }.'; if (!bar) return 'Sai cú pháp: furigana phải có dạng {chữ|cách đọc}.'; depth = 0; }
+  }
+  if (depth) return 'Sai cú pháp: thiếu dấu } của furigana.';
+  return (value.split('__').length - 1) % 2 ? 'Sai cú pháp: thiếu một cặp __ của phần gạch chân.' : '';
+}
+/** Lựa chọn trùng một lựa chọn đứng trước (không phân biệt hoa/thường, bỏ khoảng trắng thừa) — giống máy chủ. */
+const duplicateOption = (index, fields) => {
+  const key = titleKey(fields['o' + index].value);
+  if (!key) return '';
+  for (let i = 1; i < index; i++) if (titleKey(fields['o' + i].value) === key) return `Lựa chọn ${index} trùng với Lựa chọn ${i}.`;
+  return '';
+};
+const firstError = (...checks) => (field, fields) => checks.map(check => check(field, fields)).find(Boolean) || '';
+const markup = field => markupError(field.value);
+
+vietnameseValidation($('infoForm'), { title: duplicateTitle });
 vietnameseValidation($('questionForm'), {
-  stem: field => field.required && field.value && !field.value.trim() ? 'Vui lòng điền thông tin này.' : '',
-  o3: (_, fields) => optionGap(3, fields),
+  stem: firstError(field => field.required && field.value && !field.value.trim() ? 'Vui lòng điền thông tin này.' : '', markup),
+  o1: firstError(markup),
+  o2: firstError(markup, (_, fields) => duplicateOption(2, fields)),
+  o3: firstError((_, fields) => optionGap(3, fields), markup, (_, fields) => duplicateOption(3, fields)),
+  o4: firstError(markup, (_, fields) => duplicateOption(4, fields)),
+  explanation: markup,
+  script: markup,
   correct: (field, fields) => fields['o' + field.value]?.value.trim() ? '' : 'Đáp án đúng phải là một lựa chọn đã điền.'
 });
+loadOtherTitles();
 vietnameseValidation($('reimportForm'), { file: input => fileError(input.files[0], { extensions: ['xlsx'], maxMb: 25 }) });
 furiganaToggle($('preview'), $('furiganaToggle'));
 load();

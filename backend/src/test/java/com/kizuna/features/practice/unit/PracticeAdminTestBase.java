@@ -2,11 +2,17 @@ package com.kizuna.features.practice.unit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kizuna.core.exception.BusinessException;
-import com.kizuna.features.practice.service.PracticeAdminService;
-import com.kizuna.features.practice.service.PracticeMediaTokens;
-import com.kizuna.features.practice.storage.PracticeFileStorage;
+import com.kizuna.features.practice.mapper.PracticeQuestionMapper;
+import com.kizuna.features.practice.repository.PracticeExamRepository;
+import com.kizuna.features.practice.repository.PracticeFileRepository;
+import com.kizuna.features.practice.repository.PracticeQuestionRepository;
+import com.kizuna.features.practice.service.impl.PracticeAdminServiceImpl;
+import com.kizuna.features.practice.util.PracticeImageDownloader;
+import com.kizuna.features.practice.util.PracticeMediaTokens;
+import com.kizuna.features.practice.service.PracticeFileStorage;
 import org.junit.jupiter.api.function.Executable;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.time.OffsetDateTime;
 import java.util.*;
@@ -16,7 +22,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * Dữ liệu và mock dùng chung cho unit test quản lý đề luyện thi của cán bộ học vụ (PracticeAdminService).
+ * Dữ liệu và mock dùng chung cho unit test quản lý đề luyện thi của cán bộ học vụ (PracticeAdminServiceImpl).
  * JdbcTemplate và nơi lưu tệp là mock; trang chi tiết đề trả về sau khi sửa được giả lập để test chỉ kiểm tra nghiệp vụ.
  */
 abstract class PracticeAdminTestBase {
@@ -30,8 +36,16 @@ abstract class PracticeAdminTestBase {
 
     final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     final PracticeFileStorage storage = mock(PracticeFileStorage.class);
-    final PracticeAdminService service = spy(new PracticeAdminService(jdbc, new ObjectMapper(), storage, new PracticeMediaTokens("test-secret"), null,
-            mock(com.kizuna.features.practice.service.PracticeImageDownloader.class)));
+    final PracticeAdminServiceImpl service = spy(newService(jdbc, storage, null, mock(PracticeImageDownloader.class)));
+
+    /** Service thật, các repository chạy trên {@code jdbc} giả. */
+    static PracticeAdminServiceImpl newService(JdbcTemplate jdbc, PracticeFileStorage storage, PlatformTransactionManager transactions,
+                                               PracticeImageDownloader downloader) {
+        var json = new ObjectMapper();
+        var tokens = new PracticeMediaTokens("test-secret");
+        return new PracticeAdminServiceImpl(new PracticeExamRepository(jdbc), new PracticeQuestionRepository(jdbc), new PracticeFileRepository(jdbc),
+                new PracticeQuestionMapper(json, tokens), json, storage, tokens, transactions, downloader);
+    }
 
     /** Mọi lệnh jdbc.update(sql, args...) đã chạy, theo thứ tự. */
     final List<Object[]> updates = new ArrayList<>();

@@ -88,7 +88,7 @@ export const LEARNER_MENU_GROUPS = [
           },
           {
             key: 'kanji-dictionary',
-            title: 'Tra cứu Hán tự & Bút thuận',
+            title: 'Tra cứu chữ Hán',
             url: '/kanji-dictionary',
             icon: 'menu_book',
             matcher: ['/kanji-dictionary', '/dictionary', '/kanji', '/handwriting', '/handwriting-search', '/ohr']
@@ -108,7 +108,7 @@ export const LEARNER_MENU_GROUPS = [
       // 3. Đọc hiểu JLPT (Dokkai - Độc lập chuẩn JLPT)
       {
         key: 'ai-reading',
-        title: 'Luyện đọc hiểu văn bản',
+        title: 'Đọc hiểu',
         url: '/reading',
         icon: 'chrome_reader_mode',
         matcher: ['/reading', '/ai-reading', '/learner/reading', '/learner/ai-reading']
@@ -130,7 +130,7 @@ export const LEARNER_MENU_GROUPS = [
           },
           {
             key: 'ai-writing',
-            title: 'Luyện viết & Chữa câu AI',
+            title: 'Chữa câu',
             url: '/ai-writing',
             icon: 'edit_note',
             matcher: ['/ai-writing', '/sakubun']
@@ -148,13 +148,6 @@ export const LEARNER_MENU_GROUPS = [
             url: '/kana',
             icon: 'keyboard',
             matcher: ['/kana', '/kana-quiz']
-          },
-          {
-            key: 'kanji-game',
-            title: 'Luyện phản xạ chữ Hán',
-            url: '/kanji-game',
-            icon: 'videogame_asset',
-            matcher: ['/kanji-game', '/game', '/rain']
           },
           {
             key: 'flashcards',

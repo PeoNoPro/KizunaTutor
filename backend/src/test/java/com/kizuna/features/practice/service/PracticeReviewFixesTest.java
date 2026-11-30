@@ -15,37 +15,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/** Các lỗi nhóm chỉ ra khi review PR #27 (FE-13). */
+/**
+ * Các lỗi nhóm chỉ ra khi review PR #27 (FE-13): đường dẫn tệp có chữ ký, kiểm tra nội dung tệp.
+ * Ba ca về lưu đáp án khi hết giờ và sửa đáp án đề đã có người làm đã chuyển sang practice/unit (PracticeAnswerTest, PracticeQuestionEditTest).
+ */
 class PracticeReviewFixesTest {
     private static final UUID LEARNER = UUID.randomUUID(), ATTEMPT = UUID.randomUUID(), QUESTION = UUID.randomUUID();
-
-    @Test
-    void expiredAnswerGradesAndReturnsInsteadOfThrowingSoTheGradeIsKept() {
-        var jdbc = mock(JdbcTemplate.class);
-        var attempt = new HashMap<String, Object>(Map.of("attempt_id", ATTEMPT, "learner_id", LEARNER,
-                "deadline_at", OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(10)));
-        when(jdbc.queryForList(startsWith("SELECT * FROM practice_attempts WHERE attempt_id=?"), eq(ATTEMPT))).thenReturn(List.of(attempt));
-        var service = new PracticeLearnerService(jdbc, new ObjectMapper(), new PracticeMediaTokens("test-secret"));
-
-        // Trước đây ném 409 ngay sau khi chấm: transaction rollback nên mất kết quả chấm.
-        var result = assertDoesNotThrow(() -> service.answer(LEARNER, ATTEMPT, QUESTION, Map.of("chosen", 2)));
-
-        assertEquals(true, result.get("expired"));
-        verify(jdbc).update(contains("SET submitted_at=now()"), eq(ATTEMPT), eq(ATTEMPT));
-        verify(jdbc, never()).update(contains("SET chosen=?"), any(), any(), any(), any(), any());
-    }
-
-    @Test
-    void answerWithinTimeIsSavedNormally() {
-        var jdbc = mock(JdbcTemplate.class);
-        var attempt = new HashMap<String, Object>(Map.of("attempt_id", ATTEMPT, "learner_id", LEARNER,
-                "deadline_at", OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(30)));
-        when(jdbc.queryForList(startsWith("SELECT * FROM practice_attempts WHERE attempt_id=?"), eq(ATTEMPT))).thenReturn(List.of(attempt));
-        when(jdbc.update(contains("SET chosen=?"), any(), any(), any(), any(), any())).thenReturn(1);
-        var service = new PracticeLearnerService(jdbc, new ObjectMapper(), new PracticeMediaTokens("test-secret"));
-
-        assertEquals(Map.of("saved", true), service.answer(LEARNER, ATTEMPT, QUESTION, Map.of("chosen", 2)));
-    }
 
     @Test
     void mediaLinksStayValidAfterRestartWhenASecretIsConfigured() {
@@ -78,21 +53,4 @@ class PracticeReviewFixesTest {
         assertArrayEquals(png, in.readAllBytes());
     }
 
-    @Test
-    void editingCorrectAnswerOfAnExamWithAttemptsIsRejected() {
-        var jdbc = mock(JdbcTemplate.class);
-        UUID exam = UUID.randomUUID();
-        when(jdbc.queryForList(startsWith("SELECT * FROM practice_exams WHERE exam_id=?"), eq(exam))).thenReturn(List.of(Map.of("exam_id", exam, "version", 4L)));
-        when(jdbc.queryForList(startsWith("SELECT question_id,correct"), eq(QUESTION), eq(exam)))
-                .thenReturn(List.of(Map.of("question_id", QUESTION, "correct", 1, "option_count", 4)));
-        when(jdbc.queryForObject(contains("FROM practice_attempt_answers"), eq(Long.class), eq(exam))).thenReturn(3L);   // đã có người làm
-        var service = new PracticeAdminService(jdbc, new ObjectMapper(), null, new PracticeMediaTokens("x"), null);
-
-        var body = new HashMap<String, Object>(Map.of("version", 4, "stem", "Câu hỏi", "options", List.of("a", "b", "c", "d"), "correct", 2));
-        assertEquals(409, assertThrows(BusinessException.class, () -> service.updateQuestion(exam, QUESTION, body)).status());
-
-        body.put("version", 3);   // người khác vừa sửa
-        assertEquals(409, assertThrows(BusinessException.class, () -> service.updateQuestion(exam, QUESTION, body)).status());
-        verify(jdbc, never()).update(startsWith("UPDATE practice_questions"), any(Object[].class));
-    }
 }

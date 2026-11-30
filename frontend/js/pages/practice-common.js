@@ -118,6 +118,43 @@ export function askConfirm({ title, message, ok = 'Đồng ý', cancel = 'Quay l
   });
 }
 
+function validationMessage(field) {
+  const state = field.validity;
+  if (state.valueMissing) return field.type === 'file' ? 'Vui lòng chọn tệp.' : field.tagName === 'SELECT' ? 'Vui lòng chọn một mục.' : 'Vui lòng điền thông tin này.';
+  if (state.rangeUnderflow || state.rangeOverflow) return `Vui lòng nhập số từ ${field.min} đến ${field.max}.`;
+  if (state.stepMismatch) return 'Vui lòng nhập số nguyên.';
+  if (state.patternMismatch) return 'Vui lòng điền thông tin này.';   // pattern chỉ dùng để chặn ô toàn dấu cách
+  if (state.badInput) return field.type === 'number' ? 'Vui lòng nhập một số hợp lệ.' : 'Giá trị chưa hợp lệ.';
+  return '';
+}
+
+/** Kiểm tra tệp trước khi tải lên: đúng đuôi, không rỗng, không quá dung lượng. Trả về câu báo lỗi hoặc ''. */
+export function fileError(file, { extensions, maxMb }) {
+  if (!file) return '';
+  if (!extensions.some(extension => file.name.toLowerCase().endsWith('.' + extension))) return `Chỉ nhận tệp ${extensions.map(e => e.toUpperCase()).join(', ')}.`;
+  if (!file.size) return 'Tệp đang trống.';
+  return file.size > maxMb * 1e6 ? `Tệp tối đa ${maxMb} MB.` : '';
+}
+
+/**
+ * Đổi gợi ý kiểm tra của trình duyệt (mặc định theo ngôn ngữ máy, ví dụ "Please fill out this field.") sang tiếng Việt.
+ * rules: { tênÔ: (ô, cácÔ) => câu báo lỗi hoặc '' } cho các quy tắc trình duyệt không tự kiểm được.
+ */
+export function vietnameseValidation(form, rules = {}) {
+  const ruleError = field => (!field.disabled && rules[field.name]?.(field, form.elements)) || '';
+  form.addEventListener('invalid', event => {
+    const field = event.target;
+    field.setCustomValidity('');   // xóa thông báo cũ để validity phản ánh đúng giá trị hiện tại
+    field.setCustomValidity(validationMessage(field) || ruleError(field));
+  }, true);
+  // Người dùng sửa ô thì bỏ thông báo cũ rồi kiểm lại các quy tắc (có quy tắc phụ thuộc ô khác).
+  for (const type of ['input', 'change']) form.addEventListener(type, event => {
+    event.target.setCustomValidity?.('');
+    Object.keys(rules).forEach(name => form.elements[name].setCustomValidity(ruleError(form.elements[name])));
+  }, true);
+  form.addEventListener('reset', () => [...form.elements].forEach(field => field.setCustomValidity?.('')));
+}
+
 /** Lỗi tệp đề (backend trả "details" theo từng dòng): hiện danh sách để học vụ sửa. */
 export function showProblems(box, error) {
   box.replaceChildren(el('strong', error.message || 'Chưa lưu được.'));

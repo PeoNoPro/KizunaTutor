@@ -5,6 +5,7 @@
 import { api, el, dateTime } from '/js/pages/practice-common.js';
 import { renderPagination } from '/components/pagination/pagination.js';
 
+const PAGE_SIZES = [10, 20, 50];
 let PAGE_SIZE = 10;
 // Khung học viên chỉ chép nội dung <main> khi chuyển trang, nên dấu nhận diện nằm ở thẻ bọc bên trong.
 const root = document.querySelector('[data-practice-page="history"]');
@@ -12,9 +13,12 @@ if (root) init(root);
 
 function init(root) {
   const $ = id => root.querySelector('#' + id);
-  const attemptUrl = id => '/learner/practice/attempt?id=' + encodeURIComponent(id);
+  // from=history (kèm số trang, số dòng mỗi trang) để nút quay lại ở trang bài làm trở về đúng chỗ này.
+  const attemptUrl = id => '/learner/practice/attempt?' + new URLSearchParams({ id, from: 'history', page, size: PAGE_SIZE });
   // Trên địa chỉ đánh số từ 1 cho dễ đọc; API đánh số từ 0.
   let page = Math.max(1, parseInt(new URLSearchParams(location.search).get('page'), 10) || 1);
+  const sizeInUrl = Number(new URLSearchParams(location.search).get('size'));
+  PAGE_SIZE = PAGE_SIZES.includes(sizeInUrl) ? sizeInUrl : 10;
 
   function row(item) {
     const link = el('a', undefined, 'pl-attempt'); link.href = attemptUrl(item.attemptId);
@@ -32,6 +36,7 @@ function init(root) {
     page = target;
     const url = new URL(location.href);
     if (page > 1) url.searchParams.set('page', page); else url.searchParams.delete('page');
+    if (PAGE_SIZE !== 10) url.searchParams.set('size', PAGE_SIZE); else url.searchParams.delete('size');
     history.pushState(null, '', url);
     load();
   }
@@ -62,7 +67,7 @@ function init(root) {
               PAGE_SIZE = s;
               go(1);
             },
-            sizes: [10, 20, 50]
+            sizes: PAGE_SIZES
           });
         } else {
           pagerContainer.innerHTML = '';

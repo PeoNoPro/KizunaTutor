@@ -1,5 +1,23 @@
 # FE-10 implementation validation
 
+## Rà soát 2026-11-22 — chạy lại và đối chiếu
+
+Lệnh: `mvnw.cmd -q -o test -Dtest='Ticket*Test,SupportTicketPriorityRuleTest,SupportTicketValidationTest,SupportTicketPolicyTest'`.
+
+| Nhóm | Số ca | Kết quả |
+| --- | --- | --- |
+| `ticket.unit.*` (Create, Message, Claim, Priority, Resolve, Escalate, Decision, Close, AddNote) | 86 | Đạt |
+| `SupportTicketAttachmentTest` | 7 | Đạt |
+| `SupportTicketPolicyTest`, `SupportTicketPriorityRuleTest`, `SupportTicketValidationTest` | 5 | Đạt |
+| **Tổng đạt** | **98** | 0 lỗi logic |
+| `SupportTicketWorkflowTest` (10), `SupportTicketConcurrencyTest` (5), `SupportTicketMigrationTest` (2) | 17 | **Không chạy được**: thiếu biến `TICKET_TEST_DB_URL` (cần PostgreSQL kiểm thử riêng) |
+| `SupportTicketParserIsolationTest` | 1 | **Không chạy được**: lỗi đọc biến cấu hình số (chuỗi rỗng), cần thiết lập tham số tiến trình con theo `quickstart.md` |
+
+Các test không chạy được là do **thiếu môi trường**, không phải kết luận sản phẩm đúng hay sai; tôi không dựng DB mới. Bằng chứng tích hợp, trình duyệt, đồng thời, migration, sao lưu/khôi phục ở dưới là **bằng chứng ngày 2026-11-02**, trước khi bỏ phân ca/phân công lại (2026-11-16) nên các ca assignment/reassign trong đó không còn áp dụng. Các số "74 tests", "75 tests", "55/57 task" ở dưới là lịch sử.
+
+Vẫn mở: **T055/SC-005** (tải 100 trình duyệt) và **T057/SC-001** (10 người). Chưa chạy lại nghiệm thu trình duyệt cho giao diện sau 2026-11-16.
+
+
 Date: 2026-11-02. Feature: Support Ticket & Escalation. Working branch retained; no commit/push. Requirement checklist passed 16/16 and was not modified. No before/after extension hooks registered. Read-only analysis and architecture adaptations are recorded in implementation-analysis.md.
 
 ## Delivered behavior

@@ -14,7 +14,7 @@
 <div id="operationsContent" class="operations-content" aria-busy="true"><div class="operations-page-heading"><span class="role-badge">Quản trị vận hành</span><h1>Thống kê hệ thống</h1><p>Biểu đồ tài khoản từ dữ liệu thật của hệ thống.</p></div>
 <p id="operationsNotice" role="status" tabindex="-1" aria-live="polite">Đang tải dữ liệu…</p><button id="retryLoad" type="button" hidden>Thử tải lại</button>
 
-<form id="statisticsFilters" class="operations-card operations-filters"><label>Từ ngày<input type="date" name="startDate"></label><label>Đến ngày<input type="date" name="endDate"></label><button class="primary" type="submit">Xem thống kê</button></form>
+<form id="statisticsFilters" class="operations-card operations-filters" data-date-range="startDate,endDate" data-range-both data-range-not-future data-range-max-days="366"><label>Từ ngày<input type="date" name="startDate"></label><label>Đến ngày<input type="date" name="endDate"></label><button class="primary" type="submit">Xem thống kê</button></form>
 <p id="statisticsPeriod" hidden>Mặc định 7 ngày, tối đa 366 ngày theo giờ Việt Nam.</p>
 <div class="statistics-layout">
 <section class="operations-card statistics-wide" aria-labelledby="newAccountsTitle"><h2 id="newAccountsTitle">Tài khoản mới</h2><p>Theo ngày tạo trong kỳ đã chọn, không gồm tài khoản đã xóa.</p><div id="newAccountsChart"></div></section>

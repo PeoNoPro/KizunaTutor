@@ -19,7 +19,16 @@ if (root) init(root);
 
 function init(root) {
   const $ = id => root.querySelector('#' + id);
-  const attemptId = new URLSearchParams(location.search).get('id');
+  const params = new URLSearchParams(location.search);
+  const attemptId = params.get('id');
+  // Vào từ Lịch sử thi thì nút quay lại trở về đúng trang lịch sử đó; còn lại về trang Luyện đề.
+  if (params.get('from') === 'history') {
+    const back = $('paBack'), query = new URLSearchParams();
+    if (Number(params.get('page')) > 1) query.set('page', Number(params.get('page')));
+    if (Number(params.get('size')) > 10) query.set('size', Number(params.get('size')));
+    back.href = '/learner/practice/history' + (query.size ? '?' + query : '');
+    back.title = 'Về Lịch sử thi'; back.setAttribute('aria-label', 'Về Lịch sử thi');
+  }
   const main = () => root.closest('main');
   let data = null, sections = [], current = null, timer = null, offset = 0, wrongOnly = false;
   // Thi thử đầy đủ: danh sách phần (mỗi phần gồm 1–2 phần thi, số phút) và phần đang làm; lưu trên máy để tải lại không mất.
@@ -128,8 +137,11 @@ function init(root) {
     $('paGrid').replaceChildren(...list.map(q => {
       const cell = el('button', String(q.displayNo), 'pa-cell'); cell.type = 'button';
       cell.dataset.answered = String(!!q.chosen); cell.dataset.flagged = String(!!q.flagged);
-      if (data.submitted) cell.dataset.result = q.isCorrect ? 'correct' : 'wrong';
-      cell.setAttribute('aria-label', `Câu ${q.displayNo}${q.chosen ? ', đã trả lời' : ''}${q.flagged ? ', đã đánh dấu' : ''}`);
+      // Sau khi nộp: xanh là đúng, đỏ là chọn sai, xám là chưa chọn.
+      const result = !data.submitted ? '' : !q.chosen ? 'skipped' : q.isCorrect ? 'correct' : 'wrong';
+      if (result) cell.dataset.result = result;
+      const resultLabel = { correct: ', đúng', wrong: ', sai', skipped: ', chưa chọn' }[result];
+      cell.setAttribute('aria-label', `Câu ${q.displayNo}${resultLabel || (q.chosen ? ', đã trả lời' : '')}${q.flagged ? ', đã đánh dấu' : ''}`);
       cell.onclick = () => root.querySelector(`[data-card="${q.questionId}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return cell;
     }));

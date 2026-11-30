@@ -1,5 +1,10 @@
 # Quickstart Validation: FE-10
 
+> **Rà soát 2026-11-22**: Quy ước nhãn: **[HẾT HIỆU LỰC]** = đã bỏ/thay thế, không dùng làm tiêu chí; **[LỊCH SỬ]** = giữ để truy vết. Căn cứ ưu tiên: mục "Session 2026-11-16 — Bỏ phân ca" trong `spec.md`. Không chạy DB hoặc migration trong lượt rà này.
+> - Bước "CS2 chuyển assignee sang mình" ở Scenario validation hết hiệu lực (không còn phân công lại); thay bằng: CS2 trả lời/xử lý trực tiếp được.
+> - Các lệnh test DB cần `TICKET_TEST_DB_URL/USERNAME/PASSWORD`; thiếu thì test tích hợp báo lỗi thiếu biến (không phải lỗi sản phẩm).
+
+
 Implementation status and evidence: [validation.md](validation.md). Current paths supersede the original SSR/root-package paths.
 
 ## Run locally without unfinished FE-01 login

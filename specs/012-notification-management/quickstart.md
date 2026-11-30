@@ -1,8 +1,17 @@
 # Quickstart Validation: FE-12
 
+> **Rà soát 2026-11-22**: Quy ước: phần "Hợp đồng hiện hành"/bản làm gọn là nguồn đúng; nội dung nhắc outbox, lease, claim_token, cohort table, gõ "Xác nhận" là thiết kế ban đầu, không áp dụng (xem `plan.md`, `implementation-readiness.md`).
+> - Hướng dẫn này viết **trước khi triển khai**: profile `notification-test`, biến `NOTIFICATION_TEST_DB_*`, SMTP giả, fake clock, `Notification*Test` kiểu tích hợp **chưa tồn tại**. Test hiện có là 34 unit test mock (`Notification*Test`, `BookingNotificationTest`), chạy bằng `mvnw.cmd -q -o test -Dtest='Notification*Test,BookingNotificationTest'`.
+> - Kịch bản 5 ("Gõ sai/hủy Xác nhận"): từ 2026-11-09 chỉ còn hộp xác nhận, không gõ chữ. Kịch bản 6 (lease 60 giây/token) và kịch bản 7 (outbox): không áp dụng; thay bằng `SKIP LOCKED` và ghi trực tiếp cùng giao dịch nghiệp vụ.
+> - **Sáu nhóm thông báo (không phải năm)**: code có `SYSTEM` (Hệ thống), `TRIAL` (Học thử), `CONNECTION` (Kết nối gia sư), `ASSIGNMENT` (Bài tập), `PAYMENT` (Thanh toán), `TICKET` (Hỗ trợ). Nhóm `CONNECTION` được thêm sau thiết kế gốc; mọi chỗ ghi "năm nhóm" nay đọc là sáu. `PUT /preferences` bắt buộc gửi đủ sáu nhóm, gửi năm nhóm sẽ bị 400.
+
+
 Hướng dẫn sau implementation; các endpoint/test chưa tồn tại ở bước plan. Không gửi email thật hoặc chạy migration trong lượt này.
 
 ## Prerequisites
+
+> **Thứ tự SQL (2026-11-22)**: `fe12_notification.sql` → `migrations/023_notification_type_connection.sql` (thêm nhóm `CONNECTION`) → `fe11_fe12_review_fixes.sql`. Thiếu 023 thì thông báo nhóm "Kết nối gia sư" không được tạo và chỉ để lại cảnh báo trong log.
+
 
 - Java17/Maven Wrapper, PostgreSQL16 test DB cách ly, migrations FE-12 tăng dần có README/preflight/backup.
 - Profile dự kiến notification-test nhận NOTIFICATION_TEST_DB_URL/USERNAME/PASSWORD từ env, fail khi thiếu hoặc DB không đánh dấu test. Không credential trong lệnh/file chia sẻ; không trỏ DB vận hành.

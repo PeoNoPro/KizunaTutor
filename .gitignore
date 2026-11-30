@@ -98,3 +98,5 @@ kizuna-data/
 .worktrees/
 worktrees/
 
+# Cấu hình cá nhân của Claude Code
+.claude/

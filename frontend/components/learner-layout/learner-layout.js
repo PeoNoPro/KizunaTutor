@@ -473,7 +473,7 @@ export function getLearnerSidebarHtml(activeKey) {
 // =========================================================================
 // 6. RENDER HEADER VÀ FOOTER
 // =========================================================================
-export function getLearnerHeaderHtml({ pageTitle = '', badge = '', rightContent = '' }) {
+export function getLearnerHeaderHtml({ pageTitle = '', badge = '', rightContent = '' } = {}) {
   return `
     <header class="h-16 border-b border-[#d9e3f6] bg-white flex items-center justify-between px-4 sm:px-6 shrink-0 z-10">
       <div class="flex items-center gap-3">

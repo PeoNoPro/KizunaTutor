@@ -9,13 +9,19 @@ import com.kizuna.core.security.*;
 import static org.mockito.Mockito.mock;
 @org.springframework.boot.test.context.TestConfiguration @EnableWebMvc @EnableTransactionManagement(proxyTargetClass=true)
 @ComponentScan("com.kizuna.features.ticket")
-@Import({SecurityConfig.class,com.kizuna.core.exception.GlobalExceptionHandler.class})
+@Import({SecurityConfig.class,com.kizuna.core.exception.GlobalExceptionHandler.class,
+ // FE-10 gửi thông báo qua FE-12: dùng bộ ghi thông báo thật trên DB test.
+ com.kizuna.features.notification.service.NotificationEvents.class,com.kizuna.features.notification.service.NotificationEvents.Writer.class,
+ com.kizuna.features.notification.repository.NotificationDispatchRepository.class})
 public class SupportTicketIntegrationConfig {
  @Bean DataSource dataSource() throws java.io.IOException {
   var ds=SupportTicketTestEnvironment.dataSource();
-  new org.springframework.jdbc.core.JdbcTemplate(ds).execute(java.nio.file.Files.readString(java.nio.file.Path.of("../database/seeds/fe10_support_ticket.sql")));
+  var jdbc=new org.springframework.jdbc.core.JdbcTemplate(ds);
+  jdbc.execute(java.nio.file.Files.readString(java.nio.file.Path.of("../database/seeds/fe10_support_ticket.sql")));
+  jdbc.execute(java.nio.file.Files.readString(java.nio.file.Path.of("../database/seeds/fe12_notification.sql")));
   return ds;
  }
+ @Bean("notificationJdbc") org.springframework.jdbc.core.JdbcTemplate notificationJdbc(DataSource ds){return new org.springframework.jdbc.core.JdbcTemplate(ds);}
  @Bean PlatformTransactionManager transactionManager(DataSource ds){return new DataSourceTransactionManager(ds);}
  @Bean com.kizuna.features.storage.R2FileStore r2FileStore(){return com.kizuna.features.storage.R2FileStore.disabled();}
  @Bean JwtTokenVerifier jwtTokenVerifier(){return mock(JwtTokenVerifier.class);}

@@ -26,10 +26,10 @@ export function mountLearnerFrame(active, displayName) {
   column.before(sidebar.content);
   document.body.classList.add('learner-frame');
   const name = displayName?.replace(/\(.*?\)/g, '').trim();
-  if (name) {
-    const label = document.getElementById('sidebarLearnerName'); label.textContent = name; label.title = name;
-    document.getElementById('sidebarUserAvatar').textContent = name.split(/\s+/).slice(-2).map(word => word[0]).join('').toLocaleUpperCase('vi-VN');
-  }
+  // Sidebar hiện tại tự lấy tên từ phiên đăng nhập; chỉ điền thêm nếu khung còn hai ô tên/chữ viết tắt kiểu cũ.
+  const label = document.getElementById('sidebarLearnerName'), avatar = document.getElementById('sidebarUserAvatar');
+  if (name && label) { label.textContent = name; label.title = name; }
+  if (name && avatar) avatar.textContent = name.split(/\s+/).slice(-2).map(word => word[0]).join('').toLocaleUpperCase('vi-VN');
   bindLearnerLayoutEvents();
   initLearningToolsGuard();
 }

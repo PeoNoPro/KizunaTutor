@@ -1,19 +1,34 @@
 /** FE-13: Ngân hàng đề (cán bộ học vụ) — danh sách đề, tải tệp mẫu, tạo đề từ Excel. */
 import { mountAcademicLayout } from '/components/academic-layout/academic-layout.js';
 import { showToast } from '/js/main.js';
-import { api, el, monthLabel, dateTime, download, showProblems } from '/js/pages/practice-common.js';
+import { api, el, monthLabel, dateTime, download, showProblems, vietnameseValidation, fileError } from '/js/pages/practice-common.js';
 
 mountAcademicLayout('practice', 'Ngân hàng đề');
 const $ = id => document.getElementById(id);
 const detailUrl = id => '/academic/practice/detail?id=' + encodeURIComponent(id);
 
+// Bộ lọc được giữ trên địa chỉ trang (tải lại, nút Back của trình duyệt) và trong phiên (nút quay lại ở trang chi tiết).
+const FILTER_KEY = 'kizuna-practice-filters';
+function restoreFilters() {
+  const saved = new URLSearchParams(location.search);
+  for (const select of $('filters').querySelectorAll('select')) {
+    const value = saved.get(select.name) || '';
+    if ([...select.options].some(option => option.value === value)) select.value = value;
+  }
+}
+function rememberFilters(query) {
+  history.replaceState(history.state, '', location.pathname + query);
+  try { sessionStorage.setItem(FILTER_KEY, query); } catch { /* bỏ qua */ }
+}
+
 async function load() {
   const params = new URLSearchParams([...new FormData($('filters'))].filter(([, v]) => v));
+  rememberFilters(params.size ? '?' + params : '');
   const rows = $('examRows');
   try {
     const exams = await api('/academic/practice/exams' + (params.size ? '?' + params : ''));
     $('listNotice').hidden = true;
-    if (!exams.length) { rows.replaceChildren(row([el('td', 'Chưa có đề nào. Bấm "Tạo đề từ Excel" để bắt đầu.', 'pr-empty')], 6)); return; }
+    if (!exams.length) { rows.replaceChildren(row([el('td', params.size ? 'Không có đề nào khớp bộ lọc.' : 'Chưa có đề nào. Bấm "Tạo đề từ Excel" để bắt đầu.', 'pr-empty')], 6)); return; }
     rows.replaceChildren(...exams.map(exam => {
       const tr = el('tr'); tr.dataset.href = detailUrl(exam.examId);
       const title = el('td'), link = el('a', exam.title, 'ap-title'); link.href = detailUrl(exam.examId);
@@ -38,7 +53,7 @@ function row(cells, span) { const tr = el('tr'); cells[0].colSpan = span; tr.app
 
 $('filters').addEventListener('change', load);
 $('downloadTemplate').addEventListener('click', async () => {
-  try { await download('/academic/practice/template', 'mau-de-luyen-thi.xlsx'); } catch (error) { showToast(error.message, 'error'); }
+  try { await download('/academic/practice/template', 'mau-tao-de.xlsx'); } catch (error) { showToast(error.message, 'error'); }
 });
 const dialog = $('createDialog');
 $('openCreate').addEventListener('click', () => { $('createForm').reset(); $('createNotice').hidden = true; dialog.showModal(); });
@@ -47,13 +62,15 @@ $('createForm').addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.target, submit = $('createSubmit'), body = new FormData();
   body.append('file', form.elements.file.files[0]);
-  [...form.elements.images.files].forEach(file => body.append('images', file));
-  submit.disabled = true; submit.textContent = 'Đang kiểm tra…'; $('createNotice').hidden = true;
+  submit.disabled = true; submit.textContent = 'Đang kiểm tra và tải ảnh…'; $('createNotice').hidden = true;
   try {
-    const exam = await api('/academic/practice/exams', { method: 'POST', body, timeoutMs: 120000 });
+    // Máy chủ tải ảnh theo link trong tệp (tối đa khoảng 90 giây) nên chờ lâu hơn bình thường.
+    const exam = await api('/academic/practice/exams', { method: 'POST', body, timeoutMs: 180000 });
     showToast('Đã tạo đề ở trạng thái Nháp. Hãy kiểm tra lại rồi đăng.', 'success');
     location.assign(detailUrl(exam.examId));
   } catch (error) { showProblems($('createNotice'), error); }
   finally { submit.disabled = false; submit.textContent = 'Kiểm tra và tạo đề'; }
 });
+vietnameseValidation($('createForm'), { file: input => fileError(input.files[0], { extensions: ['xlsx'], maxMb: 25 }) });
+restoreFilters();
 load();

@@ -29,7 +29,11 @@ public class NotificationDispatchRepository {
      * đợt từ sự kiện nghiệp vụ thì đúng những người module nguồn đã chỉ định (tham số mảng đầu tiên).
      */
     /** Điều kiện tài khoản được nhận, dùng CHUNG cho số dự kiến (estimate) và lúc chốt người nhận (freeze) để hai số khớp nhau. */
-    private static final String ACTIVE_USER = "u.account_status::text='ACTIVE' AND u.deleted_at IS NULL";
+    /** Email người nhận đang bật cho nhóm của đợt gửi; chưa thiết lập thì theo mặc định từng nhóm (FR-006). */
+    static final String EMAIL_ON = "coalesce(p.email_enabled,d.notification_type::text IN ("
+            + com.kizuna.features.notification.service.NotificationInboxService.EMAIL_ON_BY_DEFAULT.stream().sorted()
+                    .map(t -> "'" + t + "'").collect(java.util.stream.Collectors.joining(",")) + "))";
+    private static final String ACTIVE_USER ="u.account_status::text='ACTIVE' AND u.deleted_at IS NULL";
     private static final String ACTIVE_ROLE = "r.role_id=u.role_id AND r.is_active=true";
 
     private static String eligible(boolean explicit) {
@@ -87,6 +91,19 @@ public class NotificationDispatchRepository {
      */
     public boolean freeze(UUID id) { return freeze(id, null); }
 
+    /**
+     * Ghi hẳn tùy chọn mặc định "bật email" vào DB cho người nhận CHƯA thiết lập nhóm này (FR-006: Học thử, Kết nối gia sư).
+     * Nhờ vậy mọi bản backend (kể cả bản cũ chỉ đọc giá trị đã lưu) đều thấy email đang bật và gửi thư.
+     * Người đã tự lưu lựa chọn (kể cả tắt email) giữ nguyên; không tăng phiên bản tùy chọn nên trang Tùy chọn đang mở không bị 409.
+     */
+    public void saveEmailDefaults(Collection<UUID> users, String type) {
+        if (users == null || users.isEmpty()) return;
+        var ids = users.toArray(UUID[]::new);
+        jdbc.update("INSERT INTO notification_preference_state(user_id) SELECT unnest(?::uuid[]) ON CONFLICT (user_id) DO NOTHING", (Object) ids);
+        jdbc.update("INSERT INTO notification_preferences(user_id,notification_type,in_app_enabled,email_enabled)"
+                + " SELECT unnest(?::uuid[]),?::notification_type_enum,true,true ON CONFLICT (user_id,notification_type) DO NOTHING", ids, type);
+    }
+
     /** Như trên; `explicit` khác null là đợt từ sự kiện nghiệp vụ, chỉ gửi đúng những người này (vẫn lọc tài khoản còn hoạt động và tùy chọn). */
     public boolean freeze(UUID id, Collection<UUID> explicit) {
         // Đợt đã hủy (Admin/Quản lý hủy hẹn giờ ngay trước giờ gửi) thì không chốt nữa.
@@ -103,8 +120,8 @@ public class NotificationDispatchRepository {
                 + "CASE WHEN d.urgent OR coalesce(p.in_app_enabled,true) THEN NULL ELSE 'PREFERENCE' END" + eligible(explicit != null) + " AND 'IN_APP'=ANY(d.channels) ON CONFLICT DO NOTHING", eligibleArgs);
         // Email không có quyền bỏ qua tùy chọn, kể cả thông báo khẩn.
         jdbc.update("INSERT INTO notification_deliveries(dispatch_id,user_id,channel,state,reason,next_attempt_at) SELECT d.dispatch_id,u.user_id,'EMAIL',"
-                + "CASE WHEN coalesce(p.email_enabled,false) AND nullif(btrim(u.email),'') IS NOT NULL THEN 'PENDING' ELSE 'SKIPPED' END,"
-                + "CASE WHEN NOT coalesce(p.email_enabled,false) THEN 'PREFERENCE' WHEN nullif(btrim(u.email),'') IS NULL THEN 'NO_EMAIL' END,now()"
+                + "CASE WHEN " + EMAIL_ON + " AND nullif(btrim(u.email),'') IS NOT NULL THEN 'PENDING' ELSE 'SKIPPED' END,"
+                + "CASE WHEN NOT " + EMAIL_ON + " THEN 'PREFERENCE' WHEN nullif(btrim(u.email),'') IS NULL THEN 'NO_EMAIL' END,now()"
                 + eligible(explicit != null) + " AND 'EMAIL'=ANY(d.channels) ON CONFLICT DO NOTHING", eligibleArgs);
         jdbc.update("INSERT INTO user_notifications(notification_id,user_id,received_at) SELECT ?,user_id,now() FROM notification_deliveries"
                 + " WHERE dispatch_id=? AND channel='IN_APP' AND state='IN_APP_AVAILABLE' ON CONFLICT DO NOTHING", notification, id);
@@ -153,7 +170,7 @@ public class NotificationDispatchRepository {
 
     /** Kiểm lại người nhận ngay trước khi gửi: còn hoạt động và còn bật email cho nhóm này không. */
     public Optional<EmailTarget> emailTarget(UUID dispatch, UUID user) {
-        return jdbc.query("SELECT u.email,(u.account_status::text='ACTIVE' AND u.deleted_at IS NULL AND r.is_active),coalesce(p.email_enabled,false),d.title,d.content"
+        return jdbc.query("SELECT u.email,(u.account_status::text='ACTIVE' AND u.deleted_at IS NULL AND r.is_active)," + EMAIL_ON + ",d.title,d.content"
                 + " FROM notification_dispatches d JOIN users u ON u.user_id=? JOIN roles r ON r.role_id=u.role_id"
                 + " LEFT JOIN notification_preferences p ON p.user_id=u.user_id AND p.notification_type=d.notification_type WHERE d.dispatch_id=?",
                 (rs, n) -> new EmailTarget(rs.getString(1), rs.getBoolean(2), rs.getBoolean(3), rs.getString(4), rs.getString(5)), user, dispatch).stream().findFirst();

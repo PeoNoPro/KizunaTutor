@@ -2,6 +2,9 @@ package com.kizuna.features.practice.service;
 
 import com.kizuna.core.exception.BusinessException;
 import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.ss.util.CellAddress;
+import org.apache.poi.xssf.usermodel.XSSFDrawing;
+import org.apache.poi.xssf.usermodel.XSSFPicture;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 import java.io.ByteArrayOutputStream;
@@ -36,7 +39,7 @@ public final class PracticeExcel {
     public record Group(String code, String passage, String imageName) {}
     public record Mondai(String section, int number, String instruction, List<Group> groups, List<Question> questions) {}
     public record Exam(String title, String level, LocalDate examMonth, String source, int minutesVocab, int minutesGrammar,
-                       int minutesListening, List<Mondai> mondai) {
+                       int minutesListening, List<Mondai> mondai, Map<String, PracticeImageDownloader.Image> embedded) {
         public int questionCount() { return mondai.stream().mapToInt(m -> m.questions().size()).sum(); }
         public Set<String> imageNames() {
             var names = new LinkedHashSet<String>();
@@ -76,6 +79,8 @@ public final class PracticeExcel {
             if (monthText != null) {
                 try { month = YearMonth.parse(monthText.trim().replace('/', '-')).atDay(1); }
                 catch (Exception exception) { problems.add(new Problem(0, "Sheet De: tháng thi ghi dạng YYYY-MM, ví dụ 2024-07.")); }
+                String monthError = examMonthError(month);
+                if (monthError != null) problems.add(new Problem(0, "Sheet De: " + monthError));
             }
             int[] defaults = DEFAULT_MINUTES.getOrDefault(level, new int[]{0, 0, 0});
             int vocab = minutes(meta, "phut tu vung", defaults[0], problems), grammar = minutes(meta, "phut ngu phap", defaults[1], problems),
@@ -85,15 +90,20 @@ public final class PracticeExcel {
             if (header == null || !"Phần thi".equals(text(formatter, header.getCell(0))) || !"Ảnh câu".equals(text(formatter, header.getCell(15))))
                 throw new BusinessException(400, "Sheet CauHoi không đúng mẫu (dòng 1 phải là tiêu đề cột từ \"Phần thi\" đến \"Ảnh câu\").");
 
+            var pictures = pictures(rows, problems);
+            var embedded = new LinkedHashMap<String, PracticeImageDownloader.Image>();
+            int lastRow = Math.max(rows.getLastRowNum(), pictures.keySet().stream().mapToInt(CellAddress::getRow).max().orElse(0));
             var mondai = new LinkedHashMap<String, MondaiBuilder>();
-            for (int r = 1; r <= rows.getLastRowNum(); r++) {
+            for (int r = 1; r <= lastRow; r++) {
                 Row row = rows.getRow(r);
-                if (row == null) continue;
                 String[] c = new String[COLUMNS.size()];
                 boolean empty = true;
-                for (int i = 0; i < c.length; i++) { c[i] = text(formatter, row.getCell(i)); if (c[i] != null) empty = false; }
+                if (row != null)
+                    for (int i = 0; i < c.length; i++) { c[i] = isImageColumn(i) ? link(formatter, row.getCell(i)) : text(formatter, row.getCell(i)); if (c[i] != null) empty = false; }
+                for (int i : IMAGE_COLUMNS) if (pictures.containsKey(new CellAddress(r, i))) empty = false;
                 if (empty) continue;
                 int line = r + 1, before = problems.size();
+                for (int i : IMAGE_COLUMNS) c[i] = imageCell(new CellAddress(r, i), c[i], pictures, embedded, problems);
                 String section = section(c[0]);
                 if (section == null) problems.add(new Problem(line, "Phần thi phải là \"Từ vựng\", \"Ngữ pháp – Đọc hiểu\" hoặc \"Nghe\"."));
                 Integer mondaiNo = integer(c[1]), number = integer(c[6]), correct = integer(c[12]);
@@ -105,12 +115,19 @@ public final class PracticeExcel {
                     options.add(c[i]);
                 }
                 if (options.size() < 2) problems.add(new Problem(line, "Mỗi câu cần ít nhất 2 lựa chọn."));
+                String duplicate = duplicateOptionError(options);
+                if (duplicate != null) problems.add(new Problem(line, duplicate));
                 if (correct == null || correct < 1 || correct > options.size()) problems.add(new Problem(line, "Đáp án phải là số thứ tự của một lựa chọn đã điền (1–" + Math.max(2, options.size()) + ")."));
                 for (int i : new int[]{2, 4, 7, 8, 9, 10, 11, 13, 14}) {
                     String error = markup(c[i]);
                     if (error != null) problems.add(new Problem(line, COLUMNS.get(i) + ": " + error));
                 }
                 if (c[7] == null && c[14] == null && !"LISTENING".equals(section)) problems.add(new Problem(line, "Câu hỏi không được để trống."));
+                // Cùng giới hạn như khi sửa câu trên web, để đề nhập vào luôn sửa lại được.
+                for (int i : new int[]{7, 8, 9, 10, 11, 13, 14}) {
+                    int max = i == 14 ? MAX_SCRIPT : i == 7 || i == 13 ? MAX_TEXT : MAX_OPTION;
+                    if (c[i] != null && c[i].codePointCount(0, c[i].length()) > max) problems.add(new Problem(line, COLUMNS.get(i) + ": tối đa " + max + " ký tự."));
+                }
                 if (problems.size() > before) continue;
                 String key = section + "#" + mondaiNo;
                 var builder = mondai.computeIfAbsent(key, k -> new MondaiBuilder(section, mondaiNo));
@@ -121,7 +138,7 @@ public final class PracticeExcel {
                 if (c[3] != null) {
                     var group = builder.groups.computeIfAbsent(c[3], code -> new String[2]);
                     if (c[4] != null) { if (group[0] != null && !group[0].equals(c[4])) problems.add(new Problem(line, "Đoạn văn của nhóm \"" + c[3] + "\" khác dòng trước; chỉ cần ghi ở dòng đầu của nhóm.")); else group[0] = c[4]; }
-                    if (c[5] != null) group[1] = c[5];
+                    if (c[5] != null) { if (group[1] != null && !group[1].equals(c[5])) problems.add(new Problem(line, "Nhóm \"" + c[3] + "\" đã có ảnh ở dòng trước; mỗi nhóm chỉ một ảnh.")); else group[1] = c[5]; }
                 } else if (c[4] != null || c[5] != null) problems.add(new Problem(line, "Có đoạn văn hoặc ảnh nhóm thì phải ghi Mã nhóm."));
                 if (builder.numbers.contains(number)) problems.add(new Problem(line, "Trùng câu số " + number + " trong cùng mondai."));
                 builder.numbers.add(number);
@@ -134,10 +151,86 @@ public final class PracticeExcel {
                     .map(m -> new Mondai(m.section, m.number, m.instruction,
                             m.groups.entrySet().stream().map(e -> new Group(e.getKey(), e.getValue()[0], e.getValue()[1])).toList(), List.copyOf(m.questions)))
                     .toList();
-            return new Exam(title, level, month, source, vocab, grammar, listening, result);
+            return new Exam(title, level, month, source, vocab, grammar, listening, result, embedded);
         } catch (IOException exception) {
             throw new BusinessException(400, "Không đọc được tệp.");
         }
+    }
+
+    // ------------------------------------------------------------------ ảnh dán trong tệp
+
+    private static final int[] IMAGE_COLUMNS = {5, 15};
+    private static final long MAX_PICTURE = 5_000_000L;
+    static final int MAX_TEXT = 5000, MAX_SCRIPT = 10000, MAX_OPTION = 1000;
+
+    /** Tháng thi sớm nhất được nhận; muộn nhất là tháng hiện tại (giờ Việt Nam). */
+    static final YearMonth FIRST_EXAM_MONTH = YearMonth.of(2000, 1);
+
+    /** Lỗi tháng thi nằm ngoài khoảng 2000-01 … tháng hiện tại; null nếu hợp lệ hoặc để trống. */
+    public static String examMonthError(LocalDate month) {
+        if (month == null) return null;
+        var value = YearMonth.from(month);
+        var now = YearMonth.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        if (value.isBefore(FIRST_EXAM_MONTH) || value.isAfter(now))
+            return "Tháng thi phải từ " + FIRST_EXAM_MONTH + " đến tháng hiện tại (" + now + ").";
+        return null;
+    }
+
+    /**
+     * Lỗi khi có hai lựa chọn giống nhau (không phân biệt hoa/thường, bỏ khoảng trắng thừa); null nếu không trùng.
+     * Ví dụ: "Lựa chọn 2 trùng với Lựa chọn 1."
+     */
+    public static String duplicateOptionError(List<String> options) {
+        var seen = new HashMap<String, Integer>();
+        for (int i = 0; i < options.size(); i++) {
+            String value = options.get(i);
+            if (value == null || value.isBlank()) continue;
+            Integer first = seen.putIfAbsent(value.strip().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT), i + 1);
+            if (first != null) return "Lựa chọn " + (i + 1) + " trùng với Lựa chọn " + first + ".";
+        }
+        return null;
+    }
+
+    private static boolean isImageColumn(int column) { return column == 5 || column == 15; }
+
+    /** Ảnh nổi trong sheet, gom theo ô chứa góc trên trái. Ảnh đặt ngoài hai cột ảnh thì báo lỗi để không bị bỏ sót. */
+    private static Map<CellAddress, List<byte[]>> pictures(Sheet sheet, List<Problem> problems) {
+        var found = new HashMap<CellAddress, List<byte[]>>();
+        if (!(sheet.getDrawingPatriarch() instanceof XSSFDrawing drawing)) return found;
+        for (var shape : drawing.getShapes()) {
+            if (!(shape instanceof XSSFPicture picture) || picture.getPictureData() == null) continue;
+            var anchor = picture.getClientAnchor();
+            if (anchor == null) continue;
+            var cell = new CellAddress(anchor.getRow1(), anchor.getCol1());
+            if (cell.getRow() == 0 || !isImageColumn(cell.getColumn()))
+                problems.add(new Problem(cell.getRow() + 1, "Có ảnh ở ô " + cell.formatAsString() + ". Góc trên bên trái của ảnh phải nằm trong cột \"Ảnh nhóm\" hoặc \"Ảnh câu\"."));
+            else found.computeIfAbsent(cell, key -> new ArrayList<>()).add(picture.getPictureData().getData());
+        }
+        return found;
+    }
+
+    /** Giá trị của một ô ảnh: link ghi trong ô, hoặc mã "embedded:P4" nếu ô có ảnh dán. */
+    private static String imageCell(CellAddress cell, String value, Map<CellAddress, List<byte[]>> pictures,
+                                    Map<String, PracticeImageDownloader.Image> embedded, List<Problem> problems) {
+        int line = cell.getRow() + 1;
+        var found = pictures.get(cell);
+        // "Chèn ảnh vào trong ô" của Excel (#VALUE!) hay WPS (DISPIMG) lưu ảnh theo kiểu riêng, hệ thống không đọc được.
+        if (value != null && (value.contains("DISPIMG(") || value.startsWith("#VALUE"))) {
+            problems.add(new Problem(line, "Ô " + cell.formatAsString() + " dùng kiểu \"ảnh trong ô\". Hãy chèn ảnh dạng nổi trên ô (Place over Cells / Floating)."));
+            return null;
+        }
+        if (found == null) return value;
+        if (found.size() > 1 || value != null) {
+            problems.add(new Problem(line, "Ô " + cell.formatAsString() + " chỉ được có một ảnh dán hoặc một link."));
+            return null;
+        }
+        String key = "embedded:" + cell.formatAsString();
+        try { embedded.put(key, PracticeImageDownloader.image(found.get(0), MAX_PICTURE)); }
+        catch (PracticeImageDownloader.Failed failed) {
+            problems.add(new Problem(line, "Ảnh ở ô " + cell.formatAsString() + " phải là PNG, JPG hoặc WEBP và tối đa 5 MB."));
+            return null;
+        }
+        return key;
     }
 
     private static final class MondaiBuilder {
@@ -179,6 +272,13 @@ public final class PracticeExcel {
 
     private static String find(Map<String, String> meta, String prefix) {
         return meta.entrySet().stream().filter(e -> e.getKey().startsWith(prefix)).map(Map.Entry::getValue).filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    /** Ô ảnh: nếu chèn siêu liên kết thì lấy địa chỉ của liên kết (chữ hiển thị có thể khác link). */
+    private static String link(DataFormatter formatter, Cell cell) {
+        var hyperlink = cell == null ? null : cell.getHyperlink();
+        String address = hyperlink == null ? null : hyperlink.getAddress();
+        return address != null && address.startsWith("http") ? address.strip() : text(formatter, cell);
     }
 
     private static String text(DataFormatter formatter, Cell cell) {
@@ -224,9 +324,9 @@ public final class PracticeExcel {
                     {"Từ vựng", "1", "＿＿＿の ことばは ひらがなで どう かきますか。１・２・３・４から いちばん いい ものを ひとつ えらんで ください。", "", "", "",
                             "1", "いえの {前|まえ}で __工事__を して います。", "こうじ", "こうごと", "こじ", "ここと", "1", "工事「こうじ」", "", ""},
                     {"Ngữ pháp – Đọc hiểu", "4", "つぎの （１）から（３）の ぶんしょうを よんで、しつもんに こたえて ください。", "D1", "（ここに đoạn văn đọc hiểu）", "",
-                            "22", "メールを 読んで、何を しなければ なりませんか。", "…", "…", "…", "…", "3", "", "", ""},
+                            "22", "メールを 読んで、何を しなければ なりませんか。", "（lựa chọn 1）", "（lựa chọn 2）", "（lựa chọn 3）", "（lựa chọn 4）", "3", "", "", ""},
                     {"Nghe", "1", "もんだい１では、はじめに しつもんを きいて ください。", "", "", "", "1", "", "1", "2", "3", "4", "2", "",
-                            "レストランで女の人と店の人が話しています。…", "nghe-1-1.png"}};
+                            "レストランで女の人と店の人が話しています。…", ""}};
             for (int r = 0; r < samples.length; r++) { Row row = rows.createRow(r + 1); for (int i = 0; i < samples[r].length; i++) { row.createCell(i).setCellValue(samples[r][i]); row.getCell(i).setCellStyle(wrap); } }
             rows.createFreezePane(0, 1);
 
@@ -238,8 +338,10 @@ public final class PracticeExcel {
                     "• Đọc hiểu: các câu dùng chung một đoạn văn thì ghi cùng Mã nhóm (ví dụ D1); đoạn văn chỉ cần ghi ở dòng đầu của nhóm.",
                     "• Furigana: {来月|らいげつ}. Gạch chân: __工事__. Chỗ trống（　）và ★ ghi như trong đề.",
                     "• Lựa chọn: điền liền nhau từ Lựa chọn 1 (2–4 lựa chọn). Đáp án: số thứ tự lựa chọn đúng.",
-                    "• Nghe: Câu hỏi có thể để trống nếu chỉ nghe; ghi Lời thoại (script) để học viên xem sau khi nộp. Lựa chọn là tranh thì ghi 1, 2, 3, 4 và tải ảnh tranh.",
-                    "• Ảnh nhóm / Ảnh câu: ghi đúng tên tệp ảnh (PNG/JPG) và tải các ảnh này lên cùng lúc với tệp Excel."};
+                    "• Nghe: Câu hỏi có thể để trống nếu chỉ nghe; ghi Lời thoại (script) để học viên xem sau khi nộp. Lựa chọn là tranh thì ghi 1, 2, 3, 4 và dán link ảnh tranh vào cột Ảnh câu.",
+                    "• Ảnh nhóm / Ảnh câu, cách 1 (dễ nhất): bấm vào ô rồi dán ảnh (Ctrl+V) hoặc dùng Insert > Pictures. Góc trên bên trái của ảnh phải nằm trong ô đó; thu nhỏ ảnh cho gọn cũng được. Chọn ảnh nổi trên ô (Place over Cells), KHÔNG chọn chèn vào trong ô (Place in Cell).",
+                    "• Cách 2: ghi vào ô đường link ảnh bắt đầu bằng https://. Mỗi ô một ảnh; ảnh PNG, JPG hoặc WEBP, tối đa 5 MB mỗi ảnh; cả tệp Excel tối đa 25 MB.",
+                    "• Link phải mở được mà không cần đăng nhập. Ảnh trên Google Drive: đặt quyền \"Bất kỳ ai có đường liên kết\" rồi dán link chia sẻ."};
             for (int i = 0; i < lines.length; i++) guide.createRow(i).createCell(0).setCellValue(lines[i]);
             guide.setColumnWidth(0, 150 * 256);
             book.write(out);

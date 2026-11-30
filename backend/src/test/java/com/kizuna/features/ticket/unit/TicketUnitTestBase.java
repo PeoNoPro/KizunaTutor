@@ -30,6 +30,8 @@ abstract class TicketUnitTestBase {
 
     static final SupportTicketActor LEARNER_ACTOR = new SupportTicketActor(OWNER, "ROLE_LEARNER", "Học viên A");
     static final SupportTicketActor TUTOR_ACTOR = new SupportTicketActor(OWNER, "ROLE_TUTOR", "Gia sư A");
+    static final UUID OTHER_TUTOR = UUID.fromString("00000000-0000-0000-0000-000000000006");
+    static final SupportTicketActor OTHER_TUTOR_ACTOR = new SupportTicketActor(OTHER_TUTOR, "ROLE_TUTOR", "Gia sư B");
     static final SupportTicketActor OTHER_LEARNER_ACTOR = new SupportTicketActor(OTHER_LEARNER, "ROLE_LEARNER", "Học viên B");
     static final SupportTicketActor CS_ACTOR = new SupportTicketActor(CS, "ROLE_CS_STAFF", "Nhân viên hỗ trợ");
     static final SupportTicketActor MANAGER_ACTOR = new SupportTicketActor(MANAGER, "ROLE_MANAGER", "Quản lý A");
@@ -81,6 +83,7 @@ abstract class TicketUnitTestBase {
     static Command resolve(String text) { return new Command(VERSION, null, null, null, null, null, null, text); }
     static Command escalate(UUID manager, String reason, String summary) { return new Command(VERSION, null, manager, null, reason, summary, null, null); }
     static Command decision(String text) { return new Command(VERSION, null, null, null, null, null, text, null); }
+    static Command recipient(UUID manager, String reason) { return new Command(VERSION, null, manager, null, reason, null, null, null); }
 
     static String chars(int n) { return "a".repeat(n); }
 

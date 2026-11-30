@@ -76,6 +76,7 @@ class BookingAntiSpamTest {
         connectionService = new ConnectionRequestServiceImpl(userRepository, learnerRepository, tutorRepository,
                 connectionRequestRepository, slotRepository, trialBookingRepository, trialBookingHistoryRepository,
                 tutorScheduleService, jdbcTemplate, busyLoader);
+        TestTutorPosts.attachN3(connectionService);
         org.mockito.Mockito.lenient().when(busyLoader.load(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(com.kizuna.features.booking.service.ConnectionSchedulePlanner.BusyIndex.EMPTY);
@@ -304,7 +305,7 @@ class BookingAntiSpamTest {
                 eq(ConnectionRequestStatus.DECLINED), any())).thenReturn(true);
 
         CreateConnectionRequestDTO req = CreateConnectionRequestDTO.builder().tutorId(tutorId)
-                .slots(List.of(ConnectionSlotRequestDTO.builder().dayOfWeek(2).startTime(LocalTime.of(19, 0)).durationMinutes(60).build()))
+                .slots(List.of(ConnectionSlotRequestDTO.builder().dayOfWeek(2).startTime(LocalTime.of(19, 0)).durationMinutes(60).build())).subjectLevel(TestTutorPosts.SUBJECT)
                 .build();
         ConflictException ex = assertThrows(ConflictException.class,
                 () -> connectionService.createDirectRequest("learner@test.com", req));
@@ -319,7 +320,7 @@ class BookingAntiSpamTest {
         when(connectionRequestRepository.existsActiveDirectConnection(learner.getLearnerId(), tutorId)).thenReturn(true);
 
         CreateConnectionRequestDTO req = CreateConnectionRequestDTO.builder().tutorId(tutorId)
-                .slots(List.of(ConnectionSlotRequestDTO.builder().dayOfWeek(2).startTime(LocalTime.of(19, 0)).durationMinutes(60).build()))
+                .slots(List.of(ConnectionSlotRequestDTO.builder().dayOfWeek(2).startTime(LocalTime.of(19, 0)).durationMinutes(60).build())).subjectLevel(TestTutorPosts.SUBJECT)
                 .build();
         ConflictException ex = assertThrows(ConflictException.class,
                 () -> connectionService.createDirectRequest("learner@test.com", req));
@@ -336,7 +337,7 @@ class BookingAntiSpamTest {
         when(tutorScheduleService.isSlotAvailable(any(), anyInt(), any(), any())).thenReturn(false);
 
         CreateConnectionRequestDTO req = CreateConnectionRequestDTO.builder().tutorId(tutorId)
-                .slots(List.of(ConnectionSlotRequestDTO.builder().dayOfWeek(2).startTime(LocalTime.of(19, 0)).durationMinutes(60).build()))
+                .slots(List.of(ConnectionSlotRequestDTO.builder().dayOfWeek(2).startTime(LocalTime.of(19, 0)).durationMinutes(60).build())).subjectLevel(TestTutorPosts.SUBJECT)
                 .build();
         // Đi qua bước kiểm tra kết nối, dừng ở bước kiểm tra lịch rảnh (do stub ở trên)
         BadRequestException ex = assertThrows(BadRequestException.class,

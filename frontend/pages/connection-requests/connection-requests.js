@@ -71,7 +71,7 @@ function formatBookingTime(startTimeStr, endTimeStr, durationMinutes) {
   const dayName = DAY_NAMES[start.getDay()];
   const dateStr = `${pad(start.getDate())}/${pad(start.getMonth() + 1)}/${start.getFullYear()}`;
 
-  return `${startH}:${startM} – ${endH}:${endM} • ${dayName}, ${dateStr}`;
+  return `${dayName}, ${dateStr} • ${startH}:${startM} – ${endH}:${endM}`;
 }
 
 function getStatusBadge(status, label) {

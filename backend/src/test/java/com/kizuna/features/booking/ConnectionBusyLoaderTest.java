@@ -18,7 +18,7 @@ import static org.mockito.Mockito.*;
 class ConnectionBusyLoaderTest {
 
     @Test
-    @DisplayName("Số tham số khớp số dấu ?, có nhánh lịch của học viên với gia sư khác (LA, LW, LT), chỉ tính lịch đã chấp nhận")
+    @DisplayName("Số tham số khớp số dấu ?, có nhánh lịch của học viên với gia sư khác (LA, LW, LT, LP)")
     void placeholdersMatchArguments() {
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
         new ConnectionBusyLoader(jdbc).load(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
@@ -33,12 +33,12 @@ class ConnectionBusyLoaderTest {
         assertTrue(sql.getValue().contains("'LA'"));
         assertTrue(sql.getValue().contains("'LW'"));
         assertTrue(sql.getValue().contains("'LT'"));
-        // Chỉ lịch ĐÃ XÁC NHẬN của học viên với gia sư khác (cách 1)
+        assertTrue(sql.getValue().contains("'LP'"));
+        // Lịch học viên với gia sư khác: học thử đang chờ (LP) hoặc đã chốt (LT) đều giữ chỗ
         assertTrue(sql.getValue().contains("tb.learner_id = ? AND tb.tutor_id <> ?"));
-        assertTrue(sql.getValue().contains("tb.booking_status IN ('CONFIRMED', 'RESCHEDULED') "
+        assertTrue(sql.getValue().contains("tb.booking_status IN ('PENDING', 'CONFIRMED', 'RESCHEDULED') "
                 + "  AND CAST(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS date) BETWEEN ? AND ?"));
-        // Buổi học thử của học viên khác đã chốt gồm cả buổi gia sư tự dời (RESCHEDULED); yêu cầu đang chờ không tính
+        // Học thử của học viên KHÁC với gia sư (lịch gia sư) chỉ tính buổi đã chốt; yêu cầu đang chờ không giữ chỗ của gia sư
         assertTrue(sql.getValue().contains("AND tb.booking_status IN ('CONFIRMED', 'RESCHEDULED') UNION ALL"));
-        assertFalse(sql.getValue().contains("'PENDING'"));
     }
 }

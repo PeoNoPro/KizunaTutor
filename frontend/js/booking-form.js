@@ -1,6 +1,6 @@
 /**
  * Phần form dùng chung giữa popup chọn giờ (tutor-profile) và trang xác nhận đặt lịch (booking-confirm):
- * môn muốn học, trình độ theo hồ sơ, liên hệ học viên, thông báo lỗi thân thiện.
+ * trình độ theo hồ sơ, liên hệ học viên, thông báo lỗi thân thiện.
  */
 import { API } from './api.js';
 import { escapeHtml } from './profile-utils.js';
@@ -16,7 +16,7 @@ export function friendlyError(err, fallback) {
   return (err && err.message) ? err.message : fallback;
 }
 
-// Trình độ lấy từ hồ sơ học viên (không bắt nhập lại)
+// Trình độ lấy từ hồ sơ học viên; đổi ngay trên form thì lưu luôn vào hồ sơ
 const LEVEL_LABELS = { BEGINNER: 'Mới bắt đầu', N5: 'N5', N4: 'N4', N3: 'N3', N2: 'N2', N1: 'N1' };
 let learnerProfilePromise = null;
 
@@ -30,57 +30,50 @@ export function renderLearnerLevel() {
     // Điền sẵn liên hệ (chỉ khi ô còn trống, không ghi đè thứ học viên đã sửa)
     document.querySelectorAll('[data-contact-phone]').forEach((el) => { if (!el.value && profile && profile.phone) el.value = profile.phone; });
     document.querySelectorAll('[data-contact-email]').forEach((el) => { if (!el.value && profile && profile.email) el.value = profile.email; });
-    const level = profile && profile.currentLevel ? (LEVEL_LABELS[String(profile.currentLevel).toUpperCase()] || profile.currentLevel) : '';
-    const html = level
-      ? `Trình độ hiện tại (theo hồ sơ): <strong class="text-[#0F2545]">${escapeHtml(level)}</strong> · <a href="/pages/learner-profile/" target="_blank" class="text-[#006194] font-semibold hover:underline">Cập nhật hồ sơ</a>`
-      : `Bạn chưa ghi trình độ trong hồ sơ · <a href="/pages/learner-profile/" target="_blank" class="text-[#006194] font-semibold hover:underline">Cập nhật hồ sơ</a> để gia sư chuẩn bị bài phù hợp`;
-    boxes.forEach((b) => { b.innerHTML = html; });
-  });
-}
-
-/** Các môn gia sư nhận dạy: bảng học phí theo môn của bài đăng; chưa có thì dùng phần chuyên môn. */
-export function teachingSubjects(tutor) {
-  const prices = Array.isArray(tutor?.priceItems) ? tutor.priceItems : [];
-  const fromPrices = prices.filter(p => p && p.level).map(p => String(p.levelLabel || p.level).trim());
-  const list = fromPrices.length ? fromPrices
-    : (tutor?.specialties || []).map(s => String(s).replace(/\s+/g, ' ').trim());
-  return [...new Set(list.filter(Boolean))];
-}
-
-/** Vẽ chip chọn môn vào các ô khớp selector; onPick(box, label) chạy khi một chip được bật. */
-export function renderGoalPickers(tutor, onPick = null, selector = '[data-goal-picker]') {
-  const subjects = teachingSubjects(tutor);
-  document.querySelectorAll(selector).forEach((box) => {
-    if (box.dataset.ready) return;
-    box.dataset.ready = '1';
-    if (!subjects.length) {
-      box.innerHTML = '<span class="text-xs text-slate-500">Gia sư chưa ghi môn dạy cụ thể — bạn có thể ghi mong muốn trong lời nhắn.</span>';
+    if (!profile) {
+      boxes.forEach((b) => { b.innerHTML = 'Không tải được trình độ · <a href="/pages/learner-profile/" target="_blank" class="text-[#006194] font-semibold hover:underline">Mở hồ sơ</a>'; });
       return;
     }
-    box.innerHTML = subjects.map((s) => `
-      <button type="button" data-goal="${escapeHtml(s)}" aria-pressed="false"
-        class="px-3 py-1.5 rounded-full text-xs font-semibold ring-1 ring-slate-300 bg-white text-slate-700 hover:ring-[#006194] transition-colors">${escapeHtml(s)}</button>`).join('');
-    box.addEventListener('click', (e) => {
-      const chip = e.target.closest('[data-goal]');
-      if (!chip) return;
-      const on = chip.getAttribute('aria-pressed') !== 'true';
-      chip.setAttribute('aria-pressed', String(on));
-      chip.classList.toggle('bg-[#006194]', on);
-      chip.classList.toggle('text-white', on);
-      chip.classList.toggle('ring-[#006194]', on);
-      chip.classList.toggle('bg-white', !on);
-      chip.classList.toggle('text-slate-700', !on);
-      if (on && onPick) onPick(box, chip.dataset.goal);
+    const current = String(profile.currentLevel || '').toUpperCase();
+    const options = `<option value="" ${current ? '' : 'selected'} disabled>Chọn trình độ</option>`
+      + Object.entries(LEVEL_LABELS).map(([v, l]) => `<option value="${v}" ${v === current ? 'selected' : ''}>${l}</option>`).join('');
+    boxes.forEach((b) => {
+      b.innerHTML = `<label class="inline-flex items-center gap-2">Trình độ hiện tại:
+          <select data-level-select class="px-2 py-1 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-[#0F2545] focus:outline-none focus:border-[#006194]">${options}</select>
+        </label> <span data-level-status class="text-[11px]"></span>`;
+      const select = b.querySelector('[data-level-select]');
+      const status = b.querySelector('[data-level-status]');
+      select.addEventListener('change', async () => {
+        const previous = String(profile.currentLevel || '').toUpperCase();
+        select.disabled = true;
+        status.className = 'text-[11px] text-slate-500';
+        status.textContent = 'Đang lưu...';
+        try {
+          // PUT hồ sơ cần đủ trường: gửi lại giá trị cũ, chỉ đổi trình độ
+          profile = await API.profile.updateLearnerProfile({
+            fullName: profile.fullName,
+            phone: profile.phone || '',
+            avatarUrl: profile.avatarUrl || '',
+            currentLevel: select.value,
+            targetLevel: profile.targetLevel || null,
+            learningGoals: profile.learningGoals || '',
+            province: profile.province || '',
+            ward: profile.ward || '',
+            address: profile.address || ''
+          });
+          learnerProfilePromise = Promise.resolve(profile);
+          status.className = 'text-[11px] text-emerald-600';
+          status.textContent = 'Đã lưu vào hồ sơ';
+        } catch (err) {
+          select.value = previous;
+          status.className = 'text-[11px] text-rose-600';
+          status.textContent = friendlyError(err, 'Không lưu được trình độ. Vui lòng thử lại.');
+        } finally {
+          select.disabled = false;
+        }
+      });
     });
-    // Gia sư chỉ dạy một môn thì chọn sẵn
-    if (subjects.length === 1) box.querySelector('[data-goal]').click();
   });
-}
-
-export function selectedGoals(pickerId) {
-  const chips = document.querySelectorAll(`#${pickerId} [data-goal][aria-pressed="true"]`);
-  const text = [...chips].map(c => c.dataset.goal).join(', ');
-  return text ? text.slice(0, 500) : null;
 }
 
 /** Liên hệ học viên gửi cho gia sư; trả về { error } nếu thiếu đồng ý hoặc số điện thoại sai. */
@@ -112,6 +105,7 @@ export function buildBookingQuery(sel) {
     q.set('start', sel.start);
     if (sel.offSchedule) q.set('propose', '1');
   } else {
+    if (sel.subject) q.set('subject', sel.subject);
     q.set('slots', sel.slots.map(s => `${s.dayOfWeek}-${s.startTime}`).join(','));
   }
   return q;
@@ -120,7 +114,8 @@ export function buildBookingQuery(sel) {
 /**
  * Đọc lựa chọn giờ từ URL của trang xác nhận. Trả về null nếu thiếu/sai (người dùng có thể sửa URL).
  * trial:   start=YYYY-MM-DDTHH:MM (giờ Việt Nam), propose=1 nếu đề xuất ngoài lịch rảnh
- * connect: slots=dow-HH:MM,... (dow 1=CN..7=T7) — chỉ giờ bắt đầu, độ dài ca do gia sư chọn khi đồng ý
+ * connect: subject=mã môn (vd JLPT_N3; thiếu = null, trang xác nhận bắt chọn lại), slots=dow-HH:MM,... (dow 1=CN..7=T7)
+ *          — giờ bắt đầu; độ dài ca = thời lượng buổi của môn trong bài đăng của gia sư
  */
 export function parseBookingParams(search, now = new Date()) {
   const q = new URLSearchParams(search);
@@ -142,7 +137,8 @@ export function parseBookingParams(search, now = new Date()) {
       return { dayOfWeek: Number(m[1]), startTime: `${m[2]}:${m[3]}` };
     });
     if (!slots.length || slots.length > 50 || slots.includes(null)) return null;
-    return { type, tutorId, slots };
+    const subject = /^[A-Z0-9_]{1,50}$/.test(q.get('subject') || '') ? q.get('subject') : null;
+    return { type, tutorId, subject, slots };
   }
   return null;
 }

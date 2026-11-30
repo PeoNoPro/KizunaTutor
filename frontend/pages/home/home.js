@@ -51,7 +51,7 @@ function renderTutorSkeletonCards(count = cardsPerPage()) {
 
 function renderTutorCard(tutor) {
   const profileUrl = tutor.tutorCode
-    ? `/gs/${encodeURIComponent(tutor.tutorCode)}`
+    ? `/pages/tutor-profile/?code=${encodeURIComponent(tutor.tutorCode)}`
     : `/pages/tutor-profile/?id=${encodeURIComponent(tutor.tutorId)}`;
   const fullName = escapeHtml(tutor.fullName || 'Gia sư KizunaTutor');
   const initials = escapeHtml(getTutorInitials(tutor.fullName));

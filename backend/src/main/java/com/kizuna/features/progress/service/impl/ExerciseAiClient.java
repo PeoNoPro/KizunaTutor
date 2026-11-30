@@ -17,22 +17,29 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * FE-15: gửi lời nhắc chấm bài cho AI theo cấu hình AI của Quản trị viên ({@link SystemSettingService#aiChoice()}).
- * Gemini gọi generateContent (ép JSON); OpenAI và dịch vụ chuẩn OpenAI gọi {baseUrl}/chat/completions.
- * Khóa API gửi qua header, không nằm trong URL hay log.
+ * FE-15: gửi lời nhắc chấm bài cho AI theo cấu hình AI của Quản trị viên
+ * ({@link SystemSettingService#aiChoice()}). Gemini gọi generateContent (ép
+ * JSON); OpenAI và dịch vụ chuẩn OpenAI gọi {baseUrl}/chat/completions. Khóa
+ * API gửi qua header, không nằm trong URL hay log.
  */
 @Component
 public class ExerciseAiClient {
 
-    /** Lỗi gọi AI: thông điệp ngắn, an toàn để lưu nội bộ (không chứa khóa). */
+    /**
+     * Lỗi gọi AI: thông điệp ngắn, an toàn để lưu nội bộ (không chứa khóa).
+     */
     public static class AiUnavailableException extends RuntimeException {
+
         public AiUnavailableException(String message) {
             super(message);
         }
     }
 
-    /** Nội dung AI trả về và model đã dùng. */
+    /**
+     * Nội dung AI trả về và model đã dùng.
+     */
     public record Reply(String text, String model) {
+
     }
 
     private static final int CONNECT_TIMEOUT_MS = 10_000;
@@ -88,7 +95,9 @@ public class ExerciseAiClient {
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.set("x-goog-api-key", apiKey);
         ResponseEntity<String> response = http.exchange(url, HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
-        if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) return null;
+        if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
+            return null;
+        }
         JsonNode parts = mapper.readTree(response.getBody()).path("candidates").path(0).path("content").path("parts");
         return parts.isArray() && !parts.isEmpty() ? parts.get(0).path("text").asText(null) : null;
     }
@@ -103,13 +112,17 @@ public class ExerciseAiClient {
                 "model", model,
                 "temperature", 0.2,
                 "messages", List.of(Map.of("role", "user", "content", prompt))));
-        if (jsonMode) body.put("response_format", Map.of("type", "json_object"));
+        if (jsonMode) {
+            body.put("response_format", Map.of("type", "json_object"));
+        }
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.setBearerAuth(apiKey);
         String url = baseUrl.endsWith("/") ? baseUrl + "chat/completions" : baseUrl + "/chat/completions";
         ResponseEntity<String> response = http.exchange(url, HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
-        if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) return null;
+        if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
+            return null;
+        }
         JsonNode content = mapper.readTree(response.getBody()).path("choices").path(0).path("message").path("content");
         return content.isMissingNode() ? null : content.asText(null);
     }

@@ -27,8 +27,8 @@ public class TutorSearchController {
     private final TutorSearchService tutorSearchService;
 
     /**
-     * Tìm kiếm và lọc danh sách gia sư đa tiêu chí.
-     * Hỗ trợ cả GET /api/tutors và GET /api/tutors/search
+     * Tìm kiếm và lọc danh sách gia sư đa tiêu chí. Hỗ trợ cả GET /api/tutors
+     * và GET /api/tutors/search
      */
     @GetMapping({"", "/search"})
     public ResponseEntity<TutorSearchPageResponse> searchTutors(
@@ -67,8 +67,8 @@ public class TutorSearchController {
      * GET /api/tutors/featured
      */
     /**
-     * Lấy danh sách các tỉnh/thành phố có gia sư thực tế trong hệ thống (FE-04).
-     * GET /api/tutors/locations
+     * Lấy danh sách các tỉnh/thành phố có gia sư thực tế trong hệ thống
+     * (FE-04). GET /api/tutors/locations
      */
     @GetMapping("/locations")
     public ResponseEntity<List<String>> getAvailableLocations() {
@@ -83,9 +83,9 @@ public class TutorSearchController {
     }
 
     /**
-     * Xem thông tin chi tiết một gia sư theo mã tự tăng tutor_code (ví dụ: 10001).
-     * Trả về HTTP 404 khi mã gia sư không tồn tại.
-     * GET /api/tutors/code/{code}
+     * Xem thông tin chi tiết một gia sư theo mã tự tăng tutor_code (ví dụ:
+     * 10001). Trả về HTTP 404 khi mã gia sư không tồn tại. GET
+     * /api/tutors/code/{code}
      */
     @GetMapping("/code/{code}")
     public ResponseEntity<TutorSummaryResponseDTO> getTutorByCode(@PathVariable Long code) {
@@ -97,8 +97,8 @@ public class TutorSearchController {
     }
 
     /**
-     * Khung giờ còn trống của gia sư trong một tuần (chỉ tuần hiện tại đến 3 tuần sau).
-     * GET /api/tutors/{id}/weekly-schedule?weekStart=2026-11-09
+     * Khung giờ còn trống của gia sư trong một tuần (chỉ tuần hiện tại đến 3
+     * tuần sau). GET /api/tutors/{id}/weekly-schedule?weekStart=2026-11-09
      */
     @GetMapping("/{id}/weekly-schedule")
     public ResponseEntity<TutorWeekScheduleDTO> getWeeklySchedule(
@@ -109,8 +109,8 @@ public class TutorSearchController {
     }
 
     /**
-     * Xem thông tin chi tiết một gia sư theo UUID (tương thích ngược).
-     * GET /api/tutors/{id}
+     * Xem thông tin chi tiết một gia sư theo UUID (tương thích ngược). GET
+     * /api/tutors/{id}
      */
     @GetMapping("/{id}")
     public ResponseEntity<TutorSummaryResponseDTO> getTutorDetail(@PathVariable UUID id) {

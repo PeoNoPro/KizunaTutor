@@ -68,6 +68,9 @@ public class ConnectionRequestResponseDTO {
     /** Cho gia sư: ca nào trong yêu cầu đang chờ đã bị lịch đã chấp nhận chiếm (null nếu không có). */
     private String slotWarning;
 
+    /** Cho gia sư: true khi có ca trùng lịch đã chấp nhận nên chưa đồng ý được (ghi chú học thử không tính). */
+    private boolean slotBlocked;
+
     /**
      * Liên hệ của người bên kia: gia sư xem liên hệ học viên (trừ khi đã từ chối / hủy / hết hạn);
      * học viên xem liên hệ gia sư khi gia sư đã đồng ý. Null nếu chưa được xem.

@@ -24,6 +24,9 @@ public interface ClassroomService {
     /** Học viên từ chối lớp gia sư vừa tạo, kèm lý do (PENDING_CONFIRM → CLOSED). */
     ClassroomSummaryResponse decline(CurrentActor actor, UUID spaceId, String reason);
 
+    /** Gia sư hủy lớp mình vừa tạo khi học viên chưa xác nhận (PENDING_CONFIRM → CLOSED), để tạo lại lớp khác. */
+    ClassroomSummaryResponse withdraw(CurrentActor actor, UUID spaceId);
+
     /** Đóng các lớp chờ xác nhận đã quá hạn (tác vụ nền). @return số lớp vừa đóng */
     int closeUnconfirmed();
 

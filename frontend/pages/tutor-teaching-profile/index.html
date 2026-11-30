@@ -27,14 +27,6 @@
             <h1 class="text-headline-md text-on-surface">Hồ sơ cá nhân & giảng dạy</h1>
             <p class="text-body-md text-on-surface-variant mt-1">Quản lý thông tin giảng dạy hiển thị với học viên, thông tin liên hệ và mật khẩu đăng nhập.</p>
           </div>
-          <div id="tutorModeControls" class="hidden inline-flex rounded-xl bg-surface-container p-1 self-start sm:self-auto" role="tablist" aria-label="Chế độ xem hồ sơ">
-            <button id="btnModePreview" type="button" role="tab" aria-selected="true" class="px-3.5 py-2 rounded-lg text-label-md font-medium transition-colors bg-white text-on-surface shadow-sm">
-              Xem trước
-            </button>
-            <button id="btnModeEdit" type="button" role="tab" aria-selected="false" class="px-3.5 py-2 rounded-lg text-label-md font-medium transition-colors text-on-surface-variant hover:text-on-surface">
-              Chỉnh sửa
-            </button>
-          </div>
         </div>
 
         <div id="tutorIncompleteBanner" class="hidden rounded-xl border border-amber-200 bg-amber-50 px-4 py-3.5 flex items-start gap-3" role="status">
@@ -88,10 +80,6 @@
 
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
                 <div class="rounded-xl bg-[#F8FAFC] border border-[#EEF1F5] p-3.5">
-                  <p class="text-xs text-on-surface-variant">Học phí dự kiến</p>
-                  <p id="previewHourlyRate" class="text-sm font-semibold text-on-surface mt-1"></p>
-                </div>
-                <div class="rounded-xl bg-[#F8FAFC] border border-[#EEF1F5] p-3.5">
                   <p class="text-xs text-on-surface-variant">Trình độ JLPT</p>
                   <p id="previewJlpt" class="text-sm font-semibold text-on-surface mt-1"></p>
                 </div>
@@ -113,6 +101,10 @@
                 <div>
                   <p class="text-xs font-medium text-on-surface-variant mb-1">Cập nhật gần nhất</p>
                   <p id="previewUpdatedAt" class="text-sm text-on-surface"></p>
+                </div>
+                <div class="sm:col-span-2">
+                  <p class="text-xs font-medium text-on-surface-variant mb-1">Link phòng học trực tuyến</p>
+                  <p id="previewMeetingLink" class="text-sm text-on-surface [overflow-wrap:anywhere]"></p>
                 </div>
               </div>
 
@@ -198,12 +190,6 @@
                 </div>
 
                 <div>
-                  <label for="hourlyRate" class="tv-label">Học phí dự kiến (đồng / giờ) <span class="text-error">*</span></label>
-                  <input id="hourlyRate" type="number" min="0" max="50000000" step="1000" required class="tv-input" placeholder="Ví dụ: 250000">
-                  <p data-error-for="hourlyRate" class="tv-field-error hidden"></p>
-                </div>
-
-                <div>
                   <label for="province" class="tv-label">Tỉnh / Thành phố <span class="text-error">*</span></label>
                   <select id="province" class="tv-input" required>
                     <option value="">Đang tải danh sách Tỉnh/Thành...</option>
@@ -216,6 +202,14 @@
                   <input id="addressDetail" type="text" maxlength="150" class="tv-input" placeholder="Ví dụ: Cầu Giấy">
                   <p class="text-xs text-on-surface-variant mt-1">Chỉ ghi Quận/Huyện hoặc khu vực chung; không nhập số nhà, tên đường hay tọa độ chi tiết.</p>
                   <p data-error-for="addressDetail" class="tv-field-error hidden"></p>
+                </div>
+
+                <!-- FE-02: link phòng học trực tuyến mặc định, tự điền khi tạo lớp / chấp nhận học thử -->
+                <div class="md:col-span-2">
+                  <label for="meetingLink" class="tv-label">Link phòng học trực tuyến (Google Meet)</label>
+                  <input id="meetingLink" type="url" maxlength="500" class="tv-input" placeholder="Ví dụ: https://meet.google.com/abc-defg-hij" autocomplete="off">
+                  <p class="text-xs text-on-surface-variant mt-1">Link này được điền sẵn khi bạn tạo lớp học trực tuyến hoặc chấp nhận buổi học thử; bạn vẫn đổi được ở từng lớp.</p>
+                  <p data-error-for="meetingLink" class="tv-field-error hidden"></p>
                 </div>
 
                 <div class="md:col-span-2">

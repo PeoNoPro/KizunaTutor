@@ -51,4 +51,30 @@ class ConnectionAutoExpireTest extends ConnectionUnitTestBase {
         assertEquals(ConnectionRequestStatus.EXPIRED, cr.getStatus());
         verify(events).publish(endsWith(":reschedule-expired"), any(), any(), any(), any(), eq(List.of(tutorUser.getUserId())));
     }
+
+    @Test @DisplayName("UTCID03: Gia sư đồng ý quá 24 giờ mà chưa tạo lớp -> tự hủy (Expired), trả ca, báo cả hai bên")
+    void utcid03_acceptedWithoutClass() {
+        ConnectionRequest cr = request(ConnectionRequestStatus.ACCEPTED, 30, 2, "18:00");
+        when(requests.findAcceptedDirectWithoutClassBefore(any())).thenReturn(List.of(cr));
+
+        service.expireStaleDirectRequests();
+
+        assertEquals(ConnectionRequestStatus.EXPIRED, cr.getStatus());
+        assertEquals("Tự hủy vì gia sư không tạo lớp học trong 24 giờ sau khi đồng ý kết nối", cr.getResponseMessage());
+        verify(requests).save(cr);
+        verify(events).publish(endsWith(":no-class:learner"), any(), any(), any(), any(), eq(List.of(learnerUser.getUserId())));
+        verify(events).publish(endsWith(":no-class:tutor"), any(), any(), any(), any(), eq(List.of(tutorUser.getUserId())));
+    }
+
+    @Test @DisplayName("UTCID04: Hạn tạo lớp tính đúng 24 giờ trước thời điểm chạy tác vụ")
+    void utcid04_classDeadlineIs24Hours() {
+        org.mockito.ArgumentCaptor<java.time.OffsetDateTime> before = org.mockito.ArgumentCaptor.forClass(java.time.OffsetDateTime.class);
+        java.time.OffsetDateTime start = java.time.OffsetDateTime.now();
+
+        service.expireStaleDirectRequests();
+
+        verify(requests).findAcceptedDirectWithoutClassBefore(before.capture());
+        long hours = java.time.Duration.between(before.getValue(), start).toMinutes();
+        assertTrue(Math.abs(hours - 24 * 60) <= 1, "mốc = bây giờ - 24 giờ");
+    }
 }

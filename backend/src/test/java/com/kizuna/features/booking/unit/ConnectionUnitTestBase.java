@@ -13,6 +13,7 @@ import com.kizuna.features.booking.service.ConnectionBusyLoader;
 import com.kizuna.features.booking.service.impl.ConnectionRequestServiceImpl;
 import com.kizuna.features.notification.service.NotificationEvents;
 import com.kizuna.features.payment.service.TutorMembershipService;
+import com.kizuna.features.tutor_post.entity.PostPriceItem;
 import com.kizuna.features.tutor_post.entity.TutorPost;
 import com.kizuna.features.tutor_post.entity.TutorPostStatus;
 import com.kizuna.features.tutor_post.repository.TutorPostRepository;
@@ -65,10 +66,24 @@ abstract class ConnectionUnitTestBase {
     final Tutor tutor = Tutor.builder().tutorId(UUID.randomUUID()).user(tutorUser)
             .verificationStatus(TutorVerificationStatus.APPROVED).build();
 
+    /** Môn mặc định trong bài đăng của gia sư: JLPT N3, mỗi buổi 90 phút. */
+    static final String SUBJECT = "JLPT_N3";
+    static final int SUBJECT_MINUTES = 90;
+
+    /** Bài đăng đang hiển thị: hình thức dạy cho trước (null = chưa khai báo, chỉ nhận online) + bảng học phí JLPT N3 90 phút. */
+    static TutorPost post(String format) {
+        return TutorPost.builder().teachingFormat(format)
+                .priceItems(java.util.List.of(new PostPriceItem(SUBJECT, java.math.BigDecimal.valueOf(200_000), SUBJECT_MINUTES,
+                        java.math.BigDecimal.valueOf(300_000))))
+                .build();
+    }
+
     {
         ReflectionTestUtils.setField(service, "notificationEvents", events);
         ReflectionTestUtils.setField(service, "tutorPostRepository", posts);
         ReflectionTestUtils.setField(service, "membershipService", membership);
+        when(posts.findFirstByTutorTutorIdAndStatusOrderByReviewedAtDesc(any(), eq(TutorPostStatus.PUBLISHED)))
+                .thenReturn(Optional.of(post(null)));
         when(membership.hasActiveMembership(any(), any())).thenReturn(true);
         when(schedule.isSlotAvailable(any(), any(), any(), any())).thenReturn(true);
         when(requests.save(any(ConnectionRequest.class))).thenAnswer(inv -> {
@@ -92,7 +107,7 @@ abstract class ConnectionUnitTestBase {
     /** Hình thức dạy trên bài đăng đang hiển thị của gia sư: ONLINE / OFFLINE / BOTH. */
     void tutorTeaches(String format) {
         when(posts.findFirstByTutorTutorIdAndStatusOrderByReviewedAtDesc(tutor.getTutorId(), TutorPostStatus.PUBLISHED))
-                .thenReturn(Optional.of(TutorPost.builder().teachingFormat(format).build()));
+                .thenReturn(Optional.of(post(format)));
     }
 
     /** Yêu cầu kết nối trực tiếp REQUEST_ID ở trạng thái status, tạo `hoursAgo` giờ trước, có các ca (thứ, giờ bắt đầu). */

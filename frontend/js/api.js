@@ -339,6 +339,16 @@ export const API = {
     /** Học viên hủy yêu cầu đang chờ, hoặc không đồng ý lịch gia sư đã chốt. */
     cancel(requestId) {
       return this._call(`/${requestId}/cancel`, { method: 'PUT' });
+    },
+
+    /** Lịch bận của học viên đang đăng nhập: { weekly: [{ dayOfWeek, startTime, endTime, kind, label }], trials: [{ date, startTime, endTime, status, tutorId, tutorName }] }. */
+    mySchedule() {
+      return this._call('/my-schedule', { timeout: 8000 });
+    },
+
+    /** Học viên còn đặt được học thử / gửi kết nối với gia sư này không: { trialBlockedReason, directBlockedReason } (null = được). */
+    eligibility(tutorId) {
+      return this._call(`/eligibility?tutorId=${encodeURIComponent(tutorId)}`, { timeout: 8000 });
     }
   },
 
@@ -785,7 +795,7 @@ export const API = {
       return authRequest('/academic/posts/summary');
     },
 
-    /** status (PENDING | APPROVED | REJECTED | ALL), keyword, page, size */
+    /** status (PENDING | NEEDS_INFO | APPROVED | REJECTED | ALL), keyword, jlptLevel, submittedFrom, submittedTo, sort (newest | oldest), page, size */
     list(params = {}) {
       const query = new URLSearchParams();
       Object.entries(params).forEach(([key, value]) => {
@@ -1136,6 +1146,11 @@ API.classrooms = {
   /** Học viên từ chối lớp gia sư vừa tạo, kèm lý do (bắt buộc) */
   decline(spaceId, reason) {
     return classroomRequest(`/${encodeURIComponent(spaceId)}/decline`, { method: 'PUT', body: { reason } });
+  },
+
+  /** Gia sư hủy lớp vừa tạo khi học viên chưa xác nhận (Chờ học viên xác nhận → Đã đóng) */
+  withdraw(spaceId) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/withdraw`, { method: 'PUT' });
   },
 
   /** Gia sư sửa khóa học: tổng số buổi (không nhỏ hơn số buổi đã học), ngày bắt đầu (khi chưa có buổi nào diễn ra) */

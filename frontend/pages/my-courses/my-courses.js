@@ -108,13 +108,14 @@ async function loadCourses() {
       return `
       <article class="kz-card p-5 flex flex-col gap-4">
         <div class="flex items-start gap-3">
-          <div class="mc-icon ${active ? 'bg-primary-fixed text-on-primary-fixed-variant' : 'bg-surface-container-high text-on-surface-variant'}" aria-hidden="true">
+          <div class="mc-icon shrink-0 ${active ? 'bg-primary-fixed text-on-primary-fixed-variant' : 'bg-surface-container-high text-on-surface-variant'}" aria-hidden="true">
             <span class="material-symbols-outlined text-[24px]">${active ? 'school' : 'pause_circle'}</span></div>
-          <div class="flex-1 min-w-0">
-            <h3 class="font-title-sm text-title-sm text-on-surface [overflow-wrap:anywhere]">${escapeHtml(c.title)}</h3>
+          <!-- Nhãn trạng thái nằm dưới tên gia sư (không chung hàng) để tên lớp có đủ chiều ngang -->
+          <div class="flex-1 min-w-0 space-y-1">
+            <h3 class="font-title-sm text-title-sm text-on-surface [overflow-wrap:break-word]">${escapeHtml(c.title)}</h3>
             <p class="font-body-sm text-body-sm text-on-surface-variant">Gia sư ${escapeHtml(c.tutorName || '')}</p>
+            <span class="kz-badge inline-flex" data-tone="${classroomStatusTone(c.status)}">${escapeHtml(classroomStatusLabel(c.status))}</span>
           </div>
-          <span class="kz-badge shrink-0" data-tone="${classroomStatusTone(c.status)}">${escapeHtml(classroomStatusLabel(c.status))}</span>
         </div>
         <ul class="space-y-1.5 text-on-surface-variant">
           <li class="flex items-start gap-2"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">date_range</span><span class="min-w-0">${escapeHtml(lines.period)}</span></li>

@@ -7,11 +7,11 @@ import { API, ApiError } from '/js/api.js';
 import { API_CONFIG } from '/js/config/api.config.js';
 import { mountTutorLayout, setTutorIdentity } from '/components/tutor-layout/tutor-layout.js';
 import { mountChangePasswordForm } from '/components/change-password/change-password.js';
+import { meetingLinkError } from '/js/meeting-link-helpers.js';
 import {
   DEFAULT_PROFILE_ERROR,
   INCOMPLETE_TUTOR_BANNER,
   VERIFICATION_LABEL_MAP,
-  formatCurrencyVnd,
   formatDateTime,
   isTutorProfileIncomplete,
   renderAvatarNode,
@@ -48,15 +48,6 @@ function setMode(mode, preserveToast = false) {
   }
   $('tutorPreviewSection')?.classList.toggle('hidden', isEdit);
   $('tutorEditForm')?.classList.toggle('hidden', !isEdit);
-
-  const btnPreview = $('btnModePreview');
-  const btnEdit = $('btnModeEdit');
-  if (btnPreview && btnEdit) {
-    btnPreview.setAttribute('aria-selected', String(!isEdit));
-    btnEdit.setAttribute('aria-selected', String(isEdit));
-    btnPreview.className = `px-3.5 py-2 rounded-lg text-label-md font-medium transition-colors ${!isEdit ? 'bg-white text-on-surface shadow-sm' : 'text-on-surface-variant hover:text-on-surface'}`;
-    btnEdit.className = `px-3.5 py-2 rounded-lg text-label-md font-medium transition-colors ${isEdit ? 'bg-white text-on-surface shadow-sm' : 'text-on-surface-variant hover:text-on-surface'}`;
-  }
 }
 
 function clearFormFeedback() {
@@ -139,13 +130,12 @@ function renderPreview() {
 
   const publicLink = $('previewPublicLink');
   if (p.tutorCode) {
-    publicLink.href = `/gs/${encodeURIComponent(p.tutorCode)}`;
+    publicLink.href = `/pages/tutor-profile/?code=${encodeURIComponent(p.tutorCode)}`;
     publicLink.classList.remove('hidden');
   } else {
     publicLink.classList.add('hidden');
   }
 
-  $('previewHourlyRate').textContent = formatCurrencyVnd(p.hourlyRate);
   $('previewJlpt').textContent = p.highestJlptLevel ? `JLPT ${p.highestJlptLevel}` : 'Chưa cập nhật';
   $('previewExperience').textContent = (p.experienceYears !== null && p.experienceYears !== undefined)
     ? `${p.experienceYears} năm kinh nghiệm`
@@ -153,6 +143,8 @@ function renderPreview() {
   $('previewAddress').textContent = p.fullAddress || p.province || 'Chưa cập nhật khu vực';
   $('previewPhone').textContent = p.phone || 'Chưa cập nhật';
   $('previewUpdatedAt').textContent = formatDateTime(p.updatedAt) || 'Chưa ghi nhận';
+  // FE-02: link phòng học mặc định
+  $('previewMeetingLink').textContent = p.meetingLink || 'Chưa cập nhật';
   $('previewBio').textContent = p.bio || 'Chưa có phần giới thiệu bản thân.';
 
   const incomplete = isTutorProfileIncomplete(p);
@@ -176,9 +168,9 @@ function fillEditForm() {
   $('headline').value = p.headline || '';
   $('highestJlptLevel').value = p.highestJlptLevel || '';
   $('experienceYears').value = p.experienceYears ?? '';
-  $('hourlyRate').value = p.hourlyRate ?? '';
   populateProvinceOptions(p.province || '');
   $('addressDetail').value = p.addressDetail || '';
+  $('meetingLink').value = p.meetingLink || '';
   $('bio').value = p.bio || '';
 
   const updated = formatDateTime(p.updatedAt);
@@ -233,14 +225,17 @@ async function handleSubmit(event) {
     headline: $('headline').value.trim(),
     bio: $('bio').value.trim(),
     experienceYears: $('experienceYears').value,
-    hourlyRate: $('hourlyRate').value,
     highestJlptLevel: $('highestJlptLevel').value,
     province: $('province').value,
     addressDetail: $('addressDetail').value.trim()
   };
 
   const check = validateTutorForm(values);
-  if (!check.valid) {
+  // FE-02: link phòng học mặc định (không bắt buộc); kiểm tra riêng, không đổi validateTutorForm dùng chung
+  const meetingLink = $('meetingLink').value.trim();
+  const linkError = meetingLinkError(meetingLink);
+  if (linkError) setFieldError('meetingLink', linkError);
+  if (!check.valid || linkError) {
     Object.entries(check.errors).forEach(([field, msg]) => setFieldError(field, msg));
     showFormMessage('Vui lòng kiểm tra lại các trường đang báo lỗi.', 'error');
     return;
@@ -254,7 +249,7 @@ async function handleSubmit(event) {
     const payload = {
       ...values,
       experienceYears: Number(values.experienceYears),
-      hourlyRate: Number(values.hourlyRate)
+      meetingLink
     };
     const updated = await API.profile.updateTutorProfile(payload);
     state.profile = updated;
@@ -281,7 +276,6 @@ async function handleSubmit(event) {
 
 async function loadData() {
   showState('tutorLoading');
-  $('tutorModeControls')?.classList.add('hidden');
   try {
     const [profile, locations] = await Promise.all([
       API.profile.getTutorProfile(),
@@ -292,7 +286,6 @@ async function loadData() {
     syncHeaderIdentity(profile);
     renderPreview();
     fillEditForm();
-    $('tutorModeControls')?.classList.remove('hidden');
     showState('tutorContent');
   } catch (err) {
     $('tutorErrorMessage').textContent = errorText(err);
@@ -302,11 +295,6 @@ async function loadData() {
 
 function bindEvents() {
   $('btnRetryLoad')?.addEventListener('click', loadData);
-  $('btnModePreview')?.addEventListener('click', () => setMode('preview'));
-  $('btnModeEdit')?.addEventListener('click', () => {
-    fillEditForm();
-    setMode('edit');
-  });
   $('btnStartEdit')?.addEventListener('click', () => {
     fillEditForm();
     setMode('edit');

@@ -366,7 +366,7 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, () => {
   console.log(`[Frontend] Máy chủ dev đang chạy tại: http://localhost:${PORT}`);
   console.log(`[Frontend] Trang tìm gia sư: http://localhost:${PORT}/pages/tutor-discovery/`);
-  console.log(`[Frontend] Xem hồ sơ ngắn: http://localhost:${PORT}/gs/10001`);
+  console.log(`[Frontend] Xem hồ sơ gia sư: http://localhost:${PORT}/pages/tutor-profile/?code=10001`);
   console.log(`Backend proxy trỏ tới cổng: ${BACKEND_PORT}`);
   console.log(`Agent Memory proxy trỏ tới cổng: ${AGENT_MEMORY_PORT}`);
 });

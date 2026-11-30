@@ -16,7 +16,7 @@ export function escapeHtml(value) {
 
 export function getTutorProfileUrl(tutor) {
   if (tutor && tutor.tutorCode) {
-    return `/gs/${encodeURIComponent(String(tutor.tutorCode))}`;
+    return `/pages/tutor-profile/?code=${encodeURIComponent(String(tutor.tutorCode))}`;
   }
   const id = tutor ? (tutor.id || tutor.tutorId || '') : '';
   return `/pages/tutor-profile/?id=${encodeURIComponent(String(id))}`;

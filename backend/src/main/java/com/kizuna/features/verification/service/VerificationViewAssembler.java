@@ -41,6 +41,8 @@ public class VerificationViewAssembler {
     public static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     public static final int MIN_AGE = 18;
     public static final int MIN_BIO_LENGTH = 20;
+    /** FE-17: căn cước công dân mặt trước + mặt sau. */
+    public static final int MIN_IDENTITY_DOCUMENTS = 2;
 
     private final TutorCredentialRepository credentialRepository;
     private final TutorVerificationHistoryRepository historyRepository;
@@ -156,7 +158,7 @@ public class VerificationViewAssembler {
             fields.put("dateOfBirth", "Gia sư cần đủ 18 tuổi trở lên.");
         }
         if (isBlank(tutor.getAddress())) {
-            fields.put("address", "Vui lòng nhập địa chỉ.");
+            fields.put("address", "Vui lòng chọn địa chỉ.");
         }
         if (tutor.getBio() == null || tutor.getBio().trim().length() < MIN_BIO_LENGTH) {
             fields.put("bio", "Vui lòng viết phần giới thiệu tối thiểu 20 ký tự.");
@@ -167,10 +169,12 @@ public class VerificationViewAssembler {
 
         List<String> missingDocuments = new ArrayList<>();
         // FE-16: giấy tờ "Không được chấp nhận" không tính — nộp lại sau khi bị từ chối phải tải giấy tờ mới
+        // FE-17: căn cước công dân phải có cả mặt trước và mặt sau (ít nhất hai giấy tờ tùy thân dùng được)
         boolean hasIdentity = credentials.stream()
-                .anyMatch(c -> c.getCredentialType() != null && c.getCredentialType().isIdentity()
+                .filter(c -> c.getCredentialType() != null && c.getCredentialType().isIdentity()
                         && c.getVerifiedStatus() != TutorCredentialStatus.REJECTED
-                        && available.contains(c.getCredentialId()));
+                        && available.contains(c.getCredentialId()))
+                .count() >= MIN_IDENTITY_DOCUMENTS;
         boolean hasJapanese = credentials.stream()
                 .anyMatch(c -> c.getCredentialType() != null && c.getCredentialType().isJapaneseProficiency()
                         && c.getVerifiedStatus() != TutorCredentialStatus.REJECTED
@@ -229,7 +233,9 @@ public class VerificationViewAssembler {
         User user = tutor.getUser();
         return VerificationProfileDto.builder()
                 .fullName(user != null ? user.getFullName() : null)
-                .phone(tutor.getPhone())
+                // Chưa có số trong hồ sơ gia sư thì lấy số của tài khoản (Hồ sơ cá nhân / đăng ký) để không phải nhập lại
+                .phone(tutor.getPhone() != null && !tutor.getPhone().isBlank() ? tutor.getPhone()
+                        : (user != null ? user.getPhone() : null))
                 .dateOfBirth(tutor.getDateOfBirth())
                 .address(tutor.getAddress())
                 .bio(tutor.getBio())

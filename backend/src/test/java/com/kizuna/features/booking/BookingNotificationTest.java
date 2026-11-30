@@ -78,6 +78,7 @@ class BookingNotificationTest {
                 connectionRequestRepository, trialBookingRepository, trialBookingHistoryRepository, jdbcTemplate, busyLoader);
         ReflectionTestUtils.setField(connectionService, "notificationEvents", notificationEvents);
         ReflectionTestUtils.setField(trialService, "notificationEvents", notificationEvents);
+        TestTutorPosts.attachN3(connectionService);
 
         learnerUser = User.builder().userId(UUID.randomUUID()).email("learner@test.com").fullName("Hoc Vien")
                 .role(Role.builder().roleName("ROLE_LEARNER").build()).build();
@@ -124,10 +125,12 @@ class BookingNotificationTest {
         var res = connectionService.createDirectRequest("learner@test.com", CreateConnectionRequestDTO.builder().contactPhone("0912345678").shareContact(true)
                 .tutorId(tutor.getTutorId())
                 .slots(List.of(ConnectionSlotRequestDTO.builder().dayOfWeek(2).startTime(LocalTime.of(19, 0)).durationMinutes(90).build()))
+                .subjectLevel(TestTutorPosts.SUBJECT)
                 .build());
 
         verify(notificationEvents).publish(eq("connection:" + res.getRequestId() + ":created"), eq("CONNECTION"),
-                eq("Có yêu cầu kết nối mới"), argThat(c -> c.contains("Hoc Vien") && c.contains("Thứ hai 19:00") && !c.contains("buổi")),
+                eq("Có yêu cầu kết nối mới"), argThat(c -> c.contains("Hoc Vien") && c.contains("JLPT N3")
+                        && c.contains("Thứ hai 19:00–20:30") && !c.contains("buổi")),
                 eq("/tutor/connections?tab=direct"), eq(List.of(tutorUser.getUserId())));
     }
 

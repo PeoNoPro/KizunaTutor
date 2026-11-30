@@ -10,6 +10,7 @@ import com.kizuna.features.booking.entity.ConnectionRequestStatus;
 import com.kizuna.features.booking.entity.TrialBooking;
 import com.kizuna.features.booking.entity.TrialBookingHistory;
 import com.kizuna.features.booking.entity.TrialBookingStatus;
+import com.kizuna.features.booking.service.ConnectionSchedulePlanner.BusyKind;
 import com.kizuna.core.entity.Tutor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -64,6 +65,17 @@ class TrialRespondTest extends TrialUnitTestBase {
         assertEquals(ConnectionRequestStatus.PENDING, b.getConnectionRequest().getStatus(), "nhận học thử không tạo kết nối");
         verify(history).save(argThat((TrialBookingHistory h) -> h.getNewStatus() == TrialBookingStatus.CONFIRMED));
         verify(events).publish(contains(":accepted"), eq("TRIAL"), any(), any(), any(), eq(List.of(learnerUser.getUserId())));
+    }
+
+    @Test @DisplayName("Gia sư đồng ý học thử: học viên có học thử ĐANG CHỜ với gia sư khác cùng giờ không chặn (chỉ lịch đã chốt mới chặn)")
+    void acceptNotBlockedByLearnersOtherPendingTrial() {
+        asTutor();
+        TrialBooking b = booking(TrialBookingStatus.PENDING, 48);
+        busyAt(b.getScheduledStartTime(), BusyKind.LEARNER_PENDING_TRIAL);
+
+        service.respondTrialBooking(TUTOR_EMAIL, BOOKING_ID, accept(LINK));
+
+        assertEquals(TrialBookingStatus.CONFIRMED, b.getBookingStatus());
     }
 
     @Test @DisplayName("UTCID02: Yêu cầu chờ khác trùng một phần giờ -> tự hủy, ghi lý do, báo học viên đó")

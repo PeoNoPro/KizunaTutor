@@ -339,7 +339,6 @@
             <span class="kz-label mb-0">Lịch học hằng tuần</span>
             <button type="button" id="addScheduleRowBtn" class="kz-btn"><span class="material-symbols-outlined text-[16px]">add</span>Thêm buổi</button>
           </div>
-          <p id="scheduleFixedNote" class="hidden font-caption text-caption text-primary mb-1.5">Thứ và giờ bắt đầu theo các ca học viên đã chọn khi kết nối. Bạn chỉ chọn giờ kết thúc (thời lượng mỗi ca) và tổng số buổi; học viên sẽ xác nhận lớp trong 24 giờ.</p>
           <div id="scheduleRows" class="flex flex-col gap-2"></div>
           <p class="font-caption text-caption text-on-surface-variant mt-1.5">Mỗi buổi dài từ 60 phút đến 120 phút. Lịch tự sinh từ ngày bắt đầu cho đủ tổng số buổi của khóa rồi dừng.</p>
           <p id="scheduleRowsError" class="field-error hidden"></p>
@@ -512,6 +511,19 @@
       <div class="flex justify-end gap-3 pt-1">
         <button type="button" class="kz-btn" data-close-modal="deleteScheduleModal">Hủy</button>
         <button type="button" id="deleteScheduleConfirm" class="kz-btn kz-btn-danger">Xóa buổi học</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== HỘP THOẠI XÁC NHẬN HỦY LỚP ĐANG CHỜ HỌC VIÊN XÁC NHẬN ===== -->
+  <div id="withdrawClassModal" class="fixed inset-0 z-50 hidden kz-modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="withdrawClassTitle">
+    <div class="kz-card shadow-xl w-full max-w-[440px] p-6 space-y-4">
+      <h2 id="withdrawClassTitle" class="font-title-md text-title-md text-on-surface">Hủy lớp học</h2>
+      <p class="text-on-surface-variant">Bạn có chắc muốn hủy lớp <strong id="withdrawClassName" class="text-on-surface break-words"></strong>? Học viên chưa xác nhận lớp này. Sau khi hủy, lớp đóng lại, học viên được thông báo và bạn có thể tạo lại lớp khác cho học viên.</p>
+      <p id="withdrawClassError" class="field-error hidden"></p>
+      <div class="flex justify-end gap-3 pt-1">
+        <button type="button" class="kz-btn" data-close-modal="withdrawClassModal">Không hủy</button>
+        <button type="button" id="withdrawClassConfirm" class="kz-btn kz-btn-danger">Hủy lớp học</button>
       </div>
     </div>
   </div>

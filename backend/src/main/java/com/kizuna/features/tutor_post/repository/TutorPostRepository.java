@@ -33,18 +33,27 @@ public interface TutorPostRepository extends JpaRepository<TutorPost, UUID> {
     @Query("SELECT p FROM TutorPost p WHERE p.postId = :postId")
     Optional<TutorPost> findLockedById(@Param("postId") UUID postId);
 
-    /** Danh sách cho cán bộ học vụ; keywordPattern rỗng = không lọc. */
+    /**
+     * Danh sách cho cán bộ học vụ. keywordPattern / jlptLevel rỗng = không lọc; [fromTime, toTime) là khoảng ngày gửi
+     * (cột updated_at, cũng là ngày gửi hiển thị). Thứ tự (mới nhất / cũ nhất) truyền qua Sort của pageable.
+     */
     @Query(value = "SELECT p FROM TutorPost p JOIN FETCH p.tutor t JOIN FETCH t.user u "
             + "WHERE p.status IN :statuses "
+            + "AND (:jlptLevel = '' OR t.highestJlptLevel = :jlptLevel) "
+            + "AND p.updatedAt >= :fromTime AND p.updatedAt < :toTime "
             + "AND (:keywordPattern = '' OR LOWER(u.fullName) LIKE :keywordPattern OR LOWER(u.email) LIKE :keywordPattern "
-            + "     OR LOWER(p.title) LIKE :keywordPattern) "
-            + "ORDER BY p.updatedAt ASC",
+            + "     OR LOWER(p.title) LIKE :keywordPattern)",
             countQuery = "SELECT COUNT(p) FROM TutorPost p JOIN p.tutor t JOIN t.user u "
             + "WHERE p.status IN :statuses "
+            + "AND (:jlptLevel = '' OR t.highestJlptLevel = :jlptLevel) "
+            + "AND p.updatedAt >= :fromTime AND p.updatedAt < :toTime "
             + "AND (:keywordPattern = '' OR LOWER(u.fullName) LIKE :keywordPattern OR LOWER(u.email) LIKE :keywordPattern "
             + "     OR LOWER(p.title) LIKE :keywordPattern)")
     Page<TutorPost> search(@Param("statuses") Collection<TutorPostStatus> statuses,
                            @Param("keywordPattern") String keywordPattern,
+                           @Param("jlptLevel") String jlptLevel,
+                           @Param("fromTime") java.time.OffsetDateTime fromTime,
+                           @Param("toTime") java.time.OffsetDateTime toTime,
                            Pageable pageable);
 
     long countByStatus(TutorPostStatus status);

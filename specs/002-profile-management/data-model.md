@@ -51,6 +51,7 @@ erDiagram
         INTEGER total_reviews "Tổng lượt đánh giá"
         VARCHAR phone "Đồng bộ từ users"
         VARCHAR address "Tỉnh/Thành - Địa chỉ chi tiết"
+        VARCHAR meeting_link "Link phòng học trực tuyến mặc định (bổ sung 2026-11-30, migration 040)"
         ENUM verification_status "Trạng thái xác minh"
         ENUM membership_status "Trạng thái gói hội viên"
         TIMESTAMPTZ updated_at
@@ -114,7 +115,8 @@ erDiagram
   "avgRating": 5.0,
   "totalReviews": 0,
   "verificationStatus": "APPROVED",
-  "isOwner": true
+  "isOwner": true,
+  "meetingLink": "https://meet.google.com/abc-defg-hij"
 }
 ```
 
@@ -131,6 +133,7 @@ erDiagram
 | `highestJlptLevel` | `String` | Một trong các giá trị: `N5`, `N4`, `N3`, `N2`, `N1` | Trình độ JLPT cao nhất |
 | `province` | `String` | `@NotBlank`, khớp danh mục Tỉnh/Thành | Tỉnh / Thành phố giảng dạy |
 | `addressDetail` | `String` | `@Size(max = 150)` (tùy chọn) | Quận/Huyện, khu vực chi tiết |
+| `meetingLink` | `String` | `@Size(max = 500)`, `@Pattern(regexp = "^(https?://\\S+)?$")` (tùy chọn) | *Bổ sung 2026-11-30*: link phòng học trực tuyến mặc định; `null` = giữ nguyên, `""` = xóa. Constructor cũ (10 tham số) vẫn giữ, truyền `null` |
 
 ---
 

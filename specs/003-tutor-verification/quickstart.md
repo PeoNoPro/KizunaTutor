@@ -29,9 +29,9 @@ Lệnh trên chỉ chạy unit test và `@WebMvcTest`, không chạm DB. Bộ te
 | # | Bước | Kết quả mong đợi | Truy vết |
 | --- | --- | --- | --- |
 | 1 | Gia sư A mở `/tutor/verification` | "Chưa nộp hồ sơ", nút "Bắt đầu xác minh" | US1-1, FR-001 |
-| 2 | Nhập thông tin, bấm "Lưu thay đổi" | Thông báo đã cập nhật; vẫn sửa được; DB không có lịch sử mới | US1-2 |
+| 2 | Nhập thông tin, bấm "Lưu thay đổi" *(từ 2026-11-30, FE-17: bấm "Tiếp tục: Giấy tờ xác minh" ở bước 1 — không còn nút lưu riêng)* | Thông báo đã cập nhật; vẫn sửa được; DB không có lịch sử mới *(FE-17: sang bước 2, thông tin đã lưu)* | US1-2 |
 | 3 | Tải tệp 11MB, rồi tệp `.exe` đổi đuôi `.pdf` | MSG13, trường lỗi được đánh dấu, không có tệp mới trong thư mục lưu | US1-3, FR-004 |
-| 4 | Chỉ tải chứng chỉ JLPT, bấm "Nộp hồ sơ" | Thông báo không thể nộp, liệt kê thiếu "Giấy tờ tùy thân" | US1-4, FR-005 |
+| 4 | Chỉ tải chứng chỉ JLPT, bấm "Nộp hồ sơ" | Thông báo không thể nộp, liệt kê thiếu "Giấy tờ tùy thân" *(từ 2026-11-30, FE-17: "Căn cước công dân (mặt trước và mặt sau)"; chỉ tải một mặt CCCD cũng bị chặn)* | US1-4, FR-005 |
 | 5 | Tải giấy tờ tùy thân, nộp mà không tích cam kết | Bị chặn | FR-006 |
 | 6 | Tích cam kết, nộp; bấm nộp lần 2 nhanh (hoặc gửi 2 request song song) | MSG12, "Đang chờ thẩm định", form chỉ đọc; đúng 1 mục lịch sử `SUBMIT` | US1-5/6, FR-007/008, SC-006 |
 | 7 | Cán bộ mở `/academic/verifications` | Thẻ tóm tắt đúng số; hồ sơ A trong hàng đợi, ngày `dd/MM/yyyy`, cũ nhất trước | US2-1, FR-010/011, SC-002 |

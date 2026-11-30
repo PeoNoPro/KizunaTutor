@@ -40,6 +40,8 @@ Không bao giờ trả stack trace, tên exception hay `storageKey`.
 }
 ```
 
+> *Điều chỉnh 2026-11-30 (FE-17, xem `specs/017-tutor-verification-form/contracts`)*: nhãn giấy tờ tùy thân còn thiếu trong `missingRequirements` / `missingDocuments` nay là `"Căn cước công dân (mặt trước và mặt sau)"` (cần ≥ 2 giấy tờ tùy thân); lỗi thiếu địa chỉ là `"Vui lòng chọn địa chỉ."`; `PUT /api/tutor/verification` với hồ sơ `APPROVED` chỉ lưu `bio`, `experienceYears`.
+
 `latestFeedback` null khi chưa có phản hồi. Không có trường ghi chú nội bộ. `fileName` là tên hiển thị được sinh từ tiêu đề + đuôi, không phải tên lưu.
 
 ### `PUT /tutor/verification` (UC-23) — lưu nháp

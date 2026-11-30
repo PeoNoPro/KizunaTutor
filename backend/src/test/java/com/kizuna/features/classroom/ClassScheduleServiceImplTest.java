@@ -111,21 +111,42 @@ class ClassScheduleServiceImplTest {
                 HttpStatus.CONFLICT);
     }
 
+    /** Thứ Bảy sắp tới (sau hôm nay ít nhất 1 tuần) theo "dd/MM/yyyy". */
+    private static String upcomingSaturday() {
+        return java.time.LocalDate.now(ClassScheduleRules.VN_ZONE)
+                .with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.SATURDAY)).plusWeeks(1)
+                .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+    }
+
     @Test
     void slotOverlappingConfirmedTrialIsRejected() {
         when(schedules.findOpenSchedulesOfParticipants(any(), any(), any())).thenReturn(List.of(monday));
         // Buổi học thử của chính gia sư: Thứ Bảy 09:00–10:00
+        String trialDay = upcomingSaturday();
         when(schedules.findUpcomingTrialSlots(tutor.getTutorId(), learner.getLearnerId())).thenReturn(List.<Object[]>of(
-                new Object[]{tutor.getTutorId().toString(), 6, "09:00", "10:00", "14/11/2026"}));
+                new Object[]{tutor.getTutorId().toString(), 6, "09:00", "10:00", trialDay}));
 
         assertThatThrownBy(() -> service.add(asTutor(tutor), space.getSpaceId(), req(6, 9, 30, 10, 30)))
                 .isInstanceOfSatisfying(ClassroomException.class, e -> {
                     assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(e.getMessage()).contains("buổi học thử của bạn").contains("14/11/2026");
+                    assertThat(e.getMessage()).contains("buổi học thử của bạn").contains(trialDay)
+                            .contains("Hãy chọn ngày bắt đầu khóa học từ");
                     assertThat(e.getFieldErrors()).containsKey(ClassScheduleRules.FIELD);
                 });
         // Sát giờ (bắt đầu đúng lúc học thử kết thúc) thì không tính là trùng
         assertThat(service.add(asTutor(tutor), space.getSpaceId(), req(6, 10, 0, 11, 0)).dayOfWeek()).isEqualTo(6);
+    }
+
+    @Test
+    void trialBeforeCourseStartDoesNotBlockWeeklySlot() {
+        when(schedules.findOpenSchedulesOfParticipants(any(), any(), any())).thenReturn(List.of(monday));
+        // Buổi học thử là buổi lẻ: khóa học bắt đầu sau ngày học thử thì ca hằng tuần không bao giờ đụng nó
+        String trialDay = upcomingSaturday();
+        when(schedules.findUpcomingTrialSlots(tutor.getTutorId(), learner.getLearnerId())).thenReturn(List.<Object[]>of(
+                new Object[]{tutor.getTutorId().toString(), 6, "09:00", "10:00", trialDay}));
+        space.setCourseStartDate(java.time.LocalDate.parse(trialDay, java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")).plusDays(1));
+
+        assertThat(service.add(asTutor(tutor), space.getSpaceId(), req(6, 9, 30, 10, 30)).dayOfWeek()).isEqualTo(6);
     }
 
     @Test

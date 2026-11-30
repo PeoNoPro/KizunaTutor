@@ -85,6 +85,15 @@ public class ClassroomController extends ClassroomExceptionHandler {
                 classroomService.decline(actor, spaceId, body == null ? null : body.get("reason")));
     }
 
+    /** Gia sư hủy lớp vừa tạo khi học viên chưa xác nhận. */
+    @PutMapping("/{spaceId}/withdraw")
+    public ClassroomApiResponse<ClassroomSummaryResponse> withdraw(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable UUID spaceId) {
+        CurrentActor actor = currentUserResolver.resolve(auth);
+        return ClassroomApiResponse.ok("Đã hủy lớp học đang chờ xác nhận.", classroomService.withdraw(actor, spaceId));
+    }
+
     @GetMapping("/{spaceId}")
     public ClassroomApiResponse<ClassroomSummaryResponse> detail(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,

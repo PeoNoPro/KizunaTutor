@@ -28,5 +28,18 @@ public record TutorProfileDetailDto(
         String verificationStatus,
         boolean isOwner,
         OffsetDateTime createdAt,
-        OffsetDateTime updatedAt) {
+        OffsetDateTime updatedAt,
+        /** FE-02: link phòng học trực tuyến mặc định (null = chưa có). */
+        String meetingLink) {
+
+    /** Giữ cách gọi cũ (trước khi có link phòng học): chưa có link. */
+    public TutorProfileDetailDto(UUID userId, UUID tutorId, Long tutorCode, String email, String fullName, String phone,
+                                 String avatarUrl, String headline, String bio, Integer experienceYears,
+                                 BigDecimal hourlyRate, String highestJlptLevel, String province, String addressDetail,
+                                 String fullAddress, BigDecimal avgRating, Integer totalReviews, String verificationStatus,
+                                 boolean isOwner, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+        this(userId, tutorId, tutorCode, email, fullName, phone, avatarUrl, headline, bio, experienceYears, hourlyRate,
+                highestJlptLevel, province, addressDetail, fullAddress, avgRating, totalReviews, verificationStatus,
+                isOwner, createdAt, updatedAt, null);
+    }
 }

@@ -4,10 +4,11 @@
  */
 
 import { API, ApiError } from '/js/api.js';
+import { prefillMeetingLink } from '/js/tutor-default-meeting-link.js';
 import { contactHtml } from '/js/contact-card.js';
 import { mountTutorLayout, setTutorIdentity } from '/components/tutor-layout/tutor-layout.js';
 // Sắp xếp theo từng nhóm: chờ phản hồi (hạn phản hồi gần nhất) → đã xác nhận (buổi gần nhất) → lịch sử (mới nhất)
-import { sortTrials, sortDirect, trialDeadline, directDeadline, responseDeadlineHtml } from '/js/request-sorting.js';
+import { sortTrials, sortDirect, trialDeadline, directDeadline, classCreateDeadline, responseDeadlineHtml, CLASS_CREATE_HOURS } from '/js/request-sorting.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -114,7 +115,7 @@ function formatBookingTime(startTimeStr, durationMinutes = 50) {
   const dayName = DAYS[start.getDay()];
   const dateStr = `${pad(start.getDate())}/${pad(start.getMonth() + 1)}/${start.getFullYear()}`;
 
-  return `${startTime} - ${endTime} • ${dayName}, ${dateStr}`;
+  return `${dayName}, ${dateStr} • ${startTime} - ${endTime}`;
 }
 
 function showToast(message, type = 'success') {
@@ -497,6 +498,7 @@ function openAcceptModal(booking) {
 
   const meetInput = $('acceptMeetingLink');
   meetInput.value = booking.meetingLink || '';
+  prefillMeetingLink(meetInput); // FE-02: buổi chưa có link → điền sẵn link phòng học mặc định
   meetInput.classList.remove('has-error');
   $('acceptMeetingLinkError').classList.add('hidden');
   $('acceptNote').value = '';
@@ -633,9 +635,15 @@ function renderDirect() {
     if (r.status === 'PENDING') {
       actionsHtml = `
         <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-outline-variant/40">
-          <button type="button" class="btn-direct-accept px-4 py-2 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-label-md font-semibold inline-flex items-center gap-1.5 shadow-sm transition-all" data-id="${r.requestId}">
-            <span class="material-symbols-outlined text-[18px]">handshake</span><span>Đồng ý kết nối</span>
-          </button>
+          ${r.slotBlocked
+            // Ca trùng lịch đã nhận: chưa đồng ý được (backend cũng chặn), chỉ còn đề nghị đổi giờ hoặc từ chối
+            ? `<button type="button" disabled aria-disabled="true" class="px-4 py-2 rounded-xl bg-surface-container text-on-surface-variant opacity-60 cursor-not-allowed text-label-md font-semibold inline-flex items-center gap-1.5"
+                title="Ca trùng lịch của bạn nên chưa thể đồng ý. Hãy đề nghị đổi giờ hoặc từ chối.">
+                <span class="material-symbols-outlined text-[18px]">handshake</span><span>Đồng ý kết nối</span>
+              </button>`
+            : `<button type="button" class="btn-direct-accept px-4 py-2 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-label-md font-semibold inline-flex items-center gap-1.5 shadow-sm transition-all" data-id="${r.requestId}">
+                <span class="material-symbols-outlined text-[18px]">handshake</span><span>Đồng ý kết nối</span>
+              </button>`}
           <button type="button" class="btn-direct-reschedule px-4 py-2 rounded-xl bg-surface-container hover:bg-amber-100 hover:text-amber-800 text-on-surface text-label-md font-semibold inline-flex items-center gap-1.5 transition-all" data-id="${r.requestId}">
             <span class="material-symbols-outlined text-[18px]">edit_calendar</span><span>Đề nghị đổi giờ</span>
           </button>
@@ -652,9 +660,10 @@ function renderDirect() {
             <span class="material-symbols-outlined text-emerald-700 text-[20px] shrink-0">${openClass ? 'school' : 'handshake'}</span>
             <span class="min-w-0 [overflow-wrap:anywhere]">${openClass
               ? `Đã tạo lớp học <strong>${escapeHtml(openClass.title || '')}</strong> với học viên này${openClass.status === 'PENDING_CONFIRM' ? ', đang chờ học viên xác nhận' : ''}.`
-              : 'Đã kết nối. Hãy tạo lớp học và chốt độ dài ca, số buổi theo các ca học viên đã chọn.'}</span>
+              : `Đã kết nối. Hãy tạo lớp học và chốt số buổi theo các ca học viên đã chọn trong ${CLASS_CREATE_HOURS} giờ, quá hạn kết nối sẽ tự hủy và các ca được trả lại.`}</span>
           </div>
           <div class="flex items-center gap-2 shrink-0">
+            ${openClass ? '' : responseDeadlineHtml(classCreateDeadline(r), Date.now(), 'tạo lớp')}
             <a href="${openClass ? `/tutor/classrooms?space=${encodeURIComponent(openClass.spaceId)}` : `/tutor/classrooms?taoLop=1&learnerId=${encodeURIComponent(r.learnerId || '')}`}" class="px-4 py-2 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-label-md font-semibold inline-flex items-center gap-1.5 shadow-sm transition-all no-underline">
               <span class="material-symbols-outlined text-[18px]">${openClass ? 'arrow_forward' : 'add_circle'}</span>
               <span>${openClass ? 'Vào lớp học' : 'Tạo lớp học'}</span>
@@ -708,7 +717,7 @@ function renderDirect() {
           ${r.learningGoals ? `
             <div class="flex items-center gap-2 text-on-surface-variant">
               <span class="material-symbols-outlined text-[20px] text-primary shrink-0">flag</span>
-              <span>Mục tiêu: <span class="text-on-surface font-medium">${escapeHtml(r.learningGoals)}</span></span>
+              <span>Môn học: <span class="text-on-surface font-medium">${escapeHtml(r.learningGoals)}</span></span>
             </div>` : ''}
         </div>
 
@@ -927,15 +936,6 @@ function initEvents() {
   // Đóng modal
   document.querySelectorAll('.modal-close').forEach(btn => {
     btn.addEventListener('click', closeModals);
-  });
-
-  // Tạo link Meet mẫu
-  $('btnQuickSampleMeet')?.addEventListener('click', () => {
-    const randPart = () => Math.random().toString(36).substring(2, 6);
-    const sampleLink = `https://meet.google.com/kzt-${randPart()}-${randPart()}`;
-    $('acceptMeetingLink').value = sampleLink;
-    $('acceptMeetingLink').classList.remove('has-error');
-    $('acceptMeetingLinkError').classList.add('hidden');
   });
 
   // Đổi lựa chọn lý do từ chối

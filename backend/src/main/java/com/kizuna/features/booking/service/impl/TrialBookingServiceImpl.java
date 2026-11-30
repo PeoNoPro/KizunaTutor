@@ -97,6 +97,62 @@ public class TrialBookingServiceImpl implements TrialBookingService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public String trialBlockReason(String learnerEmail, UUID tutorId) {
+        return userRepository.findByEmail(learnerEmail)
+                .flatMap(learnerRepository::findByUser)
+                .map(learner -> trialBlockReason(learner.getLearnerId(), tutorId))
+                .orElse(null);
+    }
+
+    /**
+     * Lý do học viên chưa đặt được học thử với gia sư này; null nếu đặt được.
+     * Dùng chung cho lúc tạo và nút "Học thử" trên trang gia sư để hai nơi không lệch nhau.
+     * Luật: mỗi gia sư chỉ học thử 1 lần (hợp thì kết nối, không hợp thì thử gia sư khác); đã kết nối hoặc
+     * đang chờ gia sư duyệt kết nối thì không học thử.
+     */
+    private String trialBlockReason(UUID learnerId, UUID tutorId) {
+        // Mỗi cặp học viên - gia sư chỉ có tối đa 1 buổi học thử đang mở
+        if (trialBookingRepository.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(
+                learnerId, tutorId, BookingLimits.OPEN_TRIAL_STATUSES)) {
+            return "Bạn đang có một yêu cầu học thử với gia sư này. "
+                    + "Hãy chờ gia sư phản hồi, đổi lịch hoặc hủy yêu cầu cũ trước khi gửi yêu cầu mới.";
+        }
+        if (connectionRequestRepository.existsByLearnerLearnerIdAndTutorTutorIdAndStatus(
+                learnerId, tutorId, ConnectionRequestStatus.ACCEPTED)) {
+            return "Bạn đã kết nối với gia sư này nên không cần học thử. Hãy gửi yêu cầu kết nối để học tiếp.";
+        }
+        if (connectionRequestRepository.existsByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(
+                learnerId, tutorId, ConnectionRequestType.DIRECT, ConnectionRequestStatus.PENDING)) {
+            return "Bạn đang chờ gia sư này duyệt yêu cầu kết nối nên không đặt học thử được. "
+                    + "Hãy chờ gia sư phản hồi, hoặc hủy yêu cầu kết nối nếu muốn học thử trước.";
+        }
+        if (trialBookingRepository.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(
+                learnerId, tutorId, List.of(TrialBookingStatus.COMPLETED))) {
+            return "Bạn đã học thử với gia sư này rồi. Hãy gửi yêu cầu kết nối để học chính thức.";
+        }
+        if (trialBookingHistoryRepository.existsLearnerCancelAfterAccepted(learnerId, tutorId, TrialBookingStatus.CANCELLED,
+                List.of(TrialBookingStatus.CONFIRMED, TrialBookingStatus.RESCHEDULED))) {
+            return "Bạn đã hủy buổi học thử gia sư này đã nhận nên không đặt học thử lại được. "
+                    + "Hãy gửi yêu cầu kết nối nếu muốn học với gia sư này.";
+        }
+        // Mỗi học viên chỉ có tối đa MAX_ACTIVE_TRIALS_PER_LEARNER buổi học thử đang mở cùng lúc
+        if (trialBookingRepository.countByLearnerLearnerIdAndBookingStatusIn(learnerId, BookingLimits.OPEN_TRIAL_STATUSES)
+                >= BookingLimits.MAX_ACTIVE_TRIALS_PER_LEARNER) {
+            return "Bạn đang có " + BookingLimits.MAX_ACTIVE_TRIALS_PER_LEARNER
+                    + " buổi học thử chưa diễn ra. Hãy chờ học xong hoặc hủy bớt một buổi trước khi đăng ký thêm.";
+        }
+        // Vừa bị gia sư này từ chối thì phải chờ một thời gian mới được gửi lại
+        if (trialBookingRepository.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusAndUpdatedAtAfter(
+                learnerId, tutorId, TrialBookingStatus.DECLINED,
+                OffsetDateTime.now().minusHours(BookingLimits.DECLINE_COOLDOWN_HOURS))) {
+            return "Gia sư vừa từ chối yêu cầu học thử của bạn. Bạn có thể gửi lại sau "
+                    + BookingLimits.DECLINE_COOLDOWN_HOURS + " giờ, hoặc chọn gia sư khác.";
+        }
+        return null;
+    }
+
+    @Override
     @Transactional
     public TrialBookingResponseDTO createTrialBooking(String userEmail, CreateTrialBookingRequestDTO request) {
         User learnerUser = userRepository.findByEmail(userEmail)
@@ -164,34 +220,8 @@ public class TrialBookingServiceImpl implements TrialBookingService {
             expireTrial(stale, checkedAt);
         }
 
-        // Mỗi cặp học viên - gia sư chỉ có tối đa 1 buổi học thử đang mở
-        if (trialBookingRepository.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(
-                learner.getLearnerId(), tutor.getTutorId(), BookingLimits.OPEN_TRIAL_STATUSES)) {
-            throw new ConflictException("Bạn đang có một yêu cầu học thử với gia sư này. "
-                    + "Hãy chờ gia sư phản hồi, đổi lịch hoặc hủy yêu cầu cũ trước khi gửi yêu cầu mới.");
-        }
-        // Đã (hoặc từng) kết nối, hoặc đã từng học thử xong với gia sư này → không học thử nữa, gửi yêu cầu kết nối
-        if (connectionRequestRepository.existsByLearnerLearnerIdAndTutorTutorIdAndStatus(
-                learner.getLearnerId(), tutor.getTutorId(), ConnectionRequestStatus.ACCEPTED)) {
-            throw new ConflictException("Bạn đã kết nối với gia sư này nên không cần học thử. Hãy gửi yêu cầu kết nối để học tiếp.");
-        }
-        if (trialBookingRepository.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(
-                learner.getLearnerId(), tutor.getTutorId(), List.of(TrialBookingStatus.COMPLETED))) {
-            throw new ConflictException("Bạn đã học thử với gia sư này rồi. Hãy gửi yêu cầu kết nối để học chính thức.");
-        }
-        // Mỗi học viên chỉ có tối đa MAX_ACTIVE_TRIALS_PER_LEARNER buổi học thử đang mở cùng lúc
-        if (trialBookingRepository.countByLearnerLearnerIdAndBookingStatusIn(learner.getLearnerId(), BookingLimits.OPEN_TRIAL_STATUSES)
-                >= BookingLimits.MAX_ACTIVE_TRIALS_PER_LEARNER) {
-            throw new ConflictException("Bạn đang có " + BookingLimits.MAX_ACTIVE_TRIALS_PER_LEARNER
-                    + " buổi học thử chưa diễn ra. Hãy chờ học xong hoặc hủy bớt một buổi trước khi đăng ký thêm.");
-        }
-        // Vừa bị gia sư này từ chối thì phải chờ một thời gian mới được gửi lại
-        if (trialBookingRepository.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusAndUpdatedAtAfter(
-                learner.getLearnerId(), tutor.getTutorId(), TrialBookingStatus.DECLINED,
-                OffsetDateTime.now().minusHours(BookingLimits.DECLINE_COOLDOWN_HOURS))) {
-            throw new ConflictException("Gia sư vừa từ chối yêu cầu học thử của bạn. Bạn có thể gửi lại sau "
-                    + BookingLimits.DECLINE_COOLDOWN_HOURS + " giờ, hoặc chọn gia sư khác.");
-        }
+        String blocked = trialBlockReason(learner.getLearnerId(), tutor.getTutorId());
+        if (blocked != null) throw new ConflictException(blocked);
         // Giờ trong lịch rảnh = cách đặt chính; ngoài lịch rảnh = "Đề xuất giờ khác" (gia sư đồng ý hoặc từ chối)
         boolean offSchedule = !isWithinAvailability(tutor.getTutorId(), startTime, endTime);
         if (offSchedule && !Boolean.TRUE.equals(request.getOffSchedule())) {
@@ -620,7 +650,11 @@ public class TrialBookingServiceImpl implements TrialBookingService {
                         + "Hãy chọn một giờ trống trên lịch của gia sư.");
             }
         }
-        if (!isLearner) {
+        if (isLearner) {
+            // Học viên đổi giờ = đặt lại giờ mới: kiểm tra trùng y như lúc đặt (lịch bận của học viên gồm cả ca đã được
+            // gia sư khác đồng ý và học thử đang chờ / đã chốt với gia sư khác; buổi đang đổi không tự chặn chính nó).
+            ensureTutorFreeAt(tutor.getTutorId(), learnerId, newStartTime, newEndTime);
+        } else {
             // Gia sư tự dời lịch thì buổi được chốt luôn (RESCHEDULED), không ai duyệt lại:
             // giờ mới không được trùng lịch đã xác nhận của học viên với gia sư khác.
             ensureLearnerFreeForAccept(tutor.getTutorId(), learnerId, newStartTime, newEndTime);

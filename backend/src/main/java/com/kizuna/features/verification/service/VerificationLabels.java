@@ -95,6 +95,6 @@ public final class VerificationLabels {
     /**
      * Nhãn nhóm giấy tờ bắt buộc dùng trong danh sách "còn thiếu" khi nộp hồ sơ.
      */
-    public static final String MISSING_IDENTITY = "Giấy tờ tùy thân";
+    public static final String MISSING_IDENTITY = "Căn cước công dân (mặt trước và mặt sau)";
     public static final String MISSING_JAPANESE = "Chứng chỉ năng lực tiếng Nhật (JLPT hoặc chứng chỉ tương đương)";
 }

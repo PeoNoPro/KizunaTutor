@@ -263,18 +263,42 @@ class SubmissionServiceImplTest {
     }
 
     @Test
-    void gradeBeforeDeadlineBlockedAndOnlyOnce() {
+    void gradeBeforeDeadlineBlockedAndRegradeOnlyWithinThreeDays() {
         Assignment a = stored(NOW.plusDays(1));
         AssignmentSubmission s = previous(a, 1, NOW.minusHours(1), false);
         assertStatus(() -> service.grade(tutorActor, space.getSpaceId(), a.getAssignmentId(), s.getSubmissionId(),
                 new GradeRequest(BigDecimal.TEN, null)), HttpStatus.CONFLICT);
 
+        // Chấm lần đầu đã quá 3 ngày → không sửa điểm được nữa
         history.clear();
-        Assignment b = stored(NOW.minusDays(1));
-        AssignmentSubmission graded = previous(b, 1, NOW.minusDays(2), true);
+        Assignment b = stored(NOW.minusDays(10));
+        AssignmentSubmission graded = previous(b, 1, NOW.minusDays(11), true);
+        graded.setGradedAt(NOW.minusDays(3).minusMinutes(1));
         assertStatus(() -> service.grade(tutorActor, space.getSpaceId(), b.getAssignmentId(), graded.getSubmissionId(),
                 new GradeRequest(BigDecimal.TEN, null)), HttpStatus.CONFLICT);
         verify(submissions, never()).save(any());
+    }
+
+    @Test
+    void tutorRegradesWithinThreeDaysOverwritingGradeAndNotifiesLearner() {
+        var events = mock(com.kizuna.features.notification.service.NotificationEvents.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "notificationEvents", events);
+        Assignment a = stored(NOW.minusDays(5));
+        AssignmentSubmission graded = previous(a, 1, NOW.minusDays(6), true);
+        graded.setGrade(new BigDecimal("60"));
+        graded.setTutorFeedback("Cũ");
+        OffsetDateTime firstGradedAt = NOW.minusDays(2);
+        graded.setGradedAt(firstGradedAt);
+
+        SubmissionResponse r = service.grade(tutorActor, space.getSpaceId(), a.getAssignmentId(), graded.getSubmissionId(),
+                new GradeRequest(new BigDecimal("80"), null));
+
+        assertThat(r.grade()).isEqualByComparingTo("80");
+        assertThat(r.tutorFeedback()).isNull();                 // nhận xét không bắt buộc, ghi đè bản gần nhất
+        assertThat(graded.getGradedAt()).isEqualTo(firstGradedAt); // giữ mốc chấm đầu để tính hạn 3 ngày
+        verify(events).publish(org.mockito.ArgumentMatchers.startsWith("assignment:" + graded.getSubmissionId() + ":regraded:"),
+                eq("ASSIGNMENT"), eq("Điểm bài tập đã được cập nhật"),
+                org.mockito.ArgumentMatchers.contains("60/100 → 80/100"), any(), any());
     }
 
     @Test

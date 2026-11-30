@@ -51,6 +51,7 @@ import {
 import { initAssignmentOverview, showAssignmentOverview, hideAssignmentOverview } from './assignment-overview.js';
 import { createFileList } from '../../js/file-picker.js';
 import { mountAddressPicker } from '../../js/address-picker.js';
+import { prefillMeetingLink } from '../../js/tutor-default-meeting-link.js';
 import {
   normalizeTab,
   groupByWeek,
@@ -274,12 +275,47 @@ function renderClassrooms() {
         : c.status === 'CLOSED' && c.statusNote
           ? `<p class="font-caption text-caption text-error [overflow-wrap:anywhere]">Lớp đã đóng: ${escapeHtml(c.statusNote)}</p>`
           : c.readOnly ? '<p class="font-caption text-caption text-tertiary">Chế độ chỉ xem</p>' : ''}
-      <button type="button" class="kz-btn kz-btn-primary mt-auto" data-open-space="${escapeHtml(c.spaceId)}">Vào lớp học</button>
+      <div class="mt-auto flex flex-wrap gap-2">
+        <button type="button" class="kz-btn kz-btn-primary flex-1" data-open-space="${escapeHtml(c.spaceId)}">Vào lớp học</button>
+        ${c.status === 'PENDING_CONFIRM'
+          ? `<button type="button" class="kz-btn kz-btn-danger" data-withdraw-space="${escapeHtml(c.spaceId)}">Hủy lớp</button>`
+          : ''}
+      </div>
     </article>`;
   }).join('');
   grid.querySelectorAll('[data-open-space]').forEach((btn) => {
     btn.addEventListener('click', () => navigateToSpace(btn.dataset.openSpace));
   });
+  grid.querySelectorAll('[data-withdraw-space]').forEach((btn) => {
+    btn.addEventListener('click', () => openWithdrawClass(state.classrooms.find((c) => c.spaceId === btn.dataset.withdrawSpace)));
+  });
+}
+
+// Gia sư hủy lớp vừa tạo khi học viên chưa xác nhận (Chờ học viên xác nhận → Đã đóng), để tạo lại lớp khác
+function openWithdrawClass(space) {
+  if (!space) return;
+  state.withdrawingSpace = space;
+  $('withdrawClassName').textContent = space.title || '';
+  setFieldError('withdrawClassError', '');
+  openModal('withdrawClassModal');
+}
+
+async function confirmWithdrawClass() {
+  const space = state.withdrawingSpace;
+  if (!space) return;
+  const button = $('withdrawClassConfirm');
+  setBusy(button, true, 'Đang hủy...');
+  try {
+    await API.classrooms.withdraw(space.spaceId);
+    closeModal('withdrawClassModal');
+    state.withdrawingSpace = null;
+    showToast('Đã hủy lớp học. Học viên đã được thông báo.');
+    await loadClassrooms();
+  } catch (err) {
+    setFieldError('withdrawClassError', friendlyErrorMessage(err));
+  } finally {
+    setBusy(button, false);
+  }
 }
 
 // ----------------------------------------------------------------------------
@@ -304,7 +340,8 @@ function refreshScheduleRows() {
 }
 
 /**
- * fixed = {dayOfWeek, startTime}: ca học viên đã chọn khi kết nối → khóa thứ + giờ bắt đầu, gia sư chỉ chọn giờ kết thúc.
+ * fixed = {dayOfWeek, startTime, endTime}: ca học viên đã chọn khi kết nối → khóa thứ + giờ bắt đầu;
+ * có endTime (thời lượng theo môn) thì khóa luôn giờ kết thúc, yêu cầu cũ chưa có thì gia sư tự chọn.
  */
 function addScheduleRow(fixed = null) {
   const container = $('scheduleRows');
@@ -312,12 +349,14 @@ function addScheduleRow(fixed = null) {
   container.insertAdjacentHTML('beforeend', scheduleRowHtml());
   const row = container.lastElementChild;
   const startEl = row.querySelector('[data-field="startTime"]');
-  bindSessionTimeSelects(startEl, row.querySelector('[data-field="endTime"]'), fixed ? { start: fixed.startTime } : {});
+  const endEl = row.querySelector('[data-field="endTime"]');
+  bindSessionTimeSelects(startEl, endEl, fixed ? { start: fixed.startTime, end: fixed.endTime || '' } : {});
   if (fixed) {
     const dayEl = row.querySelector('[data-field="dayOfWeek"]');
     dayEl.value = String(fixed.dayOfWeek);
     dayEl.disabled = true;
     startEl.disabled = true;
+    if (fixed.endTime) endEl.disabled = true;
     row.dataset.fixed = '1';
   }
   row.querySelector('[data-remove-row]').addEventListener('click', () => {
@@ -333,7 +372,6 @@ function prefillScheduleRows(slots) {
   $('scheduleRows').innerHTML = '';
   if (fixed) slots.forEach((s) => addScheduleRow(s));
   else addScheduleRow();
-  $('scheduleFixedNote').classList.toggle('hidden', !fixed);
   $('addScheduleRowBtn').classList.toggle('hidden', fixed);
   if (fixed) $('scheduleRows').querySelectorAll('[data-remove-row]').forEach((b) => b.classList.add('invisible'));
 }
@@ -372,6 +410,7 @@ function prefillCreateMode() {
   const mode = learner?.learningMode === 'OFFLINE' ? 'OFFLINE' : 'ONLINE';
   setMode('createMode', mode);
   $('createLinkInput').value = '';
+  prefillMeetingLink($('createLinkInput')); // FE-02: điền sẵn link phòng học mặc định của gia sư
   setFieldError('createLinkError', '');
   createAddress.setValue(mode === 'OFFLINE' ? (learner?.locationDetails || '') : '',
     { sourceNote: 'Học viên ghi khi gửi yêu cầu kết nối' });
@@ -420,6 +459,7 @@ async function openAddLearner(preselectLearnerId = null) {
   eligibleLearners = [];
   setMode('createMode', 'ONLINE');
   $('createLinkInput').value = '';
+  prefillMeetingLink($('createLinkInput')); // FE-02: điền sẵn link phòng học mặc định của gia sư
   setFieldError('createLinkError', '');
   $('createModeNote').classList.add('hidden');
   createAddress.setValue('');
@@ -644,6 +684,7 @@ function openDeliveryModal() {
   const mode = c.learningMode === 'OFFLINE' ? 'OFFLINE' : 'ONLINE';
   document.querySelector(`input[name="deliveryMode"][value="${mode}"]`).checked = true;
   $('deliveryLinkInput').value = c.meetingLink || '';
+  prefillMeetingLink($('deliveryLinkInput')); // FE-02: lớp chưa có link → điền sẵn link mặc định
   deliveryAddress.setValue(c.learningMode === 'OFFLINE' ? (c.locationDetails || '') : '', { sourceNote: 'Địa điểm đang lưu' });
   ['deliveryLinkError', 'deliveryLocationError', 'deliveryFormError'].forEach((id) => setFieldError(id, ''));
   syncDeliveryFields();
@@ -1408,6 +1449,7 @@ function init() {
   $('deliveryForm').addEventListener('submit', submitDelivery);
   document.querySelectorAll('input[name="deliveryMode"]').forEach((r) => r.addEventListener('change', syncDeliveryFields));
   $('deleteScheduleConfirm').addEventListener('click', confirmDeleteSchedule);
+  $('withdrawClassConfirm').addEventListener('click', confirmWithdrawClass);
   $('renameForm').addEventListener('submit', submitRename);
   $('backToListBtn').addEventListener('click', navigateToList);
   $('openUploadBtn').addEventListener('click', () => openMaterialForm(null));
@@ -1472,6 +1514,7 @@ function init() {
       closeModal('scheduleModal');
       closeModal('renameModal');
       closeModal('deleteScheduleModal');
+      closeModal('withdrawClassModal');
     }
   });
   window.addEventListener('popstate', renderRoute);

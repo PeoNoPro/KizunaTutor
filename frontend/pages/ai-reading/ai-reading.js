@@ -13,6 +13,7 @@ import {
   buildTranslationSentences,
   findBestMatchingSentence,
 } from '/js/reading-translation-helpers.js';
+import { validateJapaneseInput } from '/js/japanese-input-validation.js';
 
 // 1. Khởi tạo Layout Học viên Dùng Chung
 initLearnerShell({
@@ -363,11 +364,17 @@ function syncFuriganaUI() {
 // =========================================================================
 async function executeReadingAnalysis() {
   if (!inputEl) return;
-  const text = (inputEl.value || '').trim();
-  if (!text) {
-    showToast('Vui lòng nhập đoạn văn bản tiếng Nhật cần phân tích.', 'warning');
+  const validation = validateJapaneseInput(inputEl.value || '', { maxLength: 3000 });
+  if (!validation.valid) {
+    showToast(validation.message, 'warning');
     inputEl.focus();
     return;
+  }
+
+  const text = validation.normalizedText;
+  if (inputEl.value !== text) {
+    inputEl.value = text;
+    inputEl.dispatchEvent(new Event('input'));
   }
 
   // Chuyển sang màn hình Loading
@@ -399,7 +406,10 @@ async function executeReadingAnalysis() {
     });
 
     if (!res.ok) {
-      throw new Error(`Mã lỗi máy chủ: ${res.status}`);
+      const errBody = await res.json().catch(() => ({}));
+      const err = new Error(errBody.message || `Mã lỗi máy chủ: ${res.status}`);
+      err.isServerMessage = Boolean(errBody.message);
+      throw err;
     }
 
     const data = await res.json();
@@ -413,6 +423,8 @@ async function executeReadingAnalysis() {
     console.error('[AI Reading] Lỗi phân tích:', err);
     if (err.name === 'AbortError') {
       showToast('Quá thời gian phản hồi từ máy chủ (25s). Vui lòng thử lại với đoạn văn ngắn hơn.', 'error');
+    } else if (err.isServerMessage) {
+      showToast(err.message, 'warning');
     } else {
       showToast('Không thể phân tích văn bản. Vui lòng thử lại sau.', 'error');
     }

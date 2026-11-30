@@ -70,7 +70,10 @@ function renderTabs() {
   });
 }
 
-/** Số đếm trên tab; "Chờ xét duyệt" gồm cả yêu cầu cập nhật hồ sơ của gia sư đã phê duyệt. */
+/**
+ * Số đếm trên tab; "Chờ xét duyệt" gồm cả yêu cầu cập nhật hồ sơ của gia sư đã phê duyệt.
+ * Trả về số đơn chờ xét duyệt (null nếu không tải được) để chọn tab mặc định khi mở trang.
+ */
 async function loadSummary() {
   refreshAcademicNavCounts();
   try {
@@ -85,8 +88,10 @@ async function loadSummary() {
       const n = counts[el.dataset.count] || 0;
       el.textContent = n ? `(${n})` : '';
     });
+    return counts.pending;
   } catch (e) {
     // Số đếm chỉ để tham khảo
+    return null;
   }
 }
 
@@ -178,10 +183,11 @@ function reload() {
 
 mountAcademicLayout('verifications', 'Hồ sơ xác thực gia sư');
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   // Mở từ thẻ số liệu ở trang Tổng quan: ?status=ADDITIONAL_INFO_REQUIRED ...
   const fromUrl = new URLSearchParams(window.location.search).get('status');
-  if (fromUrl && document.querySelector(`.status-tab[data-status="${CSS.escape(fromUrl)}"]`)) state.status = fromUrl;
+  const urlTab = Boolean(fromUrl && document.querySelector(`.status-tab[data-status="${CSS.escape(fromUrl)}"]`));
+  if (urlTab) state.status = fromUrl;
   renderTabs();
   $('statusTabs').addEventListener('click', (e) => {
     const tab = e.target.closest('.status-tab');
@@ -202,6 +208,11 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   $('filterForm').addEventListener('submit', (e) => { e.preventDefault(); reload(); });
   $('retryButton').addEventListener('click', load);
-  loadSummary();
+  // Không còn đơn chờ xét duyệt thì mở tab "Tất cả"; còn đơn chờ thì giữ tab "Chờ xét duyệt" như cũ
+  const pending = await loadSummary();
+  if (!urlTab && pending === 0) {
+    state.status = 'ALL';
+    renderTabs();
+  }
   load();
 });

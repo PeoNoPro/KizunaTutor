@@ -146,11 +146,11 @@ public class ClassroomServiceImpl implements ClassroomService {
         for (Object[] row : spaceRepository.findAcceptedConnectionDeliveries(tutor.getTutorId(), ids)) {
             deliveries.put(String.valueOf(row[0]), new Object[]{row[1], row[2]});
         }
-        // Ca hằng tuần học viên đã chọn khi kết nối: form tạo lớp điền sẵn, gia sư chỉ chọn thời lượng ca và số buổi
+        // Ca hằng tuần học viên đã chọn khi kết nối (kèm giờ kết thúc theo môn): form tạo lớp điền sẵn, gia sư chỉ chọn số buổi
         Map<String, List<EligibleLearnerResponse.Slot>> chosen = new HashMap<>();
         for (Object[] row : spaceRepository.findAcceptedConnectionSlots(tutor.getTutorId(), ids)) {
             chosen.computeIfAbsent(String.valueOf(row[0]), k -> new java.util.ArrayList<>())
-                    .add(new EligibleLearnerResponse.Slot(((Number) row[1]).intValue(), (String) row[2]));
+                    .add(new EligibleLearnerResponse.Slot(((Number) row[1]).intValue(), (String) row[2], endOf(row)));
         }
         return learnerRepository.findAllById(ids).stream()
                 .map(learner -> {
@@ -187,10 +187,15 @@ public class ClassroomServiceImpl implements ClassroomService {
         completeFinishedOfTutor(tutor.getTutorId());
         if (spaceRepository.existsByTutor_TutorIdAndLearner_LearnerIdAndStatusIn(
                 tutor.getTutorId(), learner.getLearnerId(), OPEN_STATUSES)) {
+            if (spaceRepository.existsByTutor_TutorIdAndLearner_LearnerIdAndStatusIn(
+                    tutor.getTutorId(), learner.getLearnerId(), List.of(LearningSpaceStatus.PENDING_CONFIRM))) {
+                throw ClassroomException.conflict("Học viên này đang có một lớp chờ xác nhận với bạn. "
+                        + "Hãy chờ học viên phản hồi hoặc hủy lớp đó trước khi tạo lớp mới.");
+            }
             throw ClassroomException.conflict("Học viên này đã có lớp học đang hoạt động với bạn.");
         }
         ensureMatchesChosenSlots(tutor.getTutorId(), learner.getLearnerId(), slots);
-        scheduleRules.ensureNoConflict(tutor.getTutorId(), learner.getLearnerId(), null, null, slots);
+        scheduleRules.ensureNoConflict(tutor.getTutorId(), learner.getLearnerId(), null, null, startDate, slots);
 
         // Hình thức học: gia sư không chọn thì lấy theo yêu cầu kết nối đã nhận
         String mode = request.learningMode();
@@ -228,19 +233,33 @@ public class ClassroomServiceImpl implements ClassroomService {
      * Lịch lớp phải đúng các ca (thứ + giờ bắt đầu) học viên đã chọn trong yêu cầu kết nối được nhận gần nhất;
      * gia sư chỉ chọn giờ kết thúc (thời lượng). Kết nối kiểu cũ không có ca thì không kiểm tra.
      */
+    /** Cột giờ kết thúc (row[3]) của findAcceptedConnectionSlots; null với yêu cầu cũ hoặc truy vấn thiếu cột. */
+    private static String endOf(Object[] row) {
+        return row.length > 3 && row[3] != null ? (String) row[3] : null;
+    }
+
     private void ensureMatchesChosenSlots(UUID tutorId, UUID learnerId, List<ClassScheduleRequest> slots) {
-        java.util.Set<String> chosen = new java.util.TreeSet<>();
+        // "thứ HH:mm" → giờ kết thúc theo môn ("" = yêu cầu cũ chưa có, gia sư tự chọn)
+        Map<String, String> chosen = new java.util.TreeMap<>();
         for (Object[] row : spaceRepository.findAcceptedConnectionSlots(tutorId, List.of(learnerId))) {
-            chosen.add(((Number) row[1]).intValue() + " " + row[2]);
+            String end = endOf(row);
+            chosen.put(((Number) row[1]).intValue() + " " + row[2], end == null ? "" : end);
         }
         if (chosen.isEmpty()) return;
         java.time.format.DateTimeFormatter hhmm = java.time.format.DateTimeFormatter.ofPattern("HH:mm");
-        java.util.Set<String> requested = new java.util.TreeSet<>();
-        for (ClassScheduleRequest s : slots) requested.add(s.dayOfWeek() + " " + s.startTime().format(hhmm));
-        if (!chosen.equals(requested) || slots.size() != chosen.size()) {
+        Map<String, String> requested = new java.util.TreeMap<>();
+        for (ClassScheduleRequest s : slots) requested.put(s.dayOfWeek() + " " + s.startTime().format(hhmm), s.endTime().format(hhmm));
+        if (!chosen.keySet().equals(requested.keySet()) || slots.size() != chosen.size()) {
             throw ClassroomException.field("schedules",
-                    "Lịch học phải theo đúng các ca học viên đã chọn khi kết nối; bạn chỉ chọn thời lượng mỗi ca và số buổi.");
+                    "Lịch học phải theo đúng các ca học viên đã chọn khi kết nối; bạn chỉ chọn số buổi.");
         }
+        chosen.forEach((key, end) -> {
+            if (!end.isEmpty() && !end.equals(requested.get(key))) {
+                throw ClassroomException.field("schedules",
+                        "Thời lượng mỗi ca phải đúng theo môn học viên đã chọn khi kết nối (ca bắt đầu "
+                                + key.substring(key.indexOf(' ') + 1) + " kết thúc lúc " + end + ").");
+            }
+        });
     }
 
     /** Gia sư tạo lớp: học viên nhận lịch, thời lượng, số buổi và xác nhận trong CONFIRM_HOURS giờ. */
@@ -300,6 +319,30 @@ public class ClassroomServiceImpl implements ClassroomService {
 
     @Override
     @Transactional
+    public ClassroomSummaryResponse withdraw(CurrentActor actor, UUID spaceId) {
+        spaceRepository.lockById(spaceId);
+        LearningSpace space = loadAccessibleSpace(actor, spaceId);
+        if (!isTutorOf(actor, space)) {
+            throw ClassroomException.forbidden("Chỉ gia sư của lớp mới được hủy lớp đang chờ xác nhận.");
+        }
+        if (space.getStatus() != LearningSpaceStatus.PENDING_CONFIRM) {
+            throw ClassroomException.conflict("Lớp học này không còn chờ học viên xác nhận nên không thể hủy.");
+        }
+        space.setStatus(LearningSpaceStatus.CLOSED);
+        space.setStatusNote("Gia sư đã hủy lớp trước khi học viên xác nhận");
+        LearningSpace saved = spaceRepository.save(space);
+        if (notificationEvents != null && saved.getLearner() != null && saved.getLearner().getUser() != null) {
+            String tutorName = saved.getTutor().getUser() != null ? saved.getTutor().getUser().getFullName() : "Gia sư";
+            notificationEvents.publish("classroom:" + saved.getSpaceId() + ":withdrawn", "CONNECTION",
+                    "Gia sư đã hủy lớp học đang chờ xác nhận",
+                    tutorName + " đã hủy lớp \"" + saved.getTitle() + "\" trước khi bạn xác nhận. Bạn không cần làm gì thêm.",
+                    LEARNER_CLASSES_PATH, List.of(saved.getLearner().getUser().getUserId()));
+        }
+        return toSummary(saved, actor);
+    }
+
+    @Override
+    @Transactional
     public int closeUnconfirmed() {
         List<LearningSpace> stale = spaceRepository.findByStatusAndCreatedAtBefore(
                 LearningSpaceStatus.PENDING_CONFIRM, OffsetDateTime.now(clock).minusHours(CONFIRM_HOURS));
@@ -315,11 +358,13 @@ public class ClassroomServiceImpl implements ClassroomService {
     }
 
     private LearningSpace loadPendingOfLearner(CurrentActor actor, UUID spaceId) {
+        // Khóa dòng lớp TRƯỚC khi đọc: hai thao tác xác nhận / từ chối / gia sư hủy gửi cùng lúc chạy lần lượt,
+        // thao tác sau đọc trạng thái mới nhất (không còn PENDING_CONFIRM) nên bị từ chối
+        spaceRepository.lockById(spaceId);
         LearningSpace space = loadAccessibleSpace(actor, spaceId);
         if (!isLearnerOf(actor, space)) {
             throw ClassroomException.forbidden("Chỉ học viên của lớp mới được xác nhận lớp học.");
         }
-        spaceRepository.lockById(space.getSpaceId());
         if (space.getStatus() != LearningSpaceStatus.PENDING_CONFIRM) {
             throw ClassroomException.conflict("Lớp học này không còn chờ bạn xác nhận.");
         }

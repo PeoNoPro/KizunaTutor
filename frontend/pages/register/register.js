@@ -7,6 +7,7 @@ import { showToast } from '/js/main.js';
 import { setAuthSession } from '/pages/login/login.js';
 import { initPasswordVisibilityToggles } from '/js/auth-features.js';
 import { buildGoogleOAuthUrl } from '/js/auth-oauth-helpers.js';
+import { validatePassword, validateFullName } from '/js/auth-validation.js';
 
 // =========================================================================
 // 1. TRẠNG THÁI QUẢN LÝ LUỒNG OTP
@@ -47,21 +48,38 @@ function initRegistrationForm() {
     const fullNameInput = document.getElementById('regFullName');
     const emailInput = document.getElementById('regEmail');
     const passwordInput = document.getElementById('regPassword');
+    const confirmPasswordInput = document.getElementById('regConfirmPassword');
     const roleInput = document.querySelector('input[name="userRole"]:checked');
     const submitBtn = document.getElementById('btnSubmitRegistration');
 
     const fullName = fullNameInput ? fullNameInput.value.trim() : '';
     const email = emailInput ? emailInput.value.trim().toLowerCase() : '';
     const password = passwordInput ? passwordInput.value : '';
+    const confirmPassword = confirmPasswordInput ? confirmPasswordInput.value : '';
     const role = roleInput ? roleInput.value : 'ROLE_LEARNER';
 
-    if (!fullName || !email || !password) {
+    if (!fullName || !email || !password || !confirmPassword) {
       showRegisterAlert('Vui lòng điền đầy đủ tất cả các trường thông tin.', 'danger');
       return;
     }
 
-    if (password.length < 6) {
-      showRegisterAlert('Mật khẩu phải có tối thiểu 6 ký tự bảo mật.', 'danger');
+    const fullNameCheck = validateFullName(fullName);
+    if (!fullNameCheck.valid) {
+      showRegisterAlert(fullNameCheck.message, 'danger');
+      fullNameInput?.focus();
+      return;
+    }
+
+    const passwordCheck = validatePassword(password);
+    if (!passwordCheck.valid) {
+      showRegisterAlert(passwordCheck.message, 'danger');
+      passwordInput?.focus();
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      showRegisterAlert('Mật khẩu xác nhận không trùng khớp.', 'danger');
+      confirmPasswordInput?.focus();
       return;
     }
 
@@ -92,6 +110,7 @@ function initRegistrationForm() {
           fullName: fullName,
           email: email,
           password: password,
+          confirmPassword: confirmPassword,
           role: role,
           targetJlpt: otpState.targetJlpt
         })
@@ -115,7 +134,7 @@ function initRegistrationForm() {
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.innerHTML = `
-          <span>Nhận mã xác thực OTP</span>
+          <span>Đăng ký</span>
           <span class="material-symbols-outlined text-[18px]">send</span>
         `;
       }

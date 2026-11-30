@@ -29,7 +29,11 @@ public final class ConnectionSchedulePlanner {
         TRIAL("gia sư đã có lịch học thử", "bạn đã có lịch học thử với học viên khác"),
         // Lịch ĐÃ XÁC NHẬN của chính học viên với gia sư khác (yêu cầu đang chờ với gia sư khác không tính)
         LEARNER_COURSE("bạn đã có buổi học với gia sư khác vào giờ này", "học viên đã có buổi học với gia sư khác vào giờ này"),
-        LEARNER_TRIAL("bạn đã có buổi học thử với gia sư khác vào giờ này", "học viên đã có buổi học thử với gia sư khác vào giờ này");
+        LEARNER_TRIAL("bạn đã có buổi học thử với gia sư khác vào giờ này", "học viên đã có buổi học thử với gia sư khác vào giờ này"),
+        // Học thử ĐANG CHỜ DUYỆT của học viên với gia sư khác: chặn học viên đặt học thử khác đè lên,
+        // nhưng không chặn gia sư đồng ý (ensureLearnerFreeForAccept bỏ loại này).
+        LEARNER_PENDING_TRIAL("bạn đang có yêu cầu học thử với gia sư khác vào giờ này",
+                "học viên đang chờ một buổi học thử khác vào giờ này");
 
         private final String learnerText;
         private final String tutorText;

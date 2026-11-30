@@ -27,6 +27,17 @@ public class ConnectionBusyLoader {
 
     private static final UUID NONE = new UUID(0L, 0L);
 
+    /**
+     * SQL (bí danh cr = connection_requests): ca của kết nối đã đồng ý còn giữ chỗ khi cặp gia sư - học viên đang có lớp mở,
+     * hoặc chưa có lớp nào tạo SAU lúc đồng ý. Lớp cũ đã đóng từ trước không nhả kết nối mới
+     * (cùng quy tắc với ConnectionRequestSlotRepository.existsLockedSlotOverlap).
+     */
+    public static final String ACCEPTED_SLOT_HELD =
+            "(EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id "
+            + "         AND x.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM')) "
+            + " OR NOT EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id "
+            + "         AND x.created_at >= COALESCE(cr.responded_at, cr.created_at)))";
+
     private final JdbcTemplate jdbcTemplate;
 
     public BusyIndex load(UUID tutorId, UUID learnerId, UUID excludeRequestId,
@@ -50,9 +61,7 @@ public class ConnectionBusyLoader {
                 + "FROM connection_request_slots sl JOIN connection_requests cr ON cr.request_id = sl.request_id "
                 + "WHERE cr.tutor_id = ? AND cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED' AND cr.request_id <> ? "
                 + "  AND NOT EXISTS (SELECT 1 FROM connection_request_sessions x WHERE x.request_id = cr.request_id) "
-                + "  AND (EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id "
-                + "               AND x.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM')) "
-                + "       OR NOT EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id)) "
+                + "  AND " + ACCEPTED_SLOT_HELD + " "
                 + "UNION ALL "
                 // Buổi học cụ thể của các yêu cầu kết nối khác
                 + "SELECT CASE WHEN cr.status = 'ACCEPTED' THEN 'SA' ELSE 'SP' END, NULL, s.session_date, "
@@ -71,9 +80,9 @@ public class ConnectionBusyLoader {
                 + "WHERE tb.tutor_id = ? AND tb.learner_id <> ? AND tb.scheduled_end_time > CURRENT_TIMESTAMP "
                 + "  AND CAST(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS date) BETWEEN ? AND ? "
                 + "  AND " + trialStatus + " "
-                // ---- Lịch ĐÃ XÁC NHẬN của chính học viên với GIA SƯ KHÁC (cả hai chế độ).
-                //      Yêu cầu đang chờ của học viên với gia sư khác KHÔNG tính: học viên được hỏi song song nhiều gia sư;
-                //      gia sư nào đồng ý sau sẽ bị chặn ở bước đồng ý (vì lúc đó lịch kia đã thành "đã xác nhận").
+                // ---- Lịch của chính học viên với GIA SƯ KHÁC: buổi / ca đã được đồng ý và học thử đang chờ hoặc đã chốt.
+                //      Yêu cầu KẾT NỐI đang chờ với gia sư khác KHÔNG tính: học viên được hỏi song song nhiều gia sư;
+                //      gia sư đồng ý trước thì các yêu cầu trùng còn lại tự hủy (ConnectionRequestServiceImpl).
                 + "UNION ALL "
                 // Buổi học cụ thể của khóa học đã được gia sư khác đồng ý
                 + "SELECT 'LA', NULL, s.session_date, s.start_time::text, s.end_time::text "
@@ -86,19 +95,19 @@ public class ConnectionBusyLoader {
                 + "FROM connection_request_slots sl JOIN connection_requests cr ON cr.request_id = sl.request_id "
                 + "WHERE cr.learner_id = ? AND cr.tutor_id <> ? AND cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED' "
                 + "  AND NOT EXISTS (SELECT 1 FROM connection_request_sessions x WHERE x.request_id = cr.request_id) "
-                + "  AND (EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id "
-                + "               AND x.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM')) "
-                + "       OR NOT EXISTS (SELECT 1 FROM learning_spaces x WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id)) "
+                + "  AND " + ACCEPTED_SLOT_HELD + " "
                 + "UNION ALL "
-                // Buổi học thử đã được gia sư khác xác nhận (kể cả gia sư đã dời lịch)
-                + "SELECT 'LT', NULL, CAST(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS date), "
+                // Buổi học thử của học viên với gia sư khác: đã chốt (LT, kể cả gia sư đã dời lịch) hoặc đang chờ duyệt (LP).
+                // Học thử đang chờ cũng giữ chỗ trong lịch học viên: không đặt học thử khác đè lên.
+                + "SELECT CASE WHEN tb.booking_status = 'PENDING' THEN 'LP' ELSE 'LT' END, NULL, "
+                + "       CAST(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS date), "
                 + "       to_char(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI'), "
                 + "       CASE WHEN CAST(tb.scheduled_end_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS date) "
                 + "                 > CAST(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS date) THEN '23:59' "
                 + "            ELSE to_char(tb.scheduled_end_time AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI') END "
                 + "FROM trial_bookings tb "
                 + "WHERE tb.learner_id = ? AND tb.tutor_id <> ? AND tb.scheduled_end_time > CURRENT_TIMESTAMP "
-                + "  AND tb.booking_status IN ('CONFIRMED', 'RESCHEDULED') "
+                + "  AND tb.booking_status IN ('PENDING', 'CONFIRMED', 'RESCHEDULED') "
                 + "  AND CAST(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS date) BETWEEN ? AND ?";
 
         List<Object> args = new ArrayList<>(List.of(tutorId, tutorId, learner, tutorId, exclude,
@@ -126,6 +135,7 @@ public class ConnectionBusyLoader {
                 case "LA" -> dated.add(new DatedBusy(rs.getDate("d").toLocalDate(), start, end, BusyKind.LEARNER_COURSE));
                 case "LW" -> weekly.add(new WeeklyBusy(rs.getInt("dow"), start, end, BusyKind.LEARNER_COURSE));
                 case "LT" -> dated.add(new DatedBusy(rs.getDate("d").toLocalDate(), start, end, BusyKind.LEARNER_TRIAL));
+                case "LP" -> dated.add(new DatedBusy(rs.getDate("d").toLocalDate(), start, end, BusyKind.LEARNER_PENDING_TRIAL));
                 default -> { }
             }
         }, args.toArray());

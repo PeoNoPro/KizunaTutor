@@ -31,5 +31,9 @@ public record AssignmentSummaryResponse(
         boolean canSubmit,
         boolean canEditSubmission,
         boolean canGrade,
+        /** Gia sư còn sửa được điểm đã chấm (trong 3 ngày kể từ lần chấm đầu). */
+        boolean canRegrade,
+        /** Hạn sửa điểm (lần chấm đầu + 3 ngày); null nếu chưa chấm. */
+        OffsetDateTime regradeDeadline,
         boolean canEdit) {
 }

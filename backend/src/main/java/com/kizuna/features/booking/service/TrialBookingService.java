@@ -16,6 +16,9 @@ public interface TrialBookingService {
      */
     TrialBookingResponseDTO createTrialBooking(String userEmail, CreateTrialBookingRequestDTO request);
 
+    /** Lý do học viên chưa đặt được học thử với gia sư này (để trang gia sư khóa nút); null nếu đặt được. */
+    String trialBlockReason(String learnerEmail, UUID tutorId);
+
     /**
      * Gia sư tiếp nhận và xử lý yêu cầu: Chấp nhận hoặc Từ chối (User Story 2 - P1)
      */

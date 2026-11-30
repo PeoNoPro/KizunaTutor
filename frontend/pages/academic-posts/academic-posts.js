@@ -67,6 +67,7 @@ function renderTabs() {
   });
 }
 
+/** Số đếm trên tab; trả về số bài chờ duyệt (null nếu không tải được) để chọn tab mặc định khi mở trang. */
 async function loadSummary() {
   refreshAcademicNavCounts();
   try {
@@ -75,8 +76,10 @@ async function loadSummary() {
       const n = s[el.dataset.count] || 0;
       el.textContent = n ? `(${n})` : '';
     });
+    return s.pendingCount || 0;
   } catch (e) {
     // Số đếm chỉ để tham khảo
+    return null;
   }
 }
 
@@ -222,16 +225,36 @@ function showState({ icon, title, retry = false }) {
   $('listState').classList.remove('hidden');
 }
 
+/** Bộ lọc danh sách: từ khóa, trình độ JLPT của gia sư, khoảng ngày gửi, thứ tự (mặc định mới nhất). */
+function currentFilters() {
+  return {
+    keyword: $('keywordInput').value.trim(),
+    jlptLevel: $('levelSelect').value,
+    submittedFrom: $('fromInput').value,
+    submittedTo: $('toInput').value,
+    sort: $('sortSelect').value
+  };
+}
+
 async function load() {
   $('listState').classList.add('hidden');
   $('postList').innerHTML = Array.from({ length: 2 }).map(() =>
     '<li class="px-6 py-3"><div class="tv-skeleton h-32"></div></li>').join('');
-  const keyword = $('keywordInput').value.trim();
+  const filters = currentFilters();
+  // Kiểm tra khoảng ngày trước khi gọi máy chủ
+  $('filterError').classList.add('hidden');
+  if (filters.submittedFrom && filters.submittedTo && filters.submittedFrom > filters.submittedTo) {
+    $('filterError').textContent = 'Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.';
+    $('filterError').classList.remove('hidden');
+    $('postList').innerHTML = '';
+    return;
+  }
+  const narrowed = filters.keyword || filters.jlptLevel || filters.submittedFrom || filters.submittedTo;
   try {
-    const page = await API.academicPosts.list({ status: state.status, keyword, page: state.page, size: state.size });
+    const page = await API.academicPosts.list({ status: state.status, ...filters, page: state.page, size: state.size });
     state.items = page.content || [];
     if (state.items.length === 0) {
-      showState(keyword
+      showState(narrowed
         ? { icon: 'search_off', title: 'Không tìm thấy bài đăng phù hợp.' }
         : { icon: state.status === 'PENDING' ? 'task_alt' : 'inbox', title: state.status === 'PENDING' ? 'Không còn bài đăng nào chờ duyệt.' : 'Chưa có bài đăng nào.' });
     } else {
@@ -315,7 +338,7 @@ async function confirmDialog() {
 
 mountAcademicLayout('posts', 'Duyệt bài đăng');
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   renderTabs();
   $('statusTabs').addEventListener('click', (e) => {
     const tab = e.target.closest('.status-tab');
@@ -325,6 +348,15 @@ document.addEventListener('DOMContentLoaded', () => {
     reload();
   });
   $('keywordInput').addEventListener('input', debounce(reload, 300));
+  ['levelSelect', 'sortSelect', 'fromInput', 'toInput'].forEach((id) => $(id).addEventListener('change', reload));
+  $('toggleDateButton').addEventListener('click', () => $('dateRow').classList.toggle('hidden'));
+  $('clearFiltersButton').addEventListener('click', () => {
+    $('keywordInput').value = '';
+    $('levelSelect').value = '';
+    $('fromInput').value = '';
+    $('toInput').value = '';
+    reload();
+  });
   $('filterForm').addEventListener('submit', (e) => { e.preventDefault(); reload(); });
   $('retryButton').addEventListener('click', load);
   $('postList').addEventListener('click', (e) => {
@@ -346,6 +378,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.key !== 'Escape') return;
     if (state.dialog) closeDialog(); else closeDetail();
   });
-  loadSummary();
+  // Không còn bài chờ duyệt thì mở tab "Tất cả"; còn bài chờ thì giữ tab "Chờ duyệt" như cũ
+  const pending = await loadSummary();
+  if (pending === 0) {
+    state.status = 'ALL';
+    renderTabs();
+  }
   load();
 });

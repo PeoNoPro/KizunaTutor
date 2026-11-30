@@ -146,6 +146,10 @@ function openQuestion(question) {
   // Câu Nghe hoặc câu đã có lời thoại được để trống phần câu hỏi (giống quy tắc khi nhập Excel).
   const stemRequired = question.section !== 'LISTENING' && !question.script;
   f.stem.required = stemRequired; $('stemRequired').hidden = !stemRequired;
+  // Số lựa chọn theo phần thi (giống máy chủ): Từ vựng, Ngữ pháp – Đọc hiểu đủ 4; Nghe 3 hoặc 4.
+  const listening = question.section === 'LISTENING';
+  f.o3.required = true; f.o4.required = !listening; $('o4Required').hidden = listening;
+  [f.o3, f.o4].forEach(field => { field.pattern = field.required ? '.*\\S.*' : ''; });
   $('questionNotice').hidden = true;
   [...$('questionForm').elements].forEach(field => field.setCustomValidity?.(''));   // bỏ lỗi còn lại của câu mở trước
   renderImageEditors(question);
@@ -258,14 +262,26 @@ const duplicateOption = (index, fields) => {
 };
 const firstError = (...checks) => (field, fields) => checks.map(check => check(field, fields)).find(Boolean) || '';
 const markup = field => markupError(field.value);
+/** Từ vựng, Ngữ pháp – Đọc hiểu: phải có chữ Nhật (hiragana, katakana, kanji) – giống PracticeExcel.hasJapanese ở máy chủ. */
+const JAPANESE = /[぀-ヿ㐀-䶿一-鿿ｦ-ﾟ々]/;
+/** Câu điền vào đoạn văn chỉ ghi số chỗ trống, ví dụ "（ 41 ）" – được phép (giống máy chủ). */
+const BLANK_NUMBER = /^[（(]\s*[0-9０-９]{1,3}\s*[）)]$/;   // nhận cả chữ số toàn khổ "（１８）"
+/** Dạng Tìm thông tin (情報検索): lựa chọn là số khoanh tròn ①–⑳ – được phép (giống máy chủ). */
+const CIRCLED_NUMBERS = /^[①-⑳]+$/;
+const japanese = (label, allowBlankNumber = false) => field => {
+  const value = field.value.trim();
+  if (!editing || editing.section === 'LISTENING' || !value || JAPANESE.test(value)) return '';
+  if (allowBlankNumber ? BLANK_NUMBER.test(value) : CIRCLED_NUMBERS.test(value)) return '';
+  return `${label} phải viết bằng tiếng Nhật (có hiragana, katakana hoặc kanji).`;
+};
 
 vietnameseValidation($('infoForm'), { title: duplicateTitle });
 vietnameseValidation($('questionForm'), {
-  stem: firstError(field => field.required && field.value && !field.value.trim() ? 'Vui lòng điền thông tin này.' : '', markup),
-  o1: firstError(markup),
-  o2: firstError(markup, (_, fields) => duplicateOption(2, fields)),
-  o3: firstError((_, fields) => optionGap(3, fields), markup, (_, fields) => duplicateOption(3, fields)),
-  o4: firstError(markup, (_, fields) => duplicateOption(4, fields)),
+  stem: firstError(field => field.required && field.value && !field.value.trim() ? 'Vui lòng điền thông tin này.' : '', markup, japanese('Câu hỏi', true)),
+  o1: firstError(markup, japanese('Lựa chọn 1')),
+  o2: firstError(markup, (_, fields) => duplicateOption(2, fields), japanese('Lựa chọn 2')),
+  o3: firstError((_, fields) => optionGap(3, fields), markup, (_, fields) => duplicateOption(3, fields), japanese('Lựa chọn 3')),
+  o4: firstError(markup, (_, fields) => duplicateOption(4, fields), japanese('Lựa chọn 4')),
   explanation: markup,
   script: markup,
   correct: (field, fields) => fields['o' + field.value]?.value.trim() ? '' : 'Đáp án đúng phải là một lựa chọn đã điền.'

@@ -362,7 +362,16 @@ public class PracticeAdminServiceImpl implements PracticeAdminService {
         int correct = body.get("correct") instanceof Number n ? n.intValue() : -1;
         if (correct < 1 || correct > options.size()) throw new BusinessException(400, "Đáp án phải là số thứ tự của một lựa chọn.");
         String explanation = text(body.get("explanation"), 5000, false, "giải thích"), script = text(body.get("script"), 10000, false, "lời thoại");
-        if (used(examId) && (correct != ((Number) current.get("correct")).intValue() || !options.equals(storedOptions(current.get("options")))
+        boolean used = used(examId);
+        // Số lựa chọn theo phần thi và nội dung tiếng Nhật: chỉ kiểm khi còn sửa được nội dung
+        // (đề đã có người làm thì nội dung giữ nguyên như lúc học viên làm, kể cả dữ liệu cũ nhập trước khi có luật này).
+        if (!used) {
+            String section = (String) current.get("section");
+            String rule = PracticeExcel.optionCountError(section, options.size());
+            if (rule == null) rule = PracticeExcel.japaneseContentError(section, stem, options);
+            if (rule != null) throw new BusinessException(400, rule);
+        }
+        if (used && (correct != ((Number) current.get("correct")).intValue() || !options.equals(storedOptions(current.get("options")))
                 || !Objects.equals(stem, current.get("stem")) || !Objects.equals(script, current.get("script"))))
             throw new BusinessException(409, USED_LOCK);
         for (String value : concat(stem, explanation, script, options)) {

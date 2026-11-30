@@ -39,7 +39,9 @@ public class PracticeQuestionRepository {
     }
 
     public Optional<Map<String, Object>> findForUpdate(UUID examId, UUID questionId) {
-        return jdbc.queryForList("SELECT question_id,correct,stem,script,options::text AS options FROM practice_questions WHERE question_id=? AND exam_id=? FOR UPDATE", questionId, examId)
+        return jdbc.queryForList("SELECT question_id,correct,stem,script,options::text AS options,"
+                        + "(SELECT m.section FROM practice_mondai m WHERE m.mondai_id=q.mondai_id) AS section "
+                        + "FROM practice_questions q WHERE question_id=? AND exam_id=? FOR UPDATE", questionId, examId)
                 .stream().findFirst();
     }
 

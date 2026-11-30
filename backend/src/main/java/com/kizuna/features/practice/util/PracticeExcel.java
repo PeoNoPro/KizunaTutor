@@ -115,6 +115,12 @@ public final class PracticeExcel {
                     options.add(c[i]);
                 }
                 if (options.size() < 2) problems.add(new PracticeImportProblem(line, "Mỗi câu cần ít nhất 2 lựa chọn."));
+                else if (section != null) {
+                    String countError = optionCountError(section, options.size());
+                    if (countError != null) problems.add(new PracticeImportProblem(line, countError));
+                }
+                String japanese = japaneseContentError(section, c[7], options);
+                if (japanese != null) problems.add(new PracticeImportProblem(line, japanese));
                 String duplicate = duplicateOptionError(options);
                 if (duplicate != null) problems.add(new PracticeImportProblem(line, duplicate));
                 if (correct == null || correct < 1 || correct > options.size()) problems.add(new PracticeImportProblem(line, "Đáp án phải là số thứ tự của một lựa chọn đã điền (1–" + Math.max(2, options.size()) + ")."));
@@ -188,6 +194,43 @@ public final class PracticeExcel {
             Integer first = seen.putIfAbsent(value.strip().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT), i + 1);
             if (first != null) return "Lựa chọn " + (i + 1) + " trùng với Lựa chọn " + first + ".";
         }
+        return null;
+    }
+
+    /**
+     * Số lựa chọn theo phần thi, như đề JLPT thật: Từ vựng, Ngữ pháp – Đọc hiểu luôn đủ 4;
+     * Nghe được 3 hoặc 4 (dạng Trả lời nhanh 即時応答 chỉ có 3). Trả về câu báo lỗi hoặc null.
+     */
+    public static String optionCountError(String section, int count) {
+        if ("LISTENING".equals(section)) return count < 3 ? "Câu phần Nghe cần 3 hoặc 4 lựa chọn." : null;
+        return count != 4 ? "Câu phần Từ vựng và Ngữ pháp – Đọc hiểu cần đủ 4 lựa chọn." : null;
+    }
+
+    /**
+     * Câu điền vào đoạn văn (文章の文法): câu hỏi chỉ ghi số chỗ trống, ví dụ "（ 41 ）" hoặc "(41)";
+     * nội dung tiếng Nhật nằm ở đoạn văn chung của nhóm nên câu hỏi được phép không có chữ Nhật.
+     */
+    private static final java.util.regex.Pattern BLANK_NUMBER = java.util.regex.Pattern.compile("[（(]\\s*[0-9０-９]{1,3}\\s*[）)]");   // nhận cả chữ số toàn khổ "（１８）"
+
+    /** Dạng Tìm thông tin (情報検索): lựa chọn là số khoanh tròn ①–⑳ trỏ tới các mục trong tờ thông tin. */
+    private static final java.util.regex.Pattern CIRCLED_NUMBERS = java.util.regex.Pattern.compile("[①-⑳]+");
+
+    /** Có ít nhất một chữ Nhật (hiragana, katakana, kanji) – chặn câu hỏi / lựa chọn chỉ gồm số hay chữ khác. */
+    public static boolean hasJapanese(String value) {
+        return value != null && value.codePoints().anyMatch(ch -> (ch >= 0x3040 && ch <= 0x30FF) || (ch >= 0x3400 && ch <= 0x4DBF)
+                || (ch >= 0x4E00 && ch <= 0x9FFF) || (ch >= 0xFF66 && ch <= 0xFF9F) || ch == 0x3005);
+    }
+
+    /**
+     * Phần Từ vựng, Ngữ pháp – Đọc hiểu: câu hỏi và mọi lựa chọn phải có chữ Nhật (trừ câu hỏi "（ 41 ）" của câu điền đoạn văn
+     * và lựa chọn ①②③④ của dạng Tìm thông tin). Phần Nghe được để lựa chọn là 1, 2, 3, 4
+     * (lựa chọn bằng tranh) nên không kiểm. Trả về câu báo lỗi đầu tiên hoặc null.
+     */
+    public static String japaneseContentError(String section, String stem, List<String> options) {
+        if (section == null || "LISTENING".equals(section)) return null;
+        if (stem != null && !stem.isBlank() && !hasJapanese(stem) && !BLANK_NUMBER.matcher(stem.strip()).matches()) return "Câu hỏi phải viết bằng tiếng Nhật (có hiragana, katakana hoặc kanji).";
+        for (int i = 0; i < options.size(); i++)
+            if (!hasJapanese(options.get(i)) && !CIRCLED_NUMBERS.matcher(options.get(i).strip()).matches()) return "Lựa chọn " + (i + 1) + " phải viết bằng tiếng Nhật (có hiragana, katakana hoặc kanji).";
         return null;
     }
 
@@ -324,7 +367,7 @@ public final class PracticeExcel {
                     {"Từ vựng", "1", "＿＿＿の ことばは ひらがなで どう かきますか。１・２・３・４から いちばん いい ものを ひとつ えらんで ください。", "", "", "",
                             "1", "いえの {前|まえ}で __工事__を して います。", "こうじ", "こうごと", "こじ", "ここと", "1", "工事「こうじ」", "", ""},
                     {"Ngữ pháp – Đọc hiểu", "4", "つぎの （１）から（３）の ぶんしょうを よんで、しつもんに こたえて ください。", "D1", "（ここに đoạn văn đọc hiểu）", "",
-                            "22", "メールを 読んで、何を しなければ なりませんか。", "（lựa chọn 1）", "（lựa chọn 2）", "（lựa chọn 3）", "（lựa chọn 4）", "3", "", "", ""},
+                            "22", "メールを 読んで、何を しなければ なりませんか。", "しりょうを おくる", "かいぎしつを よやくする", "でんわを かける", "メールに へんじを する", "3", "", "", ""},
                     {"Nghe", "1", "もんだい１では、はじめに しつもんを きいて ください。", "", "", "", "1", "", "1", "2", "3", "4", "2", "",
                             "レストランで女の人と店の人が話しています。…", ""}};
             for (int r = 0; r < samples.length; r++) { Row row = rows.createRow(r + 1); for (int i = 0; i < samples[r].length; i++) { row.createCell(i).setCellValue(samples[r][i]); row.getCell(i).setCellStyle(wrap); } }
@@ -337,7 +380,8 @@ public final class PracticeExcel {
                     "• Hướng dẫn mondai chỉ cần ghi ở dòng đầu của mondai.",
                     "• Đọc hiểu: các câu dùng chung một đoạn văn thì ghi cùng Mã nhóm (ví dụ D1); đoạn văn chỉ cần ghi ở dòng đầu của nhóm.",
                     "• Furigana: {来月|らいげつ}. Gạch chân: __工事__. Chỗ trống（　）và ★ ghi như trong đề.",
-                    "• Lựa chọn: điền liền nhau từ Lựa chọn 1 (2–4 lựa chọn). Đáp án: số thứ tự lựa chọn đúng.",
+                    "• Lựa chọn: điền liền nhau từ Lựa chọn 1. Từ vựng, Ngữ pháp – Đọc hiểu cần đủ 4 lựa chọn; Nghe cần 3 hoặc 4. Đáp án: số thứ tự lựa chọn đúng.",
+                    "• Từ vựng, Ngữ pháp – Đọc hiểu: câu hỏi và lựa chọn phải viết bằng tiếng Nhật (có hiragana, katakana hoặc kanji).",
                     "• Nghe: Câu hỏi có thể để trống nếu chỉ nghe; ghi Lời thoại (script) để học viên xem sau khi nộp. Lựa chọn là tranh thì ghi 1, 2, 3, 4 và dán link ảnh tranh vào cột Ảnh câu.",
                     "• Ảnh nhóm / Ảnh câu, cách 1 (dễ nhất): bấm vào ô rồi dán ảnh (Ctrl+V) hoặc dùng Insert > Pictures. Góc trên bên trái của ảnh phải nằm trong ô đó; thu nhỏ ảnh cho gọn cũng được. Chọn ảnh nổi trên ô (Place over Cells), KHÔNG chọn chèn vào trong ô (Place in Cell).",
                     "• Cách 2: ghi vào ô đường link ảnh bắt đầu bằng https://. Mỗi ô một ảnh; ảnh PNG, JPG hoặc WEBP, tối đa 5 MB mỗi ảnh; cả tệp Excel tối đa 25 MB.",

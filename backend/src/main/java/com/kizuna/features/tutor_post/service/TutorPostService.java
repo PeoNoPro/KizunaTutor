@@ -18,6 +18,7 @@ import com.kizuna.features.verification.dto.response.PageResponse;
 import com.kizuna.features.verification.entity.TutorVerificationStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -204,15 +205,36 @@ public class TutorPostService {
 
     @Transactional(readOnly = true)
     public PageResponse<ReviewItemView> list(String status, String keyword, Integer page, Integer size) {
+        return list(status, keyword, null, null, null, null, page, size);
+    }
+
+    /**
+     * Danh sách duyệt bài có bộ lọc: trình độ JLPT của gia sư, khoảng ngày gửi, thứ tự "newest" (mặc định) / "oldest".
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<ReviewItemView> list(String status, String keyword, String jlptLevel, LocalDate submittedFrom,
+                                             LocalDate submittedTo, String sort, Integer page, Integer size) {
         String kw = keyword == null ? "" : keyword.trim();
         if (kw.length() > 100) {
             throw new BadRequestException("Từ khóa tìm kiếm tối đa 100 ký tự.");
         }
+        String level = jlptLevel == null ? "" : jlptLevel.trim().toUpperCase(Locale.ROOT);
+        if (!level.isEmpty() && !level.matches("N[1-5]")) {
+            throw new BadRequestException("Trình độ JLPT không hợp lệ.");
+        }
+        if (submittedFrom != null && submittedTo != null && submittedFrom.isAfter(submittedTo)) {
+            throw new BadRequestException("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.");
+        }
         String pattern = kw.isEmpty() ? "" : "%" + kw.toLowerCase(Locale.ROOT) + "%";
+        // Không lọc ngày thì dùng mốc rất xa để câu truy vấn không cần tham số null
+        OffsetDateTime fromTime = (submittedFrom != null ? submittedFrom : LocalDate.of(1970, 1, 1)).atStartOfDay(ZONE).toOffsetDateTime();
+        OffsetDateTime toTime = (submittedTo != null ? submittedTo.plusDays(1) : LocalDate.of(9999, 1, 1)).atStartOfDay(ZONE).toOffsetDateTime();
+        Sort order = Sort.by("oldest".equalsIgnoreCase(sort) ? Sort.Direction.ASC : Sort.Direction.DESC, "updatedAt");
         int p = page == null || page < 0 ? 0 : page;
         int s = size == null || size < 1 ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
         LocalDate today = LocalDate.now(ZONE);
-        return PageResponse.of(postRepository.search(parseStatuses(status), pattern, PageRequest.of(p, s)),
+        return PageResponse.of(postRepository.search(parseStatuses(status), pattern, level, fromTime, toTime,
+                        PageRequest.of(p, s, order)),
                 post -> toReviewItem(post, today));
     }
 

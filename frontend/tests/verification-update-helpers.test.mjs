@@ -10,8 +10,8 @@ const verifiedDoc = { id: '1', status: 'VERIFIED', fileAvailable: true };
 const newDoc = { id: '2', status: 'PENDING', fileAvailable: true };
 const approved = { status: 'APPROVED', editable: false, updatable: true, profile: { highestJlptLevel: 'N2' }, documents: [verifiedDoc] };
 
-test('hồ sơ đã phê duyệt chỉ sửa thông tin liên hệ, không sửa họ tên / ngày sinh / JLPT trực tiếp', () => {
-  assert.deepEqual(APPROVED_EDITABLE_FIELDS, ['phone', 'address', 'experienceYears', 'bio']);
+test('hồ sơ đã phê duyệt chỉ sửa chuyên môn (kinh nghiệm, giới thiệu); thông tin cá nhân và JLPT không sửa trực tiếp', () => {
+  assert.deepEqual(APPROVED_EDITABLE_FIELDS, ['experienceYears', 'bio']);
 });
 
 test('đã phê duyệt: tải thêm giấy tờ được, giấy tờ đã xác minh thì không sửa / gỡ', () => {

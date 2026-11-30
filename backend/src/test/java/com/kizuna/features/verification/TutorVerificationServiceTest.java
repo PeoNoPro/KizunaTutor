@@ -20,6 +20,7 @@ import com.kizuna.features.verification.repository.VerificationTutorRepository;
 import com.kizuna.features.verification.service.CurrentUserProvider;
 import com.kizuna.features.verification.service.VerificationDocumentStorage;
 import com.kizuna.features.verification.service.VerificationException;
+import com.kizuna.features.verification.service.VerificationLabels;
 import com.kizuna.features.verification.service.VerificationStateMachine;
 import com.kizuna.features.verification.service.VerificationViewAssembler;
 import com.kizuna.features.verification.service.impl.TutorVerificationServiceImpl;
@@ -109,6 +110,12 @@ class TutorVerificationServiceTest {
                 .title(type.name()).storageKey(UUID.randomUUID() + ".pdf").build());
     }
 
+    /** FE-17: căn cước công dân mặt trước + mặt sau. */
+    private void addIdentityBothSides() {
+        addDocument(CredentialType.IDENTITY_DOCUMENT);
+        addDocument(CredentialType.IDENTITY_DOCUMENT);
+    }
+
     @Test
     void saveDraftWhileEditableKeepsStatusAndRecordsNoHistory() {
         TutorVerificationResponse response = service.updateProfile(UpdateVerificationProfileRequest.builder()
@@ -169,7 +176,7 @@ class TutorVerificationServiceTest {
         rejectedAgo(java.time.Duration.ofDays(3).plusMinutes(1));
         fillCompleteProfile();
         // giấy tờ cũ đã bị đánh dấu "Không được chấp nhận" khi từ chối
-        addDocument(CredentialType.IDENTITY_DOCUMENT);
+        addIdentityBothSides();
         addDocument(CredentialType.JLPT_CERTIFICATE);
         credentials.forEach(c -> c.setVerifiedStatus(TutorCredentialStatus.REJECTED));
 
@@ -179,7 +186,7 @@ class TutorVerificationServiceTest {
         assertEquals("SUBMISSION_INCOMPLETE", assertThrows(VerificationException.class,
                 () -> service.submit(new SubmitVerificationRequest(true))).getCode());
 
-        addDocument(CredentialType.IDENTITY_DOCUMENT);
+        addIdentityBothSides();
         addDocument(CredentialType.JLPT_CERTIFICATE);
         TutorVerificationResponse response = service.submit(new SubmitVerificationRequest(true));
 
@@ -199,7 +206,7 @@ class TutorVerificationServiceTest {
 
         assertEquals("SUBMISSION_INCOMPLETE", ex.getCode());
         assertTrue(ex.getFields().keySet().containsAll(List.of("phone", "dateOfBirth", "address", "bio", "highestJlptLevel")));
-        assertEquals(List.of("Giấy tờ tùy thân"), ex.getMissingDocuments());
+        assertEquals(List.of(VerificationLabels.MISSING_IDENTITY), ex.getMissingDocuments());
         assertEquals(TutorVerificationStatus.UNVERIFIED, tutor.getVerificationStatus());
         verify(historyRepository, never()).save(any());
     }
@@ -207,19 +214,19 @@ class TutorVerificationServiceTest {
     @Test
     void documentWhoseFileIsMissingDoesNotCountTowardsRequirements() {
         fillCompleteProfile();
-        addDocument(CredentialType.IDENTITY_DOCUMENT);
+        addIdentityBothSides();
         addDocument(CredentialType.OTHER_JAPANESE_CERTIFICATE);
         missingFiles.add(credentials.get(0).getCredentialId());
 
         VerificationException ex = assertThrows(VerificationException.class,
                 () -> service.submit(new SubmitVerificationRequest(true)));
-        assertEquals(List.of("Giấy tờ tùy thân"), ex.getMissingDocuments());
+        assertEquals(List.of(VerificationLabels.MISSING_IDENTITY), ex.getMissingDocuments());
     }
 
     @Test
     void req03_submitWithIdentityButNoJapaneseCertificateIsRejected() {
         fillCompleteProfile();
-        addDocument(CredentialType.IDENTITY_DOCUMENT);
+        addIdentityBothSides();
 
         VerificationException ex = assertThrows(VerificationException.class,
                 () -> service.submit(new SubmitVerificationRequest(true)));
@@ -235,7 +242,7 @@ class TutorVerificationServiceTest {
     @Test
     void req03_otherJapaneseCertificateCountsAsLanguageDocument() {
         fillCompleteProfile();
-        addDocument(CredentialType.IDENTITY_DOCUMENT);
+        addIdentityBothSides();
         addDocument(CredentialType.OTHER_JAPANESE_CERTIFICATE);
 
         service.submit(new SubmitVerificationRequest(true));
@@ -254,7 +261,7 @@ class TutorVerificationServiceTest {
     @Test
     void submitWithoutCommitmentIsRejected() {
         fillCompleteProfile();
-        addDocument(CredentialType.IDENTITY_DOCUMENT);
+        addIdentityBothSides();
         addDocument(CredentialType.JLPT_CERTIFICATE);
 
         assertEquals("COMMITMENT_REQUIRED", assertThrows(VerificationException.class,
@@ -266,7 +273,7 @@ class TutorVerificationServiceTest {
     @Test
     void completeSubmissionMovesToPendingRecordsSubmitAndLocksForm() {
         fillCompleteProfile();
-        addDocument(CredentialType.IDENTITY_DOCUMENT);
+        addIdentityBothSides();
         addDocument(CredentialType.JLPT_CERTIFICATE);
 
         TutorVerificationResponse response = service.submit(new SubmitVerificationRequest(true));
@@ -347,16 +354,19 @@ class TutorVerificationServiceTest {
     }
 
     @Test
-    void approvedTutorSavesContactInfoImmediatelyButKeepsNameBirthDateAndJlpt() {
+    void approvedTutorSavesExpertiseImmediatelyButKeepsPersonalInfoAndJlpt() {
         approve();
+        String address = tutor.getAddress();
         TutorVerificationResponse response = service.updateProfile(UpdateVerificationProfileRequest.builder()
-                .fullName("Tên Khác").phone("0911222333").address("Hà Nội")
+                .fullName("Tên Khác").phone("0911222333").address("Phường Khác, Hà Nội")
                 .bio("Giới thiệu mới đủ dài hơn hai mươi ký tự.").experienceYears(6)
                 .dateOfBirth(LocalDate.of(2000, 1, 1)).highestJlptLevel("N1").build());
 
         assertEquals(TutorVerificationStatus.APPROVED, tutor.getVerificationStatus());
-        assertEquals("0911222333", tutor.getPhone());
-        assertEquals("Hà Nội", tutor.getAddress());
+        // FE-17: đã phê duyệt chỉ sửa chuyên môn; số điện thoại, địa chỉ giữ nguyên
+        assertEquals("0905123456", tutor.getPhone());
+        assertEquals(address, tutor.getAddress());
+        assertEquals("Giới thiệu mới đủ dài hơn hai mươi ký tự.", tutor.getBio());
         assertEquals((short) 6, tutor.getExperienceYears());
         assertEquals("Nguyễn Gia Sư", tutor.getUser().getFullName());
         assertEquals(LocalDate.of(1995, 4, 12), tutor.getDateOfBirth());
@@ -367,12 +377,12 @@ class TutorVerificationServiceTest {
     }
 
     @Test
-    void approvedTutorCannotBlankRequiredContactInfo() {
+    void approvedTutorCannotShortenIntroductionAndPersonalInfoIsIgnored() {
         approve();
         VerificationException ex = assertThrows(VerificationException.class, () -> service.updateProfile(
                 UpdateVerificationProfileRequest.builder().phone(" ").address("").bio("ngắn").build()));
         assertEquals("VALIDATION_FAILED", ex.getCode());
-        assertTrue(ex.getFields().keySet().containsAll(List.of("phone", "address", "bio")));
+        assertEquals(java.util.Set.of("bio"), ex.getFields().keySet());
         assertEquals("0905123456", tutor.getPhone());
     }
 
@@ -422,7 +432,17 @@ class TutorVerificationServiceTest {
     }
 
     @Test
-    void pendingProfileUpdateLocksDocumentsButNotContactInfo() {
+    void phoneFallsBackToAccountPhoneWhenTutorProfileHasNone() {
+        tutor.setPhone(null);
+        tutor.getUser().setPhone("0988777666");
+        assertEquals("0988777666", service.getMyVerification().getProfile().getPhone(),
+                "số đã nhập ở Hồ sơ cá nhân / đăng ký được dùng sẵn, không phải nhập lại");
+        tutor.setPhone("0905123456");
+        assertEquals("0905123456", service.getMyVerification().getProfile().getPhone());
+    }
+
+    @Test
+    void pendingProfileUpdateLocksDocumentsButNotExpertise() {
         approve();
         when(historyRepository.findTimeline(tutor.getTutorId())).thenReturn(List.of(
                 TutorVerificationHistory.builder().action(TutorVerifAction.APPROVE).build(),
@@ -432,9 +452,13 @@ class TutorVerificationServiceTest {
                 () -> service.addDocument("JLPT_CERTIFICATE", "N1", null)).getCode());
         assertEquals("PROFILE_UPDATE_PENDING", assertThrows(VerificationException.class,
                 () -> service.submitProfileUpdate(new SubmitProfileUpdateRequest("N1", null))).getCode());
+        String address = tutor.getAddress();
         service.updateProfile(UpdateVerificationProfileRequest.builder().phone("0911222333").address("Huế")
-                .bio("Giới thiệu mới đủ dài hơn hai mươi ký tự.").build());
-        assertEquals("Huế", tutor.getAddress());
+                .bio("Giới thiệu mới đủ dài hơn hai mươi ký tự.").experienceYears(7).build());
+        // FE-17: vẫn sửa được chuyên môn; thông tin cá nhân giữ nguyên
+        assertEquals("Giới thiệu mới đủ dài hơn hai mươi ký tự.", tutor.getBio());
+        assertEquals((short) 7, tutor.getExperienceYears());
+        assertEquals(address, tutor.getAddress());
     }
 
     @Test
@@ -504,7 +528,7 @@ class TutorVerificationServiceTest {
     void req01_introductionOf19CharactersBlocksSubmission() {
         fillCompleteProfile();
         tutor.setBio("a".repeat(19));
-        addDocument(CredentialType.IDENTITY_DOCUMENT);
+        addIdentityBothSides();
         addDocument(CredentialType.JLPT_CERTIFICATE);
 
         VerificationException ex = assertThrows(VerificationException.class,

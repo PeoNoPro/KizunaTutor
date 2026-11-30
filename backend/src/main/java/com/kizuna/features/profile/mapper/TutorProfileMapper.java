@@ -40,7 +40,8 @@ public final class TutorProfileMapper {
                 tutor == null || tutor.getVerificationStatus() == null ? null : tutor.getVerificationStatus().name(),
                 true,
                 user.getCreatedAt(),
-                ProfileSupport.latest(user.getUpdatedAt(), tutor == null ? null : tutor.getUpdatedAt())
+                ProfileSupport.latest(user.getUpdatedAt(), tutor == null ? null : tutor.getUpdatedAt()),
+                tutor == null ? null : tutor.getMeetingLink()
         );
     }
 
@@ -61,5 +62,9 @@ public final class TutorProfileMapper {
         tutor.setHourlyRate(request.hourlyRate());
         tutor.setHighestJlptLevel(request.highestJlptLevel().trim());
         tutor.setAddress(ProfileSupport.joinAddress(cleanProvince, cleanDetail));
+        // FE-02: không gửi link (client cũ) → giữ nguyên; chuỗi rỗng → xóa
+        if (request.meetingLink() != null) {
+            tutor.setMeetingLink(ProfileSupport.blankToNull(request.meetingLink()));
+        }
     }
 }

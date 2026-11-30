@@ -114,6 +114,10 @@
                   <p class="text-xs font-medium text-on-surface-variant mb-1">Cập nhật gần nhất</p>
                   <p id="previewUpdatedAt" class="text-sm text-on-surface"></p>
                 </div>
+                <div class="sm:col-span-2">
+                  <p class="text-xs font-medium text-on-surface-variant mb-1">Link phòng học trực tuyến</p>
+                  <p id="previewMeetingLink" class="text-sm text-on-surface [overflow-wrap:anywhere]"></p>
+                </div>
               </div>
 
               <div>
@@ -216,6 +220,14 @@
                   <input id="addressDetail" type="text" maxlength="150" class="tv-input" placeholder="Ví dụ: Cầu Giấy">
                   <p class="text-xs text-on-surface-variant mt-1">Chỉ ghi Quận/Huyện hoặc khu vực chung; không nhập số nhà, tên đường hay tọa độ chi tiết.</p>
                   <p data-error-for="addressDetail" class="tv-field-error hidden"></p>
+                </div>
+
+                <!-- FE-02: link phòng học trực tuyến mặc định, tự điền khi tạo lớp / chấp nhận học thử -->
+                <div class="md:col-span-2">
+                  <label for="meetingLink" class="tv-label">Link phòng học trực tuyến (Google Meet)</label>
+                  <input id="meetingLink" type="url" maxlength="500" class="tv-input" placeholder="Ví dụ: https://meet.google.com/abc-defg-hij" autocomplete="off">
+                  <p class="text-xs text-on-surface-variant mt-1">Link này được điền sẵn khi bạn tạo lớp học trực tuyến hoặc chấp nhận buổi học thử; bạn vẫn đổi được ở từng lớp.</p>
+                  <p data-error-for="meetingLink" class="tv-field-error hidden"></p>
                 </div>
 
                 <div class="md:col-span-2">

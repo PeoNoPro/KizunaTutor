@@ -381,7 +381,7 @@ class TutorPostServiceTest {
 
         @Test
         void req12_searchKeywordOf100CharactersIsAccepted() {
-            when(postRepository.search(any(), any(), any())).thenReturn(org.springframework.data.domain.Page.empty());
+            when(postRepository.search(any(), any(), any(), any(), any(), any())).thenReturn(org.springframework.data.domain.Page.empty());
 
             assertDoesNotThrow(() -> service.list(null, "k".repeat(100), 0, 10));
         }
@@ -392,7 +392,50 @@ class TutorPostServiceTest {
                     () -> service.list(null, "k".repeat(101), 0, 10));
 
             assertEquals("Từ khóa tìm kiếm tối đa 100 ký tự.", e.getMessage());
-            verify(postRepository, never()).search(any(), any(), any());
+            verify(postRepository, never()).search(any(), any(), any(), any(), any(), any());
+        }
+
+        // ----- Bộ lọc danh sách duyệt bài: trình độ, ngày gửi, thứ tự -----
+
+        @Test
+        void listDefaultsToNewestFirstWithoutDateOrLevelFilter() {
+            when(postRepository.search(any(), any(), any(), any(), any(), any())).thenReturn(org.springframework.data.domain.Page.empty());
+
+            service.list("PENDING", null, null, null, null, null, 0, 10);
+
+            var pageable = org.mockito.ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
+            var level = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(postRepository).search(any(), any(), level.capture(), any(), any(), pageable.capture());
+            assertEquals("", level.getValue());
+            assertEquals(org.springframework.data.domain.Sort.Direction.DESC,
+                    pageable.getValue().getSort().getOrderFor("updatedAt").getDirection());
+        }
+
+        @Test
+        void listFiltersByLevelDateRangeAndOldestFirst() {
+            when(postRepository.search(any(), any(), any(), any(), any(), any())).thenReturn(org.springframework.data.domain.Page.empty());
+
+            service.list("ALL", null, "n2", java.time.LocalDate.of(2026, 11, 1), java.time.LocalDate.of(2026, 11, 30), "oldest", 0, 10);
+
+            var from = org.mockito.ArgumentCaptor.forClass(java.time.OffsetDateTime.class);
+            var to = org.mockito.ArgumentCaptor.forClass(java.time.OffsetDateTime.class);
+            var pageable = org.mockito.ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
+            verify(postRepository).search(any(), any(), eq("N2"), from.capture(), to.capture(), pageable.capture());
+            assertEquals(java.time.LocalDate.of(2026, 11, 1), from.getValue().toLocalDate());
+            // Đến hết ngày 30/11: mốc trên là 00:00 ngày 01/12 (không gồm)
+            assertEquals(java.time.LocalDate.of(2026, 12, 1), to.getValue().toLocalDate());
+            assertEquals(org.springframework.data.domain.Sort.Direction.ASC,
+                    pageable.getValue().getSort().getOrderFor("updatedAt").getDirection());
+        }
+
+        @Test
+        void listRejectsInvalidLevelAndReversedDateRange() {
+            assertEquals("Trình độ JLPT không hợp lệ.", assertThrows(BadRequestException.class,
+                    () -> service.list(null, null, "N6", null, null, null, 0, 10)).getMessage());
+            assertEquals("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.", assertThrows(BadRequestException.class,
+                    () -> service.list(null, null, null, java.time.LocalDate.of(2026, 11, 30),
+                            java.time.LocalDate.of(2026, 11, 1), null, 0, 10)).getMessage());
+            verify(postRepository, never()).search(any(), any(), any(), any(), any(), any());
         }
     }
 

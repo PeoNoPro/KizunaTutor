@@ -130,7 +130,7 @@ function formatBookingTime(startTimeStr, durationMinutes = 50) {
   const dayName = DAYS[start.getDay()];
   const dateStr = `${pad(start.getDate())}/${pad(start.getMonth() + 1)}/${start.getFullYear()}`;
 
-  return `${startTime} - ${endTime} • ${dayName}, ${dateStr}`;
+  return `${dayName}, ${dateStr} • ${startTime} - ${endTime}`;
 }
 
 function showToast(message, type = 'success') {

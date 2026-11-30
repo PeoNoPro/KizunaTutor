@@ -40,7 +40,7 @@ public record UpdateTutorProfileRequest(
         @Max(value = 50, message = "Số năm kinh nghiệm phải từ 0 đến 50 năm.")
         Integer experienceYears,
 
-        @NotNull(message = "Vui lòng nhập học phí mỗi giờ.")
+        // Không bắt buộc: form hồ sơ không còn ô học phí; client cũ gửi lên thì vẫn kiểm tra giới hạn
         @DecimalMin(value = "0", message = "Học phí không được nhỏ hơn 0 đồng.")
         @DecimalMax(value = "50000000", message = "Học phí vượt quá giới hạn cho phép.")
         BigDecimal hourlyRate,

@@ -115,7 +115,7 @@ function formatBookingTime(startTimeStr, durationMinutes = 50) {
   const dayName = DAYS[start.getDay()];
   const dateStr = `${pad(start.getDate())}/${pad(start.getMonth() + 1)}/${start.getFullYear()}`;
 
-  return `${startTime} - ${endTime} • ${dayName}, ${dateStr}`;
+  return `${dayName}, ${dateStr} • ${startTime} - ${endTime}`;
 }
 
 function showToast(message, type = 'success') {
@@ -936,15 +936,6 @@ function initEvents() {
   // Đóng modal
   document.querySelectorAll('.modal-close').forEach(btn => {
     btn.addEventListener('click', closeModals);
-  });
-
-  // Tạo link Meet mẫu
-  $('btnQuickSampleMeet')?.addEventListener('click', () => {
-    const randPart = () => Math.random().toString(36).substring(2, 6);
-    const sampleLink = `https://meet.google.com/kzt-${randPart()}-${randPart()}`;
-    $('acceptMeetingLink').value = sampleLink;
-    $('acceptMeetingLink').classList.remove('has-error');
-    $('acceptMeetingLinkError').classList.add('hidden');
   });
 
   // Đổi lựa chọn lý do từ chối

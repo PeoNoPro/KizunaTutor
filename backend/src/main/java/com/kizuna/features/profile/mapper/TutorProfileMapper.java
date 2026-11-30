@@ -59,7 +59,10 @@ public final class TutorProfileMapper {
         tutor.setHeadline(request.headline().trim());
         tutor.setBio(ProfileSupport.blankToNull(request.bio()));
         tutor.setExperienceYears(request.experienceYears() == null ? (short) 0 : request.experienceYears().shortValue());
-        tutor.setHourlyRate(request.hourlyRate());
+        // Form hồ sơ không còn ô học phí (học phí đặt theo môn trong bài đăng): không gửi thì giữ giá trị cũ
+        if (request.hourlyRate() != null) {
+            tutor.setHourlyRate(request.hourlyRate());
+        }
         tutor.setHighestJlptLevel(request.highestJlptLevel().trim());
         tutor.setAddress(ProfileSupport.joinAddress(cleanProvince, cleanDetail));
         // FE-02: không gửi link (client cũ) → giữ nguyên; chuỗi rỗng → xóa

@@ -12,7 +12,6 @@ import {
   DEFAULT_PROFILE_ERROR,
   INCOMPLETE_TUTOR_BANNER,
   VERIFICATION_LABEL_MAP,
-  formatCurrencyVnd,
   formatDateTime,
   isTutorProfileIncomplete,
   renderAvatarNode,
@@ -49,15 +48,6 @@ function setMode(mode, preserveToast = false) {
   }
   $('tutorPreviewSection')?.classList.toggle('hidden', isEdit);
   $('tutorEditForm')?.classList.toggle('hidden', !isEdit);
-
-  const btnPreview = $('btnModePreview');
-  const btnEdit = $('btnModeEdit');
-  if (btnPreview && btnEdit) {
-    btnPreview.setAttribute('aria-selected', String(!isEdit));
-    btnEdit.setAttribute('aria-selected', String(isEdit));
-    btnPreview.className = `px-3.5 py-2 rounded-lg text-label-md font-medium transition-colors ${!isEdit ? 'bg-white text-on-surface shadow-sm' : 'text-on-surface-variant hover:text-on-surface'}`;
-    btnEdit.className = `px-3.5 py-2 rounded-lg text-label-md font-medium transition-colors ${isEdit ? 'bg-white text-on-surface shadow-sm' : 'text-on-surface-variant hover:text-on-surface'}`;
-  }
 }
 
 function clearFormFeedback() {
@@ -146,7 +136,6 @@ function renderPreview() {
     publicLink.classList.add('hidden');
   }
 
-  $('previewHourlyRate').textContent = formatCurrencyVnd(p.hourlyRate);
   $('previewJlpt').textContent = p.highestJlptLevel ? `JLPT ${p.highestJlptLevel}` : 'Chưa cập nhật';
   $('previewExperience').textContent = (p.experienceYears !== null && p.experienceYears !== undefined)
     ? `${p.experienceYears} năm kinh nghiệm`
@@ -179,7 +168,6 @@ function fillEditForm() {
   $('headline').value = p.headline || '';
   $('highestJlptLevel').value = p.highestJlptLevel || '';
   $('experienceYears').value = p.experienceYears ?? '';
-  $('hourlyRate').value = p.hourlyRate ?? '';
   populateProvinceOptions(p.province || '');
   $('addressDetail').value = p.addressDetail || '';
   $('meetingLink').value = p.meetingLink || '';
@@ -237,7 +225,6 @@ async function handleSubmit(event) {
     headline: $('headline').value.trim(),
     bio: $('bio').value.trim(),
     experienceYears: $('experienceYears').value,
-    hourlyRate: $('hourlyRate').value,
     highestJlptLevel: $('highestJlptLevel').value,
     province: $('province').value,
     addressDetail: $('addressDetail').value.trim()
@@ -262,7 +249,6 @@ async function handleSubmit(event) {
     const payload = {
       ...values,
       experienceYears: Number(values.experienceYears),
-      hourlyRate: Number(values.hourlyRate),
       meetingLink
     };
     const updated = await API.profile.updateTutorProfile(payload);
@@ -290,7 +276,6 @@ async function handleSubmit(event) {
 
 async function loadData() {
   showState('tutorLoading');
-  $('tutorModeControls')?.classList.add('hidden');
   try {
     const [profile, locations] = await Promise.all([
       API.profile.getTutorProfile(),
@@ -301,7 +286,6 @@ async function loadData() {
     syncHeaderIdentity(profile);
     renderPreview();
     fillEditForm();
-    $('tutorModeControls')?.classList.remove('hidden');
     showState('tutorContent');
   } catch (err) {
     $('tutorErrorMessage').textContent = errorText(err);
@@ -311,11 +295,6 @@ async function loadData() {
 
 function bindEvents() {
   $('btnRetryLoad')?.addEventListener('click', loadData);
-  $('btnModePreview')?.addEventListener('click', () => setMode('preview'));
-  $('btnModeEdit')?.addEventListener('click', () => {
-    fillEditForm();
-    setMode('edit');
-  });
   $('btnStartEdit')?.addEventListener('click', () => {
     fillEditForm();
     setMode('edit');

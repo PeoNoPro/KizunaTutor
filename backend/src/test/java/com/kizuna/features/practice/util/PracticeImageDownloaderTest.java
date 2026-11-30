@@ -1,4 +1,4 @@
-package com.kizuna.features.practice.service;
+package com.kizuna.features.practice.util;
 
 import org.junit.jupiter.api.Test;
 

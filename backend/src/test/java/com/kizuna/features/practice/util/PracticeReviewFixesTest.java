@@ -1,9 +1,6 @@
-package com.kizuna.features.practice.service;
+package com.kizuna.features.practice.util;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.kizuna.core.exception.BusinessException;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;

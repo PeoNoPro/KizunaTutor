@@ -1,6 +1,6 @@
 package com.kizuna.features.practice;
 
-import com.kizuna.features.practice.service.PracticeExcel;
+import com.kizuna.features.practice.util.PracticeExcel;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

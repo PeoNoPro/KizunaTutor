@@ -1,8 +1,9 @@
 package com.kizuna.features.practice.controller;
 
 import com.kizuna.features.payment.service.CurrentUserAccessor;
+import com.kizuna.features.practice.dto.PracticeImportErrorResponse;
 import com.kizuna.features.practice.service.PracticeAdminService;
-import com.kizuna.features.practice.service.PracticeExcel;
+import com.kizuna.features.practice.util.PracticeExcel;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -12,7 +13,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.time.OffsetDateTime;
 import java.util.*;
 
 /** FE-13: Ngân hàng đề của cán bộ học vụ. Chỉ ROLE_ACADEMIC_OFFICER (SecurityConfig: /api/academic/practice/**). */
@@ -80,9 +80,7 @@ public class PracticeAdminController {
 
     /** Tệp đề còn lỗi: trả danh sách lỗi theo dòng (trang hiện để học vụ sửa rồi tải lại). */
     @ExceptionHandler(PracticeAdminService.InvalidExam.class)
-    public ResponseEntity<Map<String, Object>> invalid(PracticeAdminService.InvalidExam error) {
-        var details = error.problems.stream().map(p -> Map.<String, Object>of("row", p.row(), "message", p.message())).toList();
-        return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Tệp đề còn " + details.size() + " lỗi, chưa lưu gì. Hãy sửa rồi tải lại.",
-                "details", details, "timestamp", OffsetDateTime.now()));
+    public ResponseEntity<PracticeImportErrorResponse> invalid(PracticeAdminService.InvalidExam error) {
+        return ResponseEntity.badRequest().body(PracticeImportErrorResponse.of(error.problems));
     }
 }

@@ -12,7 +12,8 @@ import static org.mockito.Mockito.*;
 
 /**
  * Unit test quản lý đề luyện thi: Sửa một câu hỏi - PracticeAdminService.updateQuestion(examId, questionId, body).
- * Mỗi câu 2–4 lựa chọn không trống; đáp án là số thứ tự một lựa chọn; câu hỏi và giải thích tối đa 5000 ký tự;
+ * Mỗi câu 2–4 lựa chọn không trống; Từ vựng, Ngữ pháp – Đọc hiểu đủ 4 lựa chọn, Nghe 3 hoặc 4; câu hỏi và lựa chọn
+ * của Từ vựng, Ngữ pháp – Đọc hiểu phải có chữ Nhật (câu điền đoạn văn được ghi "（ 41 ）"); đáp án là số thứ tự một lựa chọn; câu hỏi và giải thích tối đa 5000 ký tự;
  * cú pháp furigana {chữ|cách đọc} và gạch chân __…__ phải đúng. Đề đã có học viên làm: chỉ sửa được phần Giải thích
  * (bài đã nộp phải khớp với đề học viên đã làm). Phải gửi phiên bản đề đang xem.
  */
@@ -22,17 +23,22 @@ class PracticeQuestionEditTest extends PracticeAdminTestBase {
     private static final String USED_RULE = "Đề đã có học viên làm nên chỉ sửa được phần Giải thích. Cần đổi nội dung khác thì hãy tạo đề mới.";
     private Map<String, Object> body;
 
-    /** Câu QUESTION hiện có 4 lựa chọn, đáp án đúng là 1. */
+    /** Câu QUESTION thuộc phần Từ vựng, hiện có 4 lựa chọn, đáp án đúng là 1. */
     @BeforeEach
     void currentQuestion() {
         exam("PUBLISHED", null);
-        when(jdbc.queryForList(startsWith("SELECT question_id,correct"), eq(QUESTION), eq(EXAM)))
-                .thenReturn(List.of(Map.of("question_id", QUESTION, "correct", 1, "stem", "いえの {前|まえ}で __工事__を しています。",
-                        "options", "[\"こうじ\", \"こうじょう\", \"くじ\", \"くじょう\"]")));   // script trong DB là NULL
+        inSection("VOCAB");
         body = new HashMap<>();
         body.put("version", VERSION); body.put("stem", "いえの {前|まえ}で __工事__を しています。");
         body.put("options", List.of("こうじ", "こうじょう", "くじ", "くじょう")); body.put("correct", 1);
         body.put("explanation", "工事 đọc là こうじ."); body.put("script", null);
+    }
+
+    /** Câu QUESTION hiện có (4 lựa chọn, đáp án 1) thuộc phần thi {@code section}. */
+    private void inSection(String section) {
+        when(jdbc.queryForList(startsWith("SELECT question_id,correct"), eq(QUESTION), eq(EXAM)))
+                .thenReturn(List.of(Map.of("question_id", QUESTION, "correct", 1, "stem", "いえの {前|まえ}で __工事__を しています。",
+                        "options", "[\"こうじ\", \"こうじょう\", \"くじ\", \"くじょう\"]", "section", section)));   // script trong DB là NULL
     }
 
     /** Tham số của lệnh UPDATE practice_questions: [stem, options (JSON), correct, explanation, script, questionId]. */
@@ -73,11 +79,12 @@ class PracticeQuestionEditTest extends PracticeAdminTestBase {
 
     // ---------- Biên (B) ----------
 
-    @Test @DisplayName("UTCID04: Exactly 2 options (lower boundary), exam not attempted -> saved")
-    void utcid04_twoOptions() {
-        body.put("options", List.of("đúng", "sai"));
+    @Test @DisplayName("UTCID04: Listening question with exactly 3 options (lower boundary), options are picture numbers -> saved")
+    void utcid04_listeningThreeOptions() {
+        inSection("LISTENING");
+        body.put("stem", null); body.put("options", List.of("1", "2", "3"));
         service.updateQuestion(EXAM, QUESTION, body);
-        assertEquals("[\"đúng\",\"sai\"]", saved().get(1));
+        assertEquals("[\"1\",\"2\",\"3\"]", saved().get(1));
     }
 
     @Test @DisplayName("UTCID05: Only 1 option (below boundary) -> 400 'Mỗi câu cần 2–4 lựa chọn…'")
@@ -105,22 +112,23 @@ class PracticeQuestionEditTest extends PracticeAdminTestBase {
         assertEquals(ANSWER_RULE, rejected(400));
     }
 
-    @Test @DisplayName("UTCID09: Correct answer 3 with only 2 options (over boundary) -> 400")
+    @Test @DisplayName("UTCID09: Correct answer 4 with only 3 options (over boundary), listening question -> 400")
     void utcid09_answerBeyondOptions() {
-        body.put("options", List.of("đúng", "sai")); body.put("correct", 3);
+        inSection("LISTENING");
+        body.put("options", List.of("1", "2", "3")); body.put("correct", 4);
         assertEquals(ANSWER_RULE, rejected(400));
     }
 
     @Test @DisplayName("UTCID10: Question exactly 5000 characters (upper boundary) -> saved")
     void utcid10_stem5000() {
-        body.put("stem", "a".repeat(5000));
+        body.put("stem", "あ".repeat(5000));
         service.updateQuestion(EXAM, QUESTION, body);
-        assertEquals("a".repeat(5000), saved().get(0));
+        assertEquals("あ".repeat(5000), saved().get(0));
     }
 
     @Test @DisplayName("UTCID11: Question 5001 characters (over boundary) -> 400 'Câu hỏi tối đa 5000 ký tự.'")
     void utcid11_stem5001() {
-        body.put("stem", "a".repeat(5001));
+        body.put("stem", "あ".repeat(5001));
         assertEquals("Câu hỏi tối đa 5000 ký tự.", rejected(400));
     }
 
@@ -190,6 +198,38 @@ class PracticeQuestionEditTest extends PracticeAdminTestBase {
     void utcid17_staleVersion() {
         body.put("version", VERSION - 1);
         assertEquals(CONFLICT, rejected(409));
+    }
+
+    @Test @DisplayName("UTCID23: Vocabulary question with only 3 options -> 400 'Câu phần Từ vựng và Ngữ pháp – Đọc hiểu cần đủ 4 lựa chọn.'")
+    void utcid23_vocabThreeOptions() {
+        body.put("options", List.of("こうじ", "こうじょう", "くじ")); body.put("correct", 1);
+        assertEquals("Câu phần Từ vựng và Ngữ pháp – Đọc hiểu cần đủ 4 lựa chọn.", rejected(400));
+    }
+
+    @Test @DisplayName("UTCID24: Listening question with only 2 options -> 400 'Câu phần Nghe cần 3 hoặc 4 lựa chọn.'")
+    void utcid24_listeningTwoOptions() {
+        inSection("LISTENING");
+        body.put("options", List.of("1", "2"));
+        assertEquals("Câu phần Nghe cần 3 hoặc 4 lựa chọn.", rejected(400));
+    }
+
+    @Test @DisplayName("UTCID25: Vocabulary question text is only digits '1234' -> 400 'Câu hỏi phải viết bằng tiếng Nhật…'")
+    void utcid25_stemDigitsOnly() {
+        body.put("stem", "1234");
+        assertEquals("Câu hỏi phải viết bằng tiếng Nhật (có hiragana, katakana hoặc kanji).", rejected(400));
+    }
+
+    @Test @DisplayName("UTCID26: Vocabulary option 3 is not Japanese ('abc') -> 400 'Lựa chọn 3 phải viết bằng tiếng Nhật…'")
+    void utcid26_optionNotJapanese() {
+        body.put("options", List.of("こうじ", "こうじょう", "abc", "くじょう"));
+        assertEquals("Lựa chọn 3 phải viết bằng tiếng Nhật (có hiragana, katakana hoặc kanji).", rejected(400));
+    }
+
+    @Test @DisplayName("UTCID27: Passage gap question '（ 41 ）' (blank number only) -> saved")
+    void utcid27_blankNumberStem() {
+        body.put("stem", "（ 41 ）");
+        service.updateQuestion(EXAM, QUESTION, body);
+        assertEquals("（ 41 ）", saved().get(0));
     }
 
     @Test @DisplayName("UTCID18: Question not in this exam -> 404")

@@ -1,4 +1,4 @@
-package com.kizuna.features.practice.service;
+package com.kizuna.features.practice.util;
 
 import org.springframework.stereotype.Component;
 
@@ -42,7 +42,7 @@ public class PracticeImageDownloader {
         Failed(String message) { super(message); }
     }
 
-    static boolean isLink(String value) { return value != null && value.regionMatches(true, 0, "https://", 0, 8); }
+    public static boolean isLink(String value) { return value != null && value.regionMatches(true, 0, "https://", 0, 8); }
 
     static String directLink(String link) {
         var drive = DRIVE_FILE.matcher(link);
@@ -125,7 +125,7 @@ public class PracticeImageDownloader {
     }
 
     /** Tên tệp hiển thị lấy từ đoạn cuối của link. */
-    static String fileName(String link, String extension) {
+    public static String fileName(String link, String extension) {
         String path = link.split("[?#]", 2)[0];
         String name = path.substring(path.lastIndexOf('/') + 1).strip();
         return name.toLowerCase(Locale.ROOT).matches(".+\\.(png|jpe?g|webp)") ? name : "anh." + extension;

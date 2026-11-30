@@ -6,6 +6,7 @@ import com.kizuna.features.classroom.entity.LearningSpace;
 import com.kizuna.features.classroom.entity.LearningSpaceStatus;
 import com.kizuna.features.classroom.exception.ClassroomException;
 import com.kizuna.features.classroom.repository.ClassScheduleRepository;
+import com.kizuna.features.classroom.service.impl.ClassroomServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -40,8 +41,8 @@ public class ClassScheduleRules {
     // Lớp chờ học viên xác nhận cũng giữ ca và chặn mở thêm lớp với cùng học viên
     static final List<LearningSpaceStatus> OPEN_STATUSES = List.of(LearningSpaceStatus.ACTIVE, LearningSpaceStatus.PAUSED,
             LearningSpaceStatus.PENDING_CONFIRM);
-    /** Học viên có chừng này giờ (tính từ lúc gia sư tạo lớp) để xác nhận lớp; quá hạn thì lớp đóng. */
-    public static final int CONFIRM_HOURS = 24;
+    /** Hạn học viên xác nhận lớp: dùng chung hằng số của luồng xác nhận lớp (ClassroomServiceImpl), không khai báo lại. */
+    static final int CONFIRM_HOURS = ClassroomServiceImpl.CONFIRM_HOURS;
     /** Khoảng thời gian tới để kiểm tra các buổi dời / thêm riêng khi đặt lịch hằng tuần. */
     static final int LOOKAHEAD_WEEKS = 26;
     private static final String[] DAY_LABELS = {"Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"};

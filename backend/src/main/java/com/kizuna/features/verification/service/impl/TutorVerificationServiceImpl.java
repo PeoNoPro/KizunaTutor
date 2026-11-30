@@ -109,28 +109,14 @@ public class TutorVerificationServiceImpl implements TutorVerificationService {
     }
 
     /**
-     * Hồ sơ đã phê duyệt: chỉ sửa SĐT, địa chỉ, giới thiệu, số năm kinh nghiệm và lưu ngay, không cần thẩm định lại.
-     * Họ tên, ngày sinh gắn với giấy tờ tùy thân nên giữ nguyên; đổi JLPT phải gửi yêu cầu cập nhật.
+     * Hồ sơ đã phê duyệt: chỉ sửa phần chuyên môn — giới thiệu, số năm kinh nghiệm — và lưu ngay, không cần thẩm định lại.
+     * FE-17: thông tin cá nhân (họ tên, ngày sinh, số điện thoại, địa chỉ) giữ nguyên; đổi JLPT, giấy tờ phải gửi yêu cầu cập nhật.
      */
     private TutorVerificationResponse updateApprovedProfile(Tutor tutor, UpdateVerificationProfileRequest request) {
-        Map<String, String> fields = new LinkedHashMap<>();
-        String phone = trimToNull(request.getPhone());
-        String address = trimToNull(request.getAddress());
         String bio = trimToNull(request.getBio());
-        if (phone == null) {
-            fields.put("phone", "Vui lòng nhập số điện thoại.");
-        }
-        if (address == null) {
-            fields.put("address", "Vui lòng nhập địa chỉ.");
-        }
         if (bio == null || bio.length() < VerificationViewAssembler.MIN_BIO_LENGTH) {
-            fields.put("bio", "Vui lòng viết phần giới thiệu tối thiểu 20 ký tự.");
+            throw VerificationException.validation(null, Map.of("bio", "Vui lòng viết phần giới thiệu tối thiểu 20 ký tự."));
         }
-        if (!fields.isEmpty()) {
-            throw VerificationException.validation(null, fields);
-        }
-        tutor.setPhone(phone);
-        tutor.setAddress(address);
         tutor.setBio(bio);
         tutor.setExperienceYears(request.getExperienceYears() != null ? request.getExperienceYears().shortValue() : (short) 0);
         tutorRepository.save(tutor);

@@ -36,11 +36,11 @@
         <section class="rounded-xl bg-surface-container-lowest shadow-sm overflow-hidden">
           <div class="p-6 pb-4 flex flex-col gap-4">
             <div class="flex flex-wrap gap-2" role="tablist" aria-label="Trạng thái" id="statusTabs">
+              <button type="button" data-status="ALL" class="status-tab px-3 py-1.5 rounded-full text-label-sm">Tất cả</button>
               <button type="button" data-status="PENDING" class="status-tab px-3 py-1.5 rounded-full text-label-sm">Chờ xét duyệt <span data-count="pending"></span></button>
               <button type="button" data-status="ADDITIONAL_INFO_REQUIRED" class="status-tab px-3 py-1.5 rounded-full text-label-sm">Cần bổ sung <span data-count="needsInfo"></span></button>
               <button type="button" data-status="APPROVED" class="status-tab px-3 py-1.5 rounded-full text-label-sm">Đã phê duyệt <span data-count="approved"></span></button>
               <button type="button" data-status="REJECTED" class="status-tab px-3 py-1.5 rounded-full text-label-sm">Bị từ chối <span data-count="rejected"></span></button>
-              <button type="button" data-status="ALL" class="status-tab px-3 py-1.5 rounded-full text-label-sm">Tất cả</button>
             </div>
 
             <form id="filterForm" class="grid grid-cols-1 md:grid-cols-12 gap-3" autocomplete="off">
@@ -61,8 +61,8 @@
               </div>
               <div class="md:col-span-2">
                 <select id="sortSelect" aria-label="Sắp xếp" class="w-full h-10 px-3 rounded-lg bg-surface-container-low text-on-surface text-body-sm outline-none cursor-pointer focus:ring-2 focus:ring-primary/20">
-                  <option value="oldest">Cũ nhất trước</option>
-                  <option value="newest">Mới nhất trước</option>
+                  <option value="newest">Mới nhất</option>
+                  <option value="oldest">Cũ nhất</option>
                 </select>
               </div>
               <div class="md:col-span-2">

@@ -785,7 +785,7 @@ export const API = {
       return authRequest('/academic/posts/summary');
     },
 
-    /** status (PENDING | APPROVED | REJECTED | ALL), keyword, page, size */
+    /** status (PENDING | NEEDS_INFO | APPROVED | REJECTED | ALL), keyword, jlptLevel, submittedFrom, submittedTo, sort (newest | oldest), page, size */
     list(params = {}) {
       const query = new URLSearchParams();
       Object.entries(params).forEach(([key, value]) => {

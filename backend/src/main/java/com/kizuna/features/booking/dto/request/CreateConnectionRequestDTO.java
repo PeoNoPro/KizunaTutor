@@ -42,6 +42,10 @@ public class CreateConnectionRequestDTO {
     @Size(max = 500, message = "Mục tiêu học tập tối đa 500 ký tự")
     private String learningGoals;
 
+    /** Mã môn (PriceLevel, vd JLPT_N3) trong bảng học phí của gia sư: quyết định độ dài mỗi ca. */
+    @Size(max = 50, message = "Môn học không hợp lệ")
+    private String subjectLevel;
+
     @Size(max = 1000, message = "Lời nhắn tối đa 1000 ký tự")
     private String initialMessage;
 

@@ -14,8 +14,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Repository truy vấn dữ liệu gia sư phục vụ tìm kiếm và khám phá.
- * Các truy vấn nạp kèm tài khoản (user) trong cùng query để không phải query riêng cho từng gia sư.
+ * Repository truy vấn dữ liệu gia sư phục vụ tìm kiếm và khám phá. Các truy vấn
+ * nạp kèm tài khoản (user) trong cùng query để không phải query riêng cho từng
+ * gia sư.
  */
 @Repository
 public interface TutorSearchRepository extends JpaRepository<Tutor, UUID>, JpaSpecificationExecutor<Tutor> {
@@ -29,7 +30,8 @@ public interface TutorSearchRepository extends JpaRepository<Tutor, UUID>, JpaSp
     Optional<Tutor> findById(UUID id);
 
     /**
-     * Lấy danh sách các gia sư tiêu biểu (Featured Tutors) có điểm đánh giá cao nhất.
+     * Lấy danh sách các gia sư tiêu biểu (Featured Tutors) có điểm đánh giá cao
+     * nhất.
      */
     @EntityGraph(attributePaths = {"user"})
     List<Tutor> findTop6ByIsFeaturedTrueOrderByAvgRatingDesc();

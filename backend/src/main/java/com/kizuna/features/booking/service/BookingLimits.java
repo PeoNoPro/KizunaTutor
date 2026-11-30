@@ -26,6 +26,12 @@ public final class BookingLimits {
      */
     public static final int DIRECT_RESPONSE_HOURS = 24;
 
+    /**
+     * Gia sư đồng ý kết nối (ca hằng tuần) mà chưa tạo lớp học sau chừng này giờ thì kết nối tự hủy
+     * và các ca được trả lại cho học viên khác đặt.
+     */
+    public static final int CLASS_CREATE_HOURS = 24;
+
     /** Học viên được xem lịch rảnh và chọn ngày bắt đầu học trong chừng này tuần (tính cả tuần hiện tại). */
     public static final int DIRECT_SCHEDULE_WEEKS = 2;
 

@@ -40,7 +40,13 @@ test('buildBookingQuery và parseBookingParams khớp nhau (popup → URL → tr
   assert.equal(p1.start, trial.start);
   assert.equal(p1.offSchedule, false);
 
-  const connect = { type: 'connect', tutorId: 't1', slots: [{ dayOfWeek: 1, startTime: '09:30' }] };
+  const connect = { type: 'connect', tutorId: 't1', subject: 'JLPT_N3', slots: [{ dayOfWeek: 1, startTime: '09:30' }] };
   const p2 = parseBookingParams('?' + buildBookingQuery(connect), NOW);
   assert.deepEqual(p2.slots, connect.slots);
+  assert.equal(p2.subject, 'JLPT_N3');
+});
+
+test('parseBookingParams kết nối: môn thiếu hoặc sai định dạng → subject null (trang xác nhận bắt chọn lại môn)', () => {
+  assert.equal(parseBookingParams('?type=connect&tutorId=t1&slots=2-18:00', NOW).subject, null);
+  assert.equal(parseBookingParams('?type=connect&tutorId=t1&subject=<x>&slots=2-18:00', NOW).subject, null);
 });

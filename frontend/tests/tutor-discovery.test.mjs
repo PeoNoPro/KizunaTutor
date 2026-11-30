@@ -126,7 +126,7 @@ test('formatHourlyRateInfo, summarizeAvailabilities và các hàm tên gia sư h
   assert.equal(getShortDisplayName('Nguyễn Thị Minh Anh'), 'Minh Anh');
   assert.equal(getShortDisplayName('Kenji'), 'Kenji');
   assert.equal(getTutorInitials('Nguyễn Thị Minh Anh'), 'NA');
-  assert.equal(getTutorProfileUrl({ tutorCode: 10012, id: 'abc' }), '/gs/10012');
+  assert.equal(getTutorProfileUrl({ tutorCode: 10012, id: 'abc' }), '/pages/tutor-profile/?code=10012');
   assert.equal(getTutorProfileUrl({ id: 'abc' }), '/pages/tutor-profile/?id=abc');
 
   const slots = summarizeAvailabilities([
@@ -210,8 +210,8 @@ test('buildPreviewPanelHtml tối giản chỉ giữ ảnh đại diện, Xem l�
   });
 
   assert.ok(htmlWithAvatar.includes('src="https://example.com/trang.jpg"'));
-  assert.ok(htmlWithAvatar.includes('/gs/10005#weekly-booking-calendar-section'));
-  assert.ok(htmlWithAvatar.includes('href="/gs/10005"'));
+  assert.ok(htmlWithAvatar.includes('/pages/tutor-profile/?code=10005#weekly-booking-calendar-section'));
+  assert.ok(htmlWithAvatar.includes('href="/pages/tutor-profile/?code=10005"'));
   assert.ok(htmlWithAvatar.includes('Xem lịch'));
   assert.ok(htmlWithAvatar.includes('Xem hồ sơ gia sư'));
   assert.ok(!htmlWithAvatar.includes('JLPT'), 'Không nhồi thêm chi tiết JLPT trong khung preview');

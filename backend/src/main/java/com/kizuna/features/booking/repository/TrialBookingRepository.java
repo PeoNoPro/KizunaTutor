@@ -155,15 +155,14 @@ public interface TrialBookingRepository extends JpaRepository<TrialBooking, UUID
                                                       @Param("endTime") java.time.LocalTime endTime);
 
     /**
-     * Gia sư có buổi học thử còn hiệu lực (của học viên KHÁC) rơi vào ca hằng tuần này, tính từ ngày {@code fromDate}
-     * trở đi (theo giờ Việt Nam). pgDow theo EXTRACT(DOW): 0 = Chủ nhật ... 6 = Thứ Bảy.
-     * Buổi học thử của chính học viên không tính vì sẽ tự hủy khi gia sư đồng ý kết nối.
+     * Ngày ("yyyy-MM-dd", giờ Việt Nam) muộn nhất của buổi học thử còn hiệu lực mà gia sư đã nhận (với bất kỳ học viên nào,
+     * kể cả chính học viên gửi yêu cầu), rơi vào ca hằng tuần này, tính từ ngày {@code fromDate} trở đi; null nếu không có.
+     * pgDow theo EXTRACT(DOW): 0 = Chủ nhật ... 6 = Thứ Bảy.
      */
     @Query(value = """
-            SELECT EXISTS (
-                SELECT 1 FROM trial_bookings tb
+            SELECT to_char(MAX(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh'), 'YYYY-MM-DD')
+                FROM trial_bookings tb
                 WHERE tb.tutor_id = :tutorId
-                  AND tb.learner_id <> :learnerId
                   AND tb.booking_status IN ('CONFIRMED', 'RESCHEDULED')
                   AND tb.scheduled_end_time > CURRENT_TIMESTAMP
                   AND CAST(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS date) >= :fromDate
@@ -172,14 +171,38 @@ public interface TrialBookingRepository extends JpaRepository<TrialBooking, UUID
                   AND (CAST(tb.scheduled_end_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS time) > :startTime
                        OR CAST(tb.scheduled_end_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS date)
                           > CAST(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS date))
-            )
             """, nativeQuery = true)
-    boolean existsTrialClashFrom(@Param("tutorId") UUID tutorId,
-                                 @Param("learnerId") UUID learnerId,
+    String findLastTrialClashFrom(@Param("tutorId") UUID tutorId,
                                  @Param("fromDate") java.time.LocalDate fromDate,
                                  @Param("pgDow") int pgDow,
                                  @Param("startTime") java.time.LocalTime startTime,
                                  @Param("endTime") java.time.LocalTime endTime);
+
+    /**
+     * Lịch của HỌC VIÊN: các buổi học thử ĐÃ CHỐT (CONFIRMED / RESCHEDULED), chưa kết thúc, với gia sư KHÁC,
+     * rơi vào ca hằng tuần này. Mỗi dòng "yyyy-MM-dd HH:mm" (giờ Việt Nam), tăng dần.
+     * Buổi học thử lẻ không chặn ca kết nối: lớp chỉ cần bắt đầu sau buổi đó (báo cho gia sư nhận kết nối).
+     * pgDow theo EXTRACT(DOW): 0 = Chủ nhật ... 6 = Thứ Bảy.
+     */
+    @Query(value = """
+            SELECT to_char(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI')
+                FROM trial_bookings tb
+                WHERE tb.learner_id = :learnerId
+                  AND tb.tutor_id <> :excludeTutorId
+                  AND tb.booking_status IN ('CONFIRMED', 'RESCHEDULED')
+                  AND tb.scheduled_end_time > CURRENT_TIMESTAMP
+                  AND EXTRACT(DOW FROM tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh') = :pgDow
+                  AND CAST(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS time) < :endTime
+                  AND (CAST(tb.scheduled_end_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS time) > :startTime
+                       OR CAST(tb.scheduled_end_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS date)
+                          > CAST(tb.scheduled_start_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS date))
+                ORDER BY tb.scheduled_start_time
+            """, nativeQuery = true)
+    List<String> findLearnerConfirmedTrialsInSlot(@Param("learnerId") UUID learnerId,
+                                                  @Param("excludeTutorId") UUID excludeTutorId,
+                                                  @Param("pgDow") int pgDow,
+                                                  @Param("startTime") java.time.LocalTime startTime,
+                                                  @Param("endTime") java.time.LocalTime endTime);
 
     /**
      * Gia sư đã có buổi học của yêu cầu kết nối trực tiếp vào ngày/giờ này (giờ Việt Nam):
@@ -206,7 +229,8 @@ public interface TrialBookingRepository extends JpaRepository<TrialBooking, UUID
                   AND (EXISTS (SELECT 1 FROM learning_spaces ls WHERE ls.tutor_id = cr.tutor_id
                                AND ls.learner_id = cr.learner_id AND ls.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM'))
                        OR NOT EXISTS (SELECT 1 FROM learning_spaces ls WHERE ls.tutor_id = cr.tutor_id
-                                      AND ls.learner_id = cr.learner_id))
+                                      AND ls.learner_id = cr.learner_id
+                                      AND ls.created_at >= COALESCE(cr.responded_at, cr.created_at)))
             )
             """, nativeQuery = true)
     boolean existsConnectionSessionClash(@Param("tutorId") UUID tutorId,
@@ -260,6 +284,10 @@ public interface TrialBookingRepository extends JpaRepository<TrialBooking, UUID
 
     boolean existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(UUID learnerId, UUID tutorId,
                                                                        java.util.Collection<TrialBookingStatus> statuses);
+
+    /** Như trên nhưng chỉ buổi CHƯA kết thúc: buổi vừa học xong mà tác vụ nền chưa kịp chuyển "Đã hoàn thành" không tính. */
+    boolean existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusInAndScheduledEndTimeAfter(
+            UUID learnerId, UUID tutorId, java.util.Collection<TrialBookingStatus> statuses, OffsetDateTime after);
 
     /** Gia sư đã từ chối học viên này sau mốc thời gian cho trước hay chưa (thời gian chờ sau khi bị từ chối). */
     boolean existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusAndUpdatedAtAfter(UUID learnerId, UUID tutorId,

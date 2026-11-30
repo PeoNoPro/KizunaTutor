@@ -26,6 +26,6 @@ public class ConnectionSlotRequestDTO {
     @NotNull(message = "Vui lòng chọn giờ bắt đầu cho ca học")
     private LocalTime startTime;
 
-    /** Không dùng nữa: độ dài ca do gia sư chọn khi đồng ý (giữ trường để client cũ gửi lên không lỗi). */
+    /** Không dùng: độ dài ca lấy theo môn trong bài đăng của gia sư (giữ trường để client cũ gửi lên không lỗi). */
     private Integer durationMinutes;
 }

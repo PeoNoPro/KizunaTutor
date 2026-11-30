@@ -50,7 +50,6 @@ test('kiểm tra biểu mẫu hồ sơ giảng dạy gia sư khớp quy tắc ba
     headline: 'Gia sư tiếng Nhật giao tiếp',
     bio: 'Có 4 năm kinh nghiệm luyện JLPT.',
     experienceYears: 4,
-    hourlyRate: 250000,
     highestJlptLevel: 'N2',
     province: 'Hà Nội',
     addressDetail: 'Cầu Giấy'
@@ -61,7 +60,6 @@ test('kiểm tra biểu mẫu hồ sơ giảng dạy gia sư khớp quy tắc ba
     ...valid,
     headline: '   ',
     experienceYears: 60,
-    hourlyRate: -1000,
     highestJlptLevel: 'N6',
     province: '',
     addressDetail: 'Số nhà 10 ngõ 3'
@@ -69,7 +67,7 @@ test('kiểm tra biểu mẫu hồ sơ giảng dạy gia sư khớp quy tắc ba
   assert.equal(invalid.valid, false);
   assert.ok(invalid.errors.headline);
   assert.ok(invalid.errors.experienceYears);
-  assert.ok(invalid.errors.hourlyRate);
+  assert.equal(invalid.errors.hourlyRate, undefined, 'Hồ sơ không còn ô học phí (học phí đặt theo môn trong bài đăng)');
   assert.ok(invalid.errors.highestJlptLevel);
   assert.ok(invalid.errors.province);
   assert.ok(invalid.errors.addressDetail);
@@ -87,8 +85,8 @@ test('kiểm tra cập nhật trạng thái tài khoản bắt buộc lý do 5-5
 });
 
 test('kiểm tra phát hiện hồ sơ gia sư chưa đầy đủ và kiểm tra tệp ảnh đại diện', () => {
-  assert.equal(isTutorProfileIncomplete({ headline: '', hourlyRate: 0 }), true);
-  assert.equal(isTutorProfileIncomplete({ headline: 'Gia sư N2', hourlyRate: 200000 }), false);
+  assert.equal(isTutorProfileIncomplete({ headline: '' }), true);
+  assert.equal(isTutorProfileIncomplete({ headline: 'Gia sư N2', hourlyRate: null }), false);
 
   assert.ok(validateAvatarFile({ type: 'application/pdf', size: 1000 }));
   assert.ok(validateAvatarFile({ type: 'image/png', size: 6 * 1024 * 1024 }));

@@ -87,7 +87,7 @@ public class ClassScheduleServiceImpl implements ClassScheduleService {
                     + " buổi nên không thể có nhiều hơn " + total + " buổi mỗi tuần. Hãy tăng tổng số buổi của khóa trước.");
         }
         rules.ensureNoConflict(space.getTutor().getTutorId(), space.getLearner().getLearnerId(),
-                space.getSpaceId(), null, List.of(request));
+                space.getSpaceId(), null, effectiveFrom(space), List.of(request));
         // Buổi mới chỉ sinh ra các buổi từ bây giờ (và từ ngày bắt đầu khóa) trở đi
         ClassSchedule saved = scheduleRepository.save(ClassSchedule.builder()
                 .space(space)
@@ -111,7 +111,7 @@ public class ClassScheduleServiceImpl implements ClassScheduleService {
         ClassScheduleRules.requireStep(ClassScheduleRules.FIELD, request.startTime(), request.endTime(),
                 schedule.getStartTime(), schedule.getEndTime());
         rules.ensureNoConflict(space.getTutor().getTutorId(), space.getLearner().getLearnerId(),
-                space.getSpaceId(), schedule.getScheduleId(), List.of(request));
+                space.getSpaceId(), schedule.getScheduleId(), effectiveFrom(space), List.of(request));
         boolean slotChanged = !request.dayOfWeek().equals(schedule.getDayOfWeek())
                 || !request.startTime().equals(schedule.getStartTime())
                 || !request.endTime().equals(schedule.getEndTime());
@@ -171,6 +171,13 @@ public class ClassScheduleServiceImpl implements ClassScheduleService {
         }
         if (notifier != null) notifier.scheduleRemoved(space, schedule.getScheduleId(), schedule.getDayOfWeek(),
                 schedule.getStartTime(), schedule.getEndTime());
+    }
+
+    /** Ca thêm / sửa có hiệu lực từ ngày bắt đầu khóa học, hoặc từ hôm nay nếu khóa đã bắt đầu. */
+    private static LocalDate effectiveFrom(LearningSpace space) {
+        LocalDate today = LocalDate.now(ClassScheduleRules.VN_ZONE);
+        LocalDate start = space.getCourseStartDate();
+        return start != null && start.isAfter(today) ? start : today;
     }
 
     private static OffsetDateTime now() {

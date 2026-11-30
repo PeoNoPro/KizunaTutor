@@ -18,8 +18,9 @@ public class ReadingAssistantController {
     private final ReadingAssistantService readingService;
 
     /**
-     * POST /api/learner/reading/analyze & /api/reading/analyze
-     * Bóc tách đoạn văn bản tiếng Nhật: Furigana, cấu trúc ngữ pháp, từ vựng và tóm tắt ý chính.
+     * POST /api/learner/reading/analyze & /api/reading/analyze Bóc tách đoạn
+     * văn bản tiếng Nhật: Furigana, cấu trúc ngữ pháp, từ vựng và tóm tắt ý
+     * chính.
      */
     @PostMapping("/analyze")
     public ResponseEntity<ReadingAnalysisResponse> analyzeReading(@Valid @RequestBody ReadingAnalysisRequest request) {

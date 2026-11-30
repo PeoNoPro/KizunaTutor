@@ -128,10 +128,12 @@ public class ClassScheduleRules {
      * buổi học thử đã xác nhận, và các buổi đã dời / thêm riêng sắp tới.
      * @param currentSpaceId lớp đang thao tác (null khi tạo lớp mới)
      * @param excludeScheduleId buổi hằng tuần đang được sửa (null khi thêm mới)
+     * @param fromDate ngày buổi hằng tuần bắt đầu có hiệu lực (ngày bắt đầu khóa học, hoặc hôm nay nếu khóa đã bắt đầu):
+     *                 buổi học thử trước ngày này không bị đụng
      */
     public void ensureNoConflict(UUID tutorId, UUID learnerId, UUID currentSpaceId,
-                                 UUID excludeScheduleId, List<ClassScheduleRequest> candidates) {
-        ensureNoTrialConflict(tutorId, learnerId, candidates);
+                                 UUID excludeScheduleId, LocalDate fromDate, List<ClassScheduleRequest> candidates) {
+        ensureNoTrialConflict(tutorId, learnerId, fromDate, candidates);
         LocalDateTime now = LocalDateTime.now(VN_ZONE);
         List<ClassSessionCalendar.SpaceData> all = calendar.loadOfParticipants(tutorId, learnerId);
         Set<UUID> ended = new HashSet<>();
@@ -221,8 +223,11 @@ public class ClassScheduleRules {
         return ClassroomException.fieldConflict(field, "Học viên đã có lớp học khác vào khung giờ " + when + ".");
     }
 
-    /** Lịch lớp hằng tuần không được đè lên buổi học thử đã xác nhận (chưa diễn ra) của gia sư hoặc học viên. */
-    private void ensureNoTrialConflict(UUID tutorId, UUID learnerId, List<ClassScheduleRequest> candidates) {
+    /**
+     * Lịch lớp hằng tuần không được đè lên buổi học thử đã xác nhận (chưa diễn ra) của gia sư hoặc học viên.
+     * Buổi học thử là buổi lẻ: chỉ đụng khi nó rơi vào từ {@code fromDate} trở đi (lớp bắt đầu sau buổi đó thì không sao).
+     */
+    private void ensureNoTrialConflict(UUID tutorId, UUID learnerId, LocalDate fromDate, List<ClassScheduleRequest> candidates) {
         List<Object[]> trials = scheduleRepository.findUpcomingTrialSlots(tutorId, learnerId);
         if (trials == null || trials.isEmpty()) return;
         for (Object[] row : trials) {
@@ -230,13 +235,25 @@ public class ClassScheduleRules {
             LocalTime start = parseTime(row[2]);
             LocalTime end = parseTime(row[3]);
             if (day == null || start == null || end == null || !start.isBefore(end)) continue;
+            LocalDate trialDate = parseDate(row[4]);
+            if (fromDate != null && trialDate != null && trialDate.isBefore(fromDate)) continue;
             for (ClassScheduleRequest candidate : candidates) {
                 if (!overlaps(candidate.dayOfWeek(), candidate.startTime(), candidate.endTime(), day, start, end)) continue;
                 boolean ofTutor = tutorId != null && tutorId.toString().equalsIgnoreCase(String.valueOf(row[0]));
                 String when = " ngày " + row[4] + " (" + start.format(HH_MM) + "–" + end.format(HH_MM) + ")";
+                String hint = trialDate == null ? "" : " Hãy chọn ngày bắt đầu khóa học từ "
+                        + trialDate.plusDays(1).format(DD_MM_YYYY) + " hoặc chọn giờ khác.";
                 throw ClassroomException.fieldConflict(FIELD, "Khung giờ " + describe(candidate)
-                        + " trùng với buổi học thử" + (ofTutor ? " của bạn" : " của học viên") + when + ".");
+                        + " trùng với buổi học thử" + (ofTutor ? " của bạn" : " của học viên") + when + "." + hint);
             }
+        }
+    }
+
+    private static LocalDate parseDate(Object value) {
+        try {
+            return value == null ? null : LocalDate.parse(value.toString(), DD_MM_YYYY);
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
         }
     }
 

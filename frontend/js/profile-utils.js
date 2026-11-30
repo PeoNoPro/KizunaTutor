@@ -9,7 +9,7 @@ export const PHONE_PATTERN = /^(0|\+84)[0-9]{9}$/;
 export const AVATAR_URL_PATTERN = /^(https?:\/\/\S+|\/api\/profile\/avatar\/[A-Za-z0-9._-]+)?$/;
 export const DEFAULT_PROFILE_ERROR = 'Hệ thống đang bận, bạn vui lòng thử lại sau.';
 export const INCOMPLETE_TUTOR_BANNER =
-  'Hồ sơ giảng dạy của bạn hiện chưa đầy đủ thông tin học phí và tiêu đề. Vui lòng cập nhật để học viên có thể tìm thấy bạn.';
+  'Hồ sơ giảng dạy của bạn hiện chưa có tiêu đề giảng dạy. Vui lòng cập nhật để học viên có thể tìm thấy bạn.';
 
 const GPS_PATTERN = /[-+]?\d{1,3}\.\d{4,}/;
 const STREET_PATTERN = /(?:^|[\s,])(?:\d+[A-Za-z]?(?:\/\d+)*\s+\S+|(?:số\s*nhà|ngõ|ngách|hẻm|kiệt|căn\s*hộ|tòa\s*nhà|đường)\s+\S+|số\s+\d+|(?<!thành\s)phố\s+\S+)/iu;
@@ -95,13 +95,6 @@ export function formatDateTime(value) {
   return date.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 }
 
-export function formatCurrencyVnd(amount) {
-  if (amount === null || amount === undefined || amount === '') return 'Chưa cập nhật';
-  const num = Number(amount);
-  if (Number.isNaN(num)) return 'Chưa cập nhật';
-  return `${num.toLocaleString('vi-VN')} đ/giờ`;
-}
-
 export function statusLabel(status) {
   return USER_STATUS_META[status]?.label || 'Không xác định';
 }
@@ -131,9 +124,8 @@ export function containsDetailedAddressOrGps(value) {
 
 export function isTutorProfileIncomplete(profile) {
   if (!profile) return true;
-  const hasHeadline = Boolean(profile.headline && String(profile.headline).trim());
-  const hasRate = profile.hourlyRate !== null && profile.hourlyRate !== undefined && Number(profile.hourlyRate) > 0;
-  return !hasHeadline || !hasRate;
+  // Học phí đặt theo từng môn trong bài đăng, hồ sơ chỉ cần tiêu đề giảng dạy
+  return !(profile.headline && String(profile.headline).trim());
 }
 
 export function validateAvatarFile(file) {
@@ -155,7 +147,6 @@ export function validateTutorForm(values) {
   const headline = String(values.headline ?? '').trim();
   const bio = String(values.bio ?? '').trim();
   const experienceYears = Number(values.experienceYears);
-  const hourlyRate = Number(values.hourlyRate);
   const highestJlptLevel = String(values.highestJlptLevel ?? '').trim();
   const province = String(values.province ?? '').trim();
   const addressDetail = String(values.addressDetail ?? '').trim();
@@ -180,11 +171,6 @@ export function validateTutorForm(values) {
       || Number.isNaN(experienceYears) || !Number.isInteger(experienceYears)
       || experienceYears < 0 || experienceYears > 50) {
     errors.experienceYears = 'Số năm kinh nghiệm phải từ 0 đến 50 năm.';
-  }
-
-  if (values.hourlyRate === '' || values.hourlyRate === null || values.hourlyRate === undefined
-      || Number.isNaN(hourlyRate) || hourlyRate < 0 || hourlyRate > 50000000) {
-    errors.hourlyRate = 'Học phí phải từ 0 đến 50.000.000 đồng.';
   }
 
   if (!['N5', 'N4', 'N3', 'N2', 'N1'].includes(highestJlptLevel)) {

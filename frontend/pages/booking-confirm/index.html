@@ -32,7 +32,7 @@
   <link rel="stylesheet" href="/styles/utilities.css">
 </head>
 <!-- Cả trang cuộn; cột trái (gia sư + giờ đã chọn) bám dính khi cuộn -->
-<body class="bg-[#FCFBF7] font-sans text-[#0F2545] min-h-screen flex flex-col antialiased">
+<body class="bg-[#F3F4F6] font-sans text-[#0F2545] min-h-screen flex flex-col antialiased">
 
   <!-- Header tối giản: chỉ logo, giữ học viên trong luồng đặt lịch (js/main.js) -->
   <div id="header-placeholder" data-header-variant="minimal"></div>
@@ -112,14 +112,8 @@
               </div>
             </div>
 
-            <!-- Trình độ lấy từ hồ sơ học viên, không nhập lại ở đây -->
+            <!-- Trình độ lấy từ hồ sơ học viên; đổi ở đây thì lưu luôn vào hồ sơ -->
             <div data-learner-level class="text-xs text-slate-600"></div>
-
-            <!-- Môn muốn học (cả học thử lẫn kết nối) -->
-            <div id="bc-goals-box" class="space-y-1">
-              <span class="block text-xs font-bold">Bạn muốn học môn nào?</span>
-              <div id="bc-goals" data-goal-picker class="flex flex-wrap gap-2"></div>
-            </div>
 
             <div class="space-y-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
               <div class="text-xs font-bold">Liên hệ của bạn</div>
@@ -149,6 +143,12 @@
             <div id="bc-error-alert" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2" role="alert">
               <span class="material-symbols-outlined text-base flex-shrink-0">error</span>
               <span id="bc-error-message"></span>
+            </div>
+
+            <!-- Ca kết nối đè lên học thử đang chờ với gia sư khác: báo trước, bấm gửi lần nữa mới gửi -->
+            <div id="bc-clash-alert" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2" role="alert">
+              <span class="material-symbols-outlined text-base flex-shrink-0 text-amber-600">warning</span>
+              <span id="bc-clash-message"></span>
             </div>
           </div>
         </div>

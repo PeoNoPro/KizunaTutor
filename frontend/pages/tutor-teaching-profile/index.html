@@ -27,14 +27,6 @@
             <h1 class="text-headline-md text-on-surface">Hồ sơ cá nhân & giảng dạy</h1>
             <p class="text-body-md text-on-surface-variant mt-1">Quản lý thông tin giảng dạy hiển thị với học viên, thông tin liên hệ và mật khẩu đăng nhập.</p>
           </div>
-          <div id="tutorModeControls" class="hidden inline-flex rounded-xl bg-surface-container p-1 self-start sm:self-auto" role="tablist" aria-label="Chế độ xem hồ sơ">
-            <button id="btnModePreview" type="button" role="tab" aria-selected="true" class="px-3.5 py-2 rounded-lg text-label-md font-medium transition-colors bg-white text-on-surface shadow-sm">
-              Xem trước
-            </button>
-            <button id="btnModeEdit" type="button" role="tab" aria-selected="false" class="px-3.5 py-2 rounded-lg text-label-md font-medium transition-colors text-on-surface-variant hover:text-on-surface">
-              Chỉnh sửa
-            </button>
-          </div>
         </div>
 
         <div id="tutorIncompleteBanner" class="hidden rounded-xl border border-amber-200 bg-amber-50 px-4 py-3.5 flex items-start gap-3" role="status">
@@ -87,10 +79,6 @@
               </div>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
-                <div class="rounded-xl bg-[#F8FAFC] border border-[#EEF1F5] p-3.5">
-                  <p class="text-xs text-on-surface-variant">Học phí dự kiến</p>
-                  <p id="previewHourlyRate" class="text-sm font-semibold text-on-surface mt-1"></p>
-                </div>
                 <div class="rounded-xl bg-[#F8FAFC] border border-[#EEF1F5] p-3.5">
                   <p class="text-xs text-on-surface-variant">Trình độ JLPT</p>
                   <p id="previewJlpt" class="text-sm font-semibold text-on-surface mt-1"></p>
@@ -199,12 +187,6 @@
                   <label for="experienceYears" class="tv-label">Số năm kinh nghiệm <span class="text-error">*</span></label>
                   <input id="experienceYears" type="number" min="0" max="50" step="1" required class="tv-input" placeholder="0 - 50">
                   <p data-error-for="experienceYears" class="tv-field-error hidden"></p>
-                </div>
-
-                <div>
-                  <label for="hourlyRate" class="tv-label">Học phí dự kiến (đồng / giờ) <span class="text-error">*</span></label>
-                  <input id="hourlyRate" type="number" min="0" max="50000000" step="1000" required class="tv-input" placeholder="Ví dụ: 250000">
-                  <p data-error-for="hourlyRate" class="tv-field-error hidden"></p>
                 </div>
 
                 <div>

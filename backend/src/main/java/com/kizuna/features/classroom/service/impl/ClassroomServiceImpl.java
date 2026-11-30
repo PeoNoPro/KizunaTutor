@@ -146,11 +146,11 @@ public class ClassroomServiceImpl implements ClassroomService {
         for (Object[] row : spaceRepository.findAcceptedConnectionDeliveries(tutor.getTutorId(), ids)) {
             deliveries.put(String.valueOf(row[0]), new Object[]{row[1], row[2]});
         }
-        // Ca hằng tuần học viên đã chọn khi kết nối: form tạo lớp điền sẵn, gia sư chỉ chọn thời lượng ca và số buổi
+        // Ca hằng tuần học viên đã chọn khi kết nối (kèm giờ kết thúc theo môn): form tạo lớp điền sẵn, gia sư chỉ chọn số buổi
         Map<String, List<EligibleLearnerResponse.Slot>> chosen = new HashMap<>();
         for (Object[] row : spaceRepository.findAcceptedConnectionSlots(tutor.getTutorId(), ids)) {
             chosen.computeIfAbsent(String.valueOf(row[0]), k -> new java.util.ArrayList<>())
-                    .add(new EligibleLearnerResponse.Slot(((Number) row[1]).intValue(), (String) row[2]));
+                    .add(new EligibleLearnerResponse.Slot(((Number) row[1]).intValue(), (String) row[2], endOf(row)));
         }
         return learnerRepository.findAllById(ids).stream()
                 .map(learner -> {
@@ -195,7 +195,7 @@ public class ClassroomServiceImpl implements ClassroomService {
             throw ClassroomException.conflict("Học viên này đã có lớp học đang hoạt động với bạn.");
         }
         ensureMatchesChosenSlots(tutor.getTutorId(), learner.getLearnerId(), slots);
-        scheduleRules.ensureNoConflict(tutor.getTutorId(), learner.getLearnerId(), null, null, slots);
+        scheduleRules.ensureNoConflict(tutor.getTutorId(), learner.getLearnerId(), null, null, startDate, slots);
 
         // Hình thức học: gia sư không chọn thì lấy theo yêu cầu kết nối đã nhận
         String mode = request.learningMode();
@@ -233,19 +233,33 @@ public class ClassroomServiceImpl implements ClassroomService {
      * Lịch lớp phải đúng các ca (thứ + giờ bắt đầu) học viên đã chọn trong yêu cầu kết nối được nhận gần nhất;
      * gia sư chỉ chọn giờ kết thúc (thời lượng). Kết nối kiểu cũ không có ca thì không kiểm tra.
      */
+    /** Cột giờ kết thúc (row[3]) của findAcceptedConnectionSlots; null với yêu cầu cũ hoặc truy vấn thiếu cột. */
+    private static String endOf(Object[] row) {
+        return row.length > 3 && row[3] != null ? (String) row[3] : null;
+    }
+
     private void ensureMatchesChosenSlots(UUID tutorId, UUID learnerId, List<ClassScheduleRequest> slots) {
-        java.util.Set<String> chosen = new java.util.TreeSet<>();
+        // "thứ HH:mm" → giờ kết thúc theo môn ("" = yêu cầu cũ chưa có, gia sư tự chọn)
+        Map<String, String> chosen = new java.util.TreeMap<>();
         for (Object[] row : spaceRepository.findAcceptedConnectionSlots(tutorId, List.of(learnerId))) {
-            chosen.add(((Number) row[1]).intValue() + " " + row[2]);
+            String end = endOf(row);
+            chosen.put(((Number) row[1]).intValue() + " " + row[2], end == null ? "" : end);
         }
         if (chosen.isEmpty()) return;
         java.time.format.DateTimeFormatter hhmm = java.time.format.DateTimeFormatter.ofPattern("HH:mm");
-        java.util.Set<String> requested = new java.util.TreeSet<>();
-        for (ClassScheduleRequest s : slots) requested.add(s.dayOfWeek() + " " + s.startTime().format(hhmm));
-        if (!chosen.equals(requested) || slots.size() != chosen.size()) {
+        Map<String, String> requested = new java.util.TreeMap<>();
+        for (ClassScheduleRequest s : slots) requested.put(s.dayOfWeek() + " " + s.startTime().format(hhmm), s.endTime().format(hhmm));
+        if (!chosen.keySet().equals(requested.keySet()) || slots.size() != chosen.size()) {
             throw ClassroomException.field("schedules",
-                    "Lịch học phải theo đúng các ca học viên đã chọn khi kết nối; bạn chỉ chọn thời lượng mỗi ca và số buổi.");
+                    "Lịch học phải theo đúng các ca học viên đã chọn khi kết nối; bạn chỉ chọn số buổi.");
         }
+        chosen.forEach((key, end) -> {
+            if (!end.isEmpty() && !end.equals(requested.get(key))) {
+                throw ClassroomException.field("schedules",
+                        "Thời lượng mỗi ca phải đúng theo môn học viên đã chọn khi kết nối (ca bắt đầu "
+                                + key.substring(key.indexOf(' ') + 1) + " kết thúc lúc " + end + ").");
+            }
+        });
     }
 
     /** Gia sư tạo lớp: học viên nhận lịch, thời lượng, số buổi và xác nhận trong CONFIRM_HOURS giờ. */

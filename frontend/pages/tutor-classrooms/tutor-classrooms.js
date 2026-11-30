@@ -340,7 +340,8 @@ function refreshScheduleRows() {
 }
 
 /**
- * fixed = {dayOfWeek, startTime}: ca học viên đã chọn khi kết nối → khóa thứ + giờ bắt đầu, gia sư chỉ chọn giờ kết thúc.
+ * fixed = {dayOfWeek, startTime, endTime}: ca học viên đã chọn khi kết nối → khóa thứ + giờ bắt đầu;
+ * có endTime (thời lượng theo môn) thì khóa luôn giờ kết thúc, yêu cầu cũ chưa có thì gia sư tự chọn.
  */
 function addScheduleRow(fixed = null) {
   const container = $('scheduleRows');
@@ -348,12 +349,14 @@ function addScheduleRow(fixed = null) {
   container.insertAdjacentHTML('beforeend', scheduleRowHtml());
   const row = container.lastElementChild;
   const startEl = row.querySelector('[data-field="startTime"]');
-  bindSessionTimeSelects(startEl, row.querySelector('[data-field="endTime"]'), fixed ? { start: fixed.startTime } : {});
+  const endEl = row.querySelector('[data-field="endTime"]');
+  bindSessionTimeSelects(startEl, endEl, fixed ? { start: fixed.startTime, end: fixed.endTime || '' } : {});
   if (fixed) {
     const dayEl = row.querySelector('[data-field="dayOfWeek"]');
     dayEl.value = String(fixed.dayOfWeek);
     dayEl.disabled = true;
     startEl.disabled = true;
+    if (fixed.endTime) endEl.disabled = true;
     row.dataset.fixed = '1';
   }
   row.querySelector('[data-remove-row]').addEventListener('click', () => {
@@ -369,7 +372,6 @@ function prefillScheduleRows(slots) {
   $('scheduleRows').innerHTML = '';
   if (fixed) slots.forEach((s) => addScheduleRow(s));
   else addScheduleRow();
-  $('scheduleFixedNote').classList.toggle('hidden', !fixed);
   $('addScheduleRowBtn').classList.toggle('hidden', fixed);
   if (fixed) $('scheduleRows').querySelectorAll('[data-remove-row]').forEach((b) => b.classList.add('invisible'));
 }

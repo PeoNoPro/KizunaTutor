@@ -16,12 +16,6 @@ public interface KanjiDictionaryRepository extends JpaRepository<KanjiDictionary
 
     Optional<KanjiDictionary> findByKanjiCharacter(String kanjiCharacter);
 
-    Optional<KanjiDictionary> findByUnicodeHex(String unicodeHex);
-
-    boolean existsByUnicodeHex(String unicodeHex);
-
-    boolean existsByKanjiCharacter(String kanjiCharacter);
-
     @Query(value = "SELECT * FROM kanji_dictionary k WHERE " +
            "k.kanji_character = :kanjiChar AND " +
            "(:jlpt IS NULL OR :jlpt = '' OR :jlpt = 'ALL' OR UPPER(CAST(k.jlpt_level AS text)) = UPPER(:jlpt)) AND " +

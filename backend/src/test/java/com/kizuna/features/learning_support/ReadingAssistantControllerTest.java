@@ -3,8 +3,6 @@ package com.kizuna.features.learning_support;
 import com.kizuna.features.learning_support.controller.ReadingAssistantController;
 import com.kizuna.features.learning_support.dto.ReadingAnalysisRequest;
 import com.kizuna.features.learning_support.dto.ReadingAnalysisResponse;
-import com.kizuna.features.learning_support.dto.ReadingGrammarItemDto;
-import com.kizuna.features.learning_support.dto.ReadingVocabularyItemDto;
 import com.kizuna.features.learning_support.service.ReadingAssistantService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,22 +42,8 @@ class ReadingAssistantControllerTest {
                 .estimatedLevel("N4")
                 .rubyHtml("<ruby>毎朝<rt>まいあさ</rt></ruby>日本語を勉強しています。")
                 .overallSummary("Nói về thói quen học tiếng Nhật mỗi buổi sáng.")
-                .detectedGrammars(List.of(
-                        ReadingGrammarItemDto.builder()
-                                .pattern("〜ている")
-                                .meaning("Diễn tả hành động đang diễn ra hoặc thói quen")
-                                .jlptLevel("N5")
-                                .build()
-                ))
-                .vocabularies(List.of(
-                        ReadingVocabularyItemDto.builder()
-                                .kanji("毎朝")
-                                .reading("まいあさ")
-                                .hanViet("MỖI TRIỀU")
-                                .meaning("Mỗi sáng")
-                                .jlpt("N5")
-                                .build()
-                ))
+                .fullTranslation("Mỗi sáng tôi đều học tiếng Nhật.")
+                .sentenceTranslations(List.of("Mỗi sáng tôi đều học tiếng Nhật."))
                 .build();
 
         when(readingService.analyzeReading(any(ReadingAnalysisRequest.class))).thenReturn(mockResponse);
@@ -70,8 +54,7 @@ class ReadingAssistantControllerTest {
         assertEquals(200, resp.getStatusCode().value());
         assertNotNull(resp.getBody());
         assertEquals("N4", resp.getBody().getEstimatedLevel());
-        assertFalse(resp.getBody().getDetectedGrammars().isEmpty());
-        assertFalse(resp.getBody().getVocabularies().isEmpty());
+        assertFalse(resp.getBody().getSentenceTranslations().isEmpty());
         verify(readingService, times(1)).analyzeReading(any(ReadingAnalysisRequest.class));
     }
 
@@ -87,8 +70,7 @@ class ReadingAssistantControllerTest {
                 .originalText("")
                 .estimatedLevel("ALL")
                 .rubyHtml("")
-                .detectedGrammars(List.of())
-                .vocabularies(List.of())
+                .sentenceTranslations(List.of())
                 .build();
 
         when(readingService.analyzeReading(any(ReadingAnalysisRequest.class))).thenReturn(emptyResponse);
@@ -97,8 +79,7 @@ class ReadingAssistantControllerTest {
 
         assertNotNull(resp);
         assertEquals(200, resp.getStatusCode().value());
-        assertTrue(resp.getBody().getDetectedGrammars().isEmpty());
-        assertTrue(resp.getBody().getVocabularies().isEmpty());
+        assertTrue(resp.getBody().getSentenceTranslations().isEmpty());
     }
 
     @Test
@@ -135,8 +116,7 @@ class ReadingAssistantControllerTest {
                 .originalText("")
                 .estimatedLevel("N5")
                 .rubyHtml("")
-                .detectedGrammars(List.of())
-                .vocabularies(List.of())
+                .sentenceTranslations(List.of())
                 .build();
 
         when(readingService.analyzeReading(any(ReadingAnalysisRequest.class))).thenReturn(fallbackResponse);

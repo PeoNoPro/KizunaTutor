@@ -1,7 +1,6 @@
 package com.kizuna.core.repository;
 
 import com.kizuna.core.entity.User;
-import com.kizuna.core.entity.UserAccountStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -14,8 +13,6 @@ import java.util.UUID;
 @Repository
 public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificationExecutor<User> {
     Optional<User> findByEmail(String email);
-    boolean existsByEmail(String email);
-    long countByAccountStatus(UserAccountStatus status);
 
     /**
      * Có tài khoản khác (chưa xóa) đang dùng số này không. So theo số đã chuẩn hóa như PhoneNumbers.normalize:

@@ -335,8 +335,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (oauthToken) {
     const role = params.get('role') || 'ROLE_LEARNER';
-    const email = params.get('email') ? decodeURIComponent(params.get('email')) : '';
-    const fullName = params.get('name') ? decodeURIComponent(params.get('name')) : 'Học Viên Kizuna';
+    const email = params.get('email') || '';
+    const fullName = params.get('name') || 'Học Viên Kizuna';
     setAuthSession(oauthToken, { email, fullName, role });
     showLoginAlert('Đăng nhập bằng Google thành công! Đang chuyển hướng...', 'success');
     const isLearner = role === 'ROLE_LEARNER' || role === 'ROLE_STUDENT';

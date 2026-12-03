@@ -50,7 +50,7 @@ class VocabularyAndGrammarControllerTest {
         }
 
         @Test
-        @DisplayName("Happy Path: Lấy danh sách 7 chủ đề từ vựng (N5-N1, LIFE_DAILY, WORKPLACE) với số lượng từ DB")
+        @DisplayName("Happy Path: Lấy danh sách 5 chủ đề từ vựng JLPT (N5-N1) với số lượng từ DB")
         void getTopics_happyPath_shouldReturnTopicsWithCounts() {
             // [Arrange] Mock DB count aggregation
             doAnswer(invocation -> {
@@ -66,17 +66,17 @@ class VocabularyAndGrammarControllerTest {
             // [Act] When calling getTopics
             ResponseEntity<List<Map<String, Object>>> response = vocabularyController.getTopics();
 
-            // [Assert] Then returns list of topics
+            // [Assert] Then returns list of 5 JLPT topics
             assertNotNull(response.getBody());
-            assertEquals(7, response.getBody().size());
+            assertEquals(5, response.getBody().size());
 
             Map<String, Object> topicN5 = response.getBody().get(0);
             assertEquals("JLPT_N5", topicN5.get("id"));
             assertEquals("JLPT N5 Căn bản", topicN5.get("titleVn"));
 
-            Map<String, Object> topicWork = response.getBody().get(6);
-            assertEquals("WORKPLACE", topicWork.get("id"));
-            assertEquals("Tiếng Nhật công sở", topicWork.get("titleVn"));
+            Map<String, Object> topicN1 = response.getBody().get(4);
+            assertEquals("JLPT_N1", topicN1.get("id"));
+            assertEquals("JLPT N1 Thượng cấp", topicN1.get("titleVn"));
         }
 
         @Test
@@ -110,14 +110,19 @@ class VocabularyAndGrammarControllerTest {
         }
 
         @Test
-        @DisplayName("Boundary Case: Phân trang trang âm hoặc limit âm -> Đảm bảo page và limit không bị âm")
+        @DisplayName("Boundary Case: Phân trang trang âm hoặc limit âm -> Kẹp offset về 0 và limit về mặc định 300")
         void getVocabularies_boundaryPaging_shouldClampNegativePage() {
             // [Arrange] page = -5, limit = -10
             // [Act] When calling with negative bounds
             assertDoesNotThrow(() -> vocabularyController.getVocabularies("JLPT_N5", "", "", -5, -10));
 
-            // [Assert] Verify query was called without exception
-            verify(jdbcTemplate, times(1)).query(anyString(), any(RowCallbackHandler.class), any(Object[].class));
+            // [Assert] Verify SQL params clamp limit to 300 and offset to 0
+            org.mockito.ArgumentCaptor<Object[]> paramsCaptor = org.mockito.ArgumentCaptor.forClass(Object[].class);
+            verify(jdbcTemplate, times(1)).query(anyString(), any(RowCallbackHandler.class), paramsCaptor.capture());
+            Object[] params = paramsCaptor.getValue();
+            assertEquals("N5", params[0]);
+            assertEquals(300, params[1]);
+            assertEquals(0, params[2]);
         }
     }
 

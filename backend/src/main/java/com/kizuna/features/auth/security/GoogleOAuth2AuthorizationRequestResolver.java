@@ -50,8 +50,11 @@ public class GoogleOAuth2AuthorizationRequestResolver implements OAuth2Authoriza
                                                                 OAuth2AuthorizationRequest authorizationRequest) {
         ClientRegistration google = clientRegistrationRepository.findByRegistrationId("google");
         String clientId = google != null ? google.getClientId() : null;
+        String clientSecret = google != null ? google.getClientSecret() : null;
         if (clientId == null || clientId.isBlank()
-                || GoogleOAuthController.PLACEHOLDER_CLIENT_ID.equals(clientId.trim())) {
+                || GoogleOAuthController.PLACEHOLDER_CLIENT_ID.equals(clientId.trim())
+                || clientSecret == null || clientSecret.isBlank()
+                || "placeholder-secret".equals(clientSecret.trim())) {
             return null;
         }
 

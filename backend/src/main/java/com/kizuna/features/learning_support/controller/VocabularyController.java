@@ -47,8 +47,6 @@ public class VocabularyController {
         topics.add(createTopic("JLPT_N3", "JLPT N3 Trung cấp", "🎋", levelCounts.getOrDefault("N3", 1659)));
         topics.add(createTopic("JLPT_N2", "JLPT N2 Cao cấp", "🌸", levelCounts.getOrDefault("N2", 1778)));
         topics.add(createTopic("JLPT_N1", "JLPT N1 Thượng cấp", "⛩️", levelCounts.getOrDefault("N1", 3070)));
-        topics.add(createTopic("LIFE_DAILY", "Giao tiếp hàng ngày", "💬", 450));
-        topics.add(createTopic("WORKPLACE", "Tiếng Nhật công sở", "💼", 380));
 
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.maxAge(30, TimeUnit.MINUTES))
@@ -68,7 +66,8 @@ public class VocabularyController {
             @RequestParam(required = false, defaultValue = "300") int limit) {
 
         String kw = (search != null && !search.isBlank()) ? search.trim() : (keyword != null ? keyword.trim() : "");
-        int offset = Math.max(0, page) * Math.max(1, limit);
+        int safeLimit = (limit <= 0) ? 300 : Math.min(limit, 5000);
+        int offset = Math.max(0, page) * safeLimit;
 
         StringBuilder sql = new StringBuilder("SELECT id, word, reading, romaji, han_viet, part_of_speech, meaning, ")
                 .append("example_sentence, example_furigana, example_meaning, jlpt_level ")
@@ -85,11 +84,6 @@ public class VocabularyController {
         } else if (cleanTopic.equals("N5") || cleanTopic.equals("N4") || cleanTopic.equals("N3") || cleanTopic.equals("N2") || cleanTopic.equals("N1")) {
             sql.append("AND jlpt_level = ? ");
             params.add(cleanTopic);
-        } else if (cleanTopic.equals("LIFE_DAILY")) {
-            sql.append("AND jlpt_level IN ('N5', 'N4') ");
-        } else if (cleanTopic.equals("WORKPLACE")) {
-            sql.append("AND jlpt_level IN ('N3', 'N2', 'N1') ")
-               .append("AND (meaning ILIKE '%công%' OR meaning ILIKE '%việc%' OR meaning ILIKE '%công ty%' OR meaning ILIKE '%thương%' OR meaning ILIKE '%kinh%') ");
         }
 
         // 2. Tìm kiếm theo từ khóa nếu có
@@ -103,7 +97,7 @@ public class VocabularyController {
         }
 
         sql.append("ORDER BY id ASC LIMIT ? OFFSET ?");
-        params.add(limit);
+        params.add(safeLimit);
         params.add(offset);
 
         List<Map<String, Object>> resultList = new ArrayList<>();

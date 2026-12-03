@@ -1,5 +1,6 @@
 package com.kizuna.features.learning_support.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.*;
 
 import java.util.ArrayList;
@@ -14,6 +15,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class ReadingComprehensionQuestionDto {
     /** Định danh câu hỏi (ví dụ: q_0, q_1) */
     private String id;

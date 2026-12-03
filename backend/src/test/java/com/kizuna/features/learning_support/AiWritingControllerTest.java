@@ -3,7 +3,6 @@ package com.kizuna.features.learning_support;
 import com.kizuna.features.learning_support.controller.AiWritingController;
 import com.kizuna.features.learning_support.dto.AiWritingCheckRequest;
 import com.kizuna.features.learning_support.dto.AiWritingCheckResponse;
-import com.kizuna.features.learning_support.dto.AiWritingPromptDto;
 import com.kizuna.features.learning_support.service.AiWritingService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -83,43 +82,5 @@ class AiWritingControllerTest {
         assertNotNull(resp.getBody());
         assertEquals(0, resp.getBody().getScore());
         verify(aiWritingService, times(1)).checkWriting(any(AiWritingCheckRequest.class));
-    }
-
-    @Test
-    @DisplayName("UTCID03 (Normal): Lấy danh sách đề bài gợi ý luyện viết với level = N4 -> Trả về HTTP 200 và danh sách prompt")
-    void getPrompts_withSpecificLevel_shouldReturnOkAndPrompts() {
-        List<AiWritingPromptDto> mockPrompts = List.of(
-                AiWritingPromptDto.builder()
-                        .id("P-N4-01")
-                        .title("Viết về kỳ nghỉ hè")
-                        .grammarPattern("〜たことがある, 〜たり〜たりする")
-                        .level("N4")
-                        .build()
-        );
-
-        when(aiWritingService.getGrammarChallengePrompts("N4")).thenReturn(mockPrompts);
-
-        ResponseEntity<List<AiWritingPromptDto>> resp = controller.getPrompts("N4");
-
-        assertNotNull(resp);
-        assertEquals(HttpStatus.OK, resp.getStatusCode());
-        assertNotNull(resp.getBody());
-        assertEquals(1, resp.getBody().size());
-        assertEquals("P-N4-01", resp.getBody().get(0).getId());
-        verify(aiWritingService, times(1)).getGrammarChallengePrompts("N4");
-    }
-
-    @Test
-    @DisplayName("UTCID04 (Boundary): Lấy danh sách đề bài với level mặc định N5 -> Trả về HTTP 200")
-    void getPrompts_defaultLevel_shouldReturnOkAndPrompts() {
-        when(aiWritingService.getGrammarChallengePrompts("N5")).thenReturn(List.of());
-
-        ResponseEntity<List<AiWritingPromptDto>> resp = controller.getPrompts("N5");
-
-        assertNotNull(resp);
-        assertEquals(HttpStatus.OK, resp.getStatusCode());
-        assertNotNull(resp.getBody());
-        assertTrue(resp.getBody().isEmpty());
-        verify(aiWritingService, times(1)).getGrammarChallengePrompts("N5");
     }
 }

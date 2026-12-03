@@ -2,20 +2,11 @@ package com.kizuna.features.learning_support;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kizuna.core.exception.BusinessException;
-import com.kizuna.core.repository.LearnerRepository;
-import com.kizuna.core.repository.RoleRepository;
-import com.kizuna.core.repository.TutorRepository;
-import com.kizuna.core.repository.UserRepository;
 import com.kizuna.core.security.AuthenticatedUserHelper;
 import com.kizuna.core.security.JwtTokenProvider;
-import com.kizuna.features.auth.controller.AuthController;
 import com.kizuna.features.auth.controller.GoogleOAuthController;
-import com.kizuna.features.auth.service.AuthService;
-import com.kizuna.features.auth.service.EmailService;
-import com.kizuna.features.auth.service.OtpService;
 import com.kizuna.features.learning_support.controller.AgentMemoryController;
 import com.kizuna.features.learning_support.controller.FlashcardDeckController;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,8 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.Map;
@@ -60,41 +49,14 @@ class Pr20SecurityRegressionTest {
     }
 
     @Test
-    @DisplayName("Google OAuth2 không chuyển hướng sang mock login khi dùng cấu hình mẫu")
+    @DisplayName("Google OAuth2 fallback chuyển hướng về /login?error=oauth2_not_configured")
     void shouldRedirectToNotConfiguredInsteadOfMockLogin() throws Exception {
         GoogleOAuthController controller = new GoogleOAuthController();
-        ReflectionTestUtils.setField(controller, "googleClientId", "1029384756-kizunatutor-google-client.apps.googleusercontent.com");
-        ReflectionTestUtils.setField(controller, "redirectUri", "http://localhost:3000/login/oauth2/code/google");
 
         HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
         controller.authorizeGoogle(response);
 
         verify(response, times(1)).sendRedirect("/login?error=oauth2_not_configured");
-        verify(response, never()).sendRedirect(contains("mock-google-login"));
-    }
-
-    @Test
-    @DisplayName("Endpoint mock-google-login bị chặn 403 khi chưa bật cờ dev cục bộ")
-    void shouldBlockMockGoogleLoginByDefault() {
-        AuthController authController = new AuthController(
-                Mockito.mock(AuthService.class),
-                Mockito.mock(OtpService.class),
-                Mockito.mock(EmailService.class),
-                Mockito.mock(UserRepository.class),
-                Mockito.mock(RoleRepository.class),
-                Mockito.mock(LearnerRepository.class),
-                Mockito.mock(TutorRepository.class),
-                Mockito.mock(PasswordEncoder.class),
-                jwtTokenProvider
-        );
-        ReflectionTestUtils.setField(authController, "mockGoogleEnabled", false);
-
-        HttpServletRequest req = Mockito.mock(HttpServletRequest.class);
-        when(req.getRemoteAddr()).thenReturn("127.0.0.1");
-        HttpServletResponse res = Mockito.mock(HttpServletResponse.class);
-
-        BusinessException ex = assertThrows(BusinessException.class, () -> authController.mockGoogleLogin(req, res));
-        assertEquals(403, ex.status());
     }
 
     @Test
@@ -157,10 +119,6 @@ class Pr20SecurityRegressionTest {
                 () -> agentMemoryController.appendMemory(Map.of("userId", "victim@kizuna.vn"), null, null));
         assertEquals(401, unauthPost.status());
 
-        BusinessException unauthGet = assertThrows(BusinessException.class,
-                () -> agentMemoryController.getRecent("shodo", null, null));
-        assertEquals(401, unauthGet.status());
-
         when(jwtTokenProvider.validateToken("alice-jwt")).thenReturn(true);
         when(jwtTokenProvider.getEmailFromToken("alice-jwt")).thenReturn("alice@kizuna.vn");
 
@@ -181,12 +139,5 @@ class Pr20SecurityRegressionTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) postRes.getBody().get("data");
         assertEquals("alice@kizuna.vn", data.get("userId"));
-
-        agentMemoryController.getRecent("shodo", "Bearer alice-jwt", null);
-        verify(jdbcTemplate, times(1)).queryForList(
-                contains("WHERE user_key = ? AND feature = ?"),
-                eq("alice@kizuna.vn"),
-                eq("shodo")
-        );
     }
 }

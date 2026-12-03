@@ -1,13 +1,6 @@
 package com.kizuna.features.auth.controller;
 
-import com.kizuna.core.entity.*;
 import com.kizuna.core.exception.BadRequestException;
-import com.kizuna.core.exception.BusinessException;
-import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.beans.factory.annotation.Value;
-import com.kizuna.core.repository.LearnerRepository;
-import com.kizuna.core.repository.RoleRepository;
-import com.kizuna.core.repository.TutorRepository;
 import com.kizuna.core.repository.UserRepository;
 import com.kizuna.core.security.JwtTokenProvider;
 import com.kizuna.features.auth.dto.request.*;
@@ -17,26 +10,15 @@ import com.kizuna.features.auth.dto.response.UserSummaryDto;
 import com.kizuna.features.auth.service.AuthService;
 import com.kizuna.features.auth.service.EmailService;
 import com.kizuna.features.auth.service.OtpService;
-import com.kizuna.features.payment.entity.TutorMembershipStatus;
-import com.kizuna.features.verification.entity.TutorVerificationStatus;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.util.UriComponentsBuilder;
 
-import java.io.IOException;
-import java.math.BigDecimal;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.time.OffsetDateTime;
 import java.util.Map;
-import java.util.UUID;
 
 @Slf4j
 @RestController
@@ -48,19 +30,7 @@ public class AuthController {
     private final OtpService otpService;
     private final EmailService emailService;
     private final UserRepository userRepository;
-    private final RoleRepository roleRepository;
-    private final LearnerRepository learnerRepository;
-    private final TutorRepository tutorRepository;
-    private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
-
-    // FE-14: ghi lần đăng nhập gần nhất. Tiêm qua field (không qua constructor) để không đổi cách dựng class trong test;
-    // test dựng tay thì field là null và bỏ qua.
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.kizuna.features.auth.service.LoginActivityRecorder loginActivity;
-
-    @Value("${app.auth.mock-google.enabled:false}")
-    private boolean mockGoogleEnabled;
 
     @PostMapping("/register/send-otp")
     public ResponseEntity<Map<String, Object>> sendRegistrationOtp(@Valid @RequestBody RegisterRequest request) {
@@ -146,76 +116,6 @@ public class AuthController {
                 "message", "Đổi mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới.",
                 "email", cleanEmail
         ));
-    }
-
-    @PostMapping("/register")
-    public ResponseEntity<LoginResponse> register(@Valid @RequestBody RegisterRequest request,
-                                                  HttpServletResponse response) {
-        LoginResponse registerResponse = authService.register(request, response);
-        return ResponseEntity.ok(registerResponse);
-    }
-
-    /**
-     * Endpoint đăng nhập Google giả lập chỉ phục vụ dev cục bộ khi bật app.auth.mock-google.enabled=true.
-     * Bị tắt mặc định và không cho phép truyền email/role tùy ý qua URL.
-     */
-    @GetMapping("/mock-google-login")
-    public void mockGoogleLogin(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String remoteAddr = request != null ? request.getRemoteAddr() : "";
-        boolean isLoopback = "127.0.0.1".equals(remoteAddr)
-                || "::1".equals(remoteAddr)
-                || "0:0:0:0:0:0:0:1".equals(remoteAddr);
-        if (!mockGoogleEnabled || !isLoopback) {
-            throw new BusinessException(403, "Chức năng đăng nhập giả lập đã bị vô hiệu hóa.");
-        }
-
-        final String cleanEmail = "google.learner@kizuna.vn";
-        final String fixedName = "Học Viên Google Kizuna";
-        final String fixedRole = RoleEnum.ROLE_LEARNER.name();
-
-        User user = userRepository.findByEmail(cleanEmail).orElse(null);
-
-        if (user == null) {
-            Role userRole = roleRepository.findByRoleName(fixedRole)
-                    .orElseThrow(() -> new IllegalStateException("Không tìm thấy vai trò ROLE_LEARNER"));
-
-            user = User.builder()
-                    .email(cleanEmail)
-                    .fullName(fixedName)
-                    .avatarUrl("https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150")
-                    .passwordHash(passwordEncoder.encode(UUID.randomUUID().toString()))
-                    .role(userRole)
-                    .accountStatus(UserAccountStatus.ACTIVE)
-                    .build();
-
-            user = userRepository.save(user);
-
-            // Trình độ và mục tiêu để trống: học viên tự điền ở trang hồ sơ
-            Learner learner = Learner.builder()
-                    .user(user)
-                    .updatedAt(OffsetDateTime.now())
-                    .build();
-            learnerRepository.save(learner);
-        }
-
-        if (loginActivity != null) loginActivity.record(user.getUserId());
-        String token = jwtTokenProvider.generateToken(user);
-        String roleName = user.getRole().getRoleName();
-
-        Cookie cookie = new Cookie("access_token", token);
-        cookie.setPath("/");
-        cookie.setHttpOnly(true);
-        cookie.setMaxAge(86400);
-        response.addCookie(cookie);
-
-        String redirectUrl = UriComponentsBuilder.fromUriString("/login")
-                .queryParam("token", token)
-                .queryParam("role", roleName)
-                .queryParam("email", URLEncoder.encode(cleanEmail, StandardCharsets.UTF_8))
-                .queryParam("name", URLEncoder.encode(user.getFullName(), StandardCharsets.UTF_8))
-                .build().toUriString();
-
-        response.sendRedirect(redirectUrl);
     }
 
     @PostMapping("/change-password-first-time")

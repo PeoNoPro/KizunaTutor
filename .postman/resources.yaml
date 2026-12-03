@@ -6,9 +6,7 @@ localResources:
   collections:
     - ../docs/Postman/KizunaTutor - Integration Test FE-02, FE-05..FE-08
   environments: []
-  specs:
-    - ../backend/services/agent-memory/MemoryKnowledge/openapi.yaml
-    - ../backend/services/agent-memory/MemoryPanel/docs/api/meta-api.openapi.yaml
+  specs: []
 
 # Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
 

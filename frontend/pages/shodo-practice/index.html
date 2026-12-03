@@ -122,8 +122,8 @@
     }
   </style>
 </head>
-<body class="bg-[#F8FAFC] text-[#334155] font-body antialiased selection:bg-[#E0399A] selection:text-white">
-  <div class="flex h-screen overflow-hidden bg-[#F8FAFC]">
+<body class="bg-[#FAF8F2] text-[#334155] font-body antialiased selection:bg-[#E0399A] selection:text-white">
+  <div class="flex h-screen overflow-hidden bg-[#FAF8F2]">
 
     <!-- 1. SIDEBAR DÙNG CHUNG CHO HỌC VIÊN -->
     <div id="learnerSidebarContainer"></div>
@@ -184,7 +184,7 @@
                 <button type="button" id="btnPlayStroke" data-action="play-stroke"
                         class="ls-btn ls-btn-default w-full h-[32px] !p-0 flex items-center justify-center gap-1 text-[11px] font-bold border border-[#CBD5E1] rounded-md shadow-xs transition hover:bg-slate-50 cursor-pointer"
                         title="Phát hoạt ảnh mô phỏng thứ tự từng nét chuẩn">
-                  <span class="icon text-[11px] shrink-0">▷</span>
+                  <span class="icon material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">play_arrow</span>
                   <span class="label whitespace-nowrap">Phát nét</span>
                 </button>
 
@@ -192,7 +192,7 @@
                 <button type="button" id="btnToggleGuide" data-action="toggle-ghost"
                         class="ls-btn ls-btn-default is-active bg-[#E0F2FE] text-[#0369A1] w-full h-[32px] !p-0 flex items-center justify-center gap-1 text-[11px] font-bold border border-[#BAE6FD] rounded-md shadow-xs transition cursor-pointer"
                         title="Nhấn để ẩn nét mờ hướng dẫn (tự nhớ mặt chữ để vẽ)">
-                  <span class="icon text-[11px] shrink-0">👁️</span>
+                  <span class="icon material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">visibility</span>
                   <span class="label whitespace-nowrap">Ẩn nét mờ</span>
                 </button>
 
@@ -200,16 +200,16 @@
                 <button type="button" id="btnUndoStroke" 
                         class="ls-btn ls-btn-default w-full h-[32px] !p-0 flex items-center justify-center gap-1 text-[11px] font-bold border border-[#CBD5E1] rounded-md shadow-xs transition hover:bg-slate-50 cursor-pointer"
                         title="Quay lại một nét vừa vẽ">
-                  <span class="icon text-[11px] shrink-0">↩️</span>
+                  <span class="icon material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">undo</span>
                   <span class="label whitespace-nowrap">Hoàn tác</span>
                 </button>
 
-                <!-- Nút Xóa hết -->
+                <!-- Nút Làm sạch -->
                 <button type="button" id="btnClearBoard" 
                         class="ls-btn ls-btn-danger w-full h-[32px] !p-0 flex items-center justify-center gap-1 text-[11px] font-bold border border-[#CBD5E1] rounded-md shadow-xs transition hover:bg-rose-50 text-rose-700 cursor-pointer"
-                        title="Xóa trắng bảng vẽ để luyện lại từ đầu">
-                  <span class="icon text-[11px] shrink-0">🗑️</span>
-                  <span class="label whitespace-nowrap">Xóa hết</span>
+                        title="Làm sạch bảng vẽ để luyện lại từ đầu">
+                  <span class="icon material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">delete</span>
+                  <span class="label whitespace-nowrap">Làm sạch</span>
                 </button>
               </div>
             </div>
@@ -239,10 +239,10 @@
               <div class="bg-white border border-[#E2E8F0] rounded-xl p-4 sm:p-5 space-y-3 shadow-sm">
                 <div class="flex items-center justify-between border-b border-[#E2E8F0] pb-2.5 flex-wrap gap-2">
                   <h3 class="font-bold text-sm text-[#0F172A] flex items-center gap-2">
-                    <span>📖</span>
+                    <span class="material-symbols-outlined text-[18px] text-[#006194]" aria-hidden="true">menu_book</span>
                     <span>Thông tin tra cứu chữ Hán</span>
                   </h3>
-                  <div class="flex items-center gap-2">
+                  <div class="flex items-center flex-wrap gap-2">
                     <span id="kanjiJlptLevel" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FFE5EC] text-[#831843] border border-[#FBCFE8]">
                       Chưa chọn chữ
                     </span>
@@ -250,14 +250,16 @@
                       0 nét
                     </span>
                     <button type="button" id="btnShodoSaveDeck"
-                            class="py-1 px-2.5 text-xs font-semibold rounded-lg border border-[#CBD5E1] bg-white text-[#1E293B] hover:bg-slate-50 flex items-center gap-1 transition active:scale-95 cursor-pointer shadow-xs"
+                            class="ls-touch-target py-1 px-2.5 text-xs font-semibold rounded-lg border border-[#CBD5E1] bg-white text-[#1E293B] hover:bg-slate-50 flex items-center gap-1 transition active:scale-95 cursor-pointer shadow-xs"
                             title="Cất chữ Hán đang luyện vào bộ thẻ Flashcards">
-                      <span>📁</span> Cất Vào Thẻ
+                      <span class="material-symbols-outlined text-[15px] text-[#006194]" aria-hidden="true">bookmark_add</span>
+                      <span>Cất Vào Thẻ</span>
                     </button>
                     <a id="btnShodoOpenDict" href="/kanji-dictionary" data-spa-link
-                       class="hidden py-1 px-2.5 text-xs font-semibold rounded-lg border border-[#CBD5E1] bg-white text-[#1E293B] hover:bg-slate-50 flex items-center gap-1 transition active:scale-95 cursor-pointer shadow-xs no-underline"
+                       class="hidden ls-touch-target py-1 px-2.5 text-xs font-semibold rounded-lg border border-[#CBD5E1] bg-white text-[#1E293B] hover:bg-slate-50 flex items-center gap-1 transition active:scale-95 cursor-pointer shadow-xs no-underline"
                        title="Tra cứu chi tiết chữ này trong Từ điển Kanji">
-                      <span>🔍</span> Từ điển
+                      <span class="material-symbols-outlined text-[15px]" aria-hidden="true">search</span>
+                      <span>Từ điển</span>
                     </a>
                     <span id="kanjiJlptBadge" class="hidden"></span>
                     <span id="kanjiDisplayChar" class="hidden"></span>
@@ -321,8 +323,8 @@
           </div>
 
           <!-- FOOTER DÙNG CHUNG -->
-          <footer class="mt-6 pt-3 pb-3 border-t border-[#0F172A]/10 text-center text-xs text-slate-500">
-            KizunaTutor &copy; 2026 &bull; Đồng hành cùng bạn trên từng nét bút Shodo 🌸
+          <footer class="mt-6 pt-3 pb-3 border-t border-[#0F172A]/10 text-center text-xs text-[#526071]">
+            KizunaTutor &copy; 2026 &bull; Đồng hành cùng bạn trên từng nét bút Shodo
           </footer>
         </div>
       </main>

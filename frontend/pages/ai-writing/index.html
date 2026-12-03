@@ -14,15 +14,14 @@
 
   <!-- Tailwind & Project CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="/js/shodo-tailwind-theme.js"></script>
   <link rel="stylesheet" href="/assets/css/learning-support-common.css">
   <link rel="stylesheet" href="/styles/variables.css">
   <link rel="stylesheet" href="/styles/global.css">
   <link rel="stylesheet" href="/styles/components.css">
   <link rel="stylesheet" href="/styles/utilities.css">
 </head>
-<body class="bg-[#F8FAFC] text-[#334155] font-body antialiased selection:bg-[#E0399A] selection:text-white">
-  <div class="flex h-screen overflow-hidden">
+<body class="bg-[#FAF8F2] text-[#334155] font-body antialiased selection:bg-[#E0399A] selection:text-white">
+  <div class="flex h-screen overflow-hidden bg-[#FAF8F2]">
 
     <!-- 1. SIDEBAR DÙNG CHUNG CHO HỌC VIÊN -->
     <div id="learnerSidebarContainer"></div>
@@ -37,25 +36,11 @@
       <main class="flex-1 overflow-y-auto p-4 sm:p-6 w-full max-w-6xl mx-auto">
         <div class="space-y-3">
 
-          <!-- Header Giới Thiệu Tính Năng -->
-          <div class="ls-card">
-            <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#E0F2FE] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold mb-1.5">
-              <span class="material-symbols-outlined text-[15px]">psychology</span>
-              <span>Trợ lý AI sửa lỗi diễn đạt</span>
-            </div>
-            <h1 class="text-base sm:text-lg font-bold text-[#0F172A] tracking-tight">
-              Luyện viết & Chữa câu AI
-            </h1>
-            <p class="text-xs text-[#334155] mt-1 leading-relaxed">
-              Tập đặt câu và viết đoạn văn tiếng Nhật. AI Sensei thẩm định ngữ pháp theo thời gian thực, tinh chỉnh sắc thái chuẩn người bản xứ và giải thích cặn kẽ bằng tiếng Việt.
-            </p>
-          </div>
-
           <!-- BANNER THÔNG TIN NGỮ PHÁP ĐỒNG HÀNH (Vừa học vừa nhìn ngữ pháp) -->
-          <div id="activeGrammarCompanionBanner" class="hidden ls-card space-y-3">
+          <div id="activeGrammarCompanionBanner" class="hidden bg-white border border-[#E2E8F0] rounded-xl p-4 sm:p-5 shadow-sm space-y-3">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-[#E2E8F0] pb-2.5">
               <div class="flex items-center gap-2.5 flex-wrap">
-                <span class="ls-badge ls-badge-jlpt" id="companionLevelBadge">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FFE5EC] border border-[#FBCFE8] text-[#831843] text-xs font-bold" id="companionLevelBadge">
                   JLPT N5
                 </span>
                 <span class="text-xl md:text-2xl font-bold text-[#0F172A] font-japanese" id="companionPatternTitle">
@@ -67,11 +52,11 @@
               </div>
 
               <div class="flex items-center gap-2">
-                <a href="/grammar" data-spa-link class="ls-btn ls-btn-default text-xs py-1.5 px-3">
+                <a href="/grammar" data-spa-link class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 text-xs font-semibold text-[#1E293B] transition cursor-pointer">
                   <span class="material-symbols-outlined text-[14px]">menu_book</span>
                   <span>Cẩm nang ngữ pháp</span>
                 </a>
-                <button type="button" id="btnToggleGrammarDetails" class="ls-btn ls-btn-default text-xs py-1.5 px-3">
+                <button type="button" id="btnToggleGrammarDetails" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 text-xs font-semibold text-[#1E293B] transition cursor-pointer">
                   <span class="material-symbols-outlined text-[14px]" id="toggleGrammarIcon">unfold_more</span>
                   <span id="toggleGrammarText">Xem chi tiết</span>
                 </button>
@@ -125,147 +110,158 @@
             </div>
           </div>
 
-          <!-- KHUNG CHÍNH: 2 CỘT (Cột trái Nhập câu & Cột phải Kết quả AI) -->
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-            
-            <!-- CỘT TRÁI: KHU VỰC SOẠN THẢO (7 Cột) -->
-            <div class="lg:col-span-7 ls-card space-y-3">
-              <div class="flex items-center justify-between border-b border-[#E2E8F0] pb-2.5">
-                <h3 class="font-bold text-sm text-[#0F172A] flex items-center gap-1.5">
-                  <span class="material-symbols-outlined text-[18px] text-[#831843]">stylus_note</span>
-                  <span>Soạn Thảo Văn Bản</span>
-                </h3>
-                <span class="text-[11px] text-slate-400 font-mono">Tiếng Nhật (Kanji/Kana)</span>
-              </div>
-
-              <!-- Ô Nhập Liệu -->
-              <div class="space-y-1.5">
-                <div class="flex items-center justify-between text-xs text-slate-500 font-medium">
-                  <span id="writingInputLabel">Viết câu tiếng Nhật của bạn để nhờ AI đánh giá</span>
-                  <span id="charCounter" class="text-[11px] text-slate-400 font-mono">0 / 2000 ký tự</span>
-                </div>
-                <textarea id="writingInput" rows="7" maxlength="2000"
-                          placeholder="Nhập câu hoặc đoạn văn tiếng Nhật của bạn ở đây... (Ví dụ: 毎朝コーヒーを飲んで、会社へ行きます。)"
-                          class="ls-input w-full font-japanese leading-relaxed resize-y"></textarea>
-              </div>
-
-              <!-- Thanh Công Cụ Nút Bấm -->
-              <div class="flex items-center justify-between pt-2 border-t border-[#E2E8F0] gap-2 flex-wrap">
-                <button type="button" id="btnClearWriting" class="text-xs font-semibold text-slate-500 hover:text-rose-600 transition flex items-center gap-1 cursor-pointer">
-                  <span class="material-symbols-outlined text-[16px]">delete_sweep</span>
-                  <span>Xóa trắng</span>
-                </button>
-
-                <button type="button" id="btnSubmitCheck" class="ls-btn ls-btn-primary" style="background-color: #9F1239 !important; border-color: #0F172A !important; color: #FFFFFF !important;">
-                  <span class="material-symbols-outlined text-[16px]">auto_fix_high</span>
-                  <span>Chấm & Sửa Câu Bằng AI</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- CỘT PHẢI: KẾT QUẢ PHẢN BIỆN AI SENSEI (5 Cột) -->
-            <div class="lg:col-span-5 space-y-3">
+          <!-- KHUNG CHÍNH LIỀN MẠCH: 2 CỘT TRONG 1 SURFACE (Soạn thảo & Kết quả AI) -->
+          <div class="bg-white border border-[#E2E8F0] rounded-xl shadow-sm overflow-hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[#E2E8F0]">
               
-              <!-- TRẠNG THÁI CHỜ / RỖNG BAN ĐẦU -->
-              <div id="aiEmptyState" class="ls-card text-center p-6 space-y-2">
-                <div class="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
-                  <span class="material-symbols-outlined text-2xl">magic_button</span>
+              <!-- CỘT TRÁI: KHU VỰC SOẠN THẢO (7 Cột) -->
+              <div class="lg:col-span-7 p-4 sm:p-5 space-y-3.5">
+                <div class="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
+                  <div class="flex items-center gap-2">
+                    <h3 class="font-bold text-sm text-[#0F172A] flex items-center gap-1.5">
+                      <span class="material-symbols-outlined text-[18px] text-[#9F1239]">stylus_note</span>
+                      <span>Soạn thảo văn bản</span>
+                    </h3>
+                    <button type="button" id="btnToggleWritingGuide"
+                            title="Xem hướng dẫn luyện viết AI"
+                            aria-label="Xem hướng dẫn luyện viết AI"
+                            class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-slate-100 hover:bg-[#FFE5EC] text-slate-600 hover:text-[#9F1239] border border-slate-200 hover:border-[#FBCFE8] font-serif italic font-bold text-xs transition cursor-pointer shrink-0">
+                      i
+                    </button>
+                  </div>
+                  <span class="text-[11px] text-slate-400 font-mono">Tiếng Nhật (Kanji/Kana)</span>
                 </div>
-                <h4 class="font-bold text-sm text-[#0F172A]">Sẵn Sàng Thẩm Định Ngữ Pháp</h4>
-                <p class="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-                  Nhập câu văn tiếng Nhật ở khung bên trái và bấm <strong>"Chấm & Sửa Câu"</strong> để nhận phản hồi chi tiết từ AI Sensei.
-                </p>
+
+                <!-- Ô Nhập Liệu -->
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between text-xs text-slate-500 font-medium">
+                    <span id="writingInputLabel">Viết câu tiếng Nhật của bạn để nhờ AI đánh giá</span>
+                    <span id="charCounter" class="text-[11px] text-slate-400 font-mono">0 / 2000 ký tự</span>
+                  </div>
+                  <textarea id="writingInput" rows="8" maxlength="2000"
+                            placeholder="Nhập câu hoặc đoạn văn tiếng Nhật của bạn ở đây... (Ví dụ: 毎朝コーヒーを飲んで、会社へ行きます。)"
+                            class="w-full p-3.5 text-sm sm:text-base leading-relaxed rounded-xl border border-[#CBD5E1] bg-white text-[#0F172A] focus:outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15 transition resize-y font-japanese"></textarea>
+                </div>
+
+                <!-- Thanh Công Cụ Nút Bấm -->
+                <div class="flex items-center justify-between pt-2.5 border-t border-[#E2E8F0] gap-2 flex-wrap">
+                  <button type="button" id="btnClearWriting" title="Làm sạch nội dung đang nhập" class="text-xs font-semibold text-slate-500 hover:text-rose-600 transition flex items-center gap-1 cursor-pointer">
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete_sweep</span>
+                    <span>Làm sạch</span>
+                  </button>
+
+                  <button type="button" id="btnSubmitCheck"
+                          class="inline-flex items-center justify-center gap-2 py-2.5 px-5 rounded-lg bg-[#9F1239] hover:bg-[#BE185D] text-white font-semibold text-xs sm:text-sm shadow-sm transition cursor-pointer">
+                    <span class="material-symbols-outlined text-[16px]">auto_fix_high</span>
+                    <span>Chấm &amp; Sửa Câu Bằng AI</span>
+                  </button>
+                </div>
               </div>
 
-              <!-- TRẠNG THÁI ĐANG CHẤM (LOADING) -->
-              <div id="aiLoadingState" class="hidden ls-card text-center p-6 space-y-3">
-                <div class="inline-block animate-spin text-3xl text-[#831843]">
-                  <span class="material-symbols-outlined">hourglass_top</span>
-                </div>
-                <h4 class="font-bold text-sm text-[#0F172A]">AI Sensei Đang Phân Tích Cú Pháp...</h4>
-                <p class="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-                  Đang đối chiếu sắc thái ngữ cảnh và chuẩn mực ngữ pháp bản xứ. Vui lòng đợi trong giây lát!
-                </p>
-              </div>
-
-              <!-- THẺ KẾT QUẢ ĐẦY ĐỦ (HIỆN KHI CÓ DATA) -->
-              <div id="aiResultCard" class="hidden space-y-3">
+              <!-- CỘT PHẢI: KẾT QUẢ PHẢN BIỆN AI SENSEI (5 Cột) -->
+              <div class="lg:col-span-5 bg-[#FAF8F2]/50 p-4 sm:p-5 flex flex-col justify-start">
                 
-                <!-- Card 1: Điểm Số & Đánh Giá Tổng Quan -->
-                <div class="ls-card space-y-3">
-                  <div class="flex items-center justify-between pb-2 border-b border-[#E2E8F0]">
-                    <div class="flex items-center gap-2">
-                      <div id="aiScoreNumber" class="text-2xl font-bold text-[#831843]">
-                        95
-                      </div>
-                      <div>
-                        <div class="text-[10px] text-slate-400 uppercase font-semibold">Điểm số AI</div>
-                        <div id="aiScoreBadge" class="ls-badge ls-badge-jlpt">
-                          Rất tự nhiên
+                <!-- TRẠNG THÁI CHỜ / RỖNG BAN ĐẦU -->
+                <div id="aiEmptyState" class="text-center py-10 px-4 space-y-2.5 my-auto">
+                  <div class="w-12 h-12 rounded-full bg-white border border-[#E2E8F0] flex items-center justify-center mx-auto text-[#9F1239]">
+                    <span class="material-symbols-outlined text-2xl">magic_button</span>
+                  </div>
+                  <h4 class="font-bold text-sm text-[#0F172A]">Sẵn sàng thẩm định ngữ pháp</h4>
+                  <p class="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
+                    Nhập câu văn tiếng Nhật ở khung bên trái và bấm <strong>"Chấm &amp; Sửa Câu Bằng AI"</strong> để nhận phản hồi chi tiết từ AI Sensei.
+                  </p>
+                </div>
+
+                <!-- TRẠNG THÁI ĐANG CHẤM (LOADING) -->
+                <div id="aiLoadingState" class="hidden text-center py-10 px-4 space-y-3 my-auto">
+                  <div class="inline-block animate-spin motion-reduce:animate-none text-3xl text-[#9F1239]">
+                    <span class="material-symbols-outlined" aria-hidden="true">hourglass_top</span>
+                  </div>
+                  <h4 class="font-bold text-sm text-[#0F172A]">AI Sensei đang phân tích cú pháp...</h4>
+                  <p class="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
+                    Đang đối chiếu sắc thái ngữ cảnh và chuẩn mực ngữ pháp bản xứ. Vui lòng đợi trong giây lát!
+                  </p>
+                </div>
+
+                <!-- THẺ KẾT QUẢ ĐẦY ĐỦ (HIỆN KHI CÓ DATA) -->
+                <div id="aiResultCard" class="hidden space-y-3.5">
+                  
+                  <!-- Mục 1: Điểm Số & Đánh Giá Tổng Quan -->
+                  <div class="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-3">
+                    <div class="flex items-center justify-between pb-2.5 border-b border-[#E2E8F0]">
+                      <div class="flex items-center gap-2.5">
+                        <div id="aiScoreNumber" class="text-2xl font-bold text-[#9F1239]">
+                          95
+                        </div>
+                        <div>
+                          <div class="text-[10px] text-slate-400 uppercase font-semibold">Điểm số AI</div>
+                          <div id="aiScoreBadge" class="inline-block text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Rất tự nhiên
+                          </div>
                         </div>
                       </div>
+
+                      <button type="button" id="btnSaveToHistory" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 text-xs font-semibold text-[#1E293B] transition cursor-pointer">
+                        <span class="material-symbols-outlined text-[14px]">bookmark_add</span>
+                        <span>Lưu lại</span>
+                      </button>
                     </div>
 
-                    <button type="button" id="btnSaveToHistory" class="ls-btn ls-btn-default text-xs py-1 px-2.5">
-                      <span class="material-symbols-outlined text-[14px]">bookmark_add</span>
-                      <span>Lưu lại</span>
-                    </button>
-                  </div>
-
-                  <!-- Nhận xét sư phạm -->
-                  <div class="p-2.5 bg-emerald-50/60 border border-emerald-200 rounded-lg">
-                    <div class="text-[11px] font-bold text-emerald-900 uppercase tracking-wider mb-1 flex items-center gap-1">
-                      <span>👩‍🏫</span>
-                      <span>Nhận xét của Sensei:</span>
+                    <!-- Nhận xét sư phạm -->
+                    <div class="p-3 bg-emerald-50/60 border border-emerald-200 rounded-lg">
+                      <div class="text-[11px] font-bold text-emerald-900 uppercase tracking-wider mb-1 flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[15px]" aria-hidden="true">school</span>
+                        <span>Nhận xét của Sensei:</span>
+                      </div>
+                      <p id="aiOverallComment" class="text-xs text-emerald-950 leading-relaxed">
+                        Câu văn diễn đạt rất mạch lạc, đúng cấu trúc ngữ pháp và biểu đạt tự nhiên.
+                      </p>
                     </div>
-                    <p id="aiOverallComment" class="text-xs text-emerald-950 leading-relaxed">
-                      Câu văn diễn đạt rất mạch lạc, đúng cấu trúc ngữ pháp và biểu đạt tự nhiên.
-                    </p>
                   </div>
+
+                  <!-- Mục 2: Câu Văn Sau Khi Được Sửa Chuẩn -->
+                  <div id="aiCorrectedCard" class="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-2">
+                    <div class="flex items-center justify-between">
+                      <span class="text-xs font-bold text-emerald-700 flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[16px]">check_circle</span>
+                        <span>Câu văn đề xuất chuẩn bản xứ:</span>
+                      </span>
+                      <button type="button" id="btnCopyCorrected" class="text-xs font-semibold text-emerald-700 hover:underline flex items-center gap-0.5 cursor-pointer">
+                        <span class="material-symbols-outlined text-[14px]">content_copy</span>
+                        <span>Sao chép</span>
+                      </button>
+                    </div>
+
+                    <div id="aiCorrectedText" class="text-sm font-bold text-[#0F172A] font-japanese bg-[#F8FAFC] p-3 rounded-lg border border-[#E2E8F0] leading-relaxed">
+                      毎朝コーヒーを飲んでから、会社へ行きます。
+                    </div>
+                  </div>
+
+                  <!-- Mục 3: Danh Sách Lỗi & Hướng Dẫn Sửa Chi Tiết -->
+                  <div id="aiErrorsCard" class="bg-white border border-[#E2E8F0] rounded-xl p-4 space-y-2.5">
+                    <div class="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
+                      <span class="text-xs font-bold text-rose-700 flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[16px]">report_problem</span>
+                        <span>Chi tiết lỗi cần sửa:</span>
+                      </span>
+                      <span id="errorCountBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                        0 lỗi
+                      </span>
+                    </div>
+
+                    <div id="errorListContainer" class="space-y-2">
+                      <!-- Danh sách lỗi -->
+                    </div>
+                  </div>
+
                 </div>
-
-                <!-- Card 2: Câu Văn Sau Khi Được Sửa Chuẩn -->
-                <div id="aiCorrectedCard" class="ls-card space-y-2">
-                  <div class="flex items-center justify-between">
-                    <span class="text-xs font-bold text-emerald-700 flex items-center gap-1">
-                      <span class="material-symbols-outlined text-[16px]">check_circle</span>
-                      <span>Câu Văn Đề Xuất Chuẩn Bản Xứ:</span>
-                    </span>
-                    <button type="button" id="btnCopyCorrected" class="text-xs font-semibold text-emerald-700 hover:underline flex items-center gap-0.5 cursor-pointer">
-                      <span class="material-symbols-outlined text-[14px]">content_copy</span>
-                      <span>Sao chép</span>
-                    </button>
-                  </div>
-
-                  <div id="aiCorrectedText" class="text-sm font-bold text-[#0F172A] font-japanese bg-[#F8FAFC] p-3 rounded-lg border border-[#E2E8F0] leading-relaxed">
-                    毎朝コーヒーを飲んでから、会社へ行きます。
-                  </div>
-                </div>
-
-                <!-- Card 3: Danh Sách Lỗi & Hướng Dẫn Sửa Chi Tiết -->
-                <div id="aiErrorsCard" class="ls-card space-y-2.5">
-                  <div class="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
-                    <span class="text-xs font-bold text-rose-700 flex items-center gap-1">
-                      <span class="material-symbols-outlined text-[16px]">report_problem</span>
-                      <span>Chi Tiết Lỗi Cần Sửa:</span>
-                    </span>
-                    <span id="errorCountBadge" class="ls-badge">
-                      0 lỗi
-                    </span>
-                  </div>
-
-                  <div id="errorListContainer" class="space-y-2">
-                    <!-- Danh sách lỗi -->
-                  </div>
-                </div>
-
               </div>
-            </div>
 
+            </div>
           </div>
 
           <!-- LỊCH SỬ CÂU ĐÃ LƯU (SAVED SENTENCES SECTION) -->
-          <div class="ls-card space-y-3">
+          <div class="bg-white border border-[#E2E8F0] rounded-xl p-4 sm:p-5 shadow-sm space-y-3">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-[#E2E8F0] pb-2.5">
               <div class="flex items-center gap-2">
                 <span class="material-symbols-outlined text-[18px] text-[#831843]">history_edu</span>
@@ -297,6 +293,62 @@
         </div>
         <div id="learnerFooterContainer"></div>
       </main>
+    </div>
+  </div>
+
+  <!-- Modal Hướng dẫn Luyện viết AI -->
+  <div id="writingGuideModal" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden flex items-center justify-center p-4 transition-all">
+    <div id="writingGuideDialog" class="bg-white rounded-2xl border border-[#E2E8F0] shadow-xl w-full max-w-lg p-5 sm:p-6 space-y-4">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-3 gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-full bg-[#FFE5EC] border border-[#FBCFE8] text-[#9F1239] flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]">stylus_note</span>
+          </div>
+          <div>
+            <h3 class="font-bold text-sm sm:text-base text-[#0F172A]">Luyện viết &amp; Chữa câu AI</h3>
+            <p class="text-[11px] text-slate-500">Trợ lý AI Sensei thẩm định ngữ pháp &amp; sắc thái bản xứ</p>
+          </div>
+        </div>
+        <button type="button" id="btnCloseWritingGuide" class="text-slate-400 hover:text-rose-600 p-1 rounded-lg hover:bg-slate-100 transition cursor-pointer shrink-0">
+          <span class="material-symbols-outlined text-[20px]">close</span>
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-600 leading-relaxed bg-[#FAF8F2] border border-[#E2E8F0] rounded-xl p-3">
+        Tập đặt câu và viết đoạn văn tiếng Nhật. AI Sensei thẩm định ngữ pháp theo thời gian thực, tinh chỉnh sắc thái chuẩn người bản xứ và giải thích cặn kẽ bằng tiếng Việt.
+      </p>
+
+      <div class="space-y-3 text-xs sm:text-sm text-slate-700 leading-relaxed">
+        <div class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+          <span class="w-5 h-5 rounded-full bg-[#9F1239] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">1</span>
+          <div>
+            <span class="font-bold text-[#0F172A]">Soạn câu hoặc đoạn văn tiếng Nhật</span><br>
+            <span class="text-xs text-slate-600">Nhập câu bạn tự đặt (hoặc luyện theo mẫu ngữ pháp được chọn từ Cẩm nang) vào ô soạn thảo bên trái.</span>
+          </div>
+        </div>
+
+        <div class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+          <span class="w-5 h-5 rounded-full bg-[#9F1239] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">2</span>
+          <div>
+            <span class="font-bold text-[#0F172A]">Bấm "Chấm &amp; Sửa Câu Bằng AI"</span><br>
+            <span class="text-xs text-slate-600">AI chấm điểm tự nhiên, đề xuất câu viết lại chuẩn bản xứ và phân tích từng lỗi sai bằng tiếng Việt ở cột bên phải.</span>
+          </div>
+        </div>
+
+        <div class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+          <span class="w-5 h-5 rounded-full bg-[#9F1239] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">3</span>
+          <div>
+            <span class="font-bold text-[#0F172A]">Lưu vào Sổ tay &amp; Ôn lại</span><br>
+            <span class="text-xs text-slate-600">Bấm <strong>Lưu lại</strong> để lưu câu vào lịch sử bên dưới, sao chép nhanh hoặc bấm <strong>Viết lại câu này</strong> để thực hành tiếp.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-2 border-t border-slate-100 flex justify-end">
+        <button type="button" id="btnAckWritingGuide" class="px-5 py-2 rounded-lg bg-[#9F1239] hover:bg-[#BE185D] text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer">
+          Đã hiểu, bắt đầu viết
+        </button>
+      </div>
     </div>
   </div>
 

@@ -40,8 +40,8 @@
     }
   </style>
 </head>
-<body class="bg-[#F8FAFC] text-[#334155] font-body antialiased selection:bg-[#E0399A] selection:text-white">
-  <div class="flex h-screen overflow-hidden bg-[#F8FAFC]">
+<body class="bg-[#FAF8F2] text-[#334155] font-body antialiased selection:bg-[#E0399A] selection:text-white">
+  <div class="flex h-screen overflow-hidden bg-[#FAF8F2]">
     
     <!-- SIDEBAR DÙNG CHUNG CHO HỌC VIÊN -->
     <div id="learnerSidebarContainer"></div>
@@ -63,14 +63,14 @@
               <div class="flex items-center gap-2">
                 <button type="button" 
                         id="tabHiragana" 
-                        class="tab-script-hiragana active flex-1 py-1.5 px-3 font-semibold text-xs flex items-center justify-center gap-1.5 border border-[#BAE6FD] rounded-md bg-[#E0F2FE] text-[#0369A1] transition cursor-pointer">
-                  <span>🌸</span>
+                        class="ls-touch-target tab-script-hiragana active flex-1 py-1.5 px-3 font-semibold text-xs flex items-center justify-center gap-1.5 border border-[#BAE6FD] rounded-md bg-[#E0F2FE] text-[#0369A1] transition cursor-pointer">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">translate</span>
                   <span>Bảng Hiragana (Chữ Mềm)</span>
                 </button>
                 <button type="button" 
                         id="tabKatakana" 
-                        class="tab-script-katakana flex-1 py-1.5 px-3 font-semibold text-xs flex items-center justify-center gap-1.5 border border-transparent rounded-md bg-transparent text-[#64748B] hover:bg-slate-100 hover:text-[#0F172A] transition cursor-pointer">
-                  <span>⚡</span>
+                        class="ls-touch-target tab-script-katakana flex-1 py-1.5 px-3 font-semibold text-xs flex items-center justify-center gap-1.5 border border-transparent rounded-md bg-transparent text-[#526071] hover:bg-slate-100 hover:text-[#0F172A] transition cursor-pointer">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">bolt</span>
                   <span>Bảng Katakana (Chữ Cứng)</span>
                 </button>
               </div>
@@ -83,8 +83,8 @@
                 
                 <button type="button" 
                         id="btnGroupMain" 
-                        class="px-2.5 py-1 text-xs font-semibold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#BAE6FD] rounded-lg transition-all flex items-center gap-1 cursor-pointer">
-                  <span>✓</span><span>Kana Chính (46 chữ)</span>
+                        class="ls-touch-target px-2.5 py-1 text-xs font-semibold text-[#0369A1] bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#BAE6FD] rounded-lg transition-all flex items-center gap-1 cursor-pointer">
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check</span><span>Kana Chính (46 chữ)</span>
                 </button>
 
                 <button type="button" 
@@ -135,8 +135,8 @@
               </div>
               <button type="button" 
                       id="btnStartQuiz" 
-                      class="px-4 py-2 font-semibold text-xs sm:text-sm bg-[#006194] hover:bg-[#007bb9] text-white rounded-lg flex items-center justify-center gap-1.5 w-full sm:w-auto transition cursor-pointer shadow-xs">
-                <span>🚀</span>
+                      class="ls-touch-target px-4 py-2 font-semibold text-xs sm:text-sm bg-[#006194] hover:bg-[#004B73] text-white rounded-lg flex items-center justify-center gap-1.5 w-full sm:w-auto transition cursor-pointer shadow-xs">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">play_arrow</span>
                 <span>Bắt Đầu Luyện Tập</span>
               </button>
             </div>
@@ -160,14 +160,14 @@
                 <div class="flex items-center gap-2 self-end sm:self-auto">
                   <button type="button" 
                           id="btnBackToSetup" 
-                          class="text-xs py-1.5 px-3 font-semibold border border-[#CBD5E1] rounded-lg bg-white text-[#1E293B] hover:bg-slate-50 transition cursor-pointer">
-                    <span>⚙️</span>
+                          class="ls-touch-target text-xs py-1.5 px-3 font-semibold border border-[#CBD5E1] rounded-lg bg-white text-[#1E293B] hover:bg-slate-50 inline-flex items-center gap-1 transition cursor-pointer">
+                    <span class="material-symbols-outlined text-[15px]" aria-hidden="true">tune</span>
                     <span>Chọn Lại</span>
                   </button>
                   <button type="button" 
                           id="btnFinishQuiz" 
-                          class="text-xs py-1.5 px-3 font-semibold border border-rose-200 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 transition cursor-pointer">
-                    <span>🏁</span>
+                          class="ls-touch-target text-xs py-1.5 px-3 font-semibold border border-rose-200 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 inline-flex items-center gap-1 transition cursor-pointer">
+                    <span class="material-symbols-outlined text-[15px]" aria-hidden="true">flag</span>
                     <span>Nộp Bài</span>
                   </button>
                 </div>
@@ -193,10 +193,10 @@
             <!-- HƯỚNG DẪN GÕ NHANH DƯỚI LƯỚI -->
             <div class="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-xs text-[#1E293B] flex items-center justify-between flex-wrap gap-2">
               <div class="flex items-center gap-2">
-                <span>💡</span>
+                <span class="material-symbols-outlined text-[16px] text-amber-600 shrink-0" aria-hidden="true">lightbulb</span>
                 <span><strong>Mẹo:</strong> Chấp nhận cả <em>shi/si</em>, <em>chi/ti</em>, <em>tsu/tu</em>, <em>fu/hu</em>, <em>ji/zi</em>...</span>
               </div>
-              <span class="text-slate-500">Đổi thẻ xanh lá = Đúng &bull; Rung lắc đỏ = Chưa chính xác</span>
+              <span class="text-[#526071]">Đổi thẻ xanh lá = Đúng &bull; Rung lắc đỏ = Chưa chính xác</span>
             </div>
           </div>
 
@@ -208,34 +208,34 @@
                    class="absolute -top-2 right-4 w-12 h-12 sm:w-14 sm:h-14 object-contain pointer-events-none select-none z-10" />
 
               <div class="max-w-2xl space-y-3">
-                <div class="flex items-center gap-2">
-                  <span class="text-xl">🎉</span>
+                <div class="flex items-center flex-wrap gap-2">
+                  <span class="material-symbols-outlined text-[22px] text-[#059669]" aria-hidden="true">emoji_events</span>
                   <h2 class="text-base sm:text-lg font-bold text-[#0F172A]">
                     Bảng Tổng Kết Đấu Trường Kana
                   </h2>
                   <span id="scoreBadgePill" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    Xuất Sắc! 🌟
+                    Xuất sắc
                   </span>
                 </div>
 
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   <div class="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg">
-                    <div class="text-[10px] text-slate-500 font-medium">Độ Chính Xác:</div>
+                    <div class="text-[10px] text-[#526071] font-medium">Độ Chính Xác:</div>
                     <div id="scoreAccuracyText" class="font-bold text-lg sm:text-xl text-emerald-600">100%</div>
                   </div>
                   <div class="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg">
-                    <div class="text-[10px] text-slate-500 font-medium">Số Ký Tự Đã Làm:</div>
+                    <div class="text-[10px] text-[#526071] font-medium">Số Ký Tự Đã Làm:</div>
                     <div id="scoreCountText" class="font-bold text-lg sm:text-xl text-[#0F172A]">46 / 46 chữ</div>
                   </div>
                 </div>
 
                 <div class="p-3 bg-emerald-50/50 border border-emerald-100 rounded-lg space-y-1">
                   <div class="text-[11px] font-bold text-emerald-800 uppercase tracking-wider flex items-center gap-1.5">
-                    <span>🧑‍🏫</span>
-                    <span>Nhận xét từ chuyên gia nè!:</span>
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">school</span>
+                    <span>Nhận xét từ Sensei:</span>
                   </div>
                   <p id="scoreSenseiComment" class="text-xs sm:text-sm font-semibold text-slate-800 leading-relaxed">
-                    Quá đỉnh! Gõ chuẩn như người bản xứ! Tốc độ ngón tay của bạn làm Sensei hoa cả mắt rồi! ✨
+                    Quá đỉnh! Gõ chuẩn như người bản xứ, tốc độ phản xạ của bạn rất ấn tượng!
                   </p>
                 </div>
               </div>
@@ -243,13 +243,14 @@
 
             <!-- MA TRẬN CHI TIẾT TỪNG HÀNG -->
             <div class="space-y-2">
-              <div class="flex items-center justify-between">
+              <div class="flex items-center justify-between flex-wrap gap-2">
                 <h3 class="font-bold text-sm sm:text-base text-[#0F172A] flex items-center gap-2">
-                  <span>📊</span>
+                  <span class="material-symbols-outlined text-[18px] text-[#006194]" aria-hidden="true">analytics</span>
                   <span>Phân Tích Chi Tiết Theo Từng Hàng Ký Tự</span>
                 </h3>
-                <span class="text-[11px] text-slate-500">
-                  Ký hiệu: ◯ (Đúng) &bull; ✕ (Cần ôn lại)
+                <span class="text-[11px] text-[#526071] inline-flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[13px] text-emerald-700" aria-hidden="true">check_circle</span> Đúng &bull;
+                  <span class="material-symbols-outlined text-[13px] text-rose-700" aria-hidden="true">cancel</span> Cần ôn lại
                 </span>
               </div>
 
@@ -261,27 +262,27 @@
               <div class="flex items-center gap-2 flex-wrap">
                 <button type="button" 
                         id="btnRetryCurrentQuiz" 
-                        class="px-3.5 py-1.5 font-semibold text-xs sm:text-sm bg-[#FFE5EC] hover:bg-[#FCE7F3] text-[#831843] border border-[#FBCFE8] rounded-lg flex items-center gap-1.5 cursor-pointer transition">
-                  <span>🔁</span>
+                        class="ls-touch-target px-3.5 py-1.5 font-semibold text-xs sm:text-sm bg-[#FFE5EC] hover:bg-[#FCE7F3] text-[#831843] border border-[#FBCFE8] rounded-lg flex items-center gap-1.5 cursor-pointer transition">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">replay</span>
                   <span>Làm Lại Lượt Này</span>
                 </button>
                 <button type="button" 
                         id="btnScorecardNewSetup" 
-                        class="text-xs sm:text-sm py-1.5 px-3.5 font-semibold border border-[#CBD5E1] rounded-lg bg-white text-[#1E293B] hover:bg-slate-50 transition cursor-pointer">
-                  <span>⚙️</span>
+                        class="ls-touch-target text-xs sm:text-sm py-1.5 px-3.5 font-semibold border border-[#CBD5E1] rounded-lg bg-white text-[#1E293B] hover:bg-slate-50 inline-flex items-center gap-1.5 transition cursor-pointer">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">tune</span>
                   <span>Thiết Lập Mới</span>
                 </button>
               </div>
 
               <div class="flex items-center gap-2 flex-wrap">
                 <a href="/shodo" 
-                   class="text-xs sm:text-sm py-1.5 px-3.5 font-semibold border border-[#CBD5E1] rounded-lg bg-white text-[#1E293B] hover:bg-slate-50 transition no-underline flex items-center gap-1.5 cursor-pointer">
-                  <span>✍️</span>
+                   class="ls-touch-target text-xs sm:text-sm py-1.5 px-3.5 font-semibold border border-[#CBD5E1] rounded-lg bg-white text-[#1E293B] hover:bg-slate-50 transition no-underline flex items-center gap-1.5 cursor-pointer">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
                   <span>Luyện Viết Shodo</span>
                 </a>
                 <a href="/dashboard" 
-                   class="text-xs sm:text-sm py-1.5 px-3.5 font-semibold rounded-lg bg-[#9F1239] hover:bg-[#BE185D] text-white transition no-underline flex items-center gap-1.5 cursor-pointer">
-                  <span>🏠</span>
+                   class="ls-touch-target text-xs sm:text-sm py-1.5 px-3.5 font-semibold rounded-lg bg-[#9F1239] hover:bg-[#BE185D] text-white transition no-underline flex items-center gap-1.5 cursor-pointer">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">home</span>
                   <span>Quay Lại Bàn Học</span>
                 </a>
               </div>
@@ -289,8 +290,8 @@
           </div>
 
           <!-- FOOTER -->
-          <footer class="mt-6 pt-3 pb-3 border-t border-[#0F172A]/10 text-center text-xs text-slate-500">
-            KizunaTutor &copy; 2026 &bull; Đồng hành cùng bạn trên từng nét gõ Kana 🌸
+          <footer class="mt-6 pt-3 pb-3 border-t border-[#0F172A]/10 text-center text-xs text-[#526071]">
+            KizunaTutor &copy; 2026 &bull; Đồng hành cùng bạn trên từng nét gõ Kana
           </footer>
         </div>
       </main>

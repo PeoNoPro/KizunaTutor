@@ -13,7 +13,7 @@ import { renderPagination } from '/components/pagination/pagination.js';
 // Khởi tạo khung giao diện học viên dùng chung
 initLearnerShell({
   activeMenu: 'kanji-dictionary',
-  pageTitle: 'Tra cứu Hán tự & Bút thuận ⛩️',
+  pageTitle: 'Tra cứu Hán tự & Bút thuận',
   badge: 'Chữ Hán'
 });
 
@@ -81,7 +81,7 @@ function showAlert(msg, isSuccess = true) {
 function renderDictRadicalButtons() {
   const select = document.getElementById('dictRadicalSelect');
   if (!select) return;
-  select.innerHTML = '<option value="">🌸 Tất cả bộ thủ</option>' +
+  select.innerHTML = '<option value="">Tất cả bộ thủ</option>' +
     commonRadicals.map(r => `<option value="${r.char}">${r.char} (${r.name})</option>`).join('');
 }
 
@@ -214,7 +214,7 @@ function renderStandbyState() {
   const pagerContainer = document.getElementById('learnerPaginationContainer');
   const pageBtns = document.getElementById('learnerPaginationBtns');
 
-  if (pagerContainer) pagerContainer.innerHTML = '<div class="text-xs text-slate-400 text-center py-1">Chờ bạn nhập từ khóa hoặc chọn bộ lọc để tra cứu... 🌸</div>';
+  if (pagerContainer) pagerContainer.innerHTML = '<div class="text-xs text-[#526071] text-center py-1">Chờ bạn nhập từ khóa hoặc chọn bộ lọc để tra cứu...</div>';
   if (pageBtns) pageBtns.innerHTML = '';
 
   if (grid) {
@@ -224,25 +224,27 @@ function renderStandbyState() {
              alt="Capybara Thiền Trà Shodo" 
              class="w-16 h-16 mx-auto mb-1 object-contain pointer-events-none select-none" />
         <h3 class="text-lg sm:text-xl font-bold text-[#0F172A]">
-          Sẵn sàng tra cứu Hán tự &amp; Bút thuận 📖
+          Sẵn sàng tra cứu Hán tự &amp; Bút thuận
         </h3>
         <div class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-xs text-slate-600 max-w-md mx-auto">
-          <span class="material-symbols-outlined text-[16px] text-amber-500 shrink-0">tips_and_updates</span>
+          <span class="material-symbols-outlined text-[16px] text-amber-500 shrink-0" aria-hidden="true">tips_and_updates</span>
           <span>Tra cứu hơn 6.600 chữ Hán theo số nét, bộ thủ, cấp độ JLPT hoặc vẽ nét tay.</span>
         </div>
         <div class="pt-2 flex items-center justify-center gap-2 flex-wrap text-xs">
-          <span class="text-slate-400 font-medium mr-0.5">Thử nhanh:</span>
+          <span class="text-[#526071] font-medium mr-0.5">Thử nhanh:</span>
           <button type="button" data-term="日" class="btn-quick-prompt px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-[#FFE5EC] hover:text-[#831843] hover:border-[#FBCFE8] border border-[#CBD5E1] font-bold text-[#1E293B] transition cursor-pointer shadow-2xs">
-            <span>日</span> <span class="text-[11px] text-slate-500 font-medium">NHẬT</span>
+            <span>日</span> <span class="text-[11px] text-[#526071] font-medium">NHẬT</span>
           </button>
           <button type="button" data-term="月" class="btn-quick-prompt px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-[#FFE5EC] hover:text-[#831843] hover:border-[#FBCFE8] border border-[#CBD5E1] font-bold text-[#1E293B] transition cursor-pointer shadow-2xs">
-            <span>月</span> <span class="text-[11px] text-slate-500 font-medium">NGUYỆT</span>
+            <span>月</span> <span class="text-[11px] text-[#526071] font-medium">NGUYỆT</span>
           </button>
-          <button type="button" data-term="N5" class="btn-quick-prompt px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 font-bold text-emerald-800 transition cursor-pointer shadow-2xs">
-            <span>🌸 JLPT N5</span>
+          <button type="button" data-term="N5" class="btn-quick-prompt px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 font-bold text-emerald-800 transition cursor-pointer shadow-2xs inline-flex items-center gap-1">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">school</span>
+            <span>JLPT N5</span>
           </button>
-          <button type="button" data-term="N4" class="btn-quick-prompt px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 font-bold text-sky-800 transition cursor-pointer shadow-2xs">
-            <span>🎏 JLPT N4</span>
+          <button type="button" data-term="N4" class="btn-quick-prompt px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 font-bold text-sky-800 transition cursor-pointer shadow-2xs inline-flex items-center gap-1">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">auto_stories</span>
+            <span>JLPT N4</span>
           </button>
         </div>
       </div>
@@ -453,7 +455,7 @@ function renderLearnerGrid(items) {
              alt="Capybara Bối Rối" 
              class="w-16 h-16 mx-auto mb-2 object-contain pointer-events-none select-none" />
         <h3 class="text-lg font-bold text-[#0F172A]">Không tìm thấy chữ Kanji nào phù hợp</h3>
-        <p class="text-xs text-[#64748B] font-sans">Bạn thử tìm từ khóa, đổi số nét hoặc cấp độ JLPT khác xem sao nha! 🧐</p>
+        <p class="text-xs text-[#526071] font-sans">Bạn thử tìm từ khóa, đổi số nét, bộ thủ hoặc cấp độ JLPT khác nhé.</p>
       </div>
     `;
     return;
@@ -497,9 +499,10 @@ function renderLearnerGrid(items) {
         <button type="button" 
                 data-action="speak-kanji"
                 data-char="${escapeHtml(k.kanjiChar)}"
-                class="w-8 h-8 rounded-lg border border-[#CBD5E1] bg-slate-50 hover:bg-slate-100 text-[#1E293B] flex items-center justify-center transition active:scale-95 cursor-pointer shrink-0"
+                aria-label="Nghe phát âm chữ ${escapeHtml(k.kanjiChar)}"
+                class="ls-touch-target w-8 h-8 rounded-lg border border-[#CBD5E1] bg-slate-50 hover:bg-slate-100 text-[#1E293B] flex items-center justify-center transition active:scale-95 cursor-pointer shrink-0"
                 title="Nghe phát âm chuẩn trọng âm (VOICEVOX AI TTS)">
-          🔊
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">volume_up</span>
         </button>
         <button type="button" 
                 data-action="save-deck"
@@ -507,15 +510,17 @@ function renderLearnerGrid(items) {
                 data-id="${k.id || ''}"
                 data-char="${escapeHtml(k.kanjiChar)}"
                 data-hanviet="${escapeHtml(k.hanViet || '')}"
-                class="flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#1E293B] hover:bg-slate-50 flex items-center justify-center gap-1 transition active:scale-95 cursor-pointer">
-          <span>📁</span> Lưu Thẻ
+                class="ls-touch-target flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#1E293B] hover:bg-slate-50 flex items-center justify-center gap-1 transition active:scale-95 cursor-pointer">
+          <span class="material-symbols-outlined text-[16px] text-[#006194]" aria-hidden="true">bookmark_add</span>
+          <span>Lưu Thẻ</span>
         </button>
         <a href="/shodo?char=${encodeURIComponent(k.kanjiChar)}" data-spa-link 
            data-action="open-shodo"
            data-idx="${idx}"
-           class="flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold bg-[#FFE5EC] hover:bg-[#FCE7F3] border border-[#FBCFE8] text-[#831843] flex items-center justify-center gap-1 no-underline transition active:scale-95 cursor-pointer"
+           class="ls-touch-target flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold bg-[#FFE5EC] hover:bg-[#FCE7F3] border border-[#FBCFE8] text-[#831843] flex items-center justify-center gap-1 no-underline transition active:scale-95 cursor-pointer"
            title="Luyện viết chữ này trên Canvas Shodo">
-          <span>✍️</span> Luyện viết
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
+          <span>Luyện viết</span>
         </a>
       </div>
     </div>
@@ -649,7 +654,7 @@ async function loadDeckOptions() {
     const isSelected = lastDeckId && (String(f.id) === String(lastDeckId) || f.name === lastDeckId);
     return `<option value="${escapeHtml(f.id || f.name)}" data-id="${escapeHtml(f.id || '')}" data-name="${escapeHtml(f.name)}" ${isSelected ? 'selected' : ''}>${escapeHtml(f.name)} (${f.count} chữ)</option>`;
   }).join('');
-  htmlOptions += '<option value="__NEW__">➕ Tạo bộ thẻ mới...</option>';
+  htmlOptions += '<option value="__NEW__">+ Tạo bộ thẻ mới...</option>';
   select.innerHTML = htmlOptions;
 
   const newDeckWrapper = document.getElementById('newDeckInputWrapper');
@@ -873,7 +878,7 @@ async function submitSaveToDeck(e) {
     }
 
     closeDeckModal();
-    showAlert(`Đã lưu "${charToSave}" vào bộ thẻ "${targetDeckName}" thành công! 🗂️`, true);
+    showAlert(`Đã lưu "${charToSave}" vào bộ thẻ "${targetDeckName}" thành công!`, true);
   } catch (err) {
     console.error('Lỗi lưu thẻ:', err);
     showAlert('Có lỗi khi lưu thẻ: ' + (err.message || 'Vui lòng thử lại!'), false);

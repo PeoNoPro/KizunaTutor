@@ -68,11 +68,12 @@ function showLoginAlert(message, type = 'danger') {
 
   if (type === 'success') {
     alertBox.className = 'mb-4 p-3.5 rounded-xl text-xs sm:text-sm font-medium border bg-emerald-50 text-emerald-800 border-emerald-200 flex items-center gap-2';
-    alertBox.innerHTML = `<span>✓</span> <span>${message}</span>`;
+    alertBox.innerHTML = `<span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">check_circle</span><span class="min-w-0"></span>`;
   } else {
     alertBox.className = 'mb-4 p-3.5 rounded-xl text-xs sm:text-sm font-medium border bg-rose-50 text-rose-800 border-rose-200 flex items-center gap-2';
-    alertBox.innerHTML = `<span>⚠️</span> <span>${message}</span>`;
+    alertBox.innerHTML = `<span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">warning</span><span class="min-w-0"></span>`;
   }
+  alertBox.lastElementChild.textContent = message;
 }
 
 function hideLoginAlert() {
@@ -106,8 +107,9 @@ async function handleLoginSubmit(event) {
   // Cập nhật trạng thái loading
   if (submitBtn) {
     submitBtn.disabled = true;
+    submitBtn.setAttribute('aria-busy', 'true');
     submitBtn.innerHTML = `
-      <span class="inline-block animate-spin mr-1">⏳</span>
+      <span class="material-symbols-outlined text-[18px] animate-spin motion-reduce:animate-none" aria-hidden="true">progress_activity</span>
       <span>Đang xác thực thông tin...</span>
     `;
   }
@@ -142,7 +144,8 @@ async function handleLoginSubmit(event) {
     showLoginAlert('Chưa kết nối được máy chủ đăng nhập. Vui lòng thử lại sau.', 'danger');
     if (submitBtn) {
       submitBtn.disabled = false;
-      submitBtn.innerHTML = `<span>Đăng nhập</span><span class="material-symbols-outlined text-[18px]">arrow_forward</span>`;
+      submitBtn.removeAttribute('aria-busy');
+      submitBtn.innerHTML = `<span>Đăng nhập</span><span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>`;
     }
     return;
   }
@@ -152,7 +155,8 @@ async function handleLoginSubmit(event) {
     showLoginAlert(errorMsg, 'danger');
     if (submitBtn) {
       submitBtn.disabled = false;
-      submitBtn.innerHTML = `<span>Đăng nhập</span><span class="material-symbols-outlined text-[18px]">arrow_forward</span>`;
+      submitBtn.removeAttribute('aria-busy');
+      submitBtn.innerHTML = `<span>Đăng nhập</span><span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>`;
     }
     return;
   }
@@ -161,6 +165,7 @@ async function handleLoginSubmit(event) {
     showLoginAlert('Chưa kết nối được máy chủ đăng nhập. Vui lòng thử lại sau.', 'danger');
     if (submitBtn) {
       submitBtn.disabled = false;
+      submitBtn.removeAttribute('aria-busy');
       submitBtn.innerHTML = '<span>Đăng nhập</span>';
     }
     return;
@@ -174,7 +179,8 @@ async function handleLoginSubmit(event) {
     showFirstTimeChangePasswordModal(data.token, data.user, password);
     if (submitBtn) {
       submitBtn.disabled = false;
-      submitBtn.innerHTML = `<span>Đăng nhập</span><span class="material-symbols-outlined text-[18px]">arrow_forward</span>`;
+      submitBtn.removeAttribute('aria-busy');
+      submitBtn.innerHTML = `<span>Đăng nhập</span><span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>`;
     }
     return;
   }

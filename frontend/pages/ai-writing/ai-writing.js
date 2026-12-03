@@ -126,7 +126,7 @@ function applySelectedGrammar(rule) {
     if (examplesGrid) {
       if (rule.examples && rule.examples.length > 0) {
         examplesGrid.innerHTML = rule.examples.map(ex => `
-          <div class="p-2.5 bg-white border border-[#BAE6FD] rounded-[4px] space-y-1">
+          <div class="p-2.5 bg-white border border-[#BAE6FD] rounded-lg space-y-1">
             <div class="text-xs font-bold text-[#0F172A] font-japanese">${escapeHtml(ex.ja)}</div>
             ${ex.reading ? `<div class="text-[10px] text-[#64748B] font-mono">${escapeHtml(ex.reading)}</div>` : ''}
             <div class="text-[11px] text-[#059669] font-medium">${escapeHtml(ex.vi)}</div>
@@ -134,7 +134,7 @@ function applySelectedGrammar(rule) {
         `).join('');
       } else {
         examplesGrid.innerHTML = `
-          <div class="col-span-full p-2.5 bg-white/70 border border-dashed border-[#BAE6FD] rounded-[4px] text-xs text-[#64748B] italic">
+          <div class="col-span-full p-2.5 bg-white/70 border border-dashed border-[#BAE6FD] rounded-lg text-xs text-[#64748B] italic">
             Chưa có câu ví dụ đàm thoại sẵn. Hãy tự đặt câu đầu tiên của bạn ở khung bên dưới!
           </div>
         `;
@@ -150,7 +150,7 @@ function applySelectedGrammar(rule) {
 
   const inputEl = document.getElementById('writingInput');
   if (inputEl) {
-    inputEl.placeholder = `Hãy viết một câu tiếng Nhật của bạn có sử dụng mẫu ${rule.pattern}... Nhấn "AI Thẩm định & Chữa câu" để Sensei kiểm tra nhé!`;
+    inputEl.placeholder = `Hãy viết một câu tiếng Nhật của bạn có sử dụng mẫu ${rule.pattern}... Nhấn "Chấm & Sửa Câu Bằng AI" để Sensei kiểm tra nhé!`;
   }
 
   showToast(`Đã nạp mẫu ngữ pháp "${rule.pattern}". Hãy thử đặt một câu của bạn!`, 'info');
@@ -160,6 +160,34 @@ function applySelectedGrammar(rule) {
 // 4. ĐĂNG KÝ EVENT LISTENERS
 // =========================================================================
 function initEventListeners() {
+  // Mở / đóng Modal hướng dẫn luyện viết
+  const guideModal = document.getElementById('writingGuideModal');
+  const openWritingGuide = () => {
+    if (guideModal) guideModal.classList.remove('hidden');
+  };
+  const closeWritingGuide = () => {
+    if (guideModal) guideModal.classList.add('hidden');
+  };
+
+  document.getElementById('btnToggleWritingGuide')?.addEventListener('click', openWritingGuide);
+  document.getElementById('btnCloseWritingGuide')?.addEventListener('click', closeWritingGuide);
+  document.getElementById('btnAckWritingGuide')?.addEventListener('click', closeWritingGuide);
+  guideModal?.addEventListener('click', (e) => {
+    if (e.target === guideModal) closeWritingGuide();
+  });
+
+  if (!window.__writingGuideEscBound) {
+    window.__writingGuideEscBound = true;
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const modal = document.getElementById('writingGuideModal');
+        if (modal && !modal.classList.contains('hidden')) {
+          modal.classList.add('hidden');
+        }
+      }
+    });
+  }
+
   // Nút xem chi tiết / thu gọn cẩm nang ngữ pháp đồng hành
   document.getElementById('btnToggleGrammarDetails')?.addEventListener('click', toggleCompanionGrammarDetails);
 
@@ -227,7 +255,7 @@ function switchMode(mode) {
 
     if (labelEl) labelEl.textContent = 'Viết câu tiếng Nhật của bạn để nhờ AI đánh giá';
     if (inputEl && !inputEl.value) {
-      inputEl.placeholder = 'Nhập câu tiếng Nhật của bạn vào đây để nhờ AI Sensei thẩm định...\nBấm "AI Thẩm định & Chữa câu" để nhận phân tích ngữ pháp, trợ từ và câu chuẩn người bản xứ.';
+      inputEl.placeholder = 'Nhập câu tiếng Nhật của bạn vào đây để nhờ AI Sensei thẩm định...\nBấm "Chấm & Sửa Câu Bằng AI" để nhận phân tích ngữ pháp, trợ từ và câu chuẩn người bản xứ.';
     }
   } else {
     if (activeGrammarRule) {
@@ -343,7 +371,7 @@ async function handleCheckWriting() {
     lastCheckResult = data;
     renderEvaluationResult(data);
 
-    // Ghi nhận ngữ cảnh vào TencentDB Agent Memory (Port 8081)
+    // Ghi nhận ngữ cảnh học tập vào Agent Memory (/memory/append -> Supabase)
     AgentMemoryService.recordLearningProgress({
       feature: 'ai-writing',
       score: data.score || 80,
@@ -396,11 +424,11 @@ function renderEvaluationResult(data) {
   if (scoreBadge) {
     scoreBadge.textContent = data.ratingBadge || 'Tự nhiên xuất sắc';
     if ((data.score || 0) >= 85) {
-      scoreBadge.className = 'inline-block text-xs font-bold px-2 py-0.5 rounded-[4px] bg-[#E8F5E9] text-[#2E7D32] border border-[#2E7D32]';
+      scoreBadge.className = 'inline-block text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
     } else if ((data.score || 0) >= 70) {
-      scoreBadge.className = 'inline-block text-xs font-bold px-2 py-0.5 rounded-[4px] bg-[#FEF3C7] text-[#D97706] border border-[#D97706]';
+      scoreBadge.className = 'inline-block text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200';
     } else {
-      scoreBadge.className = 'inline-block text-xs font-bold px-2 py-0.5 rounded-[4px] bg-[#FFE4E6] text-[#E11D48] border border-[#E11D48]';
+      scoreBadge.className = 'inline-block text-xs font-bold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200';
     }
   }
   if (overallComment) {
@@ -444,23 +472,23 @@ function renderEvaluationResult(data) {
           ? `${errors.length} điểm cần lưu ý`
           : 'Hoàn hảo - Không có lỗi';
         errorCountBadge.className = errors.length > 0
-          ? 'text-[11px] font-bold px-2 py-0.5 rounded-[4px] bg-[#FFE4E6] text-[#E11D48] border border-[#FDA4AF]'
-          : 'text-[11px] font-bold px-2 py-0.5 rounded-[4px] bg-[#E8F5E9] text-[#2E7D32] border border-[#86EFAC]';
+          ? 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200'
+          : 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
       }
 
       if (errorContainer) {
         if (errors.length === 0) {
           errorContainer.innerHTML = `
-            <div class="p-3 bg-[#F0FDF4] border border-[#BBF7D0] rounded-[4px] text-xs text-[#166534] flex items-center gap-2 font-medium">
+            <div class="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center gap-2 font-medium">
               <span class="material-symbols-outlined text-[18px]">verified</span>
               <span>Tuyệt vời! Không phát hiện lỗi sai ngữ pháp nào. Diễn đạt của bạn rất tự nhiên và chính xác.</span>
             </div>
           `;
         } else {
           errorContainer.innerHTML = errors.map(err => `
-            <div class="p-3 bg-[#FFF5F5] border border-[#FBCFE8] rounded-[4px] space-y-1.5">
+            <div class="p-3 bg-rose-50/50 border border-rose-200 rounded-xl space-y-1.5">
               <div class="flex items-center justify-between">
-                <span class="text-xs font-bold text-[#E11D48] uppercase tracking-wider flex items-center gap-1">
+                <span class="text-xs font-bold text-rose-700 uppercase tracking-wider flex items-center gap-1">
                   <span class="material-symbols-outlined text-[14px]">warning</span>
                   ${escapeHtml(err.errorType || 'Lỗi ngữ pháp')}
                 </span>
@@ -583,11 +611,11 @@ function updateHistoryFilterButtons() {
   const btnCurrent = document.getElementById('btnFilterHistoryCurrent');
 
   if (historyFilter === 'all') {
-    btnAll.className = 'px-3 py-1 rounded-[4px] bg-[#006194] text-white transition';
-    btnCurrent.className = 'px-3 py-1 rounded-[4px] text-[#334155] hover:text-[#0F172A] transition';
+    btnAll.className = 'px-2.5 py-1 rounded-md bg-[#FFE5EC] text-[#831843] border border-[#FBCFE8] font-semibold transition';
+    btnCurrent.className = 'px-2.5 py-1 rounded-md text-slate-500 hover:text-[#0F172A] font-semibold transition';
   } else {
-    btnCurrent.className = 'px-3 py-1 rounded-[4px] bg-[#006194] text-white transition';
-    btnAll.className = 'px-3 py-1 rounded-[4px] text-[#334155] hover:text-[#0F172A] transition';
+    btnCurrent.className = 'px-2.5 py-1 rounded-md bg-[#FFE5EC] text-[#831843] border border-[#FBCFE8] font-semibold transition';
+    btnAll.className = 'px-2.5 py-1 rounded-md text-slate-500 hover:text-[#0F172A] font-semibold transition';
   }
 }
 
@@ -628,20 +656,20 @@ function renderHistory() {
   }
 
   container.innerHTML = displayList.map(item => `
-    <div class="p-3.5 bg-[#FAF8F2] border border-black rounded-[5px] flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-[2px_2px_0px_0px_#000000]">
+    <div class="p-3.5 bg-[#FAF8F2]/70 border border-[#E2E8F0] rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-3">
       <div class="space-y-1.5 min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FFE5EC] text-[#831843] border border-[#FBCFE8]">${item.jlptLevel || 'N5'}</span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFE5EC] text-[#831843] border border-[#FBCFE8]">${item.jlptLevel || 'N5'}</span>
           ${item.grammarPattern && item.grammarPattern !== 'Tự do' ? `
-            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]">
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]">
               Mẫu: ${escapeHtml(item.grammarPattern)}
             </span>
           ` : ''}
-          <span class="text-[11px] font-bold text-[#2E7D32]">${item.score}/100 điểm • ${escapeHtml(item.ratingBadge || '')}</span>
-          <span class="text-[11px] text-[#64748B]">• ${item.timestamp}</span>
+          <span class="text-[11px] font-bold text-emerald-700">${item.score}/100 điểm • ${escapeHtml(item.ratingBadge || '')}</span>
+          <span class="text-[11px] text-slate-500">• ${item.timestamp}</span>
         </div>
 
-        <div class="text-xs text-[#64748B] line-through font-japanese">
+        <div class="text-xs text-slate-500 line-through font-japanese">
           ${escapeHtml(item.originalText)}
         </div>
         <div class="text-xs font-bold text-[#0F172A] font-japanese">
@@ -650,12 +678,12 @@ function renderHistory() {
       </div>
 
       <div class="flex items-center gap-2 shrink-0 self-end md:self-auto">
-        <button type="button" class="btn-reuse-history px-2.5 py-1 bg-white hover:bg-[#F1F5F9] border border-black rounded-[4px] text-[11px] font-bold shadow-[1px_1px_0px_0px_#000000] flex items-center gap-1 cursor-pointer"
+        <button type="button" class="btn-reuse-history px-3 py-1.5 bg-white hover:bg-slate-50 border border-[#CBD5E1] rounded-lg text-[11px] font-semibold text-[#1E293B] flex items-center gap-1 cursor-pointer transition"
                 data-text="${escapeHtml(item.originalText)}">
           <span class="material-symbols-outlined text-[13px]">replay</span>
           <span>Viết lại câu này</span>
         </button>
-        <button type="button" class="btn-copy-history px-2.5 py-1 bg-white hover:bg-[#F1F5F9] border border-black rounded-[4px] text-[11px] font-bold shadow-[1px_1px_0px_0px_#000000] flex items-center gap-1 cursor-pointer"
+        <button type="button" class="btn-copy-history px-3 py-1.5 bg-white hover:bg-slate-50 border border-[#CBD5E1] rounded-lg text-[11px] font-semibold text-[#1E293B] flex items-center gap-1 cursor-pointer transition"
                 data-text="${escapeHtml(item.correctedText)}">
           <span class="material-symbols-outlined text-[13px]">content_copy</span>
           <span>Sao chép</span>

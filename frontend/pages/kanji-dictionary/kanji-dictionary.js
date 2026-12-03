@@ -292,7 +292,7 @@ async function loadLearnerDictionary(page = 0) {
   currentLearnerPage = page;
   const inputEl = document.getElementById('learnerSearchInput') || document.getElementById('kanjiSearchInput');
   const inputVal = inputEl ? inputEl.value.trim() : '';
-  const kw = currentDictRadical ? (inputVal ? `${inputVal} ${currentDictRadical}` : currentDictRadical) : inputVal;
+  const kw = inputVal;
   const jlptSelect = document.getElementById('learnerJlptSelect');
   const jlpt = jlptSelect ? jlptSelect.value : 'ALL';
   const hasStroke = currentDictStroke !== null;
@@ -339,10 +339,13 @@ async function loadLearnerDictionary(page = 0) {
   isSearching = true;
 
   try {
-    let url = `/api/learner/kanji/search?page=${page}&size=18`;
-    if (kw) url += `&keyword=${encodeURIComponent(kw)}`;
-    if (jlpt && jlpt !== 'ALL') url += `&jlpt=${encodeURIComponent(jlpt)}`;
-    if (currentDictStroke !== null) url += `&strokeCount=${encodeURIComponent(currentDictStroke)}`;
+    const apiQuery = new URLSearchParams({ page, size: 18 });
+    if (kw) apiQuery.set('keyword', kw);
+    if (currentDictRadical) apiQuery.set('radical', currentDictRadical);
+    if (jlpt && jlpt !== 'ALL') apiQuery.set('jlpt', jlpt);
+    if (currentDictStroke !== null) apiQuery.set('strokeCount', currentDictStroke);
+    const apiQueryString = apiQuery.toString();
+    const url = `/api/learner/kanji/search?${apiQueryString}`;
 
     const fetchHeaders = {
       'Accept': 'application/json',
@@ -401,10 +404,7 @@ async function loadLearnerDictionary(page = 0) {
 
     if (!res || !res.ok) {
       // Fallback endpoint công khai
-      let fallbackUrl = `/api/kanji/search?page=${page}&size=18`;
-      if (kw) fallbackUrl += `&keyword=${encodeURIComponent(kw)}`;
-      if (jlpt && jlpt !== 'ALL') fallbackUrl += `&jlpt=${encodeURIComponent(jlpt)}`;
-      if (currentDictStroke !== null) fallbackUrl += `&strokeCount=${encodeURIComponent(currentDictStroke)}`;
+      const fallbackUrl = `/api/kanji/search?${apiQueryString}`;
       res = await fetch(fallbackUrl, {
         method: 'GET',
         headers: fetchHeaders,

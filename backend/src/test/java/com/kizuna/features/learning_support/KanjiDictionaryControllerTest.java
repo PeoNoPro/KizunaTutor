@@ -45,15 +45,39 @@ class KanjiDictionaryControllerTest {
                 .build();
         Page<KanjiCardDto> mockPage = new PageImpl<>(List.of(dto), PageRequest.of(0, 20), 1);
 
-        when(kanjiService.searchKanji(eq("日"), eq("N5"), isNull(), isNull(), isNull(), any()))
+        when(kanjiService.searchKanji(eq("日"), isNull(), eq("N5"), isNull(), isNull(), isNull(), any()))
                 .thenReturn(mockPage);
 
-        ResponseEntity<Map<String, Object>> resp = controller.searchDictionary("日", "N5", null, null, null, 0, 20);
+        ResponseEntity<Map<String, Object>> resp = controller.searchDictionary("日", null, "N5", null, null, null, 0, 20);
 
         assertNotNull(resp);
         assertEquals(HttpStatus.OK, resp.getStatusCode());
         assertNotNull(resp.getBody());
         assertEquals(1L, resp.getBody().get("totalElements"));
+    }
+
+    @Test
+    @DisplayName("UTCID08 (Normal): Lọc từ điển theo bộ thủ radical -> Chuyển tiếp tham số radical xuống service")
+    void searchDictionary_withRadical_shouldForwardRadicalParam() {
+        KanjiCardDto dto = KanjiCardDto.builder()
+                .kanjiChar("海")
+                .radical("氵")
+                .hanViet("HẢI")
+                .strokeCount((short) 9)
+                .jlpt("N5")
+                .build();
+        Page<KanjiCardDto> mockPage = new PageImpl<>(List.of(dto), PageRequest.of(0, 18), 1);
+
+        when(kanjiService.searchKanji(isNull(), eq("氵"), eq("N4"), isNull(), isNull(), isNull(), eq(PageRequest.of(0, 18))))
+                .thenReturn(mockPage);
+
+        ResponseEntity<Map<String, Object>> resp = controller.searchDictionary(null, "氵", "N4", null, null, null, 0, 18);
+
+        assertNotNull(resp);
+        assertEquals(HttpStatus.OK, resp.getStatusCode());
+        assertNotNull(resp.getBody());
+        assertEquals(1L, resp.getBody().get("totalElements"));
+        verify(kanjiService).searchKanji(isNull(), eq("氵"), eq("N4"), isNull(), isNull(), isNull(), eq(PageRequest.of(0, 18)));
     }
 
     @Test

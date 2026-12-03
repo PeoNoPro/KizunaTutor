@@ -29,6 +29,7 @@ public class KanjiDictionaryController {
     @GetMapping("/search")
     public ResponseEntity<Map<String, Object>> searchDictionary(
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String radical,
             @RequestParam(required = false) String jlpt,
             @RequestParam(required = false) Short strokeCount,
             @RequestParam(required = false) Short minStroke,
@@ -37,7 +38,7 @@ public class KanjiDictionaryController {
             @RequestParam(defaultValue = "20") int size) {
 
         Page<KanjiCardDto> pagedResult = kanjiService.searchKanji(
-                keyword, jlpt, strokeCount, minStroke, maxStroke, PageRequest.of(page, size)
+                keyword, radical, jlpt, strokeCount, minStroke, maxStroke, PageRequest.of(page, size)
         );
 
         Map<String, Object> res = new HashMap<>();

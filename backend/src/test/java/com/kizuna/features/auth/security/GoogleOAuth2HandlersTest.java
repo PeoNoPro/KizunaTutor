@@ -74,6 +74,44 @@ class GoogleOAuth2HandlersTest {
     }
 
     @Test
+    @DisplayName("Client ID rỗng từ DB/env -> Repository không ném IllegalArgumentException và Resolver trả về null")
+    void databaseRepo_whenClientIdBlank_fallsBackToPlaceholderAndResolverReturnsNull() {
+        GoogleOAuthConfigService configService = mock(GoogleOAuthConfigService.class);
+        when(configService.currentConfig()).thenReturn(
+                new GoogleOAuthConfigService.GoogleOAuthConfig("", "", "http://localhost:3000/login/oauth2/code/google"));
+        DatabaseGoogleClientRegistrationRepository repo = new DatabaseGoogleClientRegistrationRepository(configService);
+        GoogleOAuth2AuthorizationRequestResolver resolver = new GoogleOAuth2AuthorizationRequestResolver(repo);
+
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/oauth2/authorization/google");
+        request.setServletPath("/oauth2/authorization/google");
+
+        OAuth2AuthorizationRequest authReq = resolver.resolve(request);
+
+        assertThat(authReq).isNull();
+    }
+
+    @Test
+    @DisplayName("Client ID thật nhưng Client Secret rỗng -> Resolver trả về null để chuyển về /login?error=oauth2_not_configured")
+    void databaseRepo_whenClientSecretBlank_resolverReturnsNull() {
+        GoogleOAuthConfigService configService = mock(GoogleOAuthConfigService.class);
+        when(configService.currentConfig()).thenReturn(
+                new GoogleOAuthConfigService.GoogleOAuthConfig(
+                        "123456789-real.apps.googleusercontent.com",
+                        "",
+                        "http://localhost:3000/login/oauth2/code/google"
+                ));
+        DatabaseGoogleClientRegistrationRepository repo = new DatabaseGoogleClientRegistrationRepository(configService);
+        GoogleOAuth2AuthorizationRequestResolver resolver = new GoogleOAuth2AuthorizationRequestResolver(repo);
+
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/oauth2/authorization/google");
+        request.setServletPath("/oauth2/authorization/google");
+
+        OAuth2AuthorizationRequest authReq = resolver.resolve(request);
+
+        assertThat(authReq).isNull();
+    }
+
+    @Test
     @DisplayName("Client ID thật + ?role=ROLE_TUTOR -> Lưu ROLE_TUTOR vào session và tạo OAuth2AuthorizationRequest")
     void resolver_whenValidClientIdAndTutorRole_storesTutorRoleInSession() {
         GoogleOAuth2AuthorizationRequestResolver resolver = new GoogleOAuth2AuthorizationRequestResolver(
@@ -170,6 +208,8 @@ class GoogleOAuth2HandlersTest {
         String location = response.getHeader("Location");
         assertThat(location).startsWith("/login?token=jwt-123");
         assertThat(location).contains("role=ROLE_TUTOR");
+        assertThat(location).contains("name=H%E1%BB%8Dc%20Vi%C3%AAn");
+        assertThat(location).doesNotContain("+");
         assertThat(location).doesNotContain("127.0.0.1:8085");
 
         Cookie cookie = response.getCookie("access_token");

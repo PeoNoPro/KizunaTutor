@@ -21,8 +21,8 @@
   <link rel="stylesheet" href="/styles/components.css">
   <link rel="stylesheet" href="/styles/utilities.css">
 </head>
-<body class="bg-[#F8FAFC] text-[#334155] font-body antialiased selection:bg-[#E0399A] selection:text-white">
-  <div class="flex h-screen overflow-hidden bg-[#F8FAFC]">
+<body class="bg-[#FAF8F2] text-[#334155] font-body antialiased selection:bg-[#E0399A] selection:text-white">
+  <div class="flex h-screen overflow-hidden bg-[#FAF8F2]">
 
     <!-- 1. SIDEBAR DÙNG CHUNG CHO HỌC VIÊN -->
     <div id="learnerSidebarContainer"></div>
@@ -72,9 +72,9 @@
                   </button>
                   <button type="button" id="btnPageHwClear" 
                           class="w-full h-[32px] !p-0 flex items-center justify-center gap-1 text-[11px] font-bold border border-[#CBD5E1] rounded-md bg-white text-rose-700 hover:bg-rose-50 transition shadow-xs cursor-pointer" 
-                          title="Xóa toàn bộ nét">
-                    <span class="material-symbols-outlined text-[14px]">delete</span>
-                    <span class="whitespace-nowrap">Xóa hết</span>
+                          title="Làm sạch khung vẽ">
+                    <span class="material-symbols-outlined text-[14px]" aria-hidden="true">delete</span>
+                    <span class="whitespace-nowrap">Làm sạch</span>
                   </button>
                   <button type="button" id="btnPageHwRecognize" 
                           class="w-full h-[32px] !p-0 flex items-center justify-center gap-1 text-[11px] font-bold border border-transparent rounded-md bg-[#006194] text-white hover:bg-[#007bb9] transition shadow-xs cursor-pointer" 
@@ -84,8 +84,9 @@
                   </button>
                 </div>
 
-                <div class="w-[300px] mt-3 p-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-xs text-slate-500 leading-relaxed">
-                  💡 <strong>Mẹo viết chữ:</strong> Kéo vẽ từng nét chuột theo thứ tự nét chuẩn. Hệ thống tự động nhận diện chữ Hán tương ứng ngay tức thì!
+                <div class="w-[300px] mt-3 p-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-xs text-[#526071] leading-relaxed flex items-start gap-2">
+                  <span class="material-symbols-outlined text-[16px] text-amber-600 shrink-0 mt-0.5" aria-hidden="true">lightbulb</span>
+                  <span><strong>Mẹo viết chữ:</strong> Kéo vẽ từng nét chuột theo thứ tự nét chuẩn. Hệ thống tự động nhận diện chữ Hán tương ứng ngay tức thì!</span>
                 </div>
               </div>
 
@@ -101,9 +102,9 @@
 
                 <div id="pageHwCandidateList" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 max-h-[460px] overflow-y-auto pr-1">
                   <div class="col-span-full text-center py-16 px-4 bg-[#F8FAFC] border border-dashed border-[#CBD5E1] rounded-xl">
-                    <div class="text-3xl mb-2 text-slate-400">✍️</div>
+                    <span class="material-symbols-outlined text-[36px] text-[#006194] mb-2" aria-hidden="true">draw</span>
                     <h5 class="text-sm font-bold text-[#0F172A] mb-1">Bảng Nhận Diện Sẵn Sàng</h5>
-                    <p class="text-xs text-slate-500 max-w-sm mx-auto">
+                    <p class="text-xs text-[#526071] max-w-sm mx-auto">
                       Hãy dùng chuột vẽ từng nét chữ Hán vào khung bên trái. Kết quả nhận diện sẽ xuất hiện tức thì theo thời gian thực!
                     </p>
                   </div>

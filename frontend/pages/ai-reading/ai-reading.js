@@ -194,11 +194,17 @@ function setupEventListeners() {
       }
     });
   }
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && readingGuideModalEl && !readingGuideModalEl.classList.contains('hidden')) {
-      readingGuideModalEl.classList.add('hidden');
-    }
-  });
+  if (!window.__readingGuideEscBound) {
+    window.__readingGuideEscBound = true;
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const modal = document.getElementById('readingGuideModal');
+        if (modal && !modal.classList.contains('hidden')) {
+          modal.classList.add('hidden');
+        }
+      }
+    });
+  }
 
   // Nút quay lại màn hình nhập liệu
   if (btnBackToInputEl) {
@@ -547,7 +553,7 @@ function renderDokkaiChallenge(data) {
 
   if (questions.length === 0) {
     dokkaiQuestionsContainerEl.innerHTML = `
-      <div class="ls-card p-6 text-center space-y-3 bg-amber-50/60 border border-amber-200">
+      <div class="rounded-xl p-6 text-center space-y-3 bg-amber-50/60 border border-amber-200 shadow-sm">
         <span class="material-symbols-outlined text-amber-600 text-[36px]">psychology_alt</span>
         <div class="space-y-1">
           <h4 class="text-sm font-bold text-slate-800">Chưa có câu hỏi đọc hiểu cho bài này</h4>
@@ -567,7 +573,7 @@ function renderDokkaiChallenge(data) {
 
   questions.forEach((q, qIndex) => {
     const card = document.createElement('div');
-    card.className = 'ls-card p-4 space-y-3 border border-slate-200 dokkai-question-card';
+    card.className = 'bg-white rounded-xl p-4 sm:p-5 space-y-3 border border-[#E2E8F0] shadow-sm dokkai-question-card';
     card.dataset.questionId = q.id;
 
     let optionsHtml = '';
@@ -620,8 +626,9 @@ function renderDokkaiChallenge(data) {
           ${escapeHtml(q.question || '')}
         </div>
         ${viQuestion ? `
-          <div class="dokkai-translation-text text-xs text-indigo-700/80 font-sans font-medium italic hidden">
-            💡 ${escapeHtml(viQuestion)}
+          <div class="dokkai-translation-text text-xs text-indigo-700/80 font-sans font-medium italic hidden flex items-start gap-1">
+            <span class="material-symbols-outlined text-[14px] shrink-0 mt-0.5" aria-hidden="true">translate</span>
+            <span>${escapeHtml(viQuestion)}</span>
           </div>
         ` : ''}
       </div>
@@ -730,8 +737,8 @@ function handleDokkaiSubmit() {
           </span>
           ${q.evidenceQuote ? `
             <button type="button" class="btn-show-evidence px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:text-[#9F1239] hover:border-[#9F1239] text-[11px] font-bold flex items-center gap-1 cursor-pointer transition shadow-2xs" data-evidence="${escapeHtml(q.evidenceQuote)}">
-              <span class="material-symbols-outlined text-[14px] text-amber-500">search_check</span>
-              <span>🔍 Xem dẫn chứng trong bài</span>
+              <span class="material-symbols-outlined text-[14px] text-amber-600" aria-hidden="true">search_check</span>
+              <span>Xem dẫn chứng trong bài</span>
             </button>
           ` : ''}
         </div>
@@ -754,7 +761,7 @@ function handleDokkaiSubmit() {
     const percent = Math.round((correctCount / total) * 100);
     const isPassed = percent >= 60;
 
-    dokkaiScoreSummaryEl.className = `ls-card p-4 space-y-2 border-2 ${
+    dokkaiScoreSummaryEl.className = `bg-white rounded-xl p-4 space-y-2 border shadow-sm ${
       isPassed ? 'border-emerald-300 bg-emerald-50/50' : 'border-amber-300 bg-amber-50/50'
     }`;
 

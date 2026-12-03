@@ -461,47 +461,6 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    @Transactional
-    public LoginResponse register(RegisterRequest request, HttpServletResponse response) {
-        String email = request.getEmail().trim().toLowerCase();
-
-        if (userRepository.findByEmail(email).isPresent()) {
-            throw new BadRequestException("Địa chỉ email này đã được sử dụng. Vui lòng đăng nhập.");
-        }
-
-        User user = createUserWithProfile(
-                email,
-                request.getFullName(),
-                passwordEncoder.encode(request.getPassword()),
-                null,
-                request.getRole(),
-                request.getTargetJlpt() != null ? request.getTargetJlpt() : "N3"
-        );
-
-        recordLogin(user);
-        String token = tokenProvider.generateToken(user);
-        RoleEnum roleEnum = RoleEnum.fromString(user.getRole().getRoleName());
-        String redirectUrl = roleEnum.getDashboardRoute();
-
-        if (response != null) {
-            Cookie jwtCookie = new Cookie("access_token", token);
-            jwtCookie.setHttpOnly(true);
-            jwtCookie.setPath("/");
-            jwtCookie.setMaxAge(24 * 60 * 60);
-            response.addCookie(jwtCookie);
-        }
-
-        UserSummaryDto userSummary = buildUserSummaryDto(user, roleEnum, false);
-
-        return LoginResponse.builder()
-                .token(token)
-                .user(userSummary)
-                .redirectUrl(redirectUrl)
-                .message("Đăng ký tài khoản thành công")
-                .build();
-    }
-
-    @Override
     @Transactional(readOnly = true)
     public UserSummaryDto getCurrentUser(String email) {
         User user = userRepository.findByEmail(email)

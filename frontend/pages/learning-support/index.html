@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tra Cứu Từ Vựng 🔤 - KizunaTutor</title>
+  <title>Tra Cứu Từ Vựng - KizunaTutor</title>
   <link rel="icon" type="image/png" href="/assets/logos/kizuna-logo.png">
 
   <!-- Fonts & Icons -->
@@ -21,8 +21,8 @@
   <link rel="stylesheet" href="/styles/components.css">
   <link rel="stylesheet" href="/styles/utilities.css">
 </head>
-<body class="bg-[#F8FAFC] text-[#334155] font-body antialiased selection:bg-[#E0399A] selection:text-white">
-  <div class="flex h-screen overflow-hidden bg-[#F8FAFC]">
+<body class="bg-[#FAF8F2] text-[#334155] font-body antialiased selection:bg-[#E0399A] selection:text-white">
+  <div class="flex h-screen overflow-hidden bg-[#FAF8F2]">
 
     <!-- 1. SIDEBAR DÙNG CHUNG CHO HỌC VIÊN -->
     <div id="learnerSidebarContainer"></div>
@@ -59,8 +59,11 @@
                          placeholder="Tìm từ vựng, Hiragana, Hán Việt, nghĩa..."
                          class="w-full pl-9 pr-8 py-2 text-xs rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] focus:outline-none focus:border-[#006194] focus:ring-1 focus:ring-[#006194] transition">
                   <button type="button" id="btnClearVocabSearch"
-                          class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 text-[11px] font-bold flex items-center justify-center transition cursor-pointer"
-                          title="Xóa từ khóa tìm kiếm">✕</button>
+                          class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer"
+                          title="Xóa từ khóa tìm kiếm"
+                          aria-label="Xóa từ khóa tìm kiếm">
+                    <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -68,21 +71,24 @@
             <div class="flex items-center justify-end flex-wrap gap-2 text-xs text-slate-500 pt-0.5">
               <!-- Cụm chuyển đổi chế độ hiển thị từ vựng JLPT -->
               <div class="flex items-center gap-2 flex-wrap shrink-0">
-                <div class="inline-flex items-center p-0.5 bg-[#F1F5F9] rounded-lg border border-[#E2E8F0]">
+                <div class="inline-flex flex-wrap items-center gap-1 p-0.5 bg-[#F1F5F9] rounded-lg border border-[#E2E8F0]">
                   <button type="button" id="btnModeJlpt" data-view-mode="jlpt"
-                          class="px-2.5 py-1 text-xs font-bold rounded-md transition cursor-pointer bg-white text-[#006194] shadow-xs"
+                          class="px-2.5 py-1.5 text-xs font-bold rounded-md transition cursor-pointer bg-white text-[#006194] shadow-xs inline-flex items-center gap-1.5"
                           title="Tự động hiển thị Kana đối với từ vựng không yêu cầu chữ Hán ở cấp độ này">
-                    <span>🎯 Chuẩn JLPT</span>
+                    <span class="material-symbols-outlined text-[15px]" aria-hidden="true">track_changes</span>
+                    <span>Chuẩn JLPT</span>
                   </button>
                   <button type="button" id="btnModeKanji" data-view-mode="kanji"
-                          class="px-2.5 py-1 text-xs font-medium rounded-md transition cursor-pointer text-[#64748B] hover:text-[#0F172A]"
+                          class="px-2.5 py-1.5 text-xs font-medium rounded-md transition cursor-pointer text-[#526071] hover:text-[#0F172A] inline-flex items-center gap-1.5"
                           title="Luôn hiển thị chữ Hán to nhất để học âm Hán Việt">
-                    <span>🈸 Chữ Hán</span>
+                    <span class="material-symbols-outlined text-[15px]" aria-hidden="true">translate</span>
+                    <span>Chữ Hán</span>
                   </button>
                   <button type="button" id="btnModeKana" data-view-mode="kana"
-                          class="px-2.5 py-1 text-xs font-medium rounded-md transition cursor-pointer text-[#64748B] hover:text-[#0F172A]"
+                          class="px-2.5 py-1.5 text-xs font-medium rounded-md transition cursor-pointer text-[#526071] hover:text-[#0F172A] inline-flex items-center gap-1.5"
                           title="Luôn hiển thị Hiragana / Katakana to nhất để luyện phát âm">
-                    <span>🔤 Chữ Kana</span>
+                    <span class="material-symbols-outlined text-[15px]" aria-hidden="true">spellcheck</span>
+                    <span>Chữ Kana</span>
                   </button>
                 </div>
               </div>
@@ -95,10 +101,10 @@
                  alt="Capybara Học Từ Vựng" 
                  class="w-16 h-16 mx-auto mb-2 object-contain pointer-events-none select-none" />
             <h3 class="text-lg sm:text-xl font-bold text-[#0F172A]">
-              Sẵn sàng tra cứu Từ vựng JLPT &amp; Chủ đề 🔤
+              Sẵn sàng tra cứu Từ vựng JLPT &amp; Chủ đề
             </h3>
-            <p class="text-xs text-[#64748B] font-sans max-w-lg mx-auto leading-relaxed">
-              Nhập từ vựng tiếng Nhật, Kanji, Romaji hoặc nghĩa tiếng Việt để xem chi tiết cách đọc, âm thanh bản xứ và câu ví dụ thực tế nhé! 🌸
+            <p class="text-xs text-[#526071] font-sans max-w-lg mx-auto leading-relaxed">
+              Nhập từ vựng tiếng Nhật, Kanji, Romaji hoặc nghĩa tiếng Việt để xem chi tiết cách đọc, âm thanh bản xứ và câu ví dụ thực tế.
             </p>
             <div class="pt-2 flex flex-wrap items-center justify-center gap-2 text-xs">
               <span class="font-bold text-[#64748B]">Gợi ý thử nhanh:</span>
@@ -124,17 +130,17 @@
 
           <!-- Empty State -->
           <div id="vocabEmptyState" class="hidden p-8 sm:p-12 text-center rounded-xl border border-dashed border-[#CBD5E1] bg-white space-y-2">
-            <div class="text-3xl">🔍</div>
+            <span class="material-symbols-outlined text-[36px] text-[#526071]" aria-hidden="true">search_off</span>
             <h3 class="text-sm sm:text-base font-bold text-[#0F172A]">Không tìm thấy từ vựng phù hợp</h3>
-            <p class="text-xs text-slate-500">Hãy thử tìm bằng từ khóa khác hoặc chuyển sang cấp độ khác nhé.</p>
+            <p class="text-xs text-[#526071]">Hãy thử tìm bằng từ khóa khác hoặc chuyển sang cấp độ khác nhé.</p>
           </div>
 
           <!-- Thanh Phân Trang Dùng Chung -->
           <div id="vocabPagination" class="pt-6 pb-8"></div>
 
           <!-- FOOTER DÙNG CHUNG -->
-          <footer class="mt-6 pt-3 pb-3 border-t border-[#0F172A]/10 text-center text-xs text-slate-500">
-            KizunaTutor &copy; 2026 &bull; Đồng hành cùng bạn trên từng từ vựng tiếng Nhật 🌸
+          <footer class="mt-6 pt-3 pb-3 border-t border-[#0F172A]/10 text-center text-xs text-[#526071]">
+            KizunaTutor &copy; 2026 &bull; Đồng hành cùng bạn trên từng từ vựng tiếng Nhật
           </footer>
         </div>
       </main>
@@ -152,8 +158,9 @@
           <h3 class="text-sm sm:text-base font-bold text-[#0F172A]">Lưu từ vựng vào bộ thẻ</h3>
         </div>
         <button type="button" id="btnCloseVocabDeckModal"
-                class="w-7 h-7 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-100 flex items-center justify-center font-bold text-slate-600 text-xs transition cursor-pointer">
-          ✕
+                class="ls-touch-target w-8 h-8 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-100 flex items-center justify-center text-slate-600 transition cursor-pointer"
+                aria-label="Đóng hộp thoại lưu từ vựng">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
         </button>
       </div>
 

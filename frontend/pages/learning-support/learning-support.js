@@ -200,9 +200,9 @@ function initViewModeToggles() {
         renderVocabPage();
 
         const modeNames = {
-          jlpt: '🎯 Chuẩn thi JLPT (Tự động thích ứng Kana/Kanji)',
-          kanji: '🈸 Trọng tâm Hán tự (Ưu tiên mặt chữ Hán)',
-          kana: '🔤 Trọng tâm Kana (Ưu tiên Hiragana / Katakana)'
+          jlpt: 'Chuẩn thi JLPT (Tự động thích ứng Kana/Kanji)',
+          kanji: 'Trọng tâm Hán tự (Ưu tiên mặt chữ Hán)',
+          kana: 'Trọng tâm Kana (Ưu tiên Hiragana / Katakana)'
         };
         showToast(`Đã chuyển chế độ: ${modeNames[mode] || mode}`, 'info');
       }
@@ -710,7 +710,7 @@ async function loadVocabDeckOptions() {
   if (!Array.isArray(decks) || decks.length === 0) {
     selectEl.innerHTML = `
       <option value="__DEFAULT_VOCAB__">Từ Vựng Sổ Tay (Tạo mặc định • 0 thẻ)</option>
-      <option value="__NEW__">➕ Tạo bộ thẻ mới...</option>
+      <option value="__NEW__">+ Tạo bộ thẻ mới...</option>
     `;
     return;
   }
@@ -720,7 +720,7 @@ async function loadVocabDeckOptions() {
     return `<option value="${escapeHtml(d.id)}">${escapeHtml(d.title || 'Bộ thẻ')} (${count} thẻ)</option>`;
   }).join('');
 
-  selectEl.innerHTML = optionsHtml + '<option value="__NEW__">➕ Tạo bộ thẻ mới...</option>';
+  selectEl.innerHTML = optionsHtml + '<option value="__NEW__">+ Tạo bộ thẻ mới...</option>';
 
   if (lastSelectedVocabDeckId && decks.some(d => String(d.id) === String(lastSelectedVocabDeckId))) {
     selectEl.value = lastSelectedVocabDeckId;

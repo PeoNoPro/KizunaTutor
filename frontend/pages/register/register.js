@@ -92,8 +92,9 @@ function initRegistrationForm() {
     // Hiển thị trạng thái đang xử lý
     if (submitBtn) {
       submitBtn.disabled = true;
+      submitBtn.setAttribute('aria-busy', 'true');
       submitBtn.innerHTML = `
-        <span class="inline-block animate-spin mr-1">⏳</span>
+        <span class="material-symbols-outlined text-[18px] animate-spin motion-reduce:animate-none" aria-hidden="true">progress_activity</span>
         <span>Đang gửi mã xác thực...</span>
       `;
     }
@@ -133,9 +134,10 @@ function initRegistrationForm() {
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
+        submitBtn.removeAttribute('aria-busy');
         submitBtn.innerHTML = `
           <span>Đăng ký</span>
-          <span class="material-symbols-outlined text-[18px]">send</span>
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
         `;
       }
     }
@@ -150,11 +152,12 @@ function showRegisterAlert(message, type = 'danger') {
 
   if (type === 'success') {
     alertBox.className = 'mb-4 p-3.5 rounded-xl text-xs sm:text-sm font-medium border bg-emerald-50 text-emerald-800 border-emerald-200 flex items-center gap-2';
-    alertBox.innerHTML = `<span>✓</span> <span>${message}</span>`;
+    alertBox.innerHTML = `<span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">check_circle</span><span class="min-w-0"></span>`;
   } else {
     alertBox.className = 'mb-4 p-3.5 rounded-xl text-xs sm:text-sm font-medium border bg-rose-50 text-rose-800 border-rose-200 flex items-center gap-2';
-    alertBox.innerHTML = `<span>⚠️</span> <span>${message}</span>`;
+    alertBox.innerHTML = `<span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">warning</span><span class="min-w-0"></span>`;
   }
+  alertBox.lastElementChild.textContent = message;
 }
 
 function hideRegisterAlert() {
@@ -379,11 +382,12 @@ function showOtpAlert(message, type = 'danger') {
 
   if (type === 'success') {
     alertBox.className = 'mb-4 p-3 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-2';
-    alertBox.innerHTML = `<span>✓</span> <span>${message}</span>`;
+    alertBox.innerHTML = `<span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">check_circle</span><span class="min-w-0"></span>`;
   } else {
     alertBox.className = 'mb-4 p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200 flex items-center gap-2';
-    alertBox.innerHTML = `<span>⚠️</span> <span>${message}</span>`;
+    alertBox.innerHTML = `<span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">warning</span><span class="min-w-0"></span>`;
   }
+  alertBox.lastElementChild.textContent = message;
 }
 
 function hideOtpAlert() {
@@ -411,8 +415,9 @@ async function handleVerifyOtp() {
   otpState.isVerifying = true;
   if (confirmBtn) {
     confirmBtn.disabled = true;
+    confirmBtn.setAttribute('aria-busy', 'true');
     confirmBtn.innerHTML = `
-      <span class="inline-block animate-spin mr-1">⏳</span>
+      <span class="material-symbols-outlined text-[18px] animate-spin motion-reduce:animate-none" aria-hidden="true">progress_activity</span>
       <span>Đang xác thực bảo mật...</span>
     `;
   }
@@ -460,9 +465,10 @@ async function handleVerifyOtp() {
     otpState.isVerifying = false;
     if (confirmBtn) {
       confirmBtn.disabled = false;
+      confirmBtn.removeAttribute('aria-busy');
       confirmBtn.innerHTML = `
         <span>Xác nhận &amp; Đăng nhập</span>
-        <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
       `;
     }
   }

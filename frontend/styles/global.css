@@ -49,11 +49,51 @@ body {
   overflow-x: hidden; /* Ngăn chặn triệt để thanh cuộn ngang ngoài ý muốn */
   min-height: 100vh;
   font-family: var(--font-family-sans);
-  background-color: var(--color-bg-page, #F8FAFC);
+  background-color: var(--color-bg-page, #FAF8F2);
   color: var(--color-text-main, #334155);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Chuẩn Keyboard Focus (UI/UX Pro Max Accessibility) */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--color-primary, #006194);
+  outline-offset: 2px;
+}
+
+button:disabled,
+button[aria-busy="true"] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.font-japanese-sans {
+  font-family: 'Noto Sans JP', var(--font-family-sans);
+}
+
+/* Vùng chạm tối thiểu 44px trên thiết bị di động */
+@media (max-width: 767px) {
+  .ls-touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Tôn trọng tùy chọn giảm chuyển động của hệ điều hành */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 a {

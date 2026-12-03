@@ -276,17 +276,18 @@ function renderButtonStates() {
   const btnDakuten = document.getElementById('btnGroupDakuten');
   const btnCombination = document.getElementById('btnGroupCombination');
 
+  const checkIcon = '<span class="material-symbols-outlined text-[14px]" aria-hidden="true">check</span>';
   if (btnMain) {
     btnMain.className = selectedGroups.has('main') ? activeClass : inactiveClass;
-    btnMain.innerHTML = (selectedGroups.has('main') ? '<span>✓</span>' : '') + '<span>Kana Chính (46 chữ)</span>';
+    btnMain.innerHTML = (selectedGroups.has('main') ? checkIcon : '') + '<span>Kana Chính (46 chữ)</span>';
   }
   if (btnDakuten) {
     btnDakuten.className = selectedGroups.has('dakuten') ? activeClass : inactiveClass;
-    btnDakuten.innerHTML = (selectedGroups.has('dakuten') ? '<span>✓</span>' : '') + '<span>Biến Âm (25 chữ)</span>';
+    btnDakuten.innerHTML = (selectedGroups.has('dakuten') ? checkIcon : '') + '<span>Biến Âm (25 chữ)</span>';
   }
   if (btnCombination) {
     btnCombination.className = selectedGroups.has('combination') ? activeClass : inactiveClass;
-    btnCombination.innerHTML = (selectedGroups.has('combination') ? '<span>✓</span>' : '') + '<span>Âm Ghép (33 chữ)</span>';
+    btnCombination.innerHTML = (selectedGroups.has('combination') ? checkIcon : '') + '<span>Âm Ghép (33 chữ)</span>';
   }
 }
 
@@ -386,7 +387,7 @@ function renderSelectionMatrix() {
         <div class="flex items-center justify-between border-b border-[#F1F5F9] pb-2">
           <div>
             <h3 class="font-bold text-sm sm:text-base text-[#0F172A] flex items-center gap-1.5">
-              <span>🌸</span>
+              <span class="material-symbols-outlined text-[17px] text-[#006194]" aria-hidden="true">grid_view</span>
               <span>${cat.title}</span>
             </h3>
             <p class="text-[11px] text-[#64748B] mt-0.5">${cat.desc}</p>
@@ -758,21 +759,21 @@ function finishQuiz() {
 
   const numAcc = parseFloat(accuracy);
   if (numAcc >= 90) {
-    if (senseiCommentEl) senseiCommentEl.textContent = 'Quá đỉnh! Gõ chuẩn như người bản xứ! Tốc độ ngón tay của bạn làm Sensei hoa cả mắt rồi! ✨';
+    if (senseiCommentEl) senseiCommentEl.textContent = 'Quá đỉnh! Gõ chuẩn như người bản xứ, tốc độ phản xạ của bạn rất ấn tượng!';
     if (scoreBadgeEl) {
-      scoreBadgeEl.textContent = 'Xuất Sắc! 🌟';
+      scoreBadgeEl.textContent = 'Xuất Sắc';
       scoreBadgeEl.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
     }
   } else if (numAcc >= 70) {
-    if (senseiCommentEl) senseiCommentEl.textContent = 'Phong độ rất tốt! Bạn đã nắm chắc hầu hết các âm, chỉ vấp vài chữ biến âm xíu xiu thôi. Ôn lại chút là thành cao thủ ngay! 🎯';
+    if (senseiCommentEl) senseiCommentEl.textContent = 'Phong độ rất tốt! Bạn đã nắm chắc hầu hết các âm, chỉ vấp vài chữ biến âm nhẹ — ôn lại chút là thành thạo ngay.';
     if (scoreBadgeEl) {
-      scoreBadgeEl.textContent = 'Đạt Yêu Cầu 🌸';
+      scoreBadgeEl.textContent = 'Đạt Yêu Cầu';
       scoreBadgeEl.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200';
     }
   } else {
-    if (senseiCommentEl) senseiCommentEl.textContent = 'Đừng nản chí nhé! Bảng chữ cái lúc đầu hơi lú xíu. Bấm nút [Ôn Lại Hàng Này] để Sensei cùng bạn luyện tiếp nghen! 💡';
+    if (senseiCommentEl) senseiCommentEl.textContent = 'Đừng nản chí nhé! Bảng chữ cái lúc đầu dễ nhầm, hãy bấm [Ôn Lại Hàng Này] để tiếp tục luyện tập.';
     if (scoreBadgeEl) {
-      scoreBadgeEl.textContent = 'Cần Cố Gắng ⚡';
+      scoreBadgeEl.textContent = 'Cần Cố Gắng';
       scoreBadgeEl.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200';
     }
   }
@@ -849,7 +850,7 @@ function renderRowBreakdown() {
             ? 'bg-emerald-50 border-emerald-200 text-emerald-700' 
             : 'bg-rose-50 border-rose-200 text-rose-700'
         } text-xs font-semibold">
-          <span>${isPassed ? '◯' : '✕'}</span>
+          <span class="material-symbols-outlined text-[13px]" aria-hidden="true">${isPassed ? 'check_circle' : 'cancel'}</span>
           <span class="font-bold text-xs sm:text-sm">${it.character}</span>
           <span class="font-mono text-[10px] opacity-80">(${it.romaji})</span>
         </div>

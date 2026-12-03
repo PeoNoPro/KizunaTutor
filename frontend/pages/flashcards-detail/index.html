@@ -23,8 +23,8 @@
   <link rel="stylesheet" href="/styles/components.css">
   <link rel="stylesheet" href="/styles/utilities.css">
 </head>
-<body class="bg-[#F8FAFC] text-[#334155] font-body antialiased selection:bg-[#E0399A] selection:text-white">
-  <div class="flex h-screen overflow-hidden bg-[#F8FAFC]">
+<body class="bg-[#FAF8F2] text-[#334155] font-body antialiased selection:bg-[#E0399A] selection:text-white">
+  <div class="flex h-screen overflow-hidden bg-[#FAF8F2]">
 
     <!-- 1. SIDEBAR DÙNG CHUNG CHO HỌC VIÊN -->
     <div id="learnerSidebarContainer"></div>
@@ -44,8 +44,11 @@
             <!-- Cột Trái (Thông tin tổng quan & Metadata - 4 cột) -->
             <div class="lg:col-span-4 space-y-3">
               <div class="p-4 bg-white border border-[#E2E8F0] rounded-xl space-y-3">
-                <h3 class="text-xs font-bold text-[#0F172A] uppercase tracking-wider border-b border-[#E2E8F0] pb-2 flex items-center justify-between">
-                  <span>📋 Thông Tin Tổng Quan</span>
+                <h3 class="text-xs font-bold text-[#0F172A] uppercase tracking-wider border-b border-[#E2E8F0] pb-2 flex items-center justify-between gap-2">
+                  <span class="flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[16px] text-[#006194]" aria-hidden="true">info</span>
+                    <span>Thông Tin Tổng Quan</span>
+                  </span>
                   <span id="badgeCardCount" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#E0F2FE] text-[#006194] border border-[#BAE6FD]">0 thẻ</span>
                 </h3>
 
@@ -65,25 +68,26 @@
 
                 <!-- 3 CHẾ ĐỘ RÈN LUYỆN: LẬT THẺ 3D, GHÉP THẺ MATCH, MƯA CHỮ HÁN -->
                 <div class="pt-2.5 border-t border-[#E2E8F0] space-y-2">
-                  <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    🎯 Chế độ rèn luyện bộ thẻ
+                  <label class="block text-[11px] font-bold text-[#526071] uppercase tracking-wider flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[15px] text-[#006194]" aria-hidden="true">track_changes</span>
+                    <span>Chế độ rèn luyện bộ thẻ</span>
                   </label>
 
                   <button type="button" id="btnStartStudyFromDetail"
-                          class="w-full py-2 px-3 bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#006194] border border-[#BAE6FD] text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 cursor-pointer transition shadow-xs">
-                    <span>🎮</span>
+                          class="ls-touch-target w-full py-2 px-3 bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#006194] border border-[#BAE6FD] text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 cursor-pointer transition shadow-xs">
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">style</span>
                     <span>Lật Thẻ 3D</span>
                   </button>
 
                   <button type="button" id="btnPlayMatchGame"
-                          class="w-full py-2 px-3 bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#006194] border border-[#BAE6FD] text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 cursor-pointer transition shadow-xs">
-                    <span>🧩</span>
+                          class="ls-touch-target w-full py-2 px-3 bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#006194] border border-[#BAE6FD] text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 cursor-pointer transition shadow-xs">
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">extension</span>
                     <span>Trò Chơi Ghép Thẻ (Match)</span>
                   </button>
 
                   <button type="button" id="btnPlayRainGame"
-                          class="w-full py-2 px-3 bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#006194] border border-[#BAE6FD] text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 cursor-pointer transition shadow-xs">
-                    <span>🌧️</span>
+                          class="ls-touch-target w-full py-2 px-3 bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#006194] border border-[#BAE6FD] text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 cursor-pointer transition shadow-xs">
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">sports_esports</span>
                     <span>Game Mưa Chữ Hán (Typing Rain)</span>
                   </button>
                 </div>
@@ -104,9 +108,10 @@
             <div class="lg:col-span-8 space-y-3">
               <div class="p-4 bg-white border border-[#E2E8F0] rounded-xl">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3 border-b border-[#E2E8F0] pb-2.5">
-                  <h3 class="text-xs font-bold text-[#0F172A] uppercase tracking-wider flex items-center gap-2">
-                    <span>📝 Danh Sách Thẻ Học Trong Bộ</span>
-                    <span id="filteredCountBadge" class="text-slate-500 font-normal lowercase">(0 thẻ)</span>
+                  <h3 class="text-xs font-bold text-[#0F172A] uppercase tracking-wider flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[16px] text-[#006194]" aria-hidden="true">list_alt</span>
+                    <span>Danh Sách Thẻ Học Trong Bộ</span>
+                    <span id="filteredCountBadge" class="text-[#526071] font-normal lowercase">(0 thẻ)</span>
                   </h3>
                   <div class="flex items-center gap-2">
                     <!-- Ô tìm kiếm nội bộ -->
@@ -129,13 +134,13 @@
 
                 <!-- Empty State khi không có thẻ -->
                 <div id="emptyCardsState" class="hidden p-8 text-center rounded-xl border border-dashed border-[#CBD5E1] bg-slate-50/50 space-y-2.5">
-                  <div class="text-3xl">📭</div>
+                  <span class="material-symbols-outlined text-[36px] text-[#526071]" aria-hidden="true">inbox</span>
                   <h4 class="font-bold text-sm text-[#0F172A]">Bộ thẻ này hiện chưa có thẻ nào</h4>
                   <p class="text-xs text-[#334155] max-w-sm mx-auto">
                     Hãy bấm nút "Thêm thẻ học mới" để bổ sung các từ vựng khó nhớ vào bộ thẻ nhé!
                   </p>
                   <button type="button" id="btnEmptyAddCard" 
-                          class="py-1.5 px-4 bg-[#006194] hover:bg-[#004f7a] text-white text-xs font-bold border border-transparent shadow-xs rounded-lg cursor-pointer transition">
+                          class="ls-touch-target py-1.5 px-4 bg-[#006194] hover:bg-[#004f7a] text-white text-xs font-bold border border-transparent shadow-xs rounded-lg cursor-pointer transition">
                     + Thêm thẻ đầu tiên
                   </button>
                 </div>
@@ -145,8 +150,8 @@
           </div>
 
           <!-- FOOTER DÙNG CHUNG -->
-          <footer class="mt-6 pt-3 pb-3 border-t border-[#0F172A]/10 text-center text-xs text-slate-500">
-            KizunaTutor &copy; 2026 &bull; Đồng hành cùng bạn trên từng thẻ ghi nhớ 🌸
+          <footer class="mt-6 pt-3 pb-3 border-t border-[#0F172A]/10 text-center text-xs text-[#526071]">
+            KizunaTutor &copy; 2026 &bull; Đồng hành cùng bạn trên từng thẻ ghi nhớ
           </footer>
         </div>
       </main>
@@ -158,31 +163,33 @@
     <div class="bg-white border border-[#E2E8F0] rounded-xl shadow-xl max-w-md w-full p-5 space-y-4">
       <div class="flex items-center justify-between border-b border-[#E2E8F0] pb-2.5">
         <h4 class="font-bold text-sm text-[#0F172A] flex items-center gap-1.5">
-          <span>➕</span>
+          <span class="material-symbols-outlined text-[18px] text-[#006194]" aria-hidden="true">add_card</span>
           <span>Thêm Thẻ Học Mới</span>
         </h4>
-        <button type="button" id="btnCloseAddCardModal" class="text-slate-400 hover:text-slate-700 text-sm font-bold cursor-pointer">✕</button>
+        <button type="button" id="btnCloseAddCardModal" aria-label="Đóng hộp thoại thêm thẻ" class="ls-touch-target w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+        </button>
       </div>
 
       <!-- Khu vực nạp nhanh từ file Excel (2 cột: Mặt trước & Mặt sau) -->
       <div class="p-3 bg-slate-50 border border-dashed border-[#CBD5E1] rounded-lg space-y-2">
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
           <span class="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
-            <span>📊</span>
+            <span class="material-symbols-outlined text-[16px] text-[#006194]" aria-hidden="true">table_view</span>
             <span>Nạp nhanh từ file Excel (2 cột)</span>
           </span>
           <button type="button" id="btnDownloadSample" class="text-[11px] font-semibold text-[#9F1239] hover:underline flex items-center gap-1 cursor-pointer">
-            <span>📥</span>
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">download</span>
             <span>Tải file mẫu Excel</span>
           </button>
         </div>
-        <p class="text-[11px] text-slate-500">
+        <p class="text-[11px] text-[#526071]">
           Cột 1: <strong>Mặt trước</strong> (từ vựng / câu hỏi) • Cột 2: <strong>Mặt sau</strong> (nghĩa / đáp án)
         </p>
         <div class="pt-0.5">
           <input type="file" id="inputModalExcel" accept=".xlsx, .xls" class="hidden">
-          <button type="button" id="btnTriggerModalExcel" class="w-full py-1.5 px-3 text-xs font-semibold rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-slate-100 flex items-center justify-center gap-1.5 cursor-pointer transition">
-            <span>📁</span>
+          <button type="button" id="btnTriggerModalExcel" class="ls-touch-target w-full py-1.5 px-3 text-xs font-semibold rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-slate-100 flex items-center justify-center gap-1.5 cursor-pointer transition">
+            <span class="material-symbols-outlined text-[16px] text-[#006194]" aria-hidden="true">folder_open</span>
             <span>Chọn file Excel để thêm thẻ hàng loạt</span>
           </button>
         </div>
@@ -228,10 +235,12 @@
     <div class="bg-white border border-[#E2E8F0] rounded-xl shadow-xl max-w-md w-full p-5 space-y-4">
       <div class="flex items-center justify-between border-b border-[#E2E8F0] pb-2.5">
         <h4 class="font-bold text-sm text-[#0F172A] flex items-center gap-1.5">
-          <span>✏️</span>
+          <span class="material-symbols-outlined text-[18px] text-[#006194]" aria-hidden="true">edit</span>
           <span>Chỉnh Sửa Thẻ Học</span>
         </h4>
-        <button type="button" id="btnCloseEditCardModal" class="text-slate-400 hover:text-slate-700 text-sm font-bold cursor-pointer">✕</button>
+        <button type="button" id="btnCloseEditCardModal" aria-label="Đóng hộp thoại sửa thẻ" class="ls-touch-target w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+        </button>
       </div>
 
       <div class="space-y-3 pt-1">
@@ -267,10 +276,12 @@
     <div class="bg-white border border-[#E2E8F0] rounded-xl shadow-xl max-w-md w-full p-5 space-y-3">
       <div class="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
         <h4 class="font-bold text-sm text-[#0F172A] flex items-center gap-1.5">
-          <span>✏️</span>
+          <span class="material-symbols-outlined text-[18px] text-[#006194]" aria-hidden="true">edit</span>
           <span>Chỉnh Sửa Bộ Thẻ</span>
         </h4>
-        <button type="button" id="btnCloseEditDeckModal" class="text-slate-400 hover:text-slate-700 text-sm font-bold cursor-pointer">✕</button>
+        <button type="button" id="btnCloseEditDeckModal" aria-label="Đóng hộp thoại chỉnh sửa bộ thẻ" class="ls-touch-target w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+        </button>
       </div>
 
       <div class="space-y-2.5">

@@ -58,8 +58,8 @@
     }
   </style>
 </head>
-<body class="bg-[#F8FAFC] text-[#334155] font-body antialiased min-h-screen selection:bg-[#E0399A] selection:text-white">
-  <div class="flex h-screen overflow-hidden bg-[#F8FAFC]">
+<body class="bg-[#FAF8F2] text-[#334155] font-body antialiased min-h-screen selection:bg-[#E0399A] selection:text-white">
+  <div class="flex h-screen overflow-hidden bg-[#FAF8F2]">
 
     <!-- 1. SIDEBAR DÙNG CHUNG CHO HỌC VIÊN -->
     <div id="learnerSidebarContainer"></div>
@@ -80,14 +80,15 @@
 
           <!-- KHÔNG CÓ THẺ NÀO (EMPTY STATE) -->
           <div id="emptyDeckState" class="hidden flex-1 flex flex-col items-center justify-center p-10 bg-white border border-[#E2E8F0] rounded-xl shadow-sm text-center space-y-3">
-            <span class="text-4xl">📭</span>
+            <span class="material-symbols-outlined text-[40px] text-[#526071]" aria-hidden="true">inbox</span>
             <h3 class="font-bold text-base text-[#0F172A]">Bộ thẻ này chưa có thẻ học nào</h3>
-            <p class="text-xs text-slate-500 max-w-sm">
+            <p class="text-xs text-[#526071] max-w-sm">
               Bạn hãy quay lại trang danh sách bộ thẻ để thêm từ vựng, câu hỏi hoặc nạp dữ liệu từ file Excel nhé.
             </p>
             <button type="button" id="btnEmptyBack"
-                    class="py-2 px-4 bg-[#9F1239] hover:bg-[#BE185D] text-white text-xs font-semibold rounded-lg cursor-pointer transition">
-              ← Quay lại bộ thẻ của tôi
+                    class="ls-touch-target py-2 px-4 bg-[#9F1239] hover:bg-[#BE185D] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">arrow_back</span>
+              <span>Quay lại bộ thẻ của tôi</span>
             </button>
           </div>
 
@@ -125,8 +126,8 @@
                       <span class="text-2xl sm:text-3xl font-bold text-[#0F172A] font-japanese truncate" id="studyCardCharBack">—</span>
                       <span class="text-sm sm:text-base font-bold text-[#831843]" id="studyCardHanViet"></span>
                     </div>
-                    <button type="button" id="btnStudyAudio" class="w-8 h-8 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center text-xs transition cursor-pointer shrink-0" title="Phát âm từ vựng">
-                      🔊
+                    <button type="button" id="btnStudyAudio" aria-label="Phát âm từ vựng" class="ls-touch-target w-8 h-8 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center transition cursor-pointer shrink-0" title="Phát âm từ vựng">
+                      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">volume_up</span>
                     </button>
                   </div>
 
@@ -138,31 +139,32 @@
                   <div class="w-full pt-2 border-t border-[#E2E8F0] flex items-center justify-between">
                     <a id="btnStudyPracticeShodo" href="#" data-spa-link 
                        class="text-xs font-semibold text-[#831843] hover:underline flex items-center gap-1 no-underline">
-                      <span>🖌️</span>
+                      <span class="material-symbols-outlined text-[15px]" aria-hidden="true">brush</span>
                       <span>Luyện viết chữ này</span>
                     </a>
-                    <span class="text-[11px] text-slate-400">Chạm thẻ để lật lại</span>
+                    <span class="text-[11px] text-[#526071]">Chạm thẻ để lật lại</span>
                   </div>
                 </div>
               </div>
             </div>
 
             <!-- THANH ĐIỀU KHIỂN CHUẨN ANKI / QUIZLET (TỐI GIẢN & CHÍNH XÁC) -->
-            <div class="p-3 bg-white border border-[#E2E8F0] rounded-xl flex items-center justify-between gap-3 select-none">
+            <div class="p-3 bg-white border border-[#E2E8F0] rounded-xl flex items-center justify-between flex-wrap gap-2.5 select-none">
               <!-- Bên trái: Xáo trộn ngẫu nhiên -->
               <button type="button" id="btnShuffle" 
-                      class="py-1.5 px-3 bg-white hover:bg-slate-50 text-[#1E293B] text-xs font-semibold border border-[#CBD5E1] rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition active:scale-95 shrink-0"
+                      class="ls-touch-target py-1.5 px-3 bg-white hover:bg-slate-50 text-[#1E293B] text-xs font-semibold border border-[#CBD5E1] rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition active:scale-95 shrink-0"
                       title="Xáo trộn thứ tự các thẻ">
-                <span>🔀</span>
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">shuffle</span>
                 <span>Xáo trộn</span>
               </button>
 
-              <!-- Chính giữa: Bộ điều hướng [ ← Thẻ trước ] [ Thẻ 1 / 2 ] [ Tiếp theo → ] -->
+              <!-- Chính giữa: Bộ điều hướng [ Thẻ trước ] [ Thẻ 1 / 2 ] [ Tiếp theo ] -->
               <div class="flex items-center gap-2">
                 <button type="button" id="btnPrevCard"
-                        class="py-1.5 px-3 bg-white hover:bg-slate-50 text-[#1E293B] text-xs font-semibold border border-[#CBD5E1] rounded-lg inline-flex items-center gap-1 cursor-pointer transition active:scale-95 shrink-0"
+                        aria-label="Thẻ trước"
+                        class="ls-touch-target py-1.5 px-3 bg-white hover:bg-slate-50 text-[#1E293B] text-xs font-semibold border border-[#CBD5E1] rounded-lg inline-flex items-center gap-1 cursor-pointer transition active:scale-95 shrink-0"
                         title="Thẻ trước (Mũi tên trái)">
-                  <span>←</span>
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
                   <span class="hidden sm:inline">Thẻ trước</span>
                 </button>
 
@@ -172,18 +174,19 @@
                 </span>
 
                 <button type="button" id="btnNextCard"
-                        class="py-1.5 px-3 bg-[#9F1239] hover:bg-[#BE185D] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1 cursor-pointer transition active:scale-95 shrink-0"
+                        aria-label="Thẻ tiếp theo"
+                        class="ls-touch-target py-1.5 px-3 bg-[#9F1239] hover:bg-[#BE185D] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1 cursor-pointer transition active:scale-95 shrink-0"
                         title="Thẻ tiếp theo (Mũi tên phải)">
                   <span class="hidden sm:inline">Tiếp theo</span>
-                  <span>→</span>
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
                 </button>
               </div>
 
               <!-- Bên phải: Lật thẻ -->
               <button type="button" id="btnFlipCard"
-                      class="py-1.5 px-3.5 bg-[#FFE5EC] hover:bg-[#FCE7F3] text-[#831843] text-xs font-semibold border border-[#FBCFE8] rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition active:scale-95 shrink-0"
+                      class="ls-touch-target py-1.5 px-3.5 bg-[#FFE5EC] hover:bg-[#FCE7F3] text-[#831843] text-xs font-semibold border border-[#FBCFE8] rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition active:scale-95 shrink-0"
                       title="Lật thẻ (Bấm thẻ hoặc phím Space)">
-                <span>🔄</span>
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">flip</span>
                 <span>Lật thẻ</span>
               </button>
             </div>
@@ -191,8 +194,8 @@
           </div>
 
           <!-- FOOTER -->
-          <footer class="mt-4 pt-3 pb-3 border-t border-[#0F172A]/10 text-center text-xs text-slate-500">
-            KizunaTutor &copy; 2026 &bull; Đồng hành cùng bạn trên từng thẻ ghi nhớ 🌸
+          <footer class="mt-4 pt-3 pb-3 border-t border-[#0F172A]/10 text-center text-xs text-[#526071]">
+            KizunaTutor &copy; 2026 &bull; Đồng hành cùng bạn trên từng thẻ ghi nhớ
           </footer>
         </div>
       </main>

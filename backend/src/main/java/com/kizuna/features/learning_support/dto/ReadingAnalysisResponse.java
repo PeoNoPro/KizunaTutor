@@ -1,5 +1,6 @@
 package com.kizuna.features.learning_support.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.*;
 
 import java.util.ArrayList;
@@ -10,6 +11,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class ReadingAnalysisResponse {
     /** Văn bản gốc người dùng nhập */
     private String originalText;
@@ -32,14 +34,6 @@ public class ReadingAnalysisResponse {
     /** Danh sách câu hỏi Đọc hiểu (Dokkai) trắc nghiệm kiểm tra mức độ thấu hiểu */
     @Builder.Default
     private List<ReadingComprehensionQuestionDto> comprehensionQuestions = new ArrayList<>();
-
-    /** Danh sách các cấu trúc ngữ pháp được bóc tách */
-    @Builder.Default
-    private List<ReadingGrammarItemDto> detectedGrammars = new ArrayList<>();
-
-    /** Danh sách các từ vựng trọng tâm */
-    @Builder.Default
-    private List<ReadingVocabularyItemDto> vocabularies = new ArrayList<>();
 
     /** Bản dịch toàn văn đoạn văn bản bằng tiếng Việt */
     private String fullTranslation;

@@ -802,7 +802,7 @@ async function populatePersonalDecksDropdown() {
     decks.forEach(d => {
       const opt = document.createElement('option');
       opt.value = `deck:${d.id}`;
-      opt.textContent = `🗂️ ${d.title} (${(d.cards || []).length} thẻ)`;
+      opt.textContent = `${d.title} (${(d.cards || []).length} thẻ)`;
       optgroupFlashcardDecks.appendChild(opt);
     });
   } else {
@@ -1183,31 +1183,31 @@ async function endGame(isWon, failedKanji = null) {
   if (isWon) {
     sounds.playVictory();
     if (resultIcon) {
-      resultIcon.textContent = '🏆';
-      resultIcon.className = 'w-16 h-16 rounded-2xl mx-auto flex items-center justify-center text-3xl bg-amber-50 text-amber-600 border border-amber-200 shadow-sm';
+      resultIcon.innerHTML = '<span class="material-symbols-outlined text-[32px]" aria-hidden="true">emoji_events</span>';
+      resultIcon.className = 'w-16 h-16 rounded-2xl mx-auto flex items-center justify-center bg-amber-50 text-amber-600 border border-amber-200 shadow-sm';
     }
     if (resultTitle) resultTitle.textContent = 'Bảo Vệ Thành Công!';
     if (resultSubtitle) resultSubtitle.textContent = 'Bạn đã sống sót qua toàn bộ thời gian thử thách';
   } else {
     sounds.playGameOver();
     if (resultIcon) {
-      resultIcon.textContent = '💥';
-      resultIcon.className = 'w-16 h-16 rounded-2xl mx-auto flex items-center justify-center text-3xl bg-rose-50 text-rose-600 border border-rose-200 shadow-sm';
+      resultIcon.innerHTML = '<span class="material-symbols-outlined text-[32px]" aria-hidden="true">error</span>';
+      resultIcon.className = 'w-16 h-16 rounded-2xl mx-auto flex items-center justify-center bg-rose-50 text-rose-600 border border-rose-200 shadow-sm';
     }
     if (resultTitle) resultTitle.textContent = 'Chữ Đã Chạm Vạch Ranh Giới!';
     if (resultSubtitle) resultSubtitle.textContent = failedKanji ? `Chữ "${failedKanji.character}" (${failedKanji.primaryReading}) đã chạm vạch đỏ!` : 'Chữ Hán đã chạm vào vạch nguy hiểm';
   }
 
   // Danh hiệu đạt được
-  let rank = 'Tân Binh Luyện Chữ 🌱';
+  let rank = 'Tân Binh Luyện Chữ';
   if (!isWon) {
-    rank = 'Chiến Binh Kiên Trì 🛡️';
+    rank = 'Chiến Binh Kiên Trì';
   } else if (wordsTyped >= 45 && accuracy >= 95.0) {
-    rank = 'Bậc Thầy Chữ Hán 👑';
+    rank = 'Bậc Thầy Chữ Hán';
   } else if (wordsTyped >= 30 && accuracy >= 90.0) {
-    rank = 'Cao Thủ Gõ Phím ⚡';
+    rank = 'Cao Thủ Gõ Phím';
   } else if (wordsTyped >= 15 && accuracy >= 80.0) {
-    rank = 'Học Giả Tiến Bộ 📖';
+    rank = 'Học Giả Tiến Bộ';
   }
   if (resultRankTitle) resultRankTitle.textContent = rank;
 
@@ -1247,15 +1247,15 @@ async function endGame(isWon, failedKanji = null) {
               <span class="text-[10px] text-[#64748B] block">${m.meaning ? `Nghĩa: ${m.meaning} • ` : ''}Lỗi: ${m.typed || 'Bỏ lỡ'} (${m.count} lần)</span>
             </div>
           </div>
-          <div class="flex items-center gap-1.5 shrink-0">
+          <div class="flex items-center flex-wrap gap-1.5 shrink-0">
             <a href="/shodo?char=${encodeURIComponent(m.char)}" data-spa-link
-               class="px-2.5 py-1.5 rounded-lg bg-white border border-[#CBD5E1] hover:bg-slate-50 text-[#1E293B] font-semibold text-[11px] no-underline transition shadow-2xs flex items-center gap-1">
-              <span>🖌️</span>
+               class="ls-touch-target px-2.5 py-1.5 rounded-lg bg-white border border-[#CBD5E1] hover:bg-slate-50 text-[#1E293B] font-semibold text-[11px] no-underline transition shadow-2xs flex items-center gap-1">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">brush</span>
               <span>Luyện viết</span>
             </a>
             <a href="/kanji-dictionary?q=${encodeURIComponent(m.char)}" data-spa-link
-               class="px-2.5 py-1.5 rounded-lg bg-white border border-[#CBD5E1] hover:bg-slate-50 text-[#1E293B] font-semibold text-[11px] no-underline transition shadow-2xs flex items-center gap-1">
-              <span>📚</span>
+               class="ls-touch-target px-2.5 py-1.5 rounded-lg bg-white border border-[#CBD5E1] hover:bg-slate-50 text-[#1E293B] font-semibold text-[11px] no-underline transition shadow-2xs flex items-center gap-1">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">menu_book</span>
               <span>Từ điển</span>
             </a>
           </div>

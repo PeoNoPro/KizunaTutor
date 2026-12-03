@@ -16,7 +16,6 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -71,8 +70,9 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
             String redirectUrl = UriComponentsBuilder.fromUriString("/login")
                     .queryParam("token", token)
                     .queryParam("role", role)
-                    .queryParam("email", URLEncoder.encode(resolvedEmail, StandardCharsets.UTF_8))
-                    .queryParam("name", URLEncoder.encode(resolvedName, StandardCharsets.UTF_8))
+                    .queryParam("email", resolvedEmail)
+                    .queryParam("name", resolvedName)
+                    .encode(StandardCharsets.UTF_8)
                     .build().toUriString();
 
             redirectRelative(response, redirectUrl);

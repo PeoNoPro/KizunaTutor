@@ -12,14 +12,13 @@ public final class KanjiReadingNormalizer {
     private static final Pattern REMOVE_PARENS = Pattern.compile("\\([^)]*\\)|（[^）]*）");
     private static final Pattern SPLIT_DELIMITERS = Pattern.compile("[,;、/・\\s]+");
 
-    // Bảng tra cứu chuyển đổi cơ bản giữa Hiragana và Romaji
+    // Bảng tra cứu chuyển đổi cơ bản từ Hiragana sang Romaji
     private static final Map<String, String> HIRAGANA_TO_ROMAJI = new HashMap<>();
-    private static final Map<String, String> ROMAJI_TO_HIRAGANA = new HashMap<>();
 
     static {
         // Nguyên âm & hàng K
         addMapping("あ", "a"); addMapping("い", "i"); addMapping("う", "u"); addMapping("え", "e"); addMapping("お", "o");
-        addMapping("か", "ka"); addMapping("き", "ki"); addMapping("く", "ku"); addMapping("け", "ke"); addMapping("ko", "ko");
+        addMapping("か", "ka"); addMapping("き", "ki"); addMapping("く", "ku"); addMapping("け", "ke"); addMapping("こ", "ko");
         addMapping("が", "ga"); addMapping("ぎ", "gi"); addMapping("ぐ", "gu"); addMapping("げ", "ge"); addMapping("ご", "go");
         // Hàng S, T
         addMapping("さ", "sa"); addMapping("し", "shi"); addMapping("す", "su"); addMapping("せ", "se"); addMapping("そ", "so");
@@ -52,7 +51,6 @@ public final class KanjiReadingNormalizer {
 
     private static void addMapping(String hira, String roma) {
         HIRAGANA_TO_ROMAJI.put(hira, roma);
-        ROMAJI_TO_HIRAGANA.putIfAbsent(roma, hira);
     }
 
     private KanjiReadingNormalizer() {

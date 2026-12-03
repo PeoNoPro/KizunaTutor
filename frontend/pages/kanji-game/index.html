@@ -55,8 +55,8 @@
     }
   </style>
 </head>
-<body class="bg-[#F8FAFC] text-[#334155] font-body antialiased select-none selection:bg-[#E0399A] selection:text-white">
-  <div class="flex h-screen overflow-hidden bg-[#F8FAFC]">
+<body class="bg-[#FAF8F2] text-[#334155] font-body antialiased select-none selection:bg-[#E0399A] selection:text-white">
+  <div class="flex h-screen overflow-hidden bg-[#FAF8F2]">
 
     <!-- 1. SIDEBAR DÙNG CHUNG CHO HỌC VIÊN -->
     <div id="learnerSidebarContainer"></div>
@@ -92,11 +92,11 @@
                   <div id="sourceSelectionWrapper" class="space-y-2">
                     <!-- Badge thông báo nếu đang chọn từ Bộ Thẻ Cá Nhân -->
                     <div id="deckInfoBanner" class="hidden p-2 rounded-lg bg-[#E0F2FE] border border-[#BAE6FD] flex items-center justify-between gap-2">
-                      <div class="flex items-center gap-2">
-                        <span class="text-base">🗂️</span>
-                        <div>
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span class="material-symbols-outlined text-[20px] text-[#006194] shrink-0" aria-hidden="true">folder_special</span>
+                        <div class="min-w-0">
                           <span class="text-[10px] font-bold text-[#006194] uppercase tracking-wider block">Nguồn chữ Hán đã chọn:</span>
-                          <span id="deckInfoTitle" class="text-xs font-bold text-[#0F172A]">Bộ Thẻ Cá Nhân</span>
+                          <span id="deckInfoTitle" class="text-xs font-bold text-[#0F172A] truncate block">Bộ Thẻ Cá Nhân</span>
                         </div>
                       </div>
                       <span id="deckInfoCount" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-white text-[#006194] border border-[#BAE6FD]">0 thẻ</span>
@@ -283,21 +283,24 @@
                 <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[20px]">keyboard</span>
                 <input type="text" 
                        id="kanjiGameInput" 
-                       placeholder="Nhập cách đọc rồi nhấn [Space] hoặc [Enter] để bắn 🚀" 
+                       placeholder="Nhập cách đọc rồi nhấn [Space] hoặc [Enter] để bắn" 
                        autocomplete="off" 
                        autocorrect="off" 
                        autocapitalize="off" 
                        spellcheck="false"
-                       class="w-full pl-10 pr-20 py-2.5 text-xs sm:text-sm font-semibold border border-[#CBD5E1] focus:border-[#006194] focus:ring-1 focus:ring-[#006194] rounded-lg bg-white text-[#0F172A] focus:outline-none transition">
+                       class="w-full pl-10 pr-24 py-2.5 text-xs sm:text-sm font-semibold border border-[#CBD5E1] focus:border-[#006194] focus:ring-1 focus:ring-[#006194] rounded-lg bg-white text-[#0F172A] focus:outline-none transition">
                 <button type="button" id="btnClearInput" 
                         class="absolute right-2.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold transition flex items-center gap-1 cursor-pointer"
-                        title="Xóa nội dung đang gõ">
-                  <span class="material-symbols-outlined text-[13px]">clear</span>
-                  <span>Xóa</span>
+                        title="Làm sạch nội dung đang gõ">
+                  <span class="material-symbols-outlined text-[13px]" aria-hidden="true">clear</span>
+                  <span>Làm sạch</span>
                 </button>
               </div>
-              <div class="flex items-center justify-between text-[11px] text-slate-500 px-1">
-                <span>💡 Hỗ trợ: <strong>Hiragana</strong> (ひ), <strong>Romaji</strong> (hi, nichi) và <strong>Âm Hán Việt</strong> (nhat).</span>
+              <div class="flex items-center justify-between flex-wrap gap-1.5 text-[11px] text-[#526071] px-1">
+                <span class="inline-flex items-center gap-1">
+                  <span class="material-symbols-outlined text-[14px] text-amber-600 shrink-0" aria-hidden="true">lightbulb</span>
+                  <span>Hỗ trợ: <strong>Hiragana</strong> (ひ), <strong>Romaji</strong> (hi, nichi) và <strong>Âm Hán Việt</strong> (nhat).</span>
+                </span>
                 <span class="font-medium text-[#0F172A]">Tự động so khớp không cần đổi IME</span>
               </div>
             </div>
@@ -314,17 +317,17 @@
               
               <!-- Banner Đầu: Thắng / Thua -->
               <div id="resultBanner" class="text-center space-y-1.5 pt-1">
-                <div id="resultIcon" class="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center text-3xl bg-amber-50 text-amber-600 border border-amber-200 shadow-sm">
-                  🏆
+                <div id="resultIcon" class="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center bg-amber-50 text-amber-600 border border-amber-200 shadow-sm">
+                  <span class="material-symbols-outlined text-[32px]" aria-hidden="true">emoji_events</span>
                 </div>
                 <h2 id="resultTitle" class="text-xl sm:text-2xl font-extrabold text-[#0F172A]">Hoàn Thành Thử Thách!</h2>
-                <p id="resultSubtitle" class="text-xs sm:text-sm text-slate-500">Bạn đã bảo vệ thành công ranh giới an toàn</p>
+                <p id="resultSubtitle" class="text-xs sm:text-sm text-[#526071]">Bạn đã bảo vệ thành công ranh giới an toàn</p>
               </div>
 
               <!-- Thẻ Danh Hiệu Đạt Được -->
               <div class="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-3 text-center space-y-0.5">
-                <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Danh hiệu đạt được:</span>
-                <h3 id="resultRankTitle" class="font-extrabold text-base sm:text-lg text-[#006194]">Bậc Thầy Chữ Hán 👑</h3>
+                <span class="text-[10px] font-bold text-[#526071] uppercase tracking-wider block">Danh hiệu đạt được:</span>
+                <h3 id="resultRankTitle" class="font-extrabold text-base sm:text-lg text-[#006194]">Bậc Thầy Chữ Hán</h3>
               </div>
 
               <!-- Lưới Thống Kê 4 Chỉ Số -->
@@ -386,8 +389,8 @@
   <div id="quitConfirmModal" class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs hidden items-center justify-center p-4">
     <div class="w-full max-w-sm bg-white rounded-2xl border border-[#E2E8F0] shadow-xl p-5 space-y-4">
       <div class="text-center space-y-1">
-        <span class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center text-2xl mx-auto">
-          ⚠️
+        <span class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center mx-auto">
+          <span class="material-symbols-outlined text-[24px]" aria-hidden="true">warning</span>
         </span>
         <h3 class="text-base font-bold text-[#0F172A]">Dừng Trận Đấu Hiện Tại?</h3>
         <p class="text-xs text-slate-500">

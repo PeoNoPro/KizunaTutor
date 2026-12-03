@@ -1,5 +1,6 @@
 package com.kizuna.features.learning_support.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.*;
 
 import java.util.ArrayList;
@@ -10,6 +11,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class AiWritingCheckResponse {
     private String originalText;
     private String correctedText;
@@ -23,10 +25,4 @@ public class AiWritingCheckResponse {
 
     @Builder.Default
     private List<AiWritingErrorItemDto> errors = new ArrayList<>();
-
-    @Builder.Default
-    private List<AiWritingVocabularyDto> suggestedVocabulary = new ArrayList<>();
-
-    @Builder.Default
-    private List<String> nativeAlternatives = new ArrayList<>();
 }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tra Cứu Ngữ Pháp JLPT 📖 - KizunaTutor</title>
+  <title>Tra Cứu Ngữ Pháp JLPT - KizunaTutor</title>
   <link rel="icon" type="image/png" href="/assets/logos/kizuna-logo.png">
 
   <!-- Fonts & Icons -->
@@ -21,8 +21,8 @@
   <link rel="stylesheet" href="/styles/components.css">
   <link rel="stylesheet" href="/styles/utilities.css">
 </head>
-<body class="bg-[#F8FAFC] text-[#334155] font-body antialiased selection:bg-[#E0399A] selection:text-white">
-  <div class="flex h-screen overflow-hidden bg-[#F8FAFC]">
+<body class="bg-[#FAF8F2] text-[#334155] font-body antialiased selection:bg-[#E0399A] selection:text-white">
+  <div class="flex h-screen overflow-hidden bg-[#FAF8F2]">
 
     <!-- 1. SIDEBAR DÙNG CHUNG CHO HỌC VIÊN -->
     <div id="learnerSidebarContainer"></div>
@@ -65,8 +65,11 @@
                          placeholder="Tìm mẫu câu, romaji, ý nghĩa..." 
                          class="w-full pl-9 pr-8 py-2 text-xs rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] focus:outline-none focus:border-[#006194] focus:ring-1 focus:ring-[#006194] transition">
                   <button type="button" id="btnClearGrammarSearch"
-                          class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 text-[11px] font-bold flex items-center justify-center transition cursor-pointer"
-                          title="Xóa từ khóa tìm kiếm">✕</button>
+                          class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer"
+                          title="Xóa từ khóa tìm kiếm"
+                          aria-label="Xóa từ khóa tìm kiếm">
+                    <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
+                  </button>
                 </div>
               </div>
 
@@ -94,12 +97,12 @@
                           aria-label="Chọn chủ đề ngữ pháp"
                           class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-[#CBD5E1] text-[#0F172A] focus:outline-none focus:border-[#006194] focus:ring-1 focus:ring-[#006194] transition cursor-pointer">
                     <option value="">-- Chọn chủ đề --</option>
-                    <option value="daily">☕ Đời thường</option>
-                    <option value="dining">🍜 Nhà hàng</option>
-                    <option value="travel">✈️ Du lịch</option>
-                    <option value="work">💼 Công việc</option>
-                    <option value="health">🏥 Sức khỏe</option>
-                    <option value="academic">📚 Học thuật</option>
+                    <option value="daily">Đời thường</option>
+                    <option value="dining">Nhà hàng</option>
+                    <option value="travel">Du lịch</option>
+                    <option value="work">Công việc</option>
+                    <option value="health">Sức khỏe</option>
+                    <option value="academic">Học thuật</option>
                   </select>
                 </div>
 
@@ -136,18 +139,20 @@
                    alt="Capybara Học Ngữ Pháp" 
                    class="w-16 h-16 mx-auto mb-2 object-contain pointer-events-none select-none" />
               <h3 class="text-lg sm:text-xl font-bold text-[#0F172A]">
-                Sẵn sàng tra cứu Ngữ pháp JLPT 📖
+                Sẵn sàng tra cứu Ngữ pháp JLPT
               </h3>
-              <p class="text-xs text-[#64748B] font-sans max-w-lg mx-auto leading-relaxed">
-                Nhập mẫu câu, ý nghĩa tiếng Việt hoặc bấm chọn cấp độ JLPT để tra cứu công thức, cách chia động từ và ví dụ đàm thoại thực tế nhé! ☕
+              <p class="text-xs text-[#526071] font-sans max-w-lg mx-auto leading-relaxed">
+                Nhập mẫu câu, ý nghĩa tiếng Việt hoặc bấm chọn cấp độ JLPT để tra cứu công thức, cách chia động từ và ví dụ đàm thoại thực tế.
               </p>
               <div class="pt-2 flex flex-wrap items-center justify-center gap-2 text-xs">
-                <span class="font-bold text-[#64748B]">Gợi ý thử nhanh:</span>
-                <button type="button" class="btn-grammar-quick-chip px-2.5 py-1 rounded-md bg-[#FFE5EC] text-[#831843] border border-[#FBCFE8] font-bold hover:bg-[#FBCFE8] transition cursor-pointer" data-quick-type="level" data-quick-val="N5">
-                  🌱 Cấp độ N5
+                <span class="font-bold text-[#526071]">Gợi ý thử nhanh:</span>
+                <button type="button" class="btn-grammar-quick-chip px-2.5 py-1 rounded-md bg-[#FFE5EC] text-[#831843] border border-[#FBCFE8] font-bold hover:bg-[#FBCFE8] inline-flex items-center gap-1 transition cursor-pointer" data-quick-type="level" data-quick-val="N5">
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">school</span>
+                  <span>Cấp độ N5</span>
                 </button>
-                <button type="button" class="btn-grammar-quick-chip px-2.5 py-1 rounded-md bg-[#FFE5EC] text-[#831843] border border-[#FBCFE8] font-bold hover:bg-[#FBCFE8] transition cursor-pointer" data-quick-type="level" data-quick-val="N4">
-                  🌿 Cấp độ N4
+                <button type="button" class="btn-grammar-quick-chip px-2.5 py-1 rounded-md bg-[#FFE5EC] text-[#831843] border border-[#FBCFE8] font-bold hover:bg-[#FBCFE8] inline-flex items-center gap-1 transition cursor-pointer" data-quick-type="level" data-quick-val="N4">
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">auto_stories</span>
+                  <span>Cấp độ N4</span>
                 </button>
                 <button type="button" class="btn-grammar-quick-chip px-2.5 py-1 rounded-md bg-slate-100 text-[#0F172A] border border-slate-200 font-semibold hover:bg-slate-200 transition cursor-pointer" data-quick-type="search" data-quick-val="〜てください">
                   〜てください
@@ -155,11 +160,13 @@
                 <button type="button" class="btn-grammar-quick-chip px-2.5 py-1 rounded-md bg-slate-100 text-[#0F172A] border border-slate-200 font-semibold hover:bg-slate-200 transition cursor-pointer" data-quick-type="search" data-quick-val="〜てはいけません">
                   〜てはいけません
                 </button>
-                <button type="button" class="btn-grammar-quick-chip px-2.5 py-1 rounded-md bg-amber-50 text-amber-900 border border-amber-200 font-semibold hover:bg-amber-100 transition cursor-pointer" data-quick-type="domain" data-quick-val="daily">
-                  ☕ Đời thường
+                <button type="button" class="btn-grammar-quick-chip px-2.5 py-1 rounded-md bg-amber-50 text-amber-900 border border-amber-200 font-semibold hover:bg-amber-100 inline-flex items-center gap-1 transition cursor-pointer" data-quick-type="domain" data-quick-val="daily">
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">coffee</span>
+                  <span>Đời thường</span>
                 </button>
-                <button type="button" class="btn-grammar-quick-chip px-2.5 py-1 rounded-md bg-blue-50 text-blue-900 border border-blue-200 font-semibold hover:bg-blue-100 transition cursor-pointer" data-quick-type="domain" data-quick-val="work">
-                  💼 Công việc
+                <button type="button" class="btn-grammar-quick-chip px-2.5 py-1 rounded-md bg-blue-50 text-blue-900 border border-blue-200 font-semibold hover:bg-blue-100 inline-flex items-center gap-1 transition cursor-pointer" data-quick-type="domain" data-quick-val="work">
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">work</span>
+                  <span>Công việc</span>
                 </button>
               </div>
             </div>
@@ -188,8 +195,8 @@
             <!-- Thanh Điều Hướng Quay Lại -->
             <div class="flex items-center justify-between bg-white border border-[#E2E8F0] rounded-xl p-3">
               <button type="button" id="btnBackToList" 
-                      class="text-xs py-1.5 px-3 bg-white hover:bg-slate-50 text-[#1E293B] border border-[#CBD5E1] rounded-lg font-semibold flex items-center gap-1.5 transition cursor-pointer">
-                <span>←</span>
+                      class="ls-touch-target text-xs py-1.5 px-3 bg-white hover:bg-slate-50 text-[#1E293B] border border-[#CBD5E1] rounded-lg font-semibold flex items-center gap-1.5 transition cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
                 <span>Quay lại danh sách</span>
               </button>
 
@@ -210,8 +217,8 @@
           </div>
 
           <!-- FOOTER DÙNG CHUNG -->
-          <footer class="mt-6 pt-3 pb-3 border-t border-[#0F172A]/10 text-center text-xs text-slate-500">
-            KizunaTutor &copy; 2026 &bull; Đồng hành cùng bạn trên từng mẫu câu tiếng Nhật 🌸
+          <footer class="mt-6 pt-3 pb-3 border-t border-[#0F172A]/10 text-center text-xs text-[#526071]">
+            KizunaTutor &copy; 2026 &bull; Đồng hành cùng bạn trên từng mẫu câu tiếng Nhật
           </footer>
         </div>
       </main>

@@ -182,43 +182,6 @@
   transform: translate(1px, 1px);
   box-shadow: 0px 0px 0px 0px #0F172A;
 }
-  font-weight: 600;
-  transition: all var(--transition-fast);
-  cursor: pointer;
-  box-shadow: var(--shadow-xs);
-  user-select: none;
-}
-.btn-outline:hover,
-.shodo-btn-outline:hover {
-  background-color: #F8FAFC;
-  border-color: #94A3B8;
-}
-.btn-outline:active,
-.shodo-btn-outline:active {
-  transform: scale(0.98);
-}
-
-.btn-secondary,
-.shodo-btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  padding: 0.25rem 0.625rem;
-  background-color: var(--color-app-pink-tint, #FFE5EC);
-  color: var(--color-app-berry, #831843);
-  border: 1px solid var(--color-app-pink-border, #FBCFE8);
-  border-radius: var(--radius-md, 8px);
-  font-size: 0.75rem;
-  font-weight: 600;
-  transition: all var(--transition-fast);
-  cursor: pointer;
-  user-select: none;
-}
-.btn-secondary:hover,
-.shodo-btn-secondary:hover {
-  background-color: #FCE7F3;
-}
 
 .shodo-btn-danger {
   display: inline-flex;

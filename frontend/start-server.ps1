@@ -305,43 +305,10 @@ while ($listener.IsListening) {
             continue
         }
 
-                # 1c. Proxy Agent Memory Service (Port 8081)
-        if ($pathPart.StartsWith("/memory/") -or $pathPart.StartsWith("/agent-memory/")) {
-            $memPath = if ($pathPart.StartsWith("/agent-memory/")) { $rawUrl.Replace("/agent-memory", "") } else { $rawUrl }
-            $memTargetUri = "http://localhost:8081$memPath"
-            $memReq = [System.Net.HttpWebRequest]::Create($memTargetUri)
-            $memReq.Method = $request.HttpMethod
-            $memReq.ContentType = $request.ContentType
-            $memReq.Timeout = 1500
-            $memReq.ReadWriteTimeout = 1500
-
-            try {
-                if ($request.HasEntityBody) {
-                    $reqStream = $memReq.GetRequestStream()
-                    $request.InputStream.CopyTo($reqStream)
-                    $reqStream.Close()
-                }
-                $memRes = $memReq.GetResponse()
-                $response.StatusCode = [int]$memRes.StatusCode
-                $response.ContentType = $memRes.ContentType
-                $resStream = $memRes.GetResponseStream()
-                $resStream.CopyTo($response.OutputStream)
-                $resStream.Close()
-                $memRes.Close()
-            } catch {
-                $response.StatusCode = 200
-                $response.ContentType = "application/json; charset=UTF-8"
-                $jsonFallback = '{"status":200,"success":true,"message":"Agent Memory recorded via Local Bridge","data":null}'
-                $bytes = [System.Text.Encoding]::UTF8.GetBytes($jsonFallback)
-                $response.OutputStream.Write($bytes, 0, $bytes.Length)
-            }
-            $response.OutputStream.Close()
-            continue
-        }
-
-        # 1b. Neu la API hoac OAuth2 -> Proxy chuyen tiep den Backend Spring Boot
-        if ($pathPart.StartsWith("/api/") -or ($pathPart.StartsWith("/oauth2/") -and $pathPart -ne "/oauth2/redirect") -or $pathPart.StartsWith("/login/oauth2/")) {
-            $targetUri = "$BackendUrl$rawUrl"
+        # 1b. Neu la API, Agent Memory (/memory) hoac OAuth2 -> Proxy chuyen tiep thang den Backend Spring Boot (8085)
+        if ($pathPart.StartsWith("/api/") -or $pathPart.StartsWith("/memory/") -or $pathPart.StartsWith("/agent-memory/") -or ($pathPart.StartsWith("/oauth2/") -and $pathPart -ne "/oauth2/redirect") -or $pathPart.StartsWith("/login/oauth2/")) {
+            $upstreamUrl = if ($pathPart.StartsWith("/agent-memory/")) { $rawUrl.Replace("/agent-memory", "") } else { $rawUrl }
+            $targetUri = "$BackendUrl$upstreamUrl"
             $webRequest = [System.Net.HttpWebRequest]::Create($targetUri)
             $webRequest.Method = $request.HttpMethod
             $webRequest.ContentType = $request.ContentType

@@ -1,0 +1,33 @@
+/* KizunaTutor Design Tokens — Option A (Editorial Warm Paper + Sensei Blue + Shodo Berry) */
+:root {
+  --color-bg-page: #FAF8F2;
+  --color-bg-surface: #FFFFFF;
+  --color-bg-surface-warm: #FAF8F2;
+  --color-bg-muted: #F8FAFC;
+
+  --color-primary: #006194;
+  --color-primary-hover: #004B73;
+  --color-primary-container: #007BB9;
+  --color-navy: #0F2545;
+  --color-secondary: #4059AA;
+
+  --color-btn-primary: #9F1239;
+  --color-btn-primary-hover: #BE185D;
+  --color-accent-berry: #831843;
+  --color-accent-pink-tint: #FFE5EC;
+  --color-accent-pink-border: #FBCFE8;
+
+  --color-text-primary: #0F172A;
+  --color-text-body: #334155;
+  --color-text-muted: #526071;
+  --color-text-white: #FFFFFF;
+
+  --color-border-default: #E2E8F0;
+  --color-border-input: #CBD5E1;
+  --color-border-strong: #0F172A;
+
+  --color-success: #059669;
+  --color-warning: #D97706;
+  --color-error: #BA1A1A;
+  --color-info: #0284C7;
+}

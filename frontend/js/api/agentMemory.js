@@ -1,13 +1,12 @@
 /**
  * KizunaTutor - Agent Memory Integration Client
- * Microservice Port: 8081 (TencentDB Agent Memory)
- * Contextual learning tracker & Sensei long-term memory
+ * Lưu trữ ngữ cảnh học tập qua Spring Boot Backend (/memory/append -> Supabase)
  */
 
-const AGENT_MEMORY_PORT = 8081;
+const BACKEND_MEMORY_URL = 'http://localhost:8085/memory/append';
 const MEMORY_ENDPOINT = typeof window !== 'undefined' && window.location.port === '3000'
   ? '/memory/append'
-  : `http://localhost:${AGENT_MEMORY_PORT}/memory/append`;
+  : BACKEND_MEMORY_URL;
 
 export class AgentMemoryService {
   /**
@@ -30,22 +29,23 @@ export class AgentMemoryService {
 
     try {
       const headers = { 'Content-Type': 'application/json' };
-      const token = localStorage.getItem('kizuna_token') || localStorage.getItem('access_token');
+      const token = localStorage.getItem('kizuna_token') || localStorage.getItem('access_token') || localStorage.getItem('token');
       if (token) {
         headers['Authorization'] = `Bearer ${token}`;
-        const response = await fetch(MEMORY_ENDPOINT, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(serverPayload),
-          signal: AbortSignal.timeout(5000)
-        });
-        if (response.ok) {
-          const json = await response.json();
-          return json;
-        }
+      }
+      const response = await fetch(MEMORY_ENDPOINT, {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+        body: JSON.stringify(serverPayload),
+        signal: AbortSignal.timeout(5000)
+      });
+      if (response.ok) {
+        const json = await response.json();
+        return json;
       }
     } catch (err) {
-      console.debug('[AgentMemory] Service port 8081 not reached directly, storing in resilient local memory:', err.message);
+      console.debug('[AgentMemory] Backend /memory/append unavailable, storing in local fallback:', err.message);
     }
 
     // Luôn lưu bản sao cục bộ để Sensei AI giữ liên tục mạch ngữ cảnh

@@ -92,9 +92,9 @@ Các feature trong `com.kizuna.features`: `auth`, `profile`, `verification`, `tu
 - Không ghi mật khẩu, khóa API, JWT secret vào kho mã; dùng biến môi trường. Không đưa thông tin đăng nhập vào log hay chat.
 - Không tắt, bỏ qua, xóa test cho xanh; không sửa test của người khác cho khớp mã của mình.
 - Không sửa, ghi đè, xóa các khối quy tắc bất biến trong tài liệu dự án; khi sửa file `.md` phải giữ nguyên khối đó ở đầu file.
-- Không đổi `pom.xml`, `docker-compose.yml`, `application.properties`, thư mục `core/` khi task không yêu cầu; cần đổi thì hỏi người dùng trước.
+- Không đổi `pom.xml`, `application.properties`, thư mục `core/` khi task không yêu cầu; cần đổi thì hỏi người dùng trước.
 - Không chạy lệnh phá dữ liệu trên cơ sở dữ liệu thật (`DROP ... CASCADE`, `TRUNCATE`, xóa hàng loạt); không chạy `DatabasePgAdmin4.txt`.
-- Không sửa nội dung submodule (`database/kanjivg`, `backend/services/agent-memory`, `docs/design/impeccable`, `.skills/taste-skill`).
+- Không sửa nội dung submodule (`database/kanjivg`, `docs/design/impeccable`, `.skills/taste-skill`).
 
 ## 8. Quyết định kỹ thuật còn chờ nhóm xác nhận
 

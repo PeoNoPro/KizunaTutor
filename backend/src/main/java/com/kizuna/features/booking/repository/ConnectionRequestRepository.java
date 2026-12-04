@@ -49,6 +49,34 @@ public interface ConnectionRequestRepository extends JpaRepository<ConnectionReq
     Optional<ConnectionRequest> findFirstByLearnerLearnerIdAndTutorTutorIdAndStatus(UUID learnerId, UUID tutorId, ConnectionRequestStatus status);
 
     /**
+     * Trạng thái của học viên với MỌI gia sư trong 1 query (danh sách gia sư): [tutor_id, mức] với mức
+     * 1 = đang học (như existsActiveDirectConnection), 2 = yêu cầu kết nối đang chờ, 3 = buổi học thử đang mở
+     * (PENDING / CONFIRMED / RESCHEDULED = BookingLimits.OPEN_TRIAL_STATUSES). Lấy mức nhỏ nhất, như relationStatus.
+     */
+    @org.springframework.data.jpa.repository.Query(value = """
+            SELECT x.tutor_id, MIN(x.p) FROM (
+                SELECT ls.tutor_id, 1 AS p FROM learning_spaces ls
+                WHERE ls.learner_id = :learnerId AND ls.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM')
+                UNION ALL
+                SELECT cr.tutor_id, 1 FROM connection_requests cr
+                WHERE cr.learner_id = :learnerId AND cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED'
+                  AND (NOT EXISTS (SELECT 1 FROM learning_spaces ls
+                                   WHERE ls.learner_id = cr.learner_id AND ls.tutor_id = cr.tutor_id
+                                     AND ls.created_at >= COALESCE(cr.responded_at, cr.created_at))
+                       OR EXISTS (SELECT 1 FROM connection_request_sessions s
+                                  WHERE s.request_id = cr.request_id
+                                    AND (s.session_date + s.end_time) > (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')))
+                UNION ALL
+                SELECT cr.tutor_id, 2 FROM connection_requests cr
+                WHERE cr.learner_id = :learnerId AND cr.request_type = 'DIRECT' AND cr.status = 'PENDING'
+                UNION ALL
+                SELECT tb.tutor_id, 3 FROM trial_bookings tb
+                WHERE tb.learner_id = :learnerId AND tb.booking_status IN ('PENDING', 'CONFIRMED', 'RESCHEDULED')
+            ) x GROUP BY x.tutor_id
+            """, nativeQuery = true)
+    java.util.List<Object[]> findRelationsOfLearner(@org.springframework.data.repository.query.Param("learnerId") UUID learnerId);
+
+    /**
      * Học viên và gia sư ĐANG học với nhau (không cho gửi thêm yêu cầu kết nối), khi có một trong:
      *  - lớp học đang mở (ACTIVE / PAUSED) giữa hai người;
      *  - kết nối trực tiếp đã được nhận mà gia sư chưa tạo lớp (không có lớp nào tạo từ lúc nhận trở đi);

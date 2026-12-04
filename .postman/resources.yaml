@@ -3,8 +3,7 @@ workspace:
   id: c748a4a0-48a4-4af7-8fd9-ad9ce049ee66
 
 localResources:
-  collections:
-    - ../docs/Postman/KizunaTutor - Integration Test FE-02, FE-05..FE-08
+  collections: []
   environments: []
   specs:
     - ../backend/services/agent-memory/MemoryKnowledge/openapi.yaml

@@ -22,14 +22,6 @@ export function getTutorProfileUrl(tutor) {
   return `/pages/tutor-profile/?id=${encodeURIComponent(String(id))}`;
 }
 
-export function getShortDisplayName(fullName) {
-  const clean = String(fullName || '').trim();
-  if (!clean) return 'gia sư';
-  const parts = clean.split(/\s+/);
-  if (parts.length <= 2) return clean;
-  return parts.slice(-2).join(' ');
-}
-
 export function getTutorInitials(fullName) {
   const clean = String(fullName || '').trim();
   if (!clean) return 'GS';
@@ -55,8 +47,6 @@ export function formatHourlyRateInfo(amount, fromLowest = false) {
     unit: '/ buổi'
   };
 }
-
-export const formatSessionRateInfo = formatHourlyRateInfo;
 
 /**
  * Lấy học phí một buổi của gia sư:
@@ -161,19 +151,6 @@ export function buildMetricTriplet(tutor) {
   ];
 }
 
-export function summarizeAvailabilities(availabilities, limit = 4) {
-  if (!Array.isArray(availabilities) || availabilities.length === 0) {
-    return [];
-  }
-  return availabilities
-    .filter(slot => slot && (slot.dayName || slot.dayOfWeek) && slot.startTime && slot.endTime)
-    .slice(0, limit)
-    .map(slot => ({
-      dayName: String(slot.dayName || `Thứ ${slot.dayOfWeek}`).trim(),
-      timeRange: `${String(slot.startTime).slice(0, 5)} - ${String(slot.endTime).slice(0, 5)}`
-    }));
-}
-
 export function parseTimeMinutes(timeStr) {
   if (!timeStr || typeof timeStr !== 'string' || !timeStr.includes(':')) return null;
   const parts = timeStr.trim().split(':');
@@ -240,8 +217,16 @@ function renderAvatarBlock(tutor, sizeClasses) {
   `;
 }
 
+/** Học viên đang học / đang chờ với gia sư: nhãn cạnh tên + một nút đi tiếp thay cho 2 nút đặt lịch (giống trang hồ sơ). */
+const RELATION_CARD = {
+  STUDYING: { icon: 'school', tag: 'Đang học', link: '/pages/my-courses/', label: 'Vào lớp học' },
+  PENDING_DIRECT: { icon: 'hourglass_top', tag: 'Chờ gia sư phản hồi', link: '/pages/learner-requests/?tab=direct', label: 'Xem yêu cầu' },
+  TRIAL_OPEN: { icon: 'event_available', tag: 'Đang học thử', link: '/pages/learner-requests/?tab=trial', label: 'Xem buổi học thử' }
+};
+
 export function buildTutorCardHtml(tutor, options = {}) {
   const isSelected = Boolean(options.isSelected);
+  const relation = RELATION_CARD[options.relation] || null;
   const profileUrl = getTutorProfileUrl(tutor);
   const sessionPrice = resolveTutorSessionPrice(tutor);
   const priceInfo = formatHourlyRateInfo(sessionPrice.amount, sessionPrice.fromLowest);
@@ -295,6 +280,7 @@ export function buildTutorCardHtml(tutor, options = {}) {
               <h3 class="text-[19px] font-bold text-[#0F2545] leading-snug group-hover:text-[#006194] transition-colors">
                 <a href="${profileUrl}">${escapeHtml(tutor.fullName)}</a>
               </h3>
+              ${relation ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-[11px] font-bold text-[#006194]"><span class="material-symbols-outlined text-[14px]">${relation.icon}</span>${relation.tag}</span>` : ''}
             </div>
 
             <!-- Dòng metadata thực tế từ DB -->
@@ -352,7 +338,13 @@ export function buildTutorCardHtml(tutor, options = {}) {
             `).join('')}
           </div>
 
-          <!-- Hai nút CTA xếp chồng -->
+          <!-- Hai nút CTA xếp chồng (đang học / đang chờ với gia sư: một nút đi tiếp) -->
+          ${relation ? `
+          <div class="flex flex-col gap-2">
+            <a href="${relation.link}" class="w-full py-2.5 px-3 rounded-[8px] bg-[#006194] hover:bg-[#004b73] text-white font-bold text-[13px] transition-all shadow-sm hover:shadow-md flex items-center justify-center gap-1.5">
+              <span>${relation.label}</span><span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+            </a>
+          </div>` : `
           <div class="flex flex-col gap-2">
             <button
               type="button"
@@ -368,7 +360,7 @@ export function buildTutorCardHtml(tutor, options = {}) {
             >
               <span>Kết nối với gia sư</span>
             </a>
-          </div>
+          </div>`}
         </div>
       </div>
     </article>

@@ -35,12 +35,6 @@ public final class BookingLimits {
     /** Học viên được xem lịch rảnh và chọn ngày bắt đầu học trong chừng này tuần (tính cả tuần hiện tại). */
     public static final int DIRECT_SCHEDULE_WEEKS = 2;
 
-    /** Số buổi tối đa của một yêu cầu kết nối trực tiếp. */
-    public static final int MAX_CONNECTION_SESSIONS = 12;
-
-    /** Số buổi mặc định khi học viên không chọn. */
-    public static final int DEFAULT_CONNECTION_SESSIONS = 8;
-
     /** Số lần tối đa một học viên đề xuất học thử NGOÀI lịch rảnh với cùng một gia sư trong 7 ngày. */
     public static final int OFF_SCHEDULE_PROPOSALS_PER_WEEK = 2;
 

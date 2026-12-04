@@ -1,6 +1,12 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
+
+// Cache + nén file tĩnh: JS/CSS/HTML hỏi lại bằng ETag (sửa file là thấy ngay), ảnh/font cache 1 ngày
+const COMPRESSIBLE = new Set(['.html', '.css', '.js', '.mjs', '.json', '.svg']);
+const LONG_CACHE = new Set(['.png', '.jpg', '.jpeg', '.webp', '.ico', '.woff', '.woff2', '.ttf']);
+const gzipCache = new Map(); // filePath -> { etag, body }: không nén lại file chưa đổi
 
 const PORT = process.env.PORT || 3000;
 const BACKEND_PORT = process.env.BACKEND_PORT || 8085;
@@ -12,6 +18,7 @@ const MIME_TYPES = {
   '.mjs': 'application/javascript; charset=UTF-8',
   '.json': 'application/json; charset=UTF-8',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml',
@@ -309,16 +316,47 @@ const server = http.createServer((req, res) => {
     filePath = path.join(__dirname, 'index.html');
   }
 
-  const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+  const servedExt = path.extname(filePath).toLowerCase();
+  const contentType = MIME_TYPES[servedExt] || 'application/octet-stream';
 
-  fs.readFile(filePath, (err, content) => {
-    if (err) {
+  fs.stat(filePath, (statErr, stat) => {
+    if (statErr) {
       res.writeHead(500, { 'Content-Type': 'text/plain; charset=UTF-8' });
-      res.end(`Lỗi máy chủ: ${err.code}`);
+      res.end(`Lỗi máy chủ: ${statErr.code}`);
       return;
     }
-    res.writeHead(200, { 'Content-Type': contentType });
-    res.end(content);
+    const etag = `W/"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
+    const headers = {
+      'Content-Type': contentType,
+      'ETag': etag,
+      'Cache-Control': LONG_CACHE.has(servedExt) ? 'public, max-age=86400' : 'no-cache'
+    };
+    // File chưa đổi kể từ lần trước: trả 304, trình duyệt dùng bản đã có
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, headers);
+      res.end();
+      return;
+    }
+    fs.readFile(filePath, (err, content) => {
+      if (err) {
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=UTF-8' });
+        res.end(`Lỗi máy chủ: ${err.code}`);
+        return;
+      }
+      const acceptsGzip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+      if (COMPRESSIBLE.has(servedExt) && acceptsGzip && content.length > 1024) {
+        let cached = gzipCache.get(filePath);
+        if (!cached || cached.etag !== etag) {
+          cached = { etag, body: zlib.gzipSync(content) };
+          gzipCache.set(filePath, cached);
+        }
+        res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding' });
+        res.end(cached.body);
+        return;
+      }
+      res.writeHead(200, headers);
+      res.end(content);
+    });
   });
 });
 

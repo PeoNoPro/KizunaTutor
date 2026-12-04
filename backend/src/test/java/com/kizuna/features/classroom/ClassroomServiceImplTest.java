@@ -127,6 +127,19 @@ class ClassroomServiceImplTest {
         assertThat(r.canManage()).isFalse();
     }
 
+    @Test
+    void expiredTutorMembershipDoesNotLockTheLearner() {
+        // Gia sư hết gói: học viên vẫn học / nộp bài / làm đề (lớp không chỉ xem), chỉ thấy ghi chú gia sư tạm ngưng
+        Tutor expired = tutor(TutorMembershipStatus.EXPIRED);
+        LearningSpace s = space(expired, learner, LearningSpaceStatus.ACTIVE);
+        when(spaces.findByLearner_LearnerIdOrderByCreatedAtDesc(learner.getLearnerId())).thenReturn(List.of(s));
+
+        ClassroomSummaryResponse r = service.listMine(asLearner(learner)).get(0);
+        assertThat(r.readOnly()).isFalse();
+        assertThat(r.tutorInactive()).isTrue();
+        assertThat(service.isReadOnly(s)).isFalse();
+    }
+
     // ----- Học viên đủ điều kiện -----
 
     @Test

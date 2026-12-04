@@ -25,6 +25,8 @@ public record ClassroomSummaryResponse(
         String learnerName,
         OffsetDateTime createdAt,
         boolean readOnly,
+        /** Gia sư của lớp đang hết gói hội viên (lớp đang hoạt động): học viên vẫn học / nộp bài, bài chờ gia sư gia hạn để chấm. */
+        boolean tutorInactive,
         boolean canManage,
         long materialCount,
         List<ClassScheduleResponse> schedules,

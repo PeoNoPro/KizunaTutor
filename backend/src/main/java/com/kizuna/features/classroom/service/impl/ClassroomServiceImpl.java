@@ -540,8 +540,9 @@ public class ClassroomServiceImpl implements ClassroomService {
 
     @Override
     public boolean isReadOnly(LearningSpace space) {
-        return space.getStatus() != LearningSpaceStatus.ACTIVE
-                || !MembershipRules.isActive(space.getTutor());
+        // Chỉ xét trạng thái lớp. Gia sư hết gói hội viên bị chặn ở CurrentUserResolver; học viên KHÔNG bị khóa vì lỗi của
+        // gia sư: vẫn xem tài liệu, nộp bài, làm đề đã giao tới khi lớp kết thúc (bài chờ gia sư gia hạn rồi chấm).
+        return space.getStatus() != LearningSpaceStatus.ACTIVE;
     }
 
     private ClassroomSummaryResponse toSummary(LearningSpace space, CurrentActor actor) {
@@ -559,7 +560,9 @@ public class ClassroomServiceImpl implements ClassroomService {
 
     private ClassroomSummaryResponse toSummary(LearningSpace space, CurrentActor actor, ClassSessionCalendar.Progress progress,
                                                long materialCount, List<ClassScheduleResponse> schedules) {
-        boolean readOnly = isReadOnly(space);
+        boolean tutorInactive = !MembershipRules.isActive(space.getTutor());
+        // Phía gia sư: hết gói thì lớp chỉ xem (không quản lý được); phía học viên chỉ chỉ xem khi lớp không còn hoạt động
+        boolean readOnly = isReadOnly(space) || (tutorInactive && isTutorOf(actor, space));
         User tutorUser = space.getTutor().getUser();
         User learnerUser = space.getLearner().getUser();
         return ClassroomSummaryResponse.builder()
@@ -572,6 +575,7 @@ public class ClassroomServiceImpl implements ClassroomService {
                 .learnerName(learnerUser != null ? learnerUser.getFullName() : null)
                 .createdAt(space.getCreatedAt())
                 .readOnly(readOnly)
+                .tutorInactive(tutorInactive && space.getStatus() == LearningSpaceStatus.ACTIVE)
                 .canManage(!readOnly && isTutorOf(actor, space))
                 .materialCount(materialCount)
                 .schedules(schedules)

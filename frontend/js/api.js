@@ -1302,12 +1302,13 @@ API.classrooms = {
 // FE-07: BÀI TẬP, NỘP BÀI & CHẤM ĐIỂM (Homework, Assessment & Progress Tracking)
 // Bổ sung riêng cho FE-07, dùng lại classroomRequest/classroomAuthHeaders của FE-06.
 // =========================================================================
-function assignmentFormData({ title, description, dueDate, totalPoints, opensAt, files, removeFileIds }) {
+function assignmentFormData({ title, description, dueDate, totalPoints, opensAt, allowLate, files, removeFileIds }) {
   const fd = new FormData();
   fd.append('title', title ?? '');
   fd.append('description', description ?? '');
   if (dueDate) fd.append('dueDate', dueDate);
   if (opensAt) fd.append('opensAt', opensAt);
+  if (typeof allowLate === 'boolean') fd.append('allowLate', String(allowLate));
   if (totalPoints !== null && totalPoints !== undefined && totalPoints !== '') fd.append('totalPoints', String(totalPoints));
   Array.from(files || []).forEach((f) => fd.append('file', f));
   (removeFileIds || []).forEach((id) => fd.append('removeFileIds', id));
@@ -1333,17 +1334,17 @@ API.assignments = {
    * Gia sư giao bài tập (UC-66) — MỘT lần gửi: thông tin bài tập + tệp đề bài (tối đa 5).
    * Máy chủ kiểm tra tất cả; lỗi bất kỳ (kể cả một tệp) thì không lưu gì.
    */
-  create(spaceId, { title, description, dueDate, totalPoints, opensAt, files }) {
+  create(spaceId, { title, description, dueDate, totalPoints, opensAt, allowLate, files }) {
     return classroomRequest(assignmentPath(spaceId), {
-      method: 'POST', formData: assignmentFormData({ title, description, dueDate, totalPoints, opensAt, files }), timeout: 300000
+      method: 'POST', formData: assignmentFormData({ title, description, dueDate, totalPoints, opensAt, allowLate, files }), timeout: 300000
     });
   },
 
   /** Gia sư sửa bài tập (UC-95) — MỘT lần gửi: thông tin + tệp thêm (`files`) + tệp gỡ (`removeFileIds`). */
-  update(spaceId, assignmentId, { title, description, dueDate, totalPoints, opensAt, files, removeFileIds }) {
+  update(spaceId, assignmentId, { title, description, dueDate, totalPoints, opensAt, allowLate, files, removeFileIds }) {
     return classroomRequest(assignmentPath(spaceId, `/${encodeURIComponent(assignmentId)}`), {
       method: 'PUT',
-      formData: assignmentFormData({ title, description, dueDate, totalPoints, opensAt, files, removeFileIds }),
+      formData: assignmentFormData({ title, description, dueDate, totalPoints, opensAt, allowLate, files, removeFileIds }),
       timeout: 300000
     });
   },

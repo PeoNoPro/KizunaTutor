@@ -61,9 +61,10 @@ public class AssignmentController extends ClassroomExceptionHandler {
             @RequestParam(value = "opensAt", required = false)
             @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME)
             java.time.OffsetDateTime opensAt,
+            @RequestParam(value = "allowLate", required = false) Boolean allowLate,
             @RequestPart(value = "file", required = false) List<MultipartFile> files) {
         CurrentActor actor = currentUserResolver.resolve(auth);
-        AssignmentRequest request = new AssignmentRequest(title, description, dueDate, totalPoints, opensAt);
+        AssignmentRequest request = new AssignmentRequest(title, description, dueDate, totalPoints, opensAt, allowLate);
         return ResponseEntity.status(HttpStatus.CREATED).body(ClassroomApiResponse.ok(
                 "Giao bài tập thành công.", assignmentService.create(actor, spaceId, request, files)));
     }
@@ -91,10 +92,11 @@ public class AssignmentController extends ClassroomExceptionHandler {
             @RequestParam(value = "opensAt", required = false)
             @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME)
             java.time.OffsetDateTime opensAt,
+            @RequestParam(value = "allowLate", required = false) Boolean allowLate,
             @RequestParam(value = "removeFileIds", required = false) List<UUID> removeFileIds,
             @RequestPart(value = "file", required = false) List<MultipartFile> files) {
         CurrentActor actor = currentUserResolver.resolve(auth);
-        AssignmentRequest request = new AssignmentRequest(title, description, dueDate, totalPoints, opensAt);
+        AssignmentRequest request = new AssignmentRequest(title, description, dueDate, totalPoints, opensAt, allowLate);
         return ClassroomApiResponse.ok("Cập nhật bài tập thành công.",
                 assignmentService.update(actor, spaceId, assignmentId, request, files, removeFileIds));
     }

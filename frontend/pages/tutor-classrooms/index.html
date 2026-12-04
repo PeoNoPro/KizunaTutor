@@ -592,6 +592,14 @@
           <p id="assignmentPointsError" class="field-error hidden"></p>
         </div>
       </div>
+      <!-- Cho nộp muộn: chỉ có ý nghĩa khi bài có hạn nộp (không có hạn thì ô bị làm mờ) -->
+      <label id="assignmentAllowLateBox" class="flex items-start gap-2.5 cursor-pointer">
+        <input id="assignmentAllowLateInput" type="checkbox" class="mt-1 accent-[#006194]" checked>
+        <span>
+          <span class="block font-label-md text-label-md text-on-surface">Cho phép nộp muộn</span>
+          <span id="assignmentAllowLateHint" class="block font-body-sm text-body-sm text-on-surface-variant">Quá hạn học viên vẫn nộp hoặc sửa bài được tới khi bạn chấm; bài nộp sau hạn mang nhãn "Nộp muộn".</span>
+        </span>
+      </label>
       <div>
         <p class="kz-label">Tệp đề bài <span class="font-normal text-on-surface-variant">(không bắt buộc, tối đa 5 tệp)</span></p>
         <div id="assignmentFileList"></div>

@@ -103,6 +103,9 @@ public class SubmissionServiceImpl implements SubmissionService {
         if (!previous.isEmpty()) {
             throw ClassroomException.conflict("Bạn đã nộp bài tập này. Hãy chỉnh sửa bài đã nộp thay vì nộp lại.");
         }
+        if (!AssignmentRules.acceptsWork(assignment.getDueDate(), now, assignment.isAllowLate())) {
+            throw ClassroomException.conflict("Đã hết hạn nộp. Bài tập này không nhận nộp muộn.");
+        }
 
         String cleanContent = normalizeContent(content);
         List<MultipartFile> chosen = fileValidator.nonEmpty(files);
@@ -146,8 +149,9 @@ public class SubmissionServiceImpl implements SubmissionService {
         if (all.stream().anyMatch(AssignmentSubmission::isFinalized)) {
             throw ClassroomException.conflict("Bài tập đã được chấm điểm nên không thể chỉnh sửa bài nộp.");
         }
-        if (AssignmentRules.dueOver(assignment.getDueDate(), now)) {
-            throw ClassroomException.conflict("Đã quá hạn nộp bài nên không thể chỉnh sửa bài nộp.");
+        // Quá hạn: chỉ sửa được khi gia sư cho nộp muộn (bài sửa sau hạn thành "Nộp muộn" vì giờ nộp = lúc sửa)
+        if (!AssignmentRules.acceptsWork(assignment.getDueDate(), now, assignment.isAllowLate())) {
+            throw ClassroomException.conflict("Đã quá hạn nộp và bài tập này không nhận nộp muộn nên không thể chỉnh sửa bài nộp.");
         }
 
         String cleanContent = normalizeContent(content);

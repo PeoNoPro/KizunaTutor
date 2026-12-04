@@ -192,6 +192,27 @@ class SubmissionServiceImplTest {
     }
 
     @Test
+    void lateSubmissionBlockedWhenTutorDoesNotAllowIt() {
+        Assignment a = stored(NOW.minusDays(1));
+        a.setAllowLate(false);
+        assertThatThrownBy(() -> service.submit(learnerActor, space.getSpaceId(), a.getAssignmentId(), "x", null))
+                .hasMessageContaining("không nhận nộp muộn");
+        verifyNothingSaved();
+    }
+
+    @Test
+    void onTimeSubmissionEditedAfterDeadlineBecomesLateWhenLateAllowed() {
+        // Gia sư cho nộp muộn (mặc định): quá hạn vẫn sửa được tới khi chấm; sửa sau hạn → "Nộp muộn"
+        Assignment a = stored(NOW.minusDays(1));
+        AssignmentSubmission s = previous(a, 1, NOW.minusDays(2), false);
+        SubmissionResponse r = service.update(learnerActor, space.getSpaceId(), a.getAssignmentId(), s.getSubmissionId(),
+                "Bản sửa sau hạn", null, null);
+        assertThat(r.content()).isEqualTo("Bản sửa sau hạn");
+        assertThat(s.getSubmittedAt()).isEqualTo(NOW);
+        assertThat(r.onTime()).isFalse();
+    }
+
+    @Test
     void submitAfterGradedBlockedAndReadOnlyBlocked() {
         Assignment a = stored(null);
         previous(a, 1, NOW.minusDays(2), true);
@@ -223,7 +244,9 @@ class SubmissionServiceImplTest {
 
     @Test
     void editBlockedAfterDeadlineOrGraded() {
+        // Quá hạn và gia sư KHÔNG cho nộp muộn → không sửa được nữa
         Assignment late = stored(NOW.minusDays(1));
+        late.setAllowLate(false);
         AssignmentSubmission s1 = previous(late, 1, NOW.minusDays(2), false);
         assertStatus(() -> service.update(learnerActor, space.getSpaceId(), late.getAssignmentId(), s1.getSubmissionId(),
                 "x", null, null), HttpStatus.CONFLICT);

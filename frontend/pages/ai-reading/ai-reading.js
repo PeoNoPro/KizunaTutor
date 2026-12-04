@@ -450,8 +450,9 @@ async function executeReadingAnalysis() {
 function renderAnalysisResult(data) {
   // Cấp độ ước tính
   if (badgeEstimatedLevelEl) {
-    const level = data.estimatedLevel || 'N5';
-    badgeEstimatedLevelEl.textContent = `JLPT ${level}`;
+    const rawLevel = String(data.estimatedLevel || '').trim();
+    const cleaned = rawLevel.replace(/^JLPT\s*/i, '').toUpperCase();
+    badgeEstimatedLevelEl.textContent = /^N[1-5]$/.test(cleaned) ? `JLPT ${cleaned}` : 'JLPT Tự động';
   }
 
   // Tóm tắt ý chính

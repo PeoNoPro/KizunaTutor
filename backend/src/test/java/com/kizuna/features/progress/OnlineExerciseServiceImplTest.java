@@ -348,17 +348,40 @@ class OnlineExerciseServiceImplTest {
     }
 
     @Test
-    void timeLimitIsKeptEvenIfCloseTimeComesFirstAndSubmissionIsLate() {
+    void lateStartGetsOnlyTheTimeLeftUntilCloseAndIsAutoSubmittedAtCloseTime() {
+        // Đề 30 phút, đóng sau 10 phút: bắt đầu ngay chỉ còn 10 phút, tới giờ đóng thì tự nộp (không phải nộp muộn)
         ExerciseDetail d = service.create(tutorActor, space.getSpaceId(), new ExerciseRequest("Bài", null, null,
                 NOW.plusMinutes(10), 30, 1, "AUTO", true, true, autoQuestions()));
         UUID ex = d.summary().exerciseId();
         AttemptView a = service.start(learnerActor, space.getSpaceId(), ex);
+        assertThat(a.deadlineAt()).isEqualTo(NOW.plusMinutes(10));
+        assertThat(a.remainingSeconds()).isEqualTo(600L);
+        answerAllCorrect(ex, a);
+
         clockAt(NOW.plusMinutes(20));
-        AttemptView done = service.submit(learnerActor, space.getSpaceId(), ex, a.attemptId());
+        AttemptView done = service.attempt(learnerActor, space.getSpaceId(), ex, a.attemptId());
         assertThat(done.status()).isEqualTo("GRADED");
-        assertThat(done.late()).isTrue();
+        assertThat(done.submitReason()).isEqualTo("CLOSED");
+        assertThat(done.submittedAt()).isEqualTo(NOW.plusMinutes(10));
+        assertThat(done.late()).isFalse();
         // Sau giờ đóng đề không bắt đầu lượt mới được
         assertStatus(() -> service.start(learnerActor, space.getSpaceId(), ex), HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void earlyStartKeepsTheFullTimeLimitWhenCloseTimeIsLater() {
+        // Đề 30 phút, đóng sau 2 giờ: làm đủ 30 phút, hết giờ thì tự nộp với lý do TIMEOUT
+        ExerciseDetail d = service.create(tutorActor, space.getSpaceId(), new ExerciseRequest("Bài", null, null,
+                NOW.plusHours(2), 30, 1, "AUTO", true, true, autoQuestions()));
+        UUID ex = d.summary().exerciseId();
+        AttemptView a = service.start(learnerActor, space.getSpaceId(), ex);
+        assertThat(a.deadlineAt()).isEqualTo(NOW.plusMinutes(30));
+        assertThat(a.remainingSeconds()).isEqualTo(1800L);
+
+        clockAt(NOW.plusMinutes(31));
+        AttemptView done = service.attempt(learnerActor, space.getSpaceId(), ex, a.attemptId());
+        assertThat(done.submitReason()).isEqualTo("TIMEOUT");
+        assertThat(done.submittedAt()).isEqualTo(NOW.plusMinutes(30));
     }
 
     @Test

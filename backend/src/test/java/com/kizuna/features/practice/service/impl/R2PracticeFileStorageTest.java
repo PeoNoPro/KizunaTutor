@@ -1,4 +1,4 @@
-package com.kizuna.features.practice.storage;
+package com.kizuna.features.practice.service.impl;
 
 import com.kizuna.core.exception.BusinessException;
 import org.junit.jupiter.api.Test;

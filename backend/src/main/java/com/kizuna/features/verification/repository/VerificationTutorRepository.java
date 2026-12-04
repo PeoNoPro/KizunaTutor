@@ -36,6 +36,21 @@ public interface VerificationTutorRepository extends JpaRepository<Tutor, UUID>,
     @Query("SELECT t FROM Tutor t JOIN FETCH t.user u WHERE u.userId = :userId")
     Optional<Tutor> findWithUserByUserId(@Param("userId") UUID userId);
 
+    /**
+     * FE-17: số điện thoại đã nằm trong hồ sơ xác minh của gia sư khác (tài khoản chưa xóa) chưa.
+     * So theo số đã chuẩn hóa như PhoneNumbers.normalize ("+84 905 123 456" trùng "0905123456").
+     */
+    @Query(value = """
+            SELECT EXISTS (
+              SELECT 1 FROM tutors t JOIN users u ON u.user_id = t.user_id
+              WHERE u.deleted_at IS NULL
+                AND t.phone IS NOT NULL
+                AND t.tutor_id <> :excludeTutorId
+                AND regexp_replace(regexp_replace(t.phone, '[^0-9]', '', 'g'), '^84([0-9]{9})$', '0\\1') = :normalizedPhone)
+            """, nativeQuery = true)
+    boolean existsOtherTutorWithPhone(@Param("normalizedPhone") String normalizedPhone,
+                                      @Param("excludeTutorId") UUID excludeTutorId);
+
     long countByVerificationStatus(TutorVerificationStatus status);
 
     long countByVerificationStatusAndSubmittedAtGreaterThanEqual(TutorVerificationStatus status, OffsetDateTime from);

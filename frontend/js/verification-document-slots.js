@@ -167,6 +167,23 @@ function ageOn(dateOfBirth, today) {
   return ty - y - ((tm < m || (tm === m && td < d)) ? 1 : 0);
 }
 
+// FE-17: cùng quy tắc với VerificationViewAssembler (máy chủ)
+const MAX_AGE = 80;
+const NAME_PATTERN = /^[\p{L}\p{M}]+(\s+[\p{L}\p{M}]+)*$/u;
+export const MSG_NAME_LETTERS = 'Họ tên chỉ gồm chữ cái và khoảng trắng.';
+export const MSG_TOO_OLD = 'Ngày sinh không hợp lệ. Gia sư tối đa 80 tuổi.';
+
+/**
+ * Số năm kinh nghiệm không vượt quá số năm kể từ khi đủ 18 tuổi. Chưa có ngày sinh / số năm thì không báo.
+ * @returns {string} câu báo lỗi, '' nếu hợp lệ
+ */
+export function experienceError(dateOfBirth, experienceYears, today) {
+  if (!dateOfBirth || experienceYears === null || experienceYears === undefined || experienceYears === '') return '';
+  const max = Math.max(0, ageOn(dateOfBirth, today) - 18);
+  return Number(experienceYears) > max
+    ? `Số năm kinh nghiệm không được vượt quá số năm kể từ khi đủ 18 tuổi (tối đa ${max} năm).` : '';
+}
+
 /**
  * Lỗi bước 1 "Thông tin cá nhân" trước khi sang bước giấy tờ — cùng câu chữ với điều kiện nộp của máy chủ.
  * @param {{fullName, phone, dateOfBirth, address, highestJlptLevel, bio}} v  address = chuỗi đã ghép ('' nếu chưa chọn)
@@ -177,10 +194,16 @@ export function profileStepErrors(v, today) {
   const e = {};
   const text = (x) => String(x || '').trim();
   if (text(v.fullName).length < 2) e.fullName = 'Vui lòng nhập họ tên.';
+  else if (!NAME_PATTERN.test(text(v.fullName))) e.fullName = MSG_NAME_LETTERS;
   if (!text(v.phone)) e.phone = 'Vui lòng nhập số điện thoại.';
   else if (!/^0\d{9}$/.test(text(v.phone))) e.phone = 'Số điện thoại gồm 10 chữ số và bắt đầu bằng số 0.';
   if (!v.dateOfBirth) e.dateOfBirth = 'Vui lòng nhập ngày sinh.';
   else if (ageOn(v.dateOfBirth, today) < 18) e.dateOfBirth = 'Gia sư cần đủ 18 tuổi trở lên.';
+  else if (ageOn(v.dateOfBirth, today) > MAX_AGE) e.dateOfBirth = MSG_TOO_OLD;
+  else {
+    const experience = experienceError(v.dateOfBirth, v.experienceYears, today);
+    if (experience) e.experienceYears = experience;
+  }
   if (!text(v.address)) e.address = 'Vui lòng chọn địa chỉ.';
   if (!text(v.highestJlptLevel)) e.highestJlptLevel = 'Vui lòng chọn trình độ JLPT cao nhất.';
   if (text(v.bio).length < 20) e.bio = 'Vui lòng viết phần giới thiệu tối thiểu 20 ký tự.';
@@ -228,4 +251,27 @@ export function startStep(rememberedStep, allowedStep) {
   const n = Number(rememberedStep);
   if (!Number.isInteger(n) || n < 1 || n > 3) return allowedStep;
   return Math.min(n, allowedStep);
+}
+
+/**
+ * FE-17: tìm giấy tờ đã tải lên có cùng nội dung tệp với tệp vừa chọn (so mã SHA-256 tính trên trình duyệt).
+ * @param {string} newHash mã của tệp vừa chọn
+ * @param {string} newTitle tên giấy tờ sẽ lưu (vd "Căn cước công dân - mặt sau")
+ * @param {Array<{id,title}>} documents giấy tờ đang có trong hồ sơ
+ * @param {Map<string,string>} hashes mã nội dung theo id giấy tờ (giấy tờ không đọc được tệp thì không có)
+ * @param {string|null} excludeId giấy tờ đang được thay tệp (không so với chính nó)
+ * @returns {string} câu báo lỗi, '' nếu không trùng
+ */
+export function duplicateDocumentMessage(newHash, newTitle, documents, hashes, excludeId = null) {
+  if (!newHash || !hashes) return '';
+  const same = (documents || []).find((d) => d.id !== excludeId && hashes.get(d.id) === newHash);
+  if (!same) return '';
+  const [front, back] = [REQUIRED_SLOTS[0].title, REQUIRED_SLOTS[1].title];
+  const a = titleOf({ title: newTitle });
+  const b = titleOf(same);
+  if ((a === back && b === front) || (a === front && b === back)) {
+    return a === back ? 'Ảnh mặt sau trùng với ảnh mặt trước. Vui lòng chọn đúng ảnh mặt sau của căn cước công dân.'
+      : 'Ảnh mặt trước trùng với ảnh mặt sau. Vui lòng chọn đúng ảnh mặt trước của căn cước công dân.';
+  }
+  return `Tệp này trùng với giấy tờ "${b}" đã tải lên. Vui lòng chọn tệp khác.`;
 }

@@ -12,11 +12,11 @@ import static org.mockito.Mockito.*;
 
 /**
  * Unit test quản lý đề luyện thi: Xóa đề - PracticeAdminService.delete(examId).
- * Chỉ xóa được đề Nháp chưa từng đăng và chưa có học viên làm; xóa cả câu hỏi, đoạn đọc, mondai, tệp đính kèm.
- * Đề đã đăng thì chỉ được Ẩn.
+ * Xóa được đề ở mọi trạng thái (Nháp / Đã đăng / Đã ẩn) nếu chưa có học viên làm; xóa cả câu hỏi, đoạn đọc, mondai, tệp đính kèm.
+ * Đề đã có học viên làm thì chỉ được Ẩn (giữ lịch sử và điểm).
  */
 class PracticeDeleteTest extends PracticeAdminTestBase {
-    private static final String ONLY_DRAFT = "Chỉ xóa được đề Nháp chưa từng đăng. Đề đã đăng thì hãy Ẩn.";
+    private static final String USED = "Đề đã có học viên làm nên không xóa được (để giữ lịch sử và điểm của học viên). Hãy Ẩn đề.";
 
     @Test @DisplayName("UTCID01: Đề Nháp chưa từng đăng, chưa ai làm -> xóa đề và mọi dữ liệu kèm theo, xóa tệp trên nơi lưu")
     void utcid01_deleteDraft() {
@@ -43,24 +43,27 @@ class PracticeDeleteTest extends PracticeAdminTestBase {
         verifyNoInteractions(storage);
     }
 
-    @Test @DisplayName("UTCID03: Đề đang Đã đăng -> 409 'Chỉ xóa được đề Nháp chưa từng đăng. Đề đã đăng thì hãy Ẩn.'")
-    void utcid03_published() {
+    @Test @DisplayName("UTCID03: Đề đang Đã đăng nhưng chưa ai làm -> xóa được")
+    void utcid03_publishedUnused() {
         exam("PUBLISHED", OffsetDateTime.parse("2026-11-01T08:00:00Z"));
-        assertEquals(ONLY_DRAFT, fails(409, () -> service.delete(EXAM)).getMessage());
-        nothingWritten();
+        when(jdbc.queryForList(startsWith("SELECT storage_key FROM practice_files"), eq(String.class), eq(EXAM))).thenReturn(List.of());
+        service.delete(EXAM);
+        verify(jdbc).update(startsWith("DELETE FROM practice_exams"), eq(EXAM));
     }
 
-    @Test @DisplayName("UTCID04: Đề Đã ẩn (từng đăng) -> 409")
-    void utcid04_hidden() {
+    @Test @DisplayName("UTCID04: Đề Đã ẩn (từng đăng) nhưng chưa ai làm -> xóa được")
+    void utcid04_hiddenUnused() {
         exam("HIDDEN", OffsetDateTime.parse("2026-11-01T08:00:00Z"));
-        assertEquals(ONLY_DRAFT, fails(409, () -> service.delete(EXAM)).getMessage());
-        nothingWritten();
+        when(jdbc.queryForList(startsWith("SELECT storage_key FROM practice_files"), eq(String.class), eq(EXAM))).thenReturn(List.of());
+        service.delete(EXAM);
+        verify(jdbc).update(startsWith("DELETE FROM practice_exams"), eq(EXAM));
     }
 
-    @Test @DisplayName("UTCID05: Đề Nháp nhưng đã từng đăng trước đó -> 409")
-    void utcid05_draftOncePublished() {
-        exam("DRAFT", OffsetDateTime.parse("2026-11-01T08:00:00Z"));
-        assertEquals(ONLY_DRAFT, fails(409, () -> service.delete(EXAM)).getMessage());
+    @Test @DisplayName("UTCID05: Đề Đã đăng và đã có học viên làm -> 409 'Đề đã có học viên làm nên không xóa được...'")
+    void utcid05_publishedUsed() {
+        exam("PUBLISHED", OffsetDateTime.parse("2026-11-01T08:00:00Z"));
+        used(3);
+        assertEquals(USED, fails(409, () -> service.delete(EXAM)).getMessage());
         nothingWritten();
     }
 
@@ -68,7 +71,7 @@ class PracticeDeleteTest extends PracticeAdminTestBase {
     void utcid06_draftWithAttempts() {
         exam("DRAFT", null);
         used(12);
-        assertEquals(ONLY_DRAFT, fails(409, () -> service.delete(EXAM)).getMessage());
+        assertEquals(USED, fails(409, () -> service.delete(EXAM)).getMessage());
         nothingWritten();
     }
 

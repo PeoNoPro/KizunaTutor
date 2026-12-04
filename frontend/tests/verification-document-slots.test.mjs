@@ -167,3 +167,41 @@ test('vào lại trang: mở bước đang đứng lúc rời trang, không vư�
   assert.equal(startStep('x', 3), 3);
   assert.equal(startStep(5, 3), 3);
 });
+
+// FE-17: chặn tải trùng nội dung tệp
+import { duplicateDocumentMessage } from '../js/verification-document-slots.js';
+
+test('duplicateDocumentMessage: CCCD mặt sau trùng mặt trước, file trùng giấy tờ khác, thay tệp không so với chính nó', () => {
+  const docs = [
+    { id: 'a', title: 'Căn cước công dân - mặt trước' },
+    { id: 'b', title: 'Chứng chỉ năng lực tiếng Nhật' }
+  ];
+  const hashes = new Map([['a', 'H1'], ['b', 'H2']]);
+  assert.match(duplicateDocumentMessage('H1', 'Căn cước công dân - mặt sau', docs, hashes), /mặt sau trùng với ảnh mặt trước/);
+  assert.match(duplicateDocumentMessage('H2', 'Bằng cấp', docs, hashes), /trùng với giấy tờ "Chứng chỉ năng lực tiếng Nhật"/);
+  assert.equal(duplicateDocumentMessage('H3', 'Bằng cấp', docs, hashes), '');
+  assert.equal(duplicateDocumentMessage('H1', 'Căn cước công dân - mặt trước', docs, hashes, 'a'), '');
+  assert.equal(duplicateDocumentMessage(null, 'Bằng cấp', docs, hashes), '');
+});
+
+// FE-17: họ tên chỉ chữ cái, tối đa 80 tuổi, kinh nghiệm ≤ tuổi − 18
+import { profileStepErrors as stepErrors, experienceError, MSG_NAME_LETTERS, MSG_TOO_OLD } from '../js/verification-document-slots.js';
+
+test('profileStepErrors: họ tên có số / ký tự đặc biệt, quá 80 tuổi, kinh nghiệm vượt tuổi − 18', () => {
+  const ok = { fullName: 'Nguyễn Đức Hân', phone: '0905123456', dateOfBirth: '2000-01-15', address: 'Phường Tây Hồ, Thành phố Hà Nội',
+    highestJlptLevel: 'N2', bio: 'Giáo viên tiếng Nhật nhiều năm kinh nghiệm.', experienceYears: 3 };
+  const today = '2026-12-01';
+  assert.deepEqual(stepErrors(ok, today), {});
+  assert.equal(stepErrors({ ...ok, fullName: 'Nguyen123' }, today).fullName, MSG_NAME_LETTERS);
+  assert.equal(stepErrors({ ...ok, fullName: 'Hân @@' }, today).fullName, MSG_NAME_LETTERS);
+  assert.equal(stepErrors({ ...ok, dateOfBirth: '1940-01-01' }, today).dateOfBirth, MSG_TOO_OLD);
+  assert.match(stepErrors({ ...ok, experienceYears: 9 }, today).experienceYears, /tối đa 8 năm/);
+  assert.equal(stepErrors({ ...ok, experienceYears: 8 }, today).experienceYears, undefined);
+});
+
+test('experienceError: chưa có ngày sinh hoặc số năm thì không báo', () => {
+  assert.equal(experienceError(null, 5, '2026-12-01'), '');
+  assert.equal(experienceError('2000-01-01', null, '2026-12-01'), '');
+  assert.equal(experienceError('2007-01-01', 1, '2026-12-01'), '');
+  assert.match(experienceError('2008-06-01', 1, '2026-12-01'), /tối đa 0 năm/);
+});

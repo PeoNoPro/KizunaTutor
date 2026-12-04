@@ -255,7 +255,10 @@ function renderClassrooms() {
     return;
   }
   stateBox.classList.add('hidden');
-  grid.innerHTML = state.classrooms.map((c) => {
+  // Lớp không thành (học viên từ chối / gia sư hủy / quá hạn xác nhận) gom xuống mục "Lớp đã đóng" ở cuối, thẻ gọn
+  const openClasses = state.classrooms.filter((c) => c.status !== 'CLOSED');
+  const closedClasses = state.classrooms.filter((c) => c.status === 'CLOSED');
+  grid.innerHTML = openClasses.map((c) => {
     const lines = courseCardLines(c);
     return `
     <article class="kz-item flex flex-col gap-3">
@@ -272,9 +275,7 @@ function renderClassrooms() {
       </dl>
       ${c.status === 'PENDING_CONFIRM'
         ? `<p class="font-caption text-caption text-tertiary">Đang chờ học viên xác nhận lịch, thời lượng và số buổi${c.confirmDeadline ? ` (hạn ${escapeHtml(formatDeadline(c.confirmDeadline))})` : ''}.</p>`
-        : c.status === 'CLOSED' && c.statusNote
-          ? `<p class="font-caption text-caption text-error [overflow-wrap:anywhere]">Lớp đã đóng: ${escapeHtml(c.statusNote)}</p>`
-          : c.readOnly ? '<p class="font-caption text-caption text-tertiary">Chế độ chỉ xem</p>' : ''}
+        : c.readOnly ? '<p class="font-caption text-caption text-tertiary">Chế độ chỉ xem</p>' : ''}
       <div class="mt-auto flex flex-wrap gap-2">
         <button type="button" class="kz-btn kz-btn-primary flex-1" data-open-space="${escapeHtml(c.spaceId)}">Vào lớp học</button>
         ${c.status === 'PENDING_CONFIRM'
@@ -282,13 +283,56 @@ function renderClassrooms() {
           : ''}
       </div>
     </article>`;
-  }).join('');
+  }).join('') + closedClassesHtml(closedClasses);
   grid.querySelectorAll('[data-open-space]').forEach((btn) => {
     btn.addEventListener('click', () => navigateToSpace(btn.dataset.openSpace));
   });
   grid.querySelectorAll('[data-withdraw-space]').forEach((btn) => {
     btn.addEventListener('click', () => openWithdrawClass(state.classrooms.find((c) => c.spaceId === btn.dataset.withdrawSpace)));
   });
+}
+
+/**
+ * Lý do đóng lớp theo góc nhìn gia sư. Hai lý do do hệ thống ghi là câu cố định
+ * (ClassroomServiceImpl.withdraw / closeUnconfirmed); còn lại là lý do học viên nhập khi Từ chối.
+ */
+function closedClassReason(note) {
+  const text = String(note || '').trim();
+  if (!text) return { icon: 'block', html: 'Lớp đã đóng.' };
+  if (text.startsWith('Gia sư đã hủy lớp')) return { icon: 'block', html: 'Bạn đã hủy lớp trước khi học viên xác nhận.' };
+  if (text.startsWith('Học viên chưa xác nhận trong')) {
+    const hours = text.match(/\d+/)?.[0] || '24';
+    return { icon: 'schedule', html: `Học viên chưa xác nhận trong ${hours} giờ nên lớp tự đóng.` };
+  }
+  return { icon: 'person_cancel', html: `Học viên đã từ chối lớp này. Lý do: <em>${escapeHtml(text)}</em>` };
+}
+
+/** Mục "Lớp đã đóng (n)" ở cuối danh sách: bấm tiêu đề để thu gọn / mở; mỗi lớp chỉ có tên, học viên, nhãn, lý do. */
+function closedClassesHtml(list) {
+  if (!list.length) return '';
+  const cards = list.map((c) => {
+    const reason = closedClassReason(c.statusNote);
+    return `
+      <li class="kz-item p-4 flex items-start gap-3">
+        <span class="w-10 h-10 shrink-0 rounded-xl bg-surface-container-high text-on-surface-variant flex items-center justify-center" aria-hidden="true">
+          <span class="material-symbols-outlined text-[22px]">${reason.icon}</span></span>
+        <div class="min-w-0 space-y-0.5">
+          <p class="flex flex-wrap items-center gap-2"><span class="font-semibold text-on-surface [overflow-wrap:anywhere]">${escapeHtml(c.title)}</span>
+            <span class="kz-badge" data-tone="${classroomStatusTone(c.status)}">${escapeHtml(classroomStatusLabel(c.status))}</span></p>
+          <p class="font-body-sm text-body-sm text-on-surface-variant">Học viên ${escapeHtml(c.learnerName || '')}</p>
+          <p class="font-body-sm text-body-sm text-on-surface-variant [overflow-wrap:anywhere]">${reason.html}</p>
+        </div>
+      </li>`;
+  }).join('');
+  return `
+    <details class="col-span-full group border-t border-outline-variant pt-4 mt-2" open>
+      <summary class="flex items-center gap-2 cursor-pointer select-none list-none font-title-sm text-title-sm text-on-surface [&::-webkit-details-marker]:hidden">
+        <span class="material-symbols-outlined text-[22px] transition-transform group-open:rotate-180" aria-hidden="true">expand_more</span>
+        Lớp đã đóng <span class="kz-badge">${list.length}</span>
+      </summary>
+      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1 ml-8">Lớp chưa bắt đầu học và đã đóng. Học viên vẫn có thể được tạo lớp mới.</p>
+      <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 mt-3">${cards}</ul>
+    </details>`;
 }
 
 // Gia sư hủy lớp vừa tạo khi học viên chưa xác nhận (Chờ học viên xác nhận → Đã đóng), để tạo lại lớp khác

@@ -1,4 +1,4 @@
-package com.kizuna.features.practice.storage;
+package com.kizuna.features.practice.service;
 
 import org.springframework.core.io.Resource;
 

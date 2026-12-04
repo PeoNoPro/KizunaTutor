@@ -235,9 +235,19 @@ function renderIntro(attempts) {
 
 async function startAttempt() {
   const s = state.summary;
-  if (!s.inProgressAttemptId && s.timeLimitMinutes) {
-    const ok = await confirmBox('Bắt đầu làm bài?',
-      `Bài có thời gian ${s.timeLimitMinutes} phút. Đồng hồ bắt đầu chạy ngay khi bạn bấm và vẫn chạy nếu bạn rời trang.`, 'Bắt đầu');
+  // Đề có giờ đóng: hạn của lượt không vượt quá giờ đóng đề → báo trước số phút thực tế còn lại
+  const closeMs = s.closesAt ? new Date(s.closesAt).getTime() : null;
+  const minutesToClose = closeMs ? Math.max(0, Math.floor((closeMs - Date.now()) / 60000)) : null;
+  if (!s.inProgressAttemptId && (s.timeLimitMinutes || closeMs)) {
+    let message;
+    if (s.timeLimitMinutes && minutesToClose !== null && minutesToClose < s.timeLimitMinutes) {
+      message = `Đề đóng lúc ${formatDateTime(s.closesAt)}. Bạn chỉ còn khoảng ${minutesToClose} phút để làm bài (thay vì ${s.timeLimitMinutes} phút); đến giờ đóng đề bài sẽ tự nộp với các câu đã lưu.`;
+    } else if (s.timeLimitMinutes) {
+      message = `Bài có thời gian ${s.timeLimitMinutes} phút. Đồng hồ bắt đầu chạy ngay khi bạn bấm và vẫn chạy nếu bạn rời trang.`;
+    } else {
+      message = `Đề đóng lúc ${formatDateTime(s.closesAt)}. Đến giờ đó bài sẽ tự nộp với các câu đã lưu.`;
+    }
+    const ok = await confirmBox('Bắt đầu làm bài?', message, 'Bắt đầu');
     if (!ok) return;
   }
   try {

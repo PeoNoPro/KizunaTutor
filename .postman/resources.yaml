@@ -12,4 +12,5 @@ localResources:
 # Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
 
 cloudResources:
-  collections: {}
+  collections:
+    ../postman/collections/KizunaTutor - API Test 5 chức năng (Profile, Discovery, Avail: 462e5562-99bc-4ac7-845f-c155a25cc4b0

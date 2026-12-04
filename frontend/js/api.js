@@ -212,21 +212,6 @@ export const API = {
       }
     },
 
-    async getFeatured() {
-      try {
-        const response = await fetch(`${API_BASE_URL}/tutors/featured`, {
-          signal: AbortSignal.timeout(8000)
-        });
-        if (!response.ok) {
-          throw new Error(`Lỗi kết nối máy chủ: HTTP ${response.status}`);
-        }
-        return await response.json();
-      } catch (err) {
-        console.error('API.tutors.getFeatured error:', err);
-        throw err;
-      }
-    },
-
     /**
      * Tra cứu chi tiết hồ sơ gia sư theo mã tự tăng tutor_code (ví dụ: 10001)
      */

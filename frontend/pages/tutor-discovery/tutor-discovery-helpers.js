@@ -22,14 +22,6 @@ export function getTutorProfileUrl(tutor) {
   return `/pages/tutor-profile/?id=${encodeURIComponent(String(id))}`;
 }
 
-export function getShortDisplayName(fullName) {
-  const clean = String(fullName || '').trim();
-  if (!clean) return 'gia sư';
-  const parts = clean.split(/\s+/);
-  if (parts.length <= 2) return clean;
-  return parts.slice(-2).join(' ');
-}
-
 export function getTutorInitials(fullName) {
   const clean = String(fullName || '').trim();
   if (!clean) return 'GS';
@@ -55,8 +47,6 @@ export function formatHourlyRateInfo(amount, fromLowest = false) {
     unit: '/ buổi'
   };
 }
-
-export const formatSessionRateInfo = formatHourlyRateInfo;
 
 /**
  * Lấy học phí một buổi của gia sư:
@@ -159,19 +149,6 @@ export function buildMetricTriplet(tutor) {
       label: 'Buổi học'
     }
   ];
-}
-
-export function summarizeAvailabilities(availabilities, limit = 4) {
-  if (!Array.isArray(availabilities) || availabilities.length === 0) {
-    return [];
-  }
-  return availabilities
-    .filter(slot => slot && (slot.dayName || slot.dayOfWeek) && slot.startTime && slot.endTime)
-    .slice(0, limit)
-    .map(slot => ({
-      dayName: String(slot.dayName || `Thứ ${slot.dayOfWeek}`).trim(),
-      timeRange: `${String(slot.startTime).slice(0, 5)} - ${String(slot.endTime).slice(0, 5)}`
-    }));
 }
 
 export function parseTimeMinutes(timeStr) {

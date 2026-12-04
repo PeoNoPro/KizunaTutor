@@ -37,16 +37,9 @@ public interface ConnectionRequestRepository extends JpaRepository<ConnectionReq
             @org.springframework.data.repository.query.Param("status") ConnectionRequestStatus status,
             @org.springframework.data.repository.query.Param("before") java.time.OffsetDateTime before);
 
-    Page<ConnectionRequest> findByLearnerLearnerIdAndStatus(UUID learnerId, ConnectionRequestStatus status, Pageable pageable);
-
     Page<ConnectionRequest> findByLearnerLearnerId(UUID learnerId, Pageable pageable);
 
-    Page<ConnectionRequest> findByTutorTutorIdAndStatus(UUID tutorId, ConnectionRequestStatus status, Pageable pageable);
-
     Page<ConnectionRequest> findByTutorTutorId(UUID tutorId, Pageable pageable);
-
-    /** Một cặp có thể có nhiều kết nối ACCEPTED (học thử + trực tiếp), nên chỉ lấy bản ghi đầu tiên. */
-    Optional<ConnectionRequest> findFirstByLearnerLearnerIdAndTutorTutorIdAndStatus(UUID learnerId, UUID tutorId, ConnectionRequestStatus status);
 
     /**
      * Trạng thái của học viên với MỌI gia sư trong 1 query (danh sách gia sư): [tutor_id, mức] với mức

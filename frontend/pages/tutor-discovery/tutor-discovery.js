@@ -6,7 +6,7 @@
 
 import { API } from '../../js/api.js';
 import { debounce } from '../../js/main.js';
-import { getCurrentRole, ROLE_LEARNER } from '../../js/classroom-helpers.js';
+import { isLoggedIn } from '../../js/booking-form.js';
 import {
   escapeHtml,
   getTutorProfileUrl,
@@ -19,7 +19,8 @@ import {
 
 document.addEventListener('DOMContentLoaded', () => {
   // Học viên: trạng thái với mọi gia sư (đang học / chờ phản hồi / học thử), tải 1 lần song song với tìm kiếm để gắn nhãn card
-  const relationsReady = getCurrentRole() === ROLE_LEARNER
+  // Gia sư đăng nhập nhận 403 → không gắn nhãn (card như cũ)
+  const relationsReady = isLoggedIn()
     ? API.connectionRequests.relations().catch(() => ({}))
     : Promise.resolve({});
   let relations = {};

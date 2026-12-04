@@ -151,27 +151,30 @@ function renderCardsList(filterQuery = '') {
         <!-- Cụm nút thao tác thẻ: Phát âm [ 🔊 ], Luyện viết, Sửa [ ✏️ ], Xóa [ 🗑️ ] -->
         <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
           <button type="button" data-action="speak-card" data-text="${escapeHtml(c.char)}"
-                  class="w-7 h-7 flex items-center justify-center rounded-lg border border-[#CBD5E1] bg-white text-slate-700 hover:bg-slate-50 cursor-pointer text-xs transition"
+                  aria-label="Phát âm từ vựng"
+                  class="ls-touch-target w-8 h-8 flex items-center justify-center rounded-lg border border-[#CBD5E1] bg-white text-slate-700 hover:bg-slate-50 cursor-pointer transition"
                   title="Phát âm từ vựng">
-            🔊
+            <span class="material-symbols-outlined text-[17px]" aria-hidden="true">volume_up</span>
           </button>
           ${isKanji ? `
             <a href="/shodo?char=${encodeURIComponent(c.char)}" data-spa-link
-               class="py-1 px-2 text-[11px] font-semibold rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] text-[#006194] hover:bg-[#BAE6FD] flex items-center gap-1 transition no-underline cursor-pointer"
+               class="ls-touch-target py-1 px-2.5 text-[11px] font-semibold rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] text-[#006194] hover:bg-[#BAE6FD] flex items-center gap-1 transition no-underline cursor-pointer"
                title="Luyện viết chữ này trên Canvas Shodo">
-              <span>🖌️</span>
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">brush</span>
               <span>Luyện viết</span>
             </a>
           ` : ''}
           <button type="button" data-action="edit-card" data-index="${originalIdx}"
-                  class="w-7 h-7 flex items-center justify-center rounded-lg border border-[#CBD5E1] bg-white text-slate-700 hover:bg-slate-50 cursor-pointer font-semibold text-xs transition"
+                  aria-label="Chỉnh sửa thẻ này"
+                  class="ls-touch-target w-8 h-8 flex items-center justify-center rounded-lg border border-[#CBD5E1] bg-white text-slate-700 hover:bg-slate-50 cursor-pointer transition"
                   title="Chỉnh sửa thẻ này">
-            ✏️
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
           </button>
           <button type="button" data-action="delete-card" data-index="${originalIdx}"
-                  class="w-7 h-7 flex items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer font-semibold text-xs transition"
+                  aria-label="Xóa thẻ này khỏi bộ"
+                  class="ls-touch-target w-8 h-8 flex items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer transition"
                   title="Xóa thẻ này khỏi bộ">
-            🗑️
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>
           </button>
         </div>
       </div>
@@ -566,7 +569,7 @@ function printCurrentDeck() {
   <div class="no-print" style="margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center;">
     <div><strong>KizunaTutor</strong> - Xem trước trang in A4</div>
     <button onclick="window.print()" style="padding: 6px 16px; background: #0F172A; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
-      🖨️ In Ngay (Print / PDF)
+      In Ngay (Print / PDF)
     </button>
   </div>
   <div class="page-header">

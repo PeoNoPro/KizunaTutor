@@ -5,8 +5,8 @@
  */
 
 :root {
-  /* --- SHODO GOLD STANDARD DESIGN TOKENS --- */
-  --color-app-bg: #F8FAFC;
+  /* --- OPTION A DESIGN TOKENS (Warm Paper + Sensei Blue + Shodo Berry) --- */
+  --color-app-bg: #FAF8F2;
   --color-app-surface: #FFFFFF;
   --color-app-surface-warm: #FAF8F2;
   --color-app-muted: #F8FAFC;
@@ -15,7 +15,7 @@
   --color-app-border-ink: #0F172A;
   --color-app-primary: #0F172A;
   --color-app-body: #334155;
-  --color-app-secondary: #64748B;
+  --color-app-secondary: #526071;
   --color-app-berry: #831843;
   --color-app-pink-tint: #FFE5EC;
   --color-app-pink-border: #FBCFE8;
@@ -25,15 +25,15 @@
   --color-app-ink-hover: #334155;
 
   /* Brand Colors */
-  --color-primary: #9F1239;
-  --color-primary-hover: #BE185D;
-  --color-primary-container: #BE185D;
+  --color-primary: #006194;
+  --color-primary-hover: #004B73;
+  --color-primary-container: #007BB9;
   --color-secondary: #4059AA;
   --color-navy: #0F2545;
   --color-white: #FFFFFF;
 
   /* Background Colors */
-  --color-bg-page: #F8FAFC;
+  --color-bg-page: #FAF8F2;
   --color-bg-surface: #FFFFFF;
   --color-bg-surface-warm: #FAF8F2;
   --color-bg-section: #F8FAFC;
@@ -43,8 +43,8 @@
   /* Text Colors */
   --color-text-primary: #0F172A;
   --color-text-main: #334155;
-  --color-text-secondary: #64748B;
-  --color-text-muted: #64748B;
+  --color-text-secondary: #526071;
+  --color-text-muted: #526071;
   --color-text-white: #FFFFFF;
   --color-text-berry: #831843;
 

@@ -90,7 +90,7 @@ async function loadMatchGame() {
   // Cập nhật tiêu đề bộ thẻ
   const deckTitleEl = document.getElementById('matchDeckTitle');
   if (deckTitleEl) {
-    deckTitleEl.innerHTML = `<span>🧩</span> <span>Bộ thẻ: ${escapeHtml(currentDeck.title || 'Học tập')}</span>`;
+    deckTitleEl.innerHTML = `<span class="material-symbols-outlined text-[18px] text-[#006194]" aria-hidden="true">extension</span> <span>Bộ thẻ: ${escapeHtml(currentDeck.title || 'Học tập')}</span>`;
   }
   document.title = `Ghép Thẻ: ${currentDeck.title || 'Flashcard'} - KizunaTutor`;
 

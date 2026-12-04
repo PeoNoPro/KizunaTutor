@@ -34,7 +34,7 @@ export const DOMAIN_CONFIG = {
   daily: {
     id: 'daily',
     name: 'Đời thường',
-    icon: '☕',
+    icon: 'coffee',
     badgeClass: 'bg-amber-100 text-amber-900 border-amber-200',
     description: 'Giao tiếp sinh hoạt hàng ngày, bạn bè, gia đình, tán gẫu & cảm xúc thân mật',
     tags: ['thân mật / văn nói', 'cảm xúc', 'rủ rê / lời mời', 'hoàn thành', 'hối tiếc', 'hồi tưởng', 'cảm thán', 'trợ từ', 'chủ đề', 'chia thể', 'sự biến đổi', 'trạng thái', 'đồng thời', 'bổ sung', 'nghi vấn', 'chỉ định từ'],
@@ -43,7 +43,7 @@ export const DOMAIN_CONFIG = {
   dining: {
     id: 'dining',
     name: 'Nhà hàng',
-    icon: '🍜',
+    icon: 'restaurant',
     badgeClass: 'bg-orange-100 text-orange-900 border-orange-200',
     description: 'Gọi món, hỏi giá cả, ăn uống, mua sắm & xin phép nhân viên phục vụ',
     tags: ['thử nghiệm', 'so sánh', 'số lượng', 'cho phép', 'nhờ vả / yêu cầu', 'mức độ', 'cho - nhận ơn huệ', 'ước muốn', 'mong muốn'],
@@ -52,7 +52,7 @@ export const DOMAIN_CONFIG = {
   travel: {
     id: 'travel',
     name: 'Du lịch',
-    icon: '✈️',
+    icon: 'flight',
     badgeClass: 'bg-sky-100 text-sky-900 border-sky-200',
     description: 'Đi lại, phương tiện tàu xe, hỏi đường, đặt vé & trải nghiệm du lịch',
     tags: ['phương tiện', 'thời gian', 'trình tự thời gian', 'kinh nghiệm', 'ý định', 'mục đích', 'phạm vi', 'giới hạn', 'đích đến'],
@@ -61,7 +61,7 @@ export const DOMAIN_CONFIG = {
   work: {
     id: 'work',
     name: 'Công việc',
-    icon: '💼',
+    icon: 'work',
     badgeClass: 'bg-blue-100 text-blue-900 border-blue-200',
     description: 'Môi trường công sở, email, báo cáo, trao đổi cấp trên, kính ngữ & đối tác',
     tags: ['trang trọng', 'lịch sự', 'tôn kính ngữ', 'khiêm nhường ngữ', 'lập trường / góc nhìn', 'bổn phận / nghĩa vụ', 'mối quan hệ', 'quyết định', 'cần thiết'],
@@ -70,7 +70,7 @@ export const DOMAIN_CONFIG = {
   health: {
     id: 'health',
     name: 'Sức khỏe',
-    icon: '🏥',
+    icon: 'medical_services',
     badgeClass: 'bg-rose-100 text-rose-900 border-rose-200',
     description: 'Khám bệnh, miêu tả triệu chứng cơ thể, chỉ định bác sĩ & an toàn sức khỏe',
     tags: ['lời khuyên', 'cần thiết', 'cấm đoán', 'khuynh hướng', 'khả năng', 'năng lực'],
@@ -79,7 +79,7 @@ export const DOMAIN_CONFIG = {
   academic: {
     id: 'academic',
     name: 'Học thuật',
-    icon: '📚',
+    icon: 'menu_book',
     badgeClass: 'bg-purple-100 text-purple-900 border-purple-200',
     description: 'Đọc báo chí, nghiên cứu, viết luận điểm, phân tích logic & luyện thi JLPT N3-N1',
     tags: ['văn viết', 'nhấn mạnh', 'nguyên nhân / lý do', 'điều kiện', 'nhượng bộ', 'tương phản', 'phê phán / chỉ trích', 'suy đoán', 'trích dẫn', 'vẻ bề ngoài'],
@@ -372,7 +372,7 @@ function renderGrammarCards() {
 
     const domCfg = DOMAIN_CONFIG[currentDomain] || DOMAIN_CONFIG.daily;
     const lvlText = currentDomainLevel === 'ALL' ? 'Tất cả cấp độ' : `JLPT ${currentDomainLevel}`;
-    if (activeLabelEl) activeLabelEl.textContent = `${domCfg.icon} Khối: ${domCfg.name} • ${lvlText}`;
+    if (activeLabelEl) activeLabelEl.textContent = `Khối: ${domCfg.name} • ${lvlText}`;
     if (descEl) descEl.textContent = domCfg.description || '';
 
     updateDomainSubLevelCounts();
@@ -570,9 +570,10 @@ function openGrammarDetail(ruleId, pushHistory = true) {
           <button type="button" 
                   data-action="speak-grammar-example"
                   data-text="${escapeHtml(ex.ja)}"
-                  class="w-8 h-8 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-100 text-[#0F172A] flex items-center justify-center transition active:scale-95 cursor-pointer shrink-0 shadow-xs"
+                  aria-label="Nghe phát âm câu ví dụ"
+                  class="ls-touch-target w-8 h-8 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-100 text-[#0F172A] flex items-center justify-center transition active:scale-95 cursor-pointer shrink-0 shadow-xs"
                   title="Nghe phát âm câu ví dụ (VOICEVOX / AI Voice)">
-            🔊
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">volume_up</span>
           </button>
         </div>
         <div class="text-xs text-[#64748B] font-mono break-words">
@@ -595,7 +596,7 @@ function openGrammarDetail(ruleId, pushHistory = true) {
   const domainBadgesHtml = rule.domains.map(dId => {
     const d = DOMAIN_CONFIG[dId];
     if (!d) return '';
-    return `<span class="px-2.5 py-1 rounded-lg text-xs font-semibold border ${d.badgeClass} shrink-0">${d.icon} Khối: ${d.name}</span>`;
+    return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border ${d.badgeClass} shrink-0"><span class="material-symbols-outlined text-[14px]" aria-hidden="true">${d.icon}</span><span>Khối: ${d.name}</span></span>`;
   }).join('');
 
   container.innerHTML = `

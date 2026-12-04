@@ -9,7 +9,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface KanjiDictionaryService {
-    Page<KanjiCardDto> searchKanji(String keyword, String jlpt, Short strokeCount, Short minStroke, Short maxStroke, Pageable pageable);
+    default Page<KanjiCardDto> searchKanji(String keyword, String jlpt, Short strokeCount, Short minStroke, Short maxStroke, Pageable pageable) {
+        return searchKanji(keyword, null, jlpt, strokeCount, minStroke, maxStroke, pageable);
+    }
+
+    Page<KanjiCardDto> searchKanji(String keyword, String radical, String jlpt, Short strokeCount, Short minStroke, Short maxStroke, Pageable pageable);
     Optional<KanjiDictionary> findByCharacter(String character);
     Optional<KanjiDictionary> findById(UUID id);
 }

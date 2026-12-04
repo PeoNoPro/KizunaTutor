@@ -312,9 +312,9 @@ function renderStandbyCandidateList() {
   if (candidateBox) {
     candidateBox.innerHTML = `
       <div class="col-span-full text-center py-20 px-4 bg-[#F8FAFC] border border-dashed border-[#CBD5E1] rounded-xl">
-        <div class="text-4xl mb-3">🖌️</div>
+        <span class="material-symbols-outlined text-[38px] text-[#006194] mb-3" aria-hidden="true">brush</span>
         <h5 class="text-base font-bold text-[#0F172A] mb-1.5">Bảng Nhận Diện Sẵn Sàng</h5>
-        <p class="text-xs text-slate-500 max-w-sm mx-auto">
+        <p class="text-xs text-[#526071] max-w-sm mx-auto">
           Hãy dùng chuột vẽ từng nét chữ Hán vào ô Mễ bên trái. Kết quả nhận diện sẽ xuất hiện tức thì theo thời gian thực!
         </p>
       </div>
@@ -337,7 +337,7 @@ async function pageHwExecuteRecognition() {
   if (pageHwStrokes.length === 0) return;
   const candidateBox = document.getElementById('pageHwCandidateList');
   if (candidateBox) {
-    candidateBox.innerHTML = '<div class="col-span-full py-12 text-center text-slate-500 font-meta text-xs animate-pulse">Đang nhận diện nét vẽ thời gian thực... ⚡</div>';
+    candidateBox.innerHTML = '<div class="col-span-full py-12 text-center text-[#526071] font-meta text-xs animate-pulse motion-reduce:animate-none">Đang nhận diện nét vẽ thời gian thực...</div>';
   }
 
   const w = pageHwCurrentDisplayW || 300;
@@ -486,16 +486,18 @@ function renderPageHwCandidates(matches) {
         </div>
         <div class="flex items-center gap-2 pt-2 border-t border-[#F1F5F9]">
           <a href="/shodo?char=${encodeURIComponent(kChar)}" data-spa-link 
-             class="flex-1 py-1.5 text-xs font-semibold text-center rounded-lg bg-[#FFE5EC] hover:bg-[#FCE7F3] text-[#831843] border border-[#FBCFE8] no-underline transition cursor-pointer">
-            ✍️ Luyện Viết
+             class="ls-touch-target flex-1 py-1.5 text-xs font-semibold text-center rounded-lg bg-[#FFE5EC] hover:bg-[#FCE7F3] text-[#831843] border border-[#FBCFE8] no-underline inline-flex items-center justify-center gap-1 transition cursor-pointer">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">edit</span>
+            <span>Luyện Viết</span>
           </a>
           <button type="button" 
                   data-action="open-hw-detail"
                   data-index="${index}"
                   data-char="${escapeHtml(kChar)}"
-                  class="py-1.5 px-2.5 text-xs font-semibold rounded-lg border border-[#CBD5E1] bg-white text-[#1E293B] hover:bg-slate-50 transition cursor-pointer"
+                  aria-label="Xem chi tiết chữ ${escapeHtml(kChar)}"
+                  class="ls-touch-target py-1.5 px-2.5 text-xs font-semibold rounded-lg border border-[#CBD5E1] bg-white text-[#1E293B] hover:bg-slate-50 inline-flex items-center justify-center transition cursor-pointer"
                   title="Xem chi tiết nét chữ">
-            🔍
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">search</span>
           </button>
         </div>
       </div>

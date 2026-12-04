@@ -126,7 +126,7 @@ function applySelectedGrammar(rule) {
     if (examplesGrid) {
       if (rule.examples && rule.examples.length > 0) {
         examplesGrid.innerHTML = rule.examples.map(ex => `
-          <div class="p-2.5 bg-white border border-[#BAE6FD] rounded-[4px] space-y-1">
+          <div class="p-2.5 bg-white border border-[#BAE6FD] rounded-lg space-y-1">
             <div class="text-xs font-bold text-[#0F172A] font-japanese">${escapeHtml(ex.ja)}</div>
             ${ex.reading ? `<div class="text-[10px] text-[#64748B] font-mono">${escapeHtml(ex.reading)}</div>` : ''}
             <div class="text-[11px] text-[#059669] font-medium">${escapeHtml(ex.vi)}</div>
@@ -134,7 +134,7 @@ function applySelectedGrammar(rule) {
         `).join('');
       } else {
         examplesGrid.innerHTML = `
-          <div class="col-span-full p-2.5 bg-white/70 border border-dashed border-[#BAE6FD] rounded-[4px] text-xs text-[#64748B] italic">
+          <div class="col-span-full p-2.5 bg-white/70 border border-dashed border-[#BAE6FD] rounded-lg text-xs text-[#64748B] italic">
             Chưa có câu ví dụ đàm thoại sẵn. Hãy tự đặt câu đầu tiên của bạn ở khung bên dưới!
           </div>
         `;
@@ -150,7 +150,7 @@ function applySelectedGrammar(rule) {
 
   const inputEl = document.getElementById('writingInput');
   if (inputEl) {
-    inputEl.placeholder = `Hãy viết một câu tiếng Nhật của bạn có sử dụng mẫu ${rule.pattern}... Nhấn "AI Thẩm định & Chữa câu" để Sensei kiểm tra nhé!`;
+    inputEl.placeholder = `Hãy viết một câu tiếng Nhật của bạn có sử dụng mẫu ${rule.pattern}... Nhấn "Chấm & Sửa Câu Bằng AI" để Sensei kiểm tra nhé!`;
   }
 
   showToast(`Đã nạp mẫu ngữ pháp "${rule.pattern}". Hãy thử đặt một câu của bạn!`, 'info');
@@ -160,6 +160,34 @@ function applySelectedGrammar(rule) {
 // 4. ĐĂNG KÝ EVENT LISTENERS
 // =========================================================================
 function initEventListeners() {
+  // Mở / đóng Modal hướng dẫn luyện viết
+  const guideModal = document.getElementById('writingGuideModal');
+  const openWritingGuide = () => {
+    if (guideModal) guideModal.classList.remove('hidden');
+  };
+  const closeWritingGuide = () => {
+    if (guideModal) guideModal.classList.add('hidden');
+  };
+
+  document.getElementById('btnToggleWritingGuide')?.addEventListener('click', openWritingGuide);
+  document.getElementById('btnCloseWritingGuide')?.addEventListener('click', closeWritingGuide);
+  document.getElementById('btnAckWritingGuide')?.addEventListener('click', closeWritingGuide);
+  guideModal?.addEventListener('click', (e) => {
+    if (e.target === guideModal) closeWritingGuide();
+  });
+
+  if (!window.__writingGuideEscBound) {
+    window.__writingGuideEscBound = true;
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const modal = document.getElementById('writingGuideModal');
+        if (modal && !modal.classList.contains('hidden')) {
+          modal.classList.add('hidden');
+        }
+      }
+    });
+  }
+
   // Nút xem chi tiết / thu gọn cẩm nang ngữ pháp đồng hành
   document.getElementById('btnToggleGrammarDetails')?.addEventListener('click', toggleCompanionGrammarDetails);
 
@@ -227,7 +255,7 @@ function switchMode(mode) {
 
     if (labelEl) labelEl.textContent = 'Viết câu tiếng Nhật của bạn để nhờ AI đánh giá';
     if (inputEl && !inputEl.value) {
-      inputEl.placeholder = 'Nhập câu tiếng Nhật của bạn vào đây để nhờ AI Sensei thẩm định...\nBấm "AI Thẩm định & Chữa câu" để nhận phân tích ngữ pháp, trợ từ và câu chuẩn người bản xứ.';
+      inputEl.placeholder = 'Nhập câu tiếng Nhật của bạn vào đây để nhờ AI Sensei thẩm định...\nBấm "Chấm & Sửa Câu Bằng AI" để nhận phân tích ngữ pháp, trợ từ và câu chuẩn người bản xứ.';
     }
   } else {
     if (activeGrammarRule) {
@@ -320,21 +348,30 @@ async function handleCheckWriting() {
       })
     });
 
-    if (res.ok) {
-      data = await res.json();
-    } else {
-      throw new Error('API trạng thái: ' + res.status);
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      const err = new Error(errBody.message || `Mã lỗi máy chủ: ${res.status}`);
+      err.isServerMessage = Boolean(errBody.message);
+      throw err;
     }
+
+    data = await res.json();
   } catch (err) {
-    console.debug('Dùng bộ thẩm định AI thông minh tại chỗ:', err);
-    data = clientSideSmartEvaluation(text, targetLevel, 'POLITE', targetGrammar);
+    console.error('[AI Writing] Lỗi thẩm định câu:', err);
+    showToast(
+      err.isServerMessage ? err.message : 'Không thể kết nối tới dịch vụ AI để chữa câu. Vui lòng thử lại sau.',
+      err.isServerMessage ? 'warning' : 'error'
+    );
+    emptyState?.classList.remove('hidden');
+    loadingState?.classList.add('hidden');
+    return;
   }
 
   if (data) {
     lastCheckResult = data;
     renderEvaluationResult(data);
 
-    // Ghi nhận ngữ cảnh vào TencentDB Agent Memory (Port 8081)
+    // Ghi nhận ngữ cảnh học tập vào Agent Memory (/memory/append -> Supabase)
     AgentMemoryService.recordLearningProgress({
       feature: 'ai-writing',
       score: data.score || 80,
@@ -356,264 +393,6 @@ async function handleCheckWriting() {
   loadingState?.classList.add('hidden');
 }
 
-/**
- * Kiem tra mau ngu phap
- */
-function isGrammarPatternSatisfied(text, targetPattern) {
-  if (!text || !targetPattern) return true;
-
-  // 1. Làm sạch các chú thích tiếng Anh/tiếng Việt trong ngoặc
-  const cleanPattern = targetPattern
-    .replace(/（[^）]*）/g, '')
-    .replace(/\([^)]*\)/g, '')
-    .replace(/\[[^\]]*\]/g, '')
-    .replace(/[〜~]/g, '')
-    .trim();
-
-  if (!cleanPattern) return true;
-
-  // 2. Nhận diện cấu trúc tần suất: [Khoảng thời gian] + に + [Số lần]
-  const lowerTarget = targetPattern.toLowerCase();
-  if (lowerTarget.includes('tần suất') || lowerTarget.includes('frequency') || cleanPattern === 'に') {
-    if (/[一二三四五六七八九十百千\d]+(日|週|週間|月|か月|ヶ月|年|時間|分)に[一二三四五六七八九十百千\d]+(回|度|時間)/.test(text) ||
-        (text.includes('に') && (text.includes('回') || text.includes('度')))) {
-      return true;
-    }
-  }
-
-  // 3. Tách các thành phần rời nhau (như 〜より〜のほうが)
-  const parts = cleanPattern.split(/[〜~\s]+/).filter(Boolean);
-  if (parts.length > 0 && parts.every(part => text.includes(part))) {
-    return true;
-  }
-
-  return text.includes(cleanPattern);
-}
-
-/**
- * Bộ thẩm định và chữa câu AI dự phòng thông minh (Client-side Smart Evaluator)
- */
-function clientSideSmartEvaluation(text, jlpt = 'N5', formality = 'POLITE', targetPattern = null) {
-  const trimmed = (text || '').trim();
-  const normalized = trimmed.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-
-  // 1. Kiểm tra nhập linh tinh / vô nghĩa
-  const isGibberish = 
-    !trimmed ||
-    /^[\d\s.,!?_\-+/*=~@#$%^&()[\]{}|<>:;'"`~・…！？。、]+$/.test(trimmed) ||
-    /^(.)\1{3,}$/.test(trimmed) ||
-    /^(.{2,4})\1{2,}$/.test(trimmed) ||
-    /^(.{2,4})\1{2,}$/.test(normalized) ||
-    /^[b-df-hj-np-tv-z]{5,}$/i.test(normalized) ||
-    /(asdfgh|qwerty|zxcvbn|qazwsx|123456|poiuyt|lkjhgf)/i.test(normalized) ||
-    /^(あいうえお|かきくけこ|さしすせそ|たちつてと|なにぬねの|はひふへほ|まみむめも|らりるれろ|アイウエオ)+$/.test(trimmed);
-
-  if (isGibberish) {
-    return {
-      originalText: text,
-      correctedText: '',
-      score: 0,
-      ratingBadge: 'Cảnh báo: Nội dung vô nghĩa',
-      overallComment: '⚠️ Cảnh báo: Nội dung bạn nhập dường như là các ký tự ngẫu nhiên hoặc vô nghĩa, không tạo thành câu tiếng Nhật có nghĩa. Vui lòng nhập một câu tiếng Nhật hoàn chỉnh để Sensei hỗ trợ sửa bài nhé! ✍️',
-      errors: [],
-      suggestedVocabulary: [],
-      nativeAlternatives: []
-    };
-  }
-
-  // 2. Kiểm tra văn bản không phải tiếng Nhật (tiếng Việt, tiếng Anh, Romaji, etc.)
-  const hasJapanese = /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/.test(trimmed);
-  if (!hasJapanese) {
-    return {
-      originalText: text,
-      correctedText: '',
-      score: 0,
-      ratingBadge: 'Chưa đúng ngôn ngữ / Cần viết bằng tiếng Nhật',
-      overallComment: 'Nhắc nhở: Bạn đang nhập văn bản không phải tiếng Nhật. Vui lòng luyện viết bằng chữ Hiragana, Katakana hoặc Kanji để Sensei có thể chấm điểm và sửa lỗi cho bạn nhé! ✍️',
-      errors: [],
-      suggestedVocabulary: [],
-      nativeAlternatives: []
-    };
-  }
-
-  let score = 96;
-  const errors = [];
-  const suggestedVocabulary = [];
-  const nativeAlternatives = [];
-  let correctedText = text;
-
-  // 3. Kiểm tra lỗi ký tự hỏng mã
-  if (text.includes('\uFFFD') || /[\x00-\x08\x0B\x0C\x0E-\x1F]/.test(text)) {
-    errors.push({
-      errorType: 'Ký tự lỗi',
-      originalFragment: 'Ký tự không hợp lệ',
-      correctedFragment: 'Ký tự chuẩn',
-      explanation: 'Văn bản chứa ký tự bất thường hoặc lỗi font/mã hóa. Vui lòng kiểm tra lại bộ gõ tiếng Nhật.'
-    });
-    score -= 20;
-  }
-
-  // 4. Kiểm tra lỗi chính tả âm ghép / chữ nhỏ (ảo âm: ゃ, ゅ, ょ / xúc âm: っ)
-  if (text.includes('とうきよう') || text.includes('しやしん') || text.includes('びよういん') || text.includes('きよう') || text.includes('がつこう') || text.includes('がこう')) {
-    const typoWord = text.includes('とうきよう') ? 'とうきよう' :
-                     text.includes('しやしん') ? 'しやしん' :
-                     text.includes('びよういん') ? 'びよういん' :
-                     text.includes('きよう') ? 'きよう' : 'がつこう';
-    const fixedWord = typoWord.replace('とうきよう', 'とうきょう')
-                              .replace('しやしん', 'しゃしん')
-                              .replace('びよういん', 'びょういん')
-                              .replace('きよう', 'きょう')
-                              .replace('がつこう', 'がっこう')
-                              .replace('がこう', 'がっこう');
-    errors.push({
-      errorType: 'Ký tự lỗi / Lỗi chính tả',
-      originalFragment: typoWord,
-      correctedFragment: fixedWord,
-      explanation: 'Lỗi chính tả âm ghép/xúc âm: Từ này cần dùng chữ nhỏ (ゃ, ゅ, ょ, っ) thay vì chữ kích thước thông thường.'
-    });
-    correctedText = correctedText.replace(typoWord, fixedWord);
-    score -= 15;
-  }
-
-  // 5. Kiểm tra trợ từ は (wa) viết nhầm thành わ
-  if (text.includes('私わ') || text.includes('わたしわ') || text.includes('彼わ') || text.includes('彼女わ')) {
-    errors.push({
-      errorType: 'Trợ từ chỉ chủ ngữ',
-      originalFragment: 'わ',
-      correctedFragment: 'は (phát âm: wa)',
-      explanation: 'Trợ từ chỉ chủ đề/chủ ngữ trong tiếng Nhật luôn được viết bằng chữ Hiragana は (ha), không bao giờ viết là わ.'
-    });
-    correctedText = correctedText.replace(/私わ/g, '私は').replace(/わたしわ/g, 'わたしは').replace(/彼わ/g, '彼は').replace(/彼女わ/g, '彼女は');
-    score -= 10;
-  }
-
-  // 6. Kiểm tra trợ từ を bị viết thành お
-  if (/[\u3040-\u309F\u4E00-\u9FAF]+お(食べる|飲む|見る|する|買う|読む|聞く|待つ)/.test(text)) {
-    errors.push({
-      errorType: 'Ký tự lỗi / Trợ từ',
-      originalFragment: 'お',
-      correctedFragment: 'を (phát âm: o/wo)',
-      explanation: 'Trợ từ chỉ tân ngữ/đối tượng của hành động luôn được viết bằng chữ Hiragana を, không dùng お.'
-    });
-    correctedText = correctedText.replace(/([\u3040-\u309F\u4E00-\u9FAF]+)お(食べる|飲む|見る|する|買う|読む|聞く|待つ)/g, '$1を$2');
-    score -= 10;
-  }
-
-  // 7. Kiểm tra trợ từ へ (e) bị viết thành え
-  if (/(学校|日本|東京|家|病院)え/.test(text)) {
-    errors.push({
-      errorType: 'Ký tự lỗi / Trợ từ',
-      originalFragment: 'え',
-      correctedFragment: 'へ (phát âm: e)',
-      explanation: 'Trợ từ chỉ phương hướng di chuyển luôn được viết bằng chữ Hiragana へ (phát âm: e), không dùng え.'
-    });
-    correctedText = correctedText.replace(/(学校|日本|東京|家|病院)え/g, '$1へ');
-    score -= 10;
-  }
-
-  // 8. Kiểm tra động từ đi với でした (lỗi kinh điển: 食べるでした)
-  if (/([るうつぬぶむくぐす])でした/.test(text) || text.includes('食べるでした') || text.includes('行くでした') || text.includes('飲むでした')) {
-    errors.push({
-      errorType: 'Chia thể động từ',
-      originalFragment: 'Động từ nguyên mẫu + でした',
-      correctedFragment: '〜ました (Lịch sự) hoặc 〜た (Thể thường)',
-      explanation: 'Động từ thể từ điển không thể kết hợp trực tiếp với "でした". Dạng quá khứ đúng là đuôi 〜ました (ví dụ: 食べました, 行きました).'
-    });
-    correctedText = correctedText
-      .replace(/食べるでした/g, '食べました')
-      .replace(/行くでした/g, '行きました')
-      .replace(/飲むでした/g, '飲みました')
-      .replace(/降るでした/g, '降りました');
-    score -= 15;
-  }
-
-  // 9. Kiểm tra tính từ đuôi い đi với だ
-  if (/[い]だ/.test(text) && !text.includes('からだ')) {
-    errors.push({
-      errorType: 'Ngữ pháp tính từ',
-      originalFragment: 'Tính từ đuôi い + だ',
-      correctedFragment: 'Tính từ đuôi い (bỏ だ)',
-      explanation: 'Trong tiếng Nhật thể thường, tính từ đuôi い không đi kèm với だ (Ví dụ: おいしいだ là sai, chỉ cần nói おいしい hoặc おいしかったです).'
-    });
-    score -= 10;
-  }
-
-  // 10. Kiểm tra phong cách Formality (Lịch sự)
-  if (formality === 'POLITE') {
-    const trimmedEnding = correctedText.replace(/[。！？\s]+$/, '');
-    if (trimmedEnding.endsWith('だ') || trimmedEnding.endsWith('る') || trimmedEnding.endsWith('た') || trimmedEnding.endsWith('ない')) {
-      if (!trimmedEnding.endsWith('です') && !trimmedEnding.endsWith('ます') && !trimmedEnding.endsWith('でした') && !trimmedEnding.endsWith('ました') && !trimmedEnding.endsWith('でしょうか') && !trimmedEnding.endsWith('ください')) {
-        errors.push({
-          errorType: 'Sắc thái câu',
-          originalFragment: 'Đuôi câu thể thường',
-          correctedFragment: 'Đuôi câu thể lịch sự (です / ます)',
-          explanation: 'Bạn đang chọn phong cách Lịch sự. Hãy kết thúc câu bằng です hoặc ます để câu văn nhã nhặn, tôn trọng đối phương hơn.'
-        });
-        score -= 10;
-      }
-    }
-  }
-
-  // 11. Kiểm tra mẫu ngữ pháp mục tiêu nếu có
-  if (targetPattern) {
-    if (!isGrammarPatternSatisfied(text, targetPattern)) {
-      errors.push({
-        errorType: 'Mẫu ngữ pháp mục tiêu',
-        originalFragment: 'Chưa thấy mẫu câu',
-        correctedFragment: targetPattern,
-        explanation: `Bạn đang chọn thử thách đặt câu với mẫu "${targetPattern}". Hãy thử áp dụng đúng công thức của mẫu này vào câu nhé!`
-      });
-      score -= 15;
-    }
-  }
-
-  score = Math.max(0, Math.min(100, score));
-
-  // Đánh giá chung
-  let ratingBadge = 'Tự nhiên xuất sắc';
-  let overallComment = 'Rất tuyệt vời! Diễn đạt của bạn rất tự nhiên, áp dụng đúng cấu trúc ngữ pháp chuẩn Nhật.';
-
-  if (errors.length > 0) {
-    if (score >= 80) {
-      ratingBadge = 'Khá tốt - Cần trau chuốt';
-      overallComment = 'Câu viết tương đối mượt mà. Hãy tham khảo các phần lưu ý bên dưới để câu văn đạt mức hoàn hảo nhất nhé!';
-    } else if (score >= 60) {
-      ratingBadge = 'Cần cải thiện';
-      overallComment = 'Cố lên bạn nhé! Hãy xem kỹ các điểm lưu ý về trợ từ hoặc thể động từ ở bảng bên dưới để đặt câu chuẩn xác hơn.';
-    } else {
-      ratingBadge = 'Cần sửa lại ký tự & ngữ pháp';
-      overallComment = 'Câu văn có nhiều lỗi về ký tự hoặc ngữ pháp cơ bản. Hãy xem kỹ bảng sửa lỗi chi tiết bên dưới để hoàn thiện câu nhé!';
-    }
-  }
-
-  // Gợi ý từ vựng theo ngữ cảnh câu
-  if (text.includes('寿司') || text.includes('食べる') || text.includes('食べました')) {
-    suggestedVocabulary.push({ word: '味わう', reading: 'あじわう (ajiwau)', meaning: 'Thưởng thức, nếm trải' });
-    suggestedVocabulary.push({ word: '新鮮', reading: 'しんせん (shinsen)', meaning: 'Tươi mới (nguyên liệu)' });
-  } else if (text.includes('雨') || text.includes('天気')) {
-    suggestedVocabulary.push({ word: '折りたたみ傘', reading: 'おりたたみがさ (oritata migasa)', meaning: 'Ô / dù gấp gọn gàng' });
-    suggestedVocabulary.push({ word: '土砂降り', reading: 'どしゃぶり (doshaburi)', meaning: 'Mưa tầm tã, mưa xối xả' });
-  } else {
-    suggestedVocabulary.push({ word: '表現力', reading: 'ひょうげんりょく (hyougenryoku)', meaning: 'Khả năng diễn đạt, diễn cảm' });
-    suggestedVocabulary.push({ word: '自然な表現', reading: 'しぜんなひょうげん', meaning: 'Cách diễn đạt tự nhiên như người bản xứ' });
-  }
-
-  nativeAlternatives.push(correctedText);
-  if (text.includes('寿司を食べました') || text.includes('寿司')) {
-    nativeAlternatives.push('昨日、友達と一緒に美味しい寿司を堪能しました。');
-  }
-
-  return {
-    originalText: text,
-    correctedText: correctedText,
-    score: score,
-    ratingBadge: ratingBadge,
-    overallComment: overallComment,
-    errors: errors,
-    suggestedVocabulary: suggestedVocabulary,
-    nativeAlternatives: nativeAlternatives
-  };
-}
 // =========================================================================
 // 7. HIỂN THỊ KẾT QUẢ THẨM ĐỊNH TỪ SENSEI AI
 // =========================================================================
@@ -645,11 +424,11 @@ function renderEvaluationResult(data) {
   if (scoreBadge) {
     scoreBadge.textContent = data.ratingBadge || 'Tự nhiên xuất sắc';
     if ((data.score || 0) >= 85) {
-      scoreBadge.className = 'inline-block text-xs font-bold px-2 py-0.5 rounded-[4px] bg-[#E8F5E9] text-[#2E7D32] border border-[#2E7D32]';
+      scoreBadge.className = 'inline-block text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
     } else if ((data.score || 0) >= 70) {
-      scoreBadge.className = 'inline-block text-xs font-bold px-2 py-0.5 rounded-[4px] bg-[#FEF3C7] text-[#D97706] border border-[#D97706]';
+      scoreBadge.className = 'inline-block text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200';
     } else {
-      scoreBadge.className = 'inline-block text-xs font-bold px-2 py-0.5 rounded-[4px] bg-[#FFE4E6] text-[#E11D48] border border-[#E11D48]';
+      scoreBadge.className = 'inline-block text-xs font-bold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200';
     }
   }
   if (overallComment) {
@@ -693,23 +472,23 @@ function renderEvaluationResult(data) {
           ? `${errors.length} điểm cần lưu ý`
           : 'Hoàn hảo - Không có lỗi';
         errorCountBadge.className = errors.length > 0
-          ? 'text-[11px] font-bold px-2 py-0.5 rounded-[4px] bg-[#FFE4E6] text-[#E11D48] border border-[#FDA4AF]'
-          : 'text-[11px] font-bold px-2 py-0.5 rounded-[4px] bg-[#E8F5E9] text-[#2E7D32] border border-[#86EFAC]';
+          ? 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200'
+          : 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
       }
 
       if (errorContainer) {
         if (errors.length === 0) {
           errorContainer.innerHTML = `
-            <div class="p-3 bg-[#F0FDF4] border border-[#BBF7D0] rounded-[4px] text-xs text-[#166534] flex items-center gap-2 font-medium">
+            <div class="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center gap-2 font-medium">
               <span class="material-symbols-outlined text-[18px]">verified</span>
               <span>Tuyệt vời! Không phát hiện lỗi sai ngữ pháp nào. Diễn đạt của bạn rất tự nhiên và chính xác.</span>
             </div>
           `;
         } else {
           errorContainer.innerHTML = errors.map(err => `
-            <div class="p-3 bg-[#FFF5F5] border border-[#FBCFE8] rounded-[4px] space-y-1.5">
+            <div class="p-3 bg-rose-50/50 border border-rose-200 rounded-xl space-y-1.5">
               <div class="flex items-center justify-between">
-                <span class="text-xs font-bold text-[#E11D48] uppercase tracking-wider flex items-center gap-1">
+                <span class="text-xs font-bold text-rose-700 uppercase tracking-wider flex items-center gap-1">
                   <span class="material-symbols-outlined text-[14px]">warning</span>
                   ${escapeHtml(err.errorType || 'Lỗi ngữ pháp')}
                 </span>
@@ -832,11 +611,11 @@ function updateHistoryFilterButtons() {
   const btnCurrent = document.getElementById('btnFilterHistoryCurrent');
 
   if (historyFilter === 'all') {
-    btnAll.className = 'px-3 py-1 rounded-[4px] bg-[#006194] text-white transition';
-    btnCurrent.className = 'px-3 py-1 rounded-[4px] text-[#334155] hover:text-[#0F172A] transition';
+    btnAll.className = 'px-2.5 py-1 rounded-md bg-[#FFE5EC] text-[#831843] border border-[#FBCFE8] font-semibold transition';
+    btnCurrent.className = 'px-2.5 py-1 rounded-md text-slate-500 hover:text-[#0F172A] font-semibold transition';
   } else {
-    btnCurrent.className = 'px-3 py-1 rounded-[4px] bg-[#006194] text-white transition';
-    btnAll.className = 'px-3 py-1 rounded-[4px] text-[#334155] hover:text-[#0F172A] transition';
+    btnCurrent.className = 'px-2.5 py-1 rounded-md bg-[#FFE5EC] text-[#831843] border border-[#FBCFE8] font-semibold transition';
+    btnAll.className = 'px-2.5 py-1 rounded-md text-slate-500 hover:text-[#0F172A] font-semibold transition';
   }
 }
 
@@ -877,20 +656,20 @@ function renderHistory() {
   }
 
   container.innerHTML = displayList.map(item => `
-    <div class="p-3.5 bg-[#FAF8F2] border border-black rounded-[5px] flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-[2px_2px_0px_0px_#000000]">
+    <div class="p-3.5 bg-[#FAF8F2]/70 border border-[#E2E8F0] rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-3">
       <div class="space-y-1.5 min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FFE5EC] text-[#831843] border border-[#FBCFE8]">${item.jlptLevel || 'N5'}</span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFE5EC] text-[#831843] border border-[#FBCFE8]">${item.jlptLevel || 'N5'}</span>
           ${item.grammarPattern && item.grammarPattern !== 'Tự do' ? `
-            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]">
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]">
               Mẫu: ${escapeHtml(item.grammarPattern)}
             </span>
           ` : ''}
-          <span class="text-[11px] font-bold text-[#2E7D32]">${item.score}/100 điểm • ${escapeHtml(item.ratingBadge || '')}</span>
-          <span class="text-[11px] text-[#64748B]">• ${item.timestamp}</span>
+          <span class="text-[11px] font-bold text-emerald-700">${item.score}/100 điểm • ${escapeHtml(item.ratingBadge || '')}</span>
+          <span class="text-[11px] text-slate-500">• ${item.timestamp}</span>
         </div>
 
-        <div class="text-xs text-[#64748B] line-through font-japanese">
+        <div class="text-xs text-slate-500 line-through font-japanese">
           ${escapeHtml(item.originalText)}
         </div>
         <div class="text-xs font-bold text-[#0F172A] font-japanese">
@@ -899,12 +678,12 @@ function renderHistory() {
       </div>
 
       <div class="flex items-center gap-2 shrink-0 self-end md:self-auto">
-        <button type="button" class="btn-reuse-history px-2.5 py-1 bg-white hover:bg-[#F1F5F9] border border-black rounded-[4px] text-[11px] font-bold shadow-[1px_1px_0px_0px_#000000] flex items-center gap-1 cursor-pointer"
+        <button type="button" class="btn-reuse-history px-3 py-1.5 bg-white hover:bg-slate-50 border border-[#CBD5E1] rounded-lg text-[11px] font-semibold text-[#1E293B] flex items-center gap-1 cursor-pointer transition"
                 data-text="${escapeHtml(item.originalText)}">
           <span class="material-symbols-outlined text-[13px]">replay</span>
           <span>Viết lại câu này</span>
         </button>
-        <button type="button" class="btn-copy-history px-2.5 py-1 bg-white hover:bg-[#F1F5F9] border border-black rounded-[4px] text-[11px] font-bold shadow-[1px_1px_0px_0px_#000000] flex items-center gap-1 cursor-pointer"
+        <button type="button" class="btn-copy-history px-3 py-1.5 bg-white hover:bg-slate-50 border border-[#CBD5E1] rounded-lg text-[11px] font-semibold text-[#1E293B] flex items-center gap-1 cursor-pointer transition"
                 data-text="${escapeHtml(item.correctedText)}">
           <span class="material-symbols-outlined text-[13px]">content_copy</span>
           <span>Sao chép</span>

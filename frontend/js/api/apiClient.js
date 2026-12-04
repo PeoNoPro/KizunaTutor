@@ -9,7 +9,7 @@ const API_BASE_URL = typeof window !== 'undefined' && window.location.port === '
 
 const AGENT_MEMORY_URL = typeof window !== 'undefined' && window.location.port === '3000'
   ? '/memory'
-  : 'http://localhost:8081/memory';
+  : 'http://localhost:8085/memory';
 
 class ApiClient {
   constructor() {
@@ -23,7 +23,7 @@ class ApiClient {
       'Accept': 'application/json'
     };
     try {
-      const token = localStorage.getItem('kizuna_token');
+      const token = localStorage.getItem('kizuna_token') || localStorage.getItem('access_token') || localStorage.getItem('token');
       if (token) {
         headers['Authorization'] = `Bearer ${token}`;
       }
@@ -153,44 +153,48 @@ class ApiClient {
   };
 
   // =========================================================================
-  // TENCENTDB AGENT MEMORY (PORT 8081 / PROXY)
+  // AGENT MEMORY (BACKEND 8085 / PROXY)
   // =========================================================================
   memory = {
     /**
      * Gửi ngữ cảnh học tập / nét vẽ / lỗi sai vào bộ nhớ dài hạn Sensei AI
      */
-    append: async (memoryItem) => {
+    append: async (memoryItem = {}) => {
+      const legacyMeta = memoryItem.metadata || {};
       const payload = {
-        userId: memoryItem.userId || 'learner-default',
-        sessionId: memoryItem.sessionId || 'session-' + Date.now(),
-        feature: memoryItem.feature || 'shodo', // 'shodo', 'flashcard', 'ai-writing'
-        content: memoryItem.content,
-        metadata: {
-          timestamp: new Date().toISOString(),
-          score: memoryItem.score,
-          mistakes: memoryItem.mistakes,
-          targetChar: memoryItem.targetChar,
-          jlptLevel: memoryItem.jlptLevel,
-          ...(memoryItem.metadata || {})
+        timestamp: new Date().toISOString(),
+        feature: memoryItem.feature || 'shodo',
+        targetChar: memoryItem.targetChar ?? legacyMeta.targetChar ?? null,
+        score: typeof memoryItem.score === 'number'
+          ? memoryItem.score
+          : (typeof legacyMeta.score === 'number' ? legacyMeta.score : 0),
+        feedback: memoryItem.feedback || memoryItem.content || '',
+        context: memoryItem.context || {
+          ...legacyMeta,
+          ...(memoryItem.sessionId ? { sessionId: memoryItem.sessionId } : {}),
+          ...(memoryItem.jlptLevel ? { jlptLevel: memoryItem.jlptLevel } : {}),
+          ...(memoryItem.mistakes ? { mistakes: memoryItem.mistakes } : {})
         }
       };
 
       try {
         const res = await fetch(`${AGENT_MEMORY_URL}/append`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+          headers: this.getAuthHeaders(),
+          credentials: 'include',
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(5000)
         });
         if (res.ok) {
           return await res.json();
         }
       } catch (e) {
-        console.debug('[AgentMemory] Direct memory server offline, storing in local fallback:', e);
+        console.debug('[AgentMemory] Backend memory endpoint offline, storing in local fallback:', e);
       }
 
       // Fallback lưu cục bộ để không bao giờ đánh mất lịch sử
       try {
-        const key = `kizuna_agent_memory_${payload.feature}`;
+        const key = `kizuna_memory_${payload.feature}`;
         const existing = JSON.parse(localStorage.getItem(key) || '[]');
         existing.unshift(payload);
         if (existing.length > 50) existing.pop();
@@ -210,7 +214,7 @@ class ApiClient {
      */
     getRecentAdvice: (feature = 'shodo') => {
       try {
-        const key = `kizuna_agent_memory_${feature}`;
+        const key = `kizuna_memory_${feature}`;
         const history = JSON.parse(localStorage.getItem(key) || '[]');
         return history.slice(0, 5);
       } catch (e) {

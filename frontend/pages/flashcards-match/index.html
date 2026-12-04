@@ -45,8 +45,8 @@
     }
   </style>
 </head>
-<body class="bg-[#F8FAFC] text-[#334155] font-body antialiased min-h-screen selection:bg-[#E0399A] selection:text-white">
-  <div class="flex h-screen overflow-hidden bg-[#F8FAFC]">
+<body class="bg-[#FAF8F2] text-[#334155] font-body antialiased min-h-screen selection:bg-[#E0399A] selection:text-white">
+  <div class="flex h-screen overflow-hidden bg-[#FAF8F2]">
 
     <!-- 1. SIDEBAR DÙNG CHUNG CHO HỌC VIÊN -->
     <div id="learnerSidebarContainer"></div>
@@ -62,14 +62,15 @@
 
           <!-- KHÔNG ĐỦ THẺ ĐỂ CHƠI (EMPTY / MINIMUM STATE) -->
           <div id="matchNotEnoughState" class="hidden flex-1 flex flex-col items-center justify-center p-10 bg-white border border-[#E2E8F0] rounded-xl text-center space-y-3 shadow-sm">
-            <span class="text-4xl">📭</span>
+            <span class="material-symbols-outlined text-[40px] text-[#526071]" aria-hidden="true">inbox</span>
             <h3 class="font-bold text-base text-[#0F172A]">Bộ thẻ chưa đủ số lượng để chơi ghép thẻ</h3>
-            <p class="text-xs text-slate-500 max-w-sm">
+            <p class="text-xs text-[#526071] max-w-sm">
               Trò chơi ghép thẻ cần tối thiểu 2 thẻ học trong bộ. Bạn hãy thêm thẻ vào bộ trước nhé!
             </p>
             <button type="button" id="btnBackToDeckFromEmpty"
-                    class="py-2 px-4 bg-[#9F1239] hover:bg-[#BE185D] text-white text-xs font-semibold rounded-lg cursor-pointer transition shadow-xs">
-              ← Quay lại bộ thẻ
+                    class="ls-touch-target py-2 px-4 bg-[#9F1239] hover:bg-[#BE185D] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition shadow-xs">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">arrow_back</span>
+              <span>Quay lại bộ thẻ</span>
             </button>
           </div>
 
@@ -79,15 +80,16 @@
           </div>
 
           <!-- MẸO NHỎ HƯỚNG DẪN -->
-          <div class="text-center text-xs text-slate-500 py-1">
-            💡 Nhấp vào một cặp gồm <strong>Câu hỏi</strong> và <strong>Đáp án</strong> tương ứng để xóa chúng khỏi bảng. Ghép sai sẽ bị phạt thêm 1 giây!
+          <div class="text-center text-xs text-[#526071] py-1 flex items-center justify-center gap-1.5">
+            <span class="material-symbols-outlined text-[15px] text-amber-600 shrink-0" aria-hidden="true">lightbulb</span>
+            <span>Nhấp vào một cặp gồm <strong>Câu hỏi</strong> và <strong>Đáp án</strong> tương ứng để xóa chúng khỏi bảng. Ghép sai sẽ bị phạt thêm 1 giây!</span>
           </div>
 
         </div>
 
         <!-- FOOTER -->
-        <footer class="mt-4 pt-3 pb-3 border-t border-[#0F172A]/10 text-center text-xs text-slate-500">
-          KizunaTutor &copy; 2026 &bull; Trò chơi ghép thẻ rèn phản xạ siêu tốc 🧩
+        <footer class="mt-4 pt-3 pb-3 border-t border-[#0F172A]/10 text-center text-xs text-[#526071]">
+          KizunaTutor &copy; 2026 &bull; Trò chơi ghép thẻ rèn phản xạ siêu tốc
         </footer>
       </main>
     </div>
@@ -96,30 +98,32 @@
   <!-- 3. DIALOG HOÀN THÀNH VÁN ĐẤU (VICTORY MODAL) -->
   <div id="matchVictoryModal" class="hidden fixed inset-0 bg-[#0F172A]/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
     <div class="bg-white border border-[#E2E8F0] rounded-2xl p-6 max-w-sm w-full text-center shadow-xl space-y-4 animate-in fade-in zoom-in-95 duration-200">
-      <div class="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 mx-auto flex items-center justify-center text-3xl">
-        🎉
+      <div class="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 mx-auto flex items-center justify-center text-amber-600">
+        <span class="material-symbols-outlined text-[34px]" aria-hidden="true">celebration</span>
       </div>
       <div>
         <h3 class="text-xl font-extrabold text-[#0F172A]">Tuyệt vời!</h3>
-        <p class="text-xs text-slate-500 mt-1">Bạn đã ghép đúng tất cả các thẻ trong:</p>
+        <p class="text-xs text-[#526071] mt-1">Bạn đã ghép đúng tất cả các thẻ trong:</p>
       </div>
       
       <div class="py-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl">
         <div id="finalRecordTime" class="text-3xl font-mono font-extrabold text-[#9F1239]">
           0.0s
         </div>
-        <div id="victoryRecordLabel" class="text-[11px] font-semibold text-emerald-600 mt-1 hidden">
-          🏆 Kỷ lục mới của bạn!
+        <div id="victoryRecordLabel" class="text-[11px] font-semibold text-emerald-600 mt-1 hidden flex items-center justify-center gap-1">
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">emoji_events</span>
+          <span>Kỷ lục mới của bạn!</span>
         </div>
       </div>
 
       <div class="flex gap-2.5 pt-2">
         <button type="button" id="btnRestartMatch" 
-                class="flex-1 py-2 px-3 bg-[#9F1239] hover:bg-[#BE185D] text-white text-xs font-semibold rounded-lg cursor-pointer transition shadow-xs">
-          🔄 Chơi lại
+                class="ls-touch-target flex-1 py-2 px-3 bg-[#9F1239] hover:bg-[#BE185D] text-white text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1 cursor-pointer transition shadow-xs">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">replay</span>
+          <span>Chơi lại</span>
         </button>
         <button type="button" id="btnBackToDeck" 
-                class="flex-1 py-2 px-3 bg-white hover:bg-slate-50 text-[#1E293B] text-xs font-semibold border border-[#CBD5E1] rounded-lg cursor-pointer transition shadow-xs">
+                class="ls-touch-target flex-1 py-2 px-3 bg-white hover:bg-slate-50 text-[#1E293B] text-xs font-semibold border border-[#CBD5E1] rounded-lg cursor-pointer transition shadow-xs">
           Quay lại bộ thẻ
         </button>
       </div>

@@ -71,7 +71,7 @@ Sync Impact Report (ghi chú tạm thời để rà soát; xóa trước khi com
 1. **Backend & Cơ sở dữ liệu**:
    - Khởi chạy tại cổng `8085`. Gọi API frontend qua tiền tố `/api/...`.
    - Kết nối cơ sở dữ liệu PostgreSQL (Supabase Mumbai instance). Nghiêm cấm chạy các câu lệnh hủy dữ liệu hàng loạt (`DROP DATABASE`, `TRUNCATE`, `DROP TABLE CASCADE`) trên DB chạy thật.
-   - Bộ nhớ AI tích hợp qua `com.kizuna.service.ai.AgentMemoryService` kết nối tới microservice `agent-memory` tại cổng `8081`.
+   - Bộ nhớ AI (`AgentMemoryController`) lưu trực tiếp qua endpoint `/memory/append` vào bảng `learner_agent_memories` trên PostgreSQL (Supabase).
 2. **Frontend & Giao diện**:
    - Máy chủ node dev phục vụ tại cổng `3000` (`frontend/server.js`), tích hợp proxy ngược `/api/` về cổng `8085`.
    - Tương tác API chỉ thông qua mô-đun dùng chung `frontend/js/api.js` và cấu hình tại `frontend/js/config/api.config.js`. Mọi cuộc gọi `fetch` phải được bọc trong khối `try/catch` với thông báo lỗi thân thiện.

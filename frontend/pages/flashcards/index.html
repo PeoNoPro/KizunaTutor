@@ -23,8 +23,8 @@
   <link rel="stylesheet" href="/styles/components.css">
   <link rel="stylesheet" href="/styles/utilities.css">
 </head>
-<body class="bg-[#F8FAFC] text-[#334155] font-body antialiased selection:bg-[#E0399A] selection:text-white">
-  <div class="flex h-screen overflow-hidden bg-[#F8FAFC]">
+<body class="bg-[#FAF8F2] text-[#334155] font-body antialiased selection:bg-[#E0399A] selection:text-white">
+  <div class="flex h-screen overflow-hidden bg-[#FAF8F2]">
 
     <!-- 1. SIDEBAR DÙNG CHUNG CHO HỌC VIÊN -->
     <div id="learnerSidebarContainer"></div>
@@ -87,8 +87,8 @@
           </div>
 
           <!-- FOOTER DÙNG CHUNG -->
-          <footer class="mt-6 pt-3 pb-3 border-t border-[#0F172A]/10 text-center text-xs text-slate-500">
-            KizunaTutor &copy; 2026 &bull; Đồng hành cùng bạn trên từng thẻ ghi nhớ 🌸
+          <footer class="mt-6 pt-3 pb-3 border-t border-[#0F172A]/10 text-center text-xs text-[#526071]">
+            KizunaTutor &copy; 2026 &bull; Đồng hành cùng bạn trên từng thẻ ghi nhớ
           </footer>
         </div>
       </main>
@@ -100,11 +100,11 @@
     <div class="bg-white border border-[#E2E8F0] rounded-xl shadow-xl max-w-md w-full p-5 space-y-4">
       <div class="flex items-center justify-between border-b border-[#E2E8F0] pb-2.5">
         <h3 class="font-bold text-sm text-[#0F172A] flex items-center gap-2">
-          <span>📁</span>
+          <span class="material-symbols-outlined text-[18px] text-[#006194]" aria-hidden="true">create_new_folder</span>
           <span id="modalDeckTitle">Tạo bộ thẻ mới</span>
         </h3>
-        <button type="button" id="btnCloseCreateDeckModal" class="text-slate-400 hover:text-slate-700 text-sm font-bold cursor-pointer">
-          ✕
+        <button type="button" id="btnCloseCreateDeckModal" aria-label="Đóng hộp thoại tạo bộ thẻ" class="ls-touch-target w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
         </button>
       </div>
 
@@ -144,10 +144,12 @@
       <!-- Modal Header -->
       <div class="px-4 py-3 border-b border-[#E2E8F0] flex items-center justify-between bg-slate-50 shrink-0">
         <h2 class="text-sm font-bold text-[#0F172A] flex items-center gap-2">
-          <span>✏️</span>
+          <span class="material-symbols-outlined text-[18px] text-[#006194]" aria-hidden="true">edit</span>
           <span>Chỉnh Sửa Bộ Thẻ Flashcard</span>
         </h2>
-        <button type="button" id="btnCloseEditDeckModal" class="text-slate-400 hover:text-slate-700 text-sm font-bold cursor-pointer">✕</button>
+        <button type="button" id="btnCloseEditDeckModal" aria-label="Đóng hộp thoại chỉnh sửa" class="ls-touch-target w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+        </button>
       </div>
 
       <!-- Modal Body -->
@@ -168,7 +170,7 @@
         <div class="p-3 bg-[#E0F2FE]/70 border border-[#BAE6FD] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
             <div class="text-xs font-bold text-[#006194] flex items-center gap-1.5">
-              <span>📥</span>
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">upload_file</span>
               <span>Nạp thẻ từ Excel (.xlsx, .xls)</span>
             </div>
             <div class="text-[11px] text-[#475569] mt-0.5">
@@ -176,23 +178,27 @@
             </div>
           </div>
 
-          <div class="flex items-center gap-2 shrink-0">
+          <div class="flex items-center flex-wrap gap-2 shrink-0">
             <button type="button" id="btnDownloadSampleExcel"
-                    class="text-xs py-1 px-2.5 bg-white hover:bg-[#E0F2FE] text-[#006194] font-semibold border border-[#BAE6FD] rounded-lg cursor-pointer transition shadow-xs"
+                    class="ls-touch-target text-xs py-1 px-2.5 bg-white hover:bg-[#E0F2FE] text-[#006194] font-semibold border border-[#BAE6FD] rounded-lg inline-flex items-center gap-1 cursor-pointer transition shadow-xs"
                     title="Tải về file Excel mẫu đa cột">
-              📄 Mẫu Excel
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">description</span>
+              <span>Mẫu Excel</span>
             </button>
             <input type="file" id="excelFileInput" accept=".xlsx, .xls" class="hidden">
             <button type="button" id="btnTriggerExcelUpload"
-                    class="text-xs py-1 px-3 bg-[#006194] hover:bg-[#004f7a] text-white font-semibold rounded-lg cursor-pointer flex items-center gap-1 transition shadow-xs">
-              <span>📂</span>
+                    class="ls-touch-target text-xs py-1 px-3 bg-[#006194] hover:bg-[#004f7a] text-white font-semibold rounded-lg cursor-pointer flex items-center gap-1 transition shadow-xs">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">folder_open</span>
               <span>Chọn File Excel</span>
             </button>
           </div>
         </div>
         <!-- Thêm thẻ thủ công nhanh -->
         <div class="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
-          <div class="text-xs font-semibold text-[#0F172A]">➕ Thêm nhanh thẻ lẻ vào bộ:</div>
+          <div class="text-xs font-semibold text-[#0F172A] flex items-center gap-1">
+            <span class="material-symbols-outlined text-[15px] text-[#006194]" aria-hidden="true">add_circle</span>
+            <span>Thêm nhanh thẻ lẻ vào bộ:</span>
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input type="text" id="quickAddFrontInput" placeholder="Mặt trước: Câu hỏi / Từ vựng..." class="text-xs p-2 border border-[#CBD5E1] rounded-lg bg-white text-[#0F172A] focus:outline-none focus:border-[#006194]">
             <input type="text" id="quickAddBackInput" placeholder="Mặt sau: Đáp án / Nghĩa..." class="text-xs p-2 border border-[#CBD5E1] rounded-lg bg-white text-[#334155] focus:outline-none focus:border-[#006194]">
@@ -222,8 +228,8 @@
         <button type="button" id="btnCancelEditDeck" class="py-1.5 px-3.5 text-xs font-semibold border border-[#CBD5E1] rounded-lg bg-white text-[#0F172A] hover:bg-slate-100 cursor-pointer">
           Đóng
         </button>
-        <button type="button" id="btnSaveDeckChanges" class="py-1.5 px-4 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer flex items-center gap-1">
-          <span>💾</span>
+        <button type="button" id="btnSaveDeckChanges" class="ls-touch-target py-1.5 px-4 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer flex items-center gap-1">
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">save</span>
           <span>Lưu Thay Đổi</span>
         </button>
       </div>
@@ -236,10 +242,12 @@
       <!-- Header -->
       <div class="px-4 py-3 border-b border-[#E2E8F0] flex items-center justify-between bg-slate-50">
         <h2 class="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
-          <span>🔗</span>
+          <span class="material-symbols-outlined text-[18px] text-[#006194]" aria-hidden="true">merge_type</span>
           <span>Gộp Bộ Thẻ Flashcard</span>
         </h2>
-        <button type="button" id="btnCloseMergeModal" class="text-slate-400 hover:text-slate-700 text-sm font-bold cursor-pointer">✕</button>
+        <button type="button" id="btnCloseMergeModal" aria-label="Đóng hộp thoại gộp bộ thẻ" class="ls-touch-target w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+        </button>
       </div>
 
       <!-- Body -->
@@ -258,7 +266,10 @@
         </div>
 
         <div class="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-900 space-y-1">
-          <p class="font-semibold">⚠️ Lưu ý sau khi gộp:</p>
+          <p class="font-semibold flex items-center gap-1">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">warning</span>
+            <span>Lưu ý sau khi gộp:</span>
+          </p>
           <p>Tất cả thẻ từ bộ nguồn sẽ được chuyển sang bộ đích. Bộ đích sẽ lưu tổng hợp thẻ của cả hai bộ.</p>
         </div>
 
@@ -275,8 +286,8 @@
         <button type="button" id="btnCancelMerge" class="py-1.5 px-3.5 text-xs font-semibold border border-[#CBD5E1] rounded-lg bg-white hover:bg-slate-100 cursor-pointer">
           Hủy bỏ
         </button>
-        <button type="button" id="btnConfirmMerge" class="py-1.5 px-4 text-xs font-bold rounded-lg bg-[#006194] text-white hover:bg-[#004f7a] border border-transparent shadow-xs cursor-pointer flex items-center gap-1">
-          <span>🔗</span>
+        <button type="button" id="btnConfirmMerge" class="ls-touch-target py-1.5 px-4 text-xs font-bold rounded-lg bg-[#006194] text-white hover:bg-[#004f7a] border border-transparent shadow-xs cursor-pointer flex items-center gap-1">
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">merge_type</span>
           <span>Thực Hiện Gộp</span>
         </button>
       </div>

@@ -85,25 +85,4 @@ public class AgentMemoryController {
                 "data", sanitized
         ));
     }
-
-    @GetMapping("/recent")
-    public ResponseEntity<List<Map<String, Object>>> getRecent(
-            @RequestParam(defaultValue = "shodo") String feature,
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @CookieValue(value = "access_token", required = false) String cookieToken) {
-        String userKey = authenticatedUserHelper.requireAuthenticatedEmail(authHeader, cookieToken);
-        ensureTable();
-
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                """
-                SELECT id, user_key AS "userId", feature, target_char AS "targetChar", score, feedback, created_at AS "timestamp"
-                FROM learner_agent_memories
-                WHERE user_key = ? AND feature = ?
-                ORDER BY created_at DESC
-                LIMIT 20
-                """,
-                userKey, feature
-        );
-        return ResponseEntity.ok(rows);
-    }
 }

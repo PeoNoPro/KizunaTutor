@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tra Cứu Hán Tự & Bút Thuận ⛩️ - KizunaTutor Learner</title>
+  <title>Tra Cứu Hán Tự &amp; Bút Thuận - KizunaTutor Learner</title>
   <link rel="icon" type="image/png" href="/assets/logos/kizuna-logo.png">
 
   <!-- Tailwind CSS CDN -->
@@ -37,8 +37,8 @@
     }
   </style>
 </head>
-<body class="bg-[#F8FAFC] text-[#334155] font-body antialiased page-dictionary selection:bg-[#E0399A] selection:text-white">
-  <div class="flex h-screen overflow-hidden bg-[#F8FAFC]">
+<body class="bg-[#FAF8F2] text-[#334155] font-body antialiased page-dictionary selection:bg-[#E0399A] selection:text-white">
+  <div class="flex h-screen overflow-hidden bg-[#FAF8F2]">
 
     <!-- 1. SIDEBAR DÙNG CHUNG CHO HỌC VIÊN -->
     <div id="learnerSidebarContainer"></div>
@@ -57,19 +57,24 @@
             <!-- Hàng 1: Tra cứu cơ bản (Ô tìm kiếm + JLPT) -->
             <div class="flex flex-col sm:flex-row items-center gap-2.5">
               <div class="relative flex flex-1 items-center gap-2 w-full">
+                <span class="absolute left-3 inset-y-0 flex items-center pointer-events-none text-[#526071]">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
+                </span>
                 <input type="text" 
                        id="learnerSearchInput" 
-                       placeholder="🔍 Nhập chữ Hán, âm Hán Việt, âm On/Kun hoặc nghĩa tiếng Việt..." 
-                       class="w-full pl-3.5 pr-8 py-2 text-xs rounded-lg border border-[#CBD5E1] text-[#0F172A] bg-white font-sans font-medium outline-none focus:border-[#831843] focus:ring-2 focus:ring-[#831843]/15 transition">
+                       placeholder="Nhập chữ Hán, âm Hán Việt, âm On/Kun hoặc nghĩa tiếng Việt..." 
+                       aria-label="Tìm kiếm chữ Hán"
+                       class="w-full pl-9 pr-9 py-2 text-xs rounded-lg border border-[#CBD5E1] text-[#0F172A] bg-white font-sans font-medium outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15 transition">
                 <button type="button" 
                         id="btnClearSearchInput" 
-                        class="hidden absolute right-2.5 text-slate-400 hover:text-[#DC2626] text-xs font-bold transition-colors cursor-pointer" 
-                        title="Xóa ô tìm kiếm">
-                  ✕
+                        class="hidden ls-touch-target absolute right-2 w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-[#DC2626] flex items-center justify-center transition-colors cursor-pointer" 
+                        title="Xóa ô tìm kiếm"
+                        aria-label="Xóa ô tìm kiếm">
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
                 </button>
               </div>
-              <div class="flex items-center gap-2 w-full sm:w-auto">
-                <select id="learnerJlptSelect" class="px-3 py-2 text-xs rounded-lg border border-[#CBD5E1] text-[#0F172A] bg-white font-semibold font-sans shrink-0 outline-none focus:border-[#831843] focus:ring-2 focus:ring-[#831843]/15 transition">
+              <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <select id="learnerJlptSelect" aria-label="Lọc theo cấp độ JLPT" class="px-3 py-2 text-xs rounded-lg border border-[#CBD5E1] text-[#0F172A] bg-white font-semibold font-sans shrink-0 outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15 transition">
                   <option value="ALL">Tất cả cấp độ JLPT</option>
                   <option value="N5">Cấp độ N5 (Căn bản)</option>
                   <option value="N4">Cấp độ N4 (Sơ cấp)</option>
@@ -79,14 +84,15 @@
                 </select>
                 <button type="button" 
                         id="btnSearchSubmit"
-                        class="px-4 py-2 rounded-lg bg-[#006194] hover:bg-[#007bb9] text-white text-xs font-semibold shrink-0 transition active:scale-95 cursor-pointer shadow-xs">
-                  <span>🔍</span> Tìm Kiếm
+                        class="ls-touch-target px-4 py-2 rounded-lg bg-[#006194] hover:bg-[#004B73] text-white text-xs font-semibold shrink-0 inline-flex items-center gap-1.5 transition active:scale-95 cursor-pointer shadow-xs">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">search</span>
+                  <span>Tìm Kiếm</span>
                 </button>
                 <button type="button" 
                         id="btnOpenHwSearchModal" 
-                        class="px-3.5 py-2 rounded-lg bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#0369A1] border border-[#BAE6FD] text-xs font-semibold shrink-0 flex items-center gap-1.5 transition active:scale-95 cursor-pointer"
+                        class="ls-touch-target px-3.5 py-2 rounded-lg bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#0369A1] border border-[#BAE6FD] text-xs font-semibold shrink-0 flex items-center gap-1.5 transition active:scale-95 cursor-pointer"
                         title="Dùng chuột vẽ từng nét để tìm chữ Hán tức thì">
-                  <span class="material-symbols-outlined text-[16px]">draw</span>
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">draw</span>
                   <span>Vẽ nét tra cứu</span>
                 </button>
               </div>
@@ -97,26 +103,28 @@
               <!-- Nhóm 1: Nhập Số Nét (Stroke Count Input) -->
               <div class="flex items-center gap-2 shrink-0">
                 <label for="dictStrokeInput" class="text-xs font-bold text-[#0F172A] font-meta flex items-center gap-1 shrink-0">
-                  <span>🔢</span> Số nét:
+                  <span class="material-symbols-outlined text-[16px] text-[#006194]" aria-hidden="true">tag</span>
+                  <span>Số nét:</span>
                 </label>
-                <div class="relative flex items-center w-20">
+                <div class="relative flex items-center w-24">
                   <input type="number" 
                          id="dictStrokeInput" 
                          min="1" 
                          max="35" 
                          placeholder="Số nét" 
                          title="Nhập số nét cần tìm (1 - 35)" 
-                         class="w-full pl-2.5 pr-5 py-1 text-xs rounded-lg border border-[#CBD5E1] bg-white font-medium text-[#0F172A] focus:outline-none focus:border-[#831843] focus:ring-1 focus:ring-[#831843] transition">
+                         class="w-full pl-2.5 pr-6 py-1.5 text-xs rounded-lg border border-[#CBD5E1] bg-white font-medium text-[#0F172A] focus:outline-none focus:border-[#006194] focus:ring-1 focus:ring-[#006194] transition">
                   <button type="button" 
                           id="btnClearStrokeInput" 
-                          class="hidden absolute right-1.5 text-slate-400 hover:text-[#DC2626] text-xs font-bold transition-colors cursor-pointer" 
-                          title="Xóa lọc số nét">
-                    ✕
+                          class="hidden absolute right-1.5 w-5 h-5 rounded-full text-slate-400 hover:text-[#DC2626] flex items-center justify-center transition-colors cursor-pointer" 
+                          title="Xóa lọc số nét"
+                          aria-label="Xóa lọc số nét">
+                    <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
                   </button>
                 </div>
                 <button type="button" 
                         id="btnResetDictStroke" 
-                        class="px-2.5 py-1 text-[11px] font-bold rounded-lg border border-[#CBD5E1] bg-slate-100 text-[#1E293B] hover:bg-slate-200 shrink-0 cursor-pointer transition" 
+                        class="px-2.5 py-1.5 text-[11px] font-bold rounded-lg border border-[#CBD5E1] bg-slate-100 text-[#1E293B] hover:bg-slate-200 shrink-0 cursor-pointer transition" 
                         title="Xem tất cả số nét">
                   Tất cả
                 </button>
@@ -125,11 +133,12 @@
               <!-- Nhóm 2: Lọc theo Bộ Thủ Thông Dụng (Bảng chọn Dropdown) -->
               <div class="flex items-center gap-2 min-w-0 flex-1">
                 <label for="dictRadicalSelect" class="text-xs font-bold text-[#0F172A] font-meta flex items-center gap-1 shrink-0">
-                  <span>⛩️</span> Bộ thủ:
+                  <span class="material-symbols-outlined text-[16px] text-[#831843]" aria-hidden="true">account_tree</span>
+                  <span>Bộ thủ:</span>
                 </label>
                 <select id="dictRadicalSelect"
-                        class="px-3 py-1 text-xs font-semibold rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] outline-none cursor-pointer focus:border-[#831843] focus:ring-1 focus:ring-[#831843] max-w-[220px] transition">
-                  <option value="">🌸 Tất cả bộ thủ</option>
+                        class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] outline-none cursor-pointer focus:border-[#006194] focus:ring-1 focus:ring-[#006194] max-w-[220px] transition">
+                  <option value="">Tất cả bộ thủ</option>
                 </select>
               </div>
             </div>
@@ -158,7 +167,9 @@
     <div class="bg-white rounded-2xl max-w-sm w-full p-6 border border-[#E2E8F0] space-y-4 text-xs font-sans">
       <div class="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
         <h3 class="text-lg font-bold text-[#0F172A]">Cất Chữ Vào Bộ Thẻ Cá Nhân</h3>
-        <button type="button" id="btnCloseDeckModal" class="text-slate-400 hover:text-[#0F172A] font-bold p-1 text-sm transition cursor-pointer">✕</button>
+        <button type="button" id="btnCloseDeckModal" aria-label="Đóng hộp thoại lưu thẻ" class="ls-touch-target w-8 h-8 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 text-slate-500 hover:text-[#0F172A] flex items-center justify-center transition cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+        </button>
       </div>
 
       <div class="text-center py-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl">
@@ -192,11 +203,13 @@
     <div class="bg-white max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-[#E2E8F0] rounded-xl font-sans" onclick="event.stopPropagation()">
       <div class="px-4 sm:px-5 py-3.5 border-b border-[#F1F5F9] bg-white flex items-center justify-between">
         <div class="flex items-center gap-2">
-          <span class="text-xl">🖋️</span>
+          <span class="material-symbols-outlined text-[22px] text-[#006194]" aria-hidden="true">stylus_note</span>
           <h3 class="text-base sm:text-lg font-bold text-[#0F172A]">Tra cứu chữ Hán bằng nét vẽ viết tay</h3>
           <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FFE5EC] text-[#831843] text-[11px] font-semibold border border-[#FBCFE8] hidden sm:inline-block">AI nhận diện nét bút</span>
         </div>
-        <button type="button" id="btnCloseHwSearchModal" class="w-7 h-7 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 flex items-center justify-center font-bold text-slate-500 hover:text-black text-xs transition cursor-pointer">✕</button>
+        <button type="button" id="btnCloseHwSearchModal" aria-label="Đóng bảng vẽ nét" class="ls-touch-target w-8 h-8 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 flex items-center justify-center text-slate-500 hover:text-black transition cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+        </button>
       </div>
 
       <div class="p-4 sm:p-5 overflow-y-auto flex-1">
@@ -205,7 +218,8 @@
           <div class="flex flex-col items-center">
             <div class="w-full flex items-center justify-between mb-2">
               <span class="text-xs font-semibold text-[#0F172A] flex items-center gap-1.5">
-                <span>✏️</span> Ô Mễ Viết Nét Bút
+                <span class="material-symbols-outlined text-[16px] text-[#831843]" aria-hidden="true">edit</span>
+                <span>Ô Mễ Viết Nét Bút</span>
               </span>
               <span id="hwStrokeCountBadge" class="inline-flex items-center px-2 py-0.5 rounded-full bg-[#FFE5EC] text-[#831843] text-xs font-semibold border border-[#FBCFE8]">Số nét: 0</span>
             </div>
@@ -216,19 +230,23 @@
 
             <!-- Cụm Phím Thao Tác Canvas -->
             <div class="w-[280px] grid grid-cols-3 gap-2 mt-3">
-              <button type="button" onclick="hwUndoStroke()" class="text-xs py-1.5 px-1.5 font-semibold flex items-center justify-center gap-1 border border-[#CBD5E1] rounded-lg bg-white text-[#1E293B] hover:bg-slate-50 transition cursor-pointer" title="Xóa nét vừa vẽ">
-                <span>↩️</span> Hoàn tác
+              <button type="button" onclick="hwUndoStroke()" class="ls-touch-target text-xs py-1.5 px-1.5 font-semibold flex items-center justify-center gap-1 border border-[#CBD5E1] rounded-lg bg-white text-[#1E293B] hover:bg-slate-50 transition cursor-pointer" title="Xóa nét vừa vẽ">
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">undo</span>
+                <span>Hoàn tác</span>
               </button>
-              <button type="button" onclick="hwClearCanvas()" class="text-xs py-1.5 px-1.5 font-semibold flex items-center justify-center gap-1 text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-lg bg-white transition cursor-pointer" title="Xóa toàn bộ nét">
-                <span>🧹</span> Xóa hết
+              <button type="button" onclick="hwClearCanvas()" class="ls-touch-target text-xs py-1.5 px-1.5 font-semibold flex items-center justify-center gap-1 text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-lg bg-white transition cursor-pointer" title="Làm sạch khung vẽ">
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">delete_sweep</span>
+                <span>Làm sạch</span>
               </button>
-              <button type="button" onclick="hwExecuteRecognition()" class="text-xs py-1.5 px-1.5 font-semibold flex items-center justify-center gap-1 bg-[#9F1239] hover:bg-[#BE185D] text-white border border-transparent rounded-lg transition cursor-pointer" title="Kích hoạt nhận diện">
-                <span>🔍</span> Nhận diện
+              <button type="button" onclick="hwExecuteRecognition()" class="ls-touch-target text-xs py-1.5 px-1.5 font-semibold flex items-center justify-center gap-1 bg-[#9F1239] hover:bg-[#BE185D] text-white border border-transparent rounded-lg transition cursor-pointer" title="Kích hoạt nhận diện">
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">search</span>
+                <span>Nhận diện</span>
               </button>
             </div>
 
-            <div class="w-[280px] mt-3 p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-xs text-slate-500 leading-relaxed">
-              💡 <strong>Mẹo nhỏ:</strong> Dùng chuột hoặc bút cảm ứng vẽ từng nét vào ô Mễ. Hệ thống tự động nhận diện chữ Hán theo thời gian thực sau mỗi nét vẽ!
+            <div class="w-[280px] mt-3 p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-xs text-[#526071] leading-relaxed flex items-start gap-2">
+              <span class="material-symbols-outlined text-[16px] text-amber-600 shrink-0 mt-0.5" aria-hidden="true">lightbulb</span>
+              <span><strong>Mẹo nhỏ:</strong> Dùng chuột hoặc bút cảm ứng vẽ từng nét vào ô Mễ. Hệ thống tự động nhận diện chữ Hán theo thời gian thực sau mỗi nét vẽ!</span>
             </div>
           </div>
 
@@ -236,16 +254,17 @@
           <div class="flex flex-col min-h-[340px]">
             <div class="flex items-center justify-between pb-2 border-b border-[#F1F5F9] mb-3">
               <span class="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
-                <span>🎯</span> Gợi Ý Chữ Hán Khớp Nhất Từ Kizuna AI
+                <span class="material-symbols-outlined text-[16px] text-[#006194]" aria-hidden="true">track_changes</span>
+                <span>Gợi Ý Chữ Hán Khớp Nhất Từ Kizuna AI</span>
               </span>
-              <span class="text-[11px] text-slate-500">(Bấm vào chữ để xem chi tiết)</span>
+              <span class="text-[11px] text-[#526071]">(Bấm vào chữ để xem chi tiết)</span>
             </div>
 
             <div id="hwCandidateList" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[380px] overflow-y-auto pr-1">
               <div class="col-span-full text-center py-10 px-4 bg-[#F8FAFC] border border-dashed border-[#CBD5E1] rounded-xl">
-                <div class="text-3xl mb-2">🖋️</div>
+                <span class="material-symbols-outlined text-[34px] text-[#006194] mb-2" aria-hidden="true">stylus_note</span>
                 <h5 class="text-base font-bold text-[#0F172A] mb-1">Bảng nhận diện sẵn sàng</h5>
-                <p class="text-xs text-slate-500">Hãy dùng chuột hoặc cảm ứng vẽ từng nét chữ Hán vào ô bên trái để nhận gợi ý tức thì.</p>
+                <p class="text-xs text-[#526071]">Hãy dùng chuột hoặc cảm ứng vẽ từng nét chữ Hán vào ô bên trái để nhận gợi ý tức thì.</p>
               </div>
             </div>
           </div>
@@ -265,10 +284,12 @@
     <div class="bg-white max-w-lg w-full overflow-hidden border border-[#E2E8F0] rounded-xl font-sans" onclick="event.stopPropagation()">
       <div class="px-4 sm:px-5 py-3.5 border-b border-[#F1F5F9] bg-white flex items-center justify-between">
         <div class="flex items-center gap-2">
-          <span class="text-xl">🔍</span>
+          <span class="material-symbols-outlined text-[20px] text-[#006194]" aria-hidden="true">search</span>
           <h3 class="text-base sm:text-lg font-bold text-[#0F172A]">Chi tiết chữ Hán tra cứu</h3>
         </div>
-        <button type="button" onclick="closeHwDetailModal(event)" class="w-7 h-7 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 flex items-center justify-center font-bold text-slate-500 hover:text-black text-xs transition cursor-pointer">✕</button>
+        <button type="button" onclick="closeHwDetailModal(event)" aria-label="Đóng chi tiết chữ Hán" class="ls-touch-target w-8 h-8 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 flex items-center justify-center text-slate-500 hover:text-black transition cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+        </button>
       </div>
 
       <div class="p-4 sm:p-5">
@@ -307,13 +328,15 @@
       </div>
 
       <div class="px-4 sm:px-5 py-3 border-t border-[#F1F5F9] bg-white flex flex-wrap items-center justify-end gap-2">
-        <button type="button" onclick="useSelectedHwChar(event)" class="text-xs px-3.5 py-1.5 rounded-lg bg-[#FFE5EC] hover:bg-[#FCE7F3] text-[#831843] font-semibold border border-[#FBCFE8] transition flex items-center gap-1.5 cursor-pointer">
-          <span>✏️</span> Chọn chữ / Luyện viết
+        <button type="button" onclick="useSelectedHwChar(event)" class="ls-touch-target text-xs px-3.5 py-1.5 rounded-lg bg-[#FFE5EC] hover:bg-[#FCE7F3] text-[#831843] font-semibold border border-[#FBCFE8] transition flex items-center gap-1.5 cursor-pointer">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
+          <span>Chọn chữ / Luyện viết</span>
         </button>
-        <button type="button" onclick="copyHwSelectedChar(event)" class="text-xs px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-[#1E293B] hover:bg-slate-50 font-semibold transition flex items-center gap-1 cursor-pointer">
-          <span>📋</span> Sao chép
+        <button type="button" onclick="copyHwSelectedChar(event)" class="ls-touch-target text-xs px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-[#1E293B] hover:bg-slate-50 font-semibold transition flex items-center gap-1 cursor-pointer">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
+          <span>Sao chép</span>
         </button>
-        <button type="button" onclick="closeHwDetailModal(event)" class="text-xs px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-[#1E293B] hover:bg-slate-50 font-semibold transition cursor-pointer">
+        <button type="button" onclick="closeHwDetailModal(event)" class="ls-touch-target text-xs px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-[#1E293B] hover:bg-slate-50 font-semibold transition cursor-pointer">
           Đóng
         </button>
       </div>

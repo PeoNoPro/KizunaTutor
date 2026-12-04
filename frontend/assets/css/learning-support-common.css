@@ -24,7 +24,7 @@
   /* --- PALETTE MÀU: CHỮ (TEXT & CONTRAST SAFETY) --- */
   --color-text-primary: #0F172A;        /* Chữ chính: Tương phản tuyệt đối (Slate 900) */
   --color-text-secondary: #334155;      /* Chữ đọc / Văn bản chính (Slate 700) */
-  --color-text-muted: #64748B;          /* Ghi chú nhỏ, metadata, Furigana mờ (Slate 500) */
+  --color-text-muted: #526071;          /* Ghi chú nhỏ, metadata (>= 5.5:1 trên #FAF8F2 & #FFFFFF) */
   --color-text-white: #FFFFFF;          /* Chữ sáng cho nút solid */
   --color-text-berry: #831843;          /* Hồng mận nhấn mạnh (Pink 900) */
 
@@ -419,4 +419,43 @@ body.learning-support-body {
 .btn-primary:active {
   transform: translate(1px, 1px) !important;
   box-shadow: 0px 0px 0px 0px #0F172A !important;
+}
+
+/* ==============================================================================
+   6. ACCESSIBILITY, FOCUS RINGS, TOUCH TARGETS & REDUCED MOTION
+   ============================================================================== */
+.ls-btn:focus-visible,
+.ls-pill:focus-visible,
+.ls-input:focus-visible,
+.shodo-btn-primary:focus-visible,
+.ls-btn-primary:focus-visible,
+.ls-btn-secondary:focus-visible,
+.ls-btn-outline:focus-visible {
+  outline: 2px solid var(--color-primary, #006194);
+  outline-offset: 2px;
+}
+
+.ls-btn[aria-busy="true"],
+.ls-btn:disabled,
+.shodo-btn-primary:disabled,
+.ls-btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .ls-touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

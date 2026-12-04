@@ -6,15 +6,18 @@ if (typeof tailwind !== 'undefined') {
     theme: {
       extend: {
         colors: {
-          'app-bg': '#F8FAFC',
+          'app-bg': '#FAF8F2',
+          'app-bg-slate': '#F8FAFC',
           'app-white': '#FFFFFF',
           'app-pink-tint': '#FFE5EC',
           'app-amber-tint': '#FEF3C7',
           'app-border-light': '#F1F5F9',
           'app-ink': '#0F172A',
           'app-main': '#334155',
-          'app-muted': '#64748B',
+          'app-muted': '#526071',
           'app-berry': '#831843',
+          'app-rose': '#9F1239',
+          'app-rose-hover': '#BE185D',
           'app-primary': '#006194',
           'app-primary-container': '#007BB9',
           'app-secondary': '#4059AA',
@@ -36,6 +39,7 @@ if (typeof tailwind !== 'undefined') {
           sans: ['Inter', '-apple-system', 'Segoe UI', 'ui-sans-serif', 'system-ui', 'sans-serif'],
           body: ['Inter', '-apple-system', 'Segoe UI', 'ui-sans-serif', 'system-ui', 'sans-serif'],
           japanese: ['"Noto Serif JP"', 'serif'],
+          'japanese-sans': ['"Noto Sans JP"', 'sans-serif'],
           mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
         },
         fontSize: {

@@ -49,7 +49,7 @@ class LearningToolAccessWebTest {
 
     @RestController
     static class StubToolController {
-        @GetMapping({"/api/learner/decks", "/api/learner/grammar", "/api/learner/ai-writing/prompts",
+        @GetMapping({"/api/learner/decks", "/api/learner/grammar", "/api/learner/ai-writing/check",
                 "/api/learner/minigame/play-data", "/api/minigame/play-data",
                 "/api/learner/vocabularies/topics", "/api/learner/topics", "/api/learner/search", "/api/learner",
                 "/api/kanji/search", "/api/learner/kanji/search"})
@@ -79,7 +79,7 @@ class LearningToolAccessWebTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/learner/decks", "/api/learner/grammar", "/api/learner/ai-writing/prompts",
+    @ValueSource(strings = {"/api/learner/decks", "/api/learner/grammar", "/api/learner/ai-writing/check",
             "/api/learner/minigame/play-data", "/api/minigame/play-data",
             "/api/learner/vocabularies/topics", "/api/learner/topics", "/api/learner/search", "/api/learner",
             "/api/kanji/search", "/api/learner/kanji/search"})

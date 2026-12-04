@@ -6,7 +6,6 @@
 
 import { showToast } from '/js/main.js';
 import { KizunaDialog } from '/js/common/dialog.js';
-import { AgentMemoryService } from '/js/api/agentMemory.js';
 import { initLearnerShell } from '/components/learner-layout/learner-layout.js';
 import { apiClient } from '/js/apiClient.js';
 
@@ -149,7 +148,7 @@ function updateGhostToggleButton(btn, ghostLayer) {
   if (isGhostStrokeVisible) {
     btn.classList.add('is-active', 'bg-[#FFE5EC]', 'text-[#831843]');
     btn.classList.remove('bg-white', 'text-[#0F172A]');
-    if (iconEl) iconEl.textContent = '👁️';
+    if (iconEl) iconEl.textContent = 'visibility';
     if (labelEl) labelEl.textContent = 'Ẩn nét mờ';
     btn.title = 'Nhấn để ẩn nét mờ hướng dẫn (tự nhớ mặt chữ để vẽ)';
     if (ghostLayer) {
@@ -159,7 +158,7 @@ function updateGhostToggleButton(btn, ghostLayer) {
   } else {
     btn.classList.remove('is-active', 'bg-[#FFE5EC]', 'text-[#831843]');
     btn.classList.add('bg-white', 'text-[#0F172A]');
-    if (iconEl) iconEl.textContent = '👁️';
+    if (iconEl) iconEl.textContent = 'visibility_off';
     if (labelEl) labelEl.textContent = 'Hiện nét mờ';
     btn.title = 'Nhấn để hiện nét mờ hướng dẫn (tô theo nét)';
     if (ghostLayer) {
@@ -319,7 +318,7 @@ function playStrokeAnimation() {
   if (playBtn) {
     const iconEl = playBtn.querySelector('.icon') || playBtn.querySelector('span:first-child');
     const labelEl = playBtn.querySelector('.label') || playBtn.querySelector('span:last-child');
-    if (iconEl) iconEl.textContent = '⏸️';
+    if (iconEl) iconEl.textContent = 'pause';
     if (labelEl) labelEl.textContent = 'Tạm dừng';
     playBtn.classList.add('bg-amber-500', 'text-white');
     playBtn.classList.remove('bg-white', 'bg-[#FFE5EC]', 'text-[#831843]', 'text-[#0F172A]');
@@ -372,7 +371,7 @@ function stopStrokeAnimation() {
   if (playBtn) {
     const iconEl = playBtn.querySelector('.icon') || playBtn.querySelector('span:first-child');
     const labelEl = playBtn.querySelector('.label') || playBtn.querySelector('span:last-child');
-    if (iconEl) iconEl.textContent = '▷';
+    if (iconEl) iconEl.textContent = 'play_arrow';
     if (labelEl) labelEl.textContent = 'Phát nét';
     playBtn.classList.remove('bg-amber-500', 'text-white');
     playBtn.classList.add('bg-white', 'text-[#0F172A]');
@@ -501,7 +500,7 @@ function clearCanvas(showToastNotification = false) {
   drawnStrokes = [];
   redrawCanvas();
   if (showToastNotification === true) {
-    showToast('Đã xóa trắng bảng vẽ.', 'info');
+    showToast('Đã làm sạch bảng vẽ.', 'info');
   }
 }
 
@@ -811,7 +810,7 @@ async function saveShodoCurrentCharToDeck() {
     if (deck?.id) {
       localStorage.setItem('kizuna_last_selected_deck_id', String(deck.id));
     }
-    showToast(`Đã cất chữ "${currentChar}" vào bộ thẻ "${deck.title}" thành công! 🗂️`, 'success');
+    showToast(`Đã cất chữ "${currentChar}" vào bộ thẻ "${deck.title}" thành công!`, 'success');
   } catch (err) {
     console.error('Lỗi lưu thẻ từ Shodo:', err);
     showToast('Lỗi khi cất vào bộ thẻ: ' + err.message, 'error');

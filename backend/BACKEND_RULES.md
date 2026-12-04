@@ -206,7 +206,7 @@ Endpoint, trường phải đúng `specs/NNN-*/contracts/` của feature; không
 2. Phản hồi AI phải được kiểm tra theo schema (cấu trúc rubric, điểm trong khoảng 0–100) trước khi lưu; sai định dạng hoặc ngoài khoảng thì loại bỏ.
 3. Gợi ý AI lưu ở cột riêng (`ai_suggested_score`, `ai_feedback`), đánh giá của gia sư ở cột riêng (`final_score`, `tutor_feedback`); không ghi đè bản ghi gia sư đã xác nhận bằng dữ liệu AI.
 4. AI lỗi, hết thời gian chờ hoặc hết hạn mức: ghi log nội bộ, báo thông điệp tiếng Việt thân thiện và cho gia sư chấm tay; lỗi AI không được chặn tiến độ của học viên.
-5. Nhà cung cấp và model đọc từ `app.ai.*`. Bộ nhớ AI gọi dịch vụ `agent-memory` qua `app.agent-memory.base-url` (cổng 8081); không thêm model hay microservice AI khác khi nhóm chưa duyệt.
+5. Nhà cung cấp và model đọc từ `app.ai.*`. Bộ nhớ AI (`AgentMemoryController`) lưu trực tiếp vào bảng `learner_agent_memories` trên PostgreSQL chính (Supabase) qua endpoint `/memory/append`; không thêm model hay microservice AI khác khi nhóm chưa duyệt.
 
 ## 9. Kiểm thử
 

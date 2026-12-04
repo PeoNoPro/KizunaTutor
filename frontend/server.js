@@ -10,7 +10,6 @@ const gzipCache = new Map(); // filePath -> { etag, body }: không nén lại fi
 
 const PORT = process.env.PORT || 3000;
 const BACKEND_PORT = process.env.BACKEND_PORT || 8085;
-const AGENT_MEMORY_PORT = process.env.AGENT_MEMORY_PORT || 8081;
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=UTF-8',
@@ -197,55 +196,15 @@ const URL_ALIASES = {
 };
 
 const server = http.createServer((req, res) => {
-  // 1. Proxy TencentDB Agent Memory Microservice (port 8081)
-  if (req.url.startsWith('/memory/') || req.url.startsWith('/agent-memory/')) {
-    const memoryPath = req.url.startsWith('/agent-memory/')
+  // 1. Proxy REST API, Agent Memory (/memory) & Google OAuth2 requests tới Spring Boot backend (port 8085 / 8080)
+  if (req.url.startsWith('/api/') || req.url.startsWith('/memory/') || req.url.startsWith('/agent-memory/') || req.url.startsWith('/oauth2/') || req.url.startsWith('/login/oauth2/')) {
+    const upstreamPath = req.url.startsWith('/agent-memory/')
       ? req.url.replace('/agent-memory', '')
       : req.url;
-    const chunks = [];
-    req.on('data', (chunk) => chunks.push(chunk));
-    req.on('end', () => {
-      const bodyBuffer = Buffer.concat(chunks);
-      const forwardMemory = (targetPort, onErrorFallback) => {
-        const opts = {
-          hostname: '127.0.0.1',
-          port: targetPort,
-          path: memoryPath,
-          method: req.method,
-          headers: { ...req.headers, host: `127.0.0.1:${targetPort}` }
-        };
-        const pReq = http.request(opts, (pRes) => {
-          res.writeHead(pRes.statusCode, pRes.headers);
-          pRes.pipe(res, { end: true });
-        });
-        pReq.on('error', onErrorFallback);
-        if (bodyBuffer.length > 0) pReq.write(bodyBuffer);
-        pReq.end();
-      };
-
-      // Thử microservice 8081 trước; nếu chưa chạy thì fallback về Spring Boot Backend 8085
-      forwardMemory(AGENT_MEMORY_PORT, () => {
-        forwardMemory(BACKEND_PORT, () => {
-          res.writeHead(502, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({
-            status: 502,
-            success: false,
-            message: `Agent Memory service unreachable on ports ${AGENT_MEMORY_PORT} and ${BACKEND_PORT}`,
-            data: null
-          }));
-        });
-      });
-    });
-    return;
-  }
-
-  // 2. Proxy REST API & Google OAuth2 requests tới Spring Boot backend (port 8085 / 8080)
-  // 2. Proxy REST API & Google OAuth2 requests tới Spring Boot backend (port 8085 / 8080)
-  if (req.url.startsWith('/api/') || req.url.startsWith('/oauth2/') || req.url.startsWith('/login/oauth2/')) {
     const options = {
       hostname: '127.0.0.1',
       port: BACKEND_PORT,
-      path: req.url,
+      path: upstreamPath,
       method: req.method,
       headers: {
         ...req.headers,
@@ -406,5 +365,4 @@ server.listen(PORT, () => {
   console.log(`[Frontend] Trang tìm gia sư: http://localhost:${PORT}/pages/tutor-discovery/`);
   console.log(`[Frontend] Xem hồ sơ gia sư: http://localhost:${PORT}/pages/tutor-profile/?code=10001`);
   console.log(`Backend proxy trỏ tới cổng: ${BACKEND_PORT}`);
-  console.log(`Agent Memory proxy trỏ tới cổng: ${AGENT_MEMORY_PORT}`);
 });

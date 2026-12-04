@@ -121,34 +121,40 @@ function renderDecks(filterQuery = '') {
         <!-- Phần thông tin thư mục -->
         <div>
           <div class="flex items-start justify-between gap-2">
-            <h3 class="font-['Itim'] text-base font-bold text-slate-900 truncate flex-1 cursor-pointer hover:text-[#006194] transition" 
+            <h3 class="text-base font-bold text-slate-900 truncate flex-1 cursor-pointer hover:text-[#006194] transition flex items-center gap-1.5 min-w-0" 
                 title="Xem chi tiết bộ thẻ: ${escapeHtml(deck.title)}"
                 data-action="view-detail" data-id="${deck.id}">
-              🌸 ${escapeHtml(deck.title)}
+              <span class="material-symbols-outlined text-[18px] text-[#831843] shrink-0" aria-hidden="true">style</span>
+              <span class="truncate">${escapeHtml(deck.title)}</span>
             </h3>
             
             <!-- Nút Thao Tác Thêm (Dropdown Trigger) -->
             <div class="relative dropdown-container shrink-0">
               <button type="button" 
                       data-action="toggle-menu" data-id="${deck.id}"
-                      class="w-7 h-7 flex items-center justify-center border border-[#CBD5E1] rounded-lg bg-slate-50 hover:bg-slate-100 text-xs cursor-pointer transition font-bold"
+                      aria-label="Tùy chọn bộ thẻ ${escapeHtml(deck.title)}"
+                      class="ls-touch-target w-8 h-8 flex items-center justify-center border border-[#CBD5E1] rounded-lg bg-slate-50 hover:bg-slate-100 cursor-pointer transition text-[#0F172A]"
                       title="Tùy chọn khác">
-                ⋮
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">more_vert</span>
               </button>
 
               <!-- Dropdown Menu Nội dung -->
-              <div id="menu-${deck.id}" class="deck-dropdown-menu hidden absolute right-0 top-8 w-48 bg-white border border-[#E2E8F0] rounded-xl shadow-lg z-30 py-1 text-xs">
+              <div id="menu-${deck.id}" class="deck-dropdown-menu hidden absolute right-0 top-9 w-48 bg-white border border-[#E2E8F0] rounded-xl shadow-lg z-30 py-1 text-xs">
                 <button type="button" data-action="view-detail" data-id="${deck.id}" class="w-full text-left px-3 py-2 hover:bg-slate-100 flex items-center gap-2 cursor-pointer text-slate-800">
-                  <span>🔍</span> Xem trang chi tiết
+                  <span class="material-symbols-outlined text-[16px] text-[#006194]" aria-hidden="true">visibility</span>
+                  <span>Xem trang chi tiết</span>
                 </button>
                 <button type="button" data-action="print-deck" data-id="${deck.id}" class="w-full text-left px-3 py-2 hover:bg-slate-100 flex items-center gap-2 cursor-pointer text-slate-800 border-t border-slate-100">
-                  <span>🖨️</span> In bộ thẻ (PDF)
+                  <span class="material-symbols-outlined text-[16px] text-slate-600" aria-hidden="true">print</span>
+                  <span>In bộ thẻ (PDF)</span>
                 </button>
                 <button type="button" data-action="duplicate-deck" data-id="${deck.id}" class="w-full text-left px-3 py-2 hover:bg-slate-100 flex items-center gap-2 cursor-pointer text-slate-800">
-                  <span>📋</span> Nhân bản bộ thẻ
+                  <span class="material-symbols-outlined text-[16px] text-slate-600" aria-hidden="true">content_copy</span>
+                  <span>Nhân bản bộ thẻ</span>
                 </button>
                 <button type="button" data-action="merge-deck" data-id="${deck.id}" class="w-full text-left px-3 py-2 hover:bg-slate-100 flex items-center gap-2 border-t border-slate-100 cursor-pointer text-slate-800">
-                  <span>🔗</span> Gộp với bộ thẻ khác
+                  <span class="material-symbols-outlined text-[16px] text-[#006194]" aria-hidden="true">merge_type</span>
+                  <span>Gộp với bộ thẻ khác</span>
                 </button>
               </div>
             </div>
@@ -158,8 +164,8 @@ function renderDecks(filterQuery = '') {
           <p class="text-xs text-slate-600 mt-1 line-clamp-2" title="${escapeHtml(deck.description || '')}">
             ${escapeHtml(deck.description || 'Chưa có ghi chú mô tả cho bộ thẻ này.')}
           </p>
-          <div class="mt-2 text-[11px] font-semibold text-pink-600 flex items-center gap-1.5">
-            <span>🏷️</span>
+          <div class="mt-2 text-[11px] font-semibold text-[#831843] flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">sell</span>
             <span>${cardCount} thẻ học</span>
           </div>
         </div>
@@ -169,25 +175,28 @@ function renderDecks(filterQuery = '') {
           <!-- Nút Chỉnh Sửa -->
           <button type="button" 
                   data-action="edit-deck" data-id="${deck.id}" 
-                  class="py-1.5 px-2 bg-white hover:bg-slate-100 text-[#0F172A] text-xs font-bold border border-[#CBD5E1] rounded-lg shadow-xs flex items-center justify-center gap-1 cursor-pointer truncate transition active:scale-95"
+                  class="ls-touch-target py-1.5 px-2 bg-white hover:bg-slate-100 text-[#0F172A] text-xs font-bold border border-[#CBD5E1] rounded-lg shadow-xs flex items-center justify-center gap-1 cursor-pointer truncate transition active:scale-95"
                   title="Chỉnh sửa bộ thẻ & nạp dữ liệu từ Excel">
-            <span>✏️</span> Chỉnh Sửa
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">edit</span>
+            <span>Chỉnh Sửa</span>
           </button>
 
           <!-- Nút Xóa -->
           <button type="button" 
                   data-action="delete-deck" data-id="${deck.id}" 
-                  class="py-1.5 px-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-[#CBD5E1] rounded-lg shadow-xs flex items-center justify-center gap-1 cursor-pointer truncate transition active:scale-95"
+                  class="ls-touch-target py-1.5 px-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-[#CBD5E1] rounded-lg shadow-xs flex items-center justify-center gap-1 cursor-pointer truncate transition active:scale-95"
                   title="Xóa bộ thẻ này">
-            <span>🗑️</span> Xóa
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">delete</span>
+            <span>Xóa</span>
           </button>
 
           <!-- Nút Chi Tiết Độc Lập -->
           <button type="button" 
                   data-action="view-detail" data-id="${deck.id}" 
-                  class="py-1.5 px-2 bg-[#006194] hover:bg-[#004B73] text-white text-xs font-bold border border-[#CBD5E1] rounded-lg shadow-xs flex items-center justify-center gap-1 cursor-pointer truncate transition active:scale-95"
+                  class="ls-touch-target py-1.5 px-2 bg-[#006194] hover:bg-[#004B73] text-white text-xs font-bold border border-[#CBD5E1] rounded-lg shadow-xs flex items-center justify-center gap-1 cursor-pointer truncate transition active:scale-95"
                   title="Mở trang chi tiết bộ thẻ độc lập (/learner/deck-detail)">
-            <span>📖</span> Chi Tiết
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">menu_book</span>
+            <span>Chi Tiết</span>
           </button>
         </div>
       </div>
@@ -514,12 +523,12 @@ function handlePrintDeck(deckId) {
 </head>
 <body>
   <div class="toolbar no-print">
-    <button class="btn" onclick="window.print()">🖨️ In Ngay (Print / Lưu PDF)</button>
+    <button class="btn" onclick="window.print()">In Ngay (Print / Lưu PDF)</button>
     <button class="btn" style="background:#64748B;" onclick="window.close()">Đóng Cửa Sổ</button>
   </div>
   <div class="print-header">
     <div>
-      <h1>🌸 ${escapeHtml(deck.title)}</h1>
+      <h1>${escapeHtml(deck.title)}</h1>
       <p>${escapeHtml(deck.description || 'Bộ thẻ Kizuna Flashcards')} • Tổng số: ${cards.length} thẻ</p>
     </div>
     <div style="font-size: 11px; font-weight: bold; color: #64748B;">KizunaTutor Flashcards</div>
@@ -672,9 +681,10 @@ function renderEditingCardsList() {
         </div>
       </div>
       <button type="button" data-action="remove-editing-card" data-index="${idx}"
-              class="w-6 h-6 flex items-center justify-center rounded border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0 font-bold"
+              aria-label="Xóa thẻ này"
+              class="ls-touch-target w-7 h-7 flex items-center justify-center rounded border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0 font-bold"
               title="Xóa thẻ này">
-        ✕
+        <span class="material-symbols-outlined text-[15px]" aria-hidden="true">close</span>
       </button>
     </div>
   `).join('');

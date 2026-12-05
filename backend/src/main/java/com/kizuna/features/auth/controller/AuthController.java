@@ -4,6 +4,7 @@ import com.kizuna.core.exception.BadRequestException;
 import com.kizuna.core.repository.UserRepository;
 import com.kizuna.core.security.JwtTokenProvider;
 import com.kizuna.features.auth.dto.request.*;
+import com.kizuna.features.auth.dto.response.GoogleOAuthPendingInfoResponse;
 import com.kizuna.features.auth.dto.response.LoginResponse;
 import com.kizuna.features.auth.dto.response.PendingRegistration;
 import com.kizuna.features.auth.dto.response.UserSummaryDto;
@@ -85,6 +86,30 @@ public class AuthController {
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request,
                                                HttpServletResponse response) {
         LoginResponse loginResponse = authService.login(request, response);
+        return ResponseEntity.ok(loginResponse);
+    }
+
+    @GetMapping("/oauth2/pending")
+    public ResponseEntity<GoogleOAuthPendingInfoResponse> getPendingGoogleOAuth(
+            @RequestParam(value = "token", required = false) String pendingToken) {
+        return ResponseEntity.ok(authService.getPendingGoogleRegistration(pendingToken));
+    }
+
+    @PostMapping("/oauth2/complete")
+    public ResponseEntity<LoginResponse> completeGoogleOAuth(
+            @Valid @RequestBody CompleteGoogleOAuthRequest request,
+            HttpServletResponse response) {
+        LoginResponse loginResponse = authService.completeGoogleRegistration(
+                request.getPendingToken(),
+                request.getRole()
+        );
+        if (response != null && loginResponse.getToken() != null) {
+            Cookie cookie = new Cookie("access_token", loginResponse.getToken());
+            cookie.setPath("/");
+            cookie.setHttpOnly(true);
+            cookie.setMaxAge(86400);
+            response.addCookie(cookie);
+        }
         return ResponseEntity.ok(loginResponse);
     }
 

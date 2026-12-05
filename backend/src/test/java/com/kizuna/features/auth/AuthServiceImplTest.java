@@ -14,10 +14,12 @@ import com.kizuna.features.auth.dto.request.LoginRequest;
 import com.kizuna.features.auth.dto.request.RegisterRequest;
 import com.kizuna.features.auth.dto.request.ResetPasswordRequest;
 import com.kizuna.features.auth.dto.request.VerifyOtpRequest;
+import com.kizuna.features.auth.dto.response.GoogleOAuthPendingInfoResponse;
 import com.kizuna.features.auth.dto.response.LoginResponse;
 import com.kizuna.features.auth.dto.response.PendingRegistration;
 import com.kizuna.features.auth.dto.response.UserSummaryDto;
 import com.kizuna.features.auth.service.EmailService;
+import com.kizuna.features.auth.service.GoogleOAuthPendingStore;
 import com.kizuna.features.auth.service.OtpService;
 import com.kizuna.features.auth.service.impl.AuthServiceImpl;
 import jakarta.mail.internet.MimeMessage;
@@ -61,6 +63,7 @@ class AuthServiceImplTest {
     private OtpService otpService;
     private EmailService emailService;
     private JavaMailSender mailSender;
+    private GoogleOAuthPendingStore googleOAuthPendingStore;
     private HttpServletResponse httpServletResponse;
 
     private AuthServiceImpl authService;
@@ -76,6 +79,7 @@ class AuthServiceImplTest {
         otpService = Mockito.mock(OtpService.class);
         emailService = Mockito.mock(EmailService.class);
         mailSender = Mockito.mock(JavaMailSender.class);
+        googleOAuthPendingStore = new GoogleOAuthPendingStore();
         httpServletResponse = Mockito.mock(HttpServletResponse.class);
 
         authService = new AuthServiceImpl(
@@ -87,7 +91,8 @@ class AuthServiceImplTest {
                 tokenProvider,
                 otpService,
                 emailService,
-                mailSender
+                mailSender,
+                googleOAuthPendingStore
         );
 
         ReflectionTestUtils.setField(authService, "senderEmail", "kizunatutor@gmail.com");
@@ -889,6 +894,200 @@ class AuthServiceImplTest {
             authService.authenticateWithGoogle("blankname@gmail.com", "   ", null, "ROLE_LEARNER");
             verify(userRepository, times(2)).save(userCaptor.capture());
             assertThat(userCaptor.getValue().getFullName()).isEqualTo("Học Viên Kizuna");
+        }
+    }
+
+    @Nested
+    @DisplayName("Google OAuth2 Deferred Role Selection (Pending -> Complete)")
+    class GoogleOAuthRoleSelectionTests {
+
+        @Test
+        @DisplayName("authenticateExistingGoogleUser: Gmail mới chưa có trong DB -> trả Optional.empty(), không tạo User/Learner/Tutor")
+        void authenticateExistingGoogleUser_whenUserMissing_returnsEmptyWithoutCreatingUser() {
+            when(userRepository.findByEmail("brandnew@gmail.com")).thenReturn(Optional.empty());
+
+            Optional<LoginResponse> result = authService.authenticateExistingGoogleUser(
+                    "BrandNew@Gmail.com", "https://lh3.googleusercontent.com/pic.png");
+
+            assertThat(result).isEmpty();
+            verify(userRepository, never()).save(any());
+            verify(learnerRepository, never()).save(any());
+            verify(tutorRepository, never()).save(any());
+            verify(tokenProvider, never()).generateToken(any());
+        }
+
+        @Test
+        @DisplayName("authenticateExistingGoogleUser: Gmail đã là ROLE_TUTOR -> đăng nhập thẳng và điền avatar nếu trống")
+        void authenticateExistingGoogleUser_whenExistingTutorActive_returnsLoginResponseAndFillsBlankAvatar() {
+            User existingTutor = buildUser("tutor.old@gmail.com", "ROLE_TUTOR", UserAccountStatus.ACTIVE, false);
+            existingTutor.setAvatarUrl(null);
+            when(userRepository.findByEmail("tutor.old@gmail.com")).thenReturn(Optional.of(existingTutor));
+            when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(tokenProvider.generateToken(existingTutor)).thenReturn("jwt-existing-tutor");
+
+            Optional<LoginResponse> result = authService.authenticateExistingGoogleUser(
+                    "tutor.old@gmail.com", "https://lh3.googleusercontent.com/new.png");
+
+            assertThat(result).isPresent();
+            assertThat(result.get().getToken()).isEqualTo("jwt-existing-tutor");
+            assertThat(result.get().getUser().getRole()).isEqualTo("ROLE_TUTOR");
+            assertThat(result.get().getRedirectUrl()).isEqualTo("/tutor/dashboard");
+            assertThat(existingTutor.getAvatarUrl()).isEqualTo("https://lh3.googleusercontent.com/new.png");
+            verify(userRepository, times(1)).save(existingTutor);
+        }
+
+        @Test
+        @DisplayName("authenticateExistingGoogleUser: Tài khoản bị khóa/xóa mềm -> ném BusinessException 403")
+        void authenticateExistingGoogleUser_whenBlockedOrDeleted_throws403BusinessException() {
+            User lockedUser = buildUser("locked.oauth@gmail.com", "ROLE_LEARNER", UserAccountStatus.LOCKED, false);
+            when(userRepository.findByEmail("locked.oauth@gmail.com")).thenReturn(Optional.of(lockedUser));
+
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> authService.authenticateExistingGoogleUser("locked.oauth@gmail.com", null));
+            assertThat(ex.status()).isEqualTo(403);
+        }
+
+        @Test
+        @DisplayName("getPendingGoogleRegistration: Token hợp lệ trả về valid=true và suggestedRole")
+        void getPendingGoogleRegistration_whenValid_returnsSuggestedRole() {
+            String tutorToken = googleOAuthPendingStore.create("t@gmail.com", "Tutor", null, "ROLE_TUTOR");
+            String noneToken = googleOAuthPendingStore.create("n@gmail.com", "None", null, null);
+
+            GoogleOAuthPendingInfoResponse tutorInfo = authService.getPendingGoogleRegistration(tutorToken);
+            GoogleOAuthPendingInfoResponse noneInfo = authService.getPendingGoogleRegistration(noneToken);
+
+            assertThat(tutorInfo.isValid()).isTrue();
+            assertThat(tutorInfo.getSuggestedRole()).isEqualTo("ROLE_TUTOR");
+            assertThat(noneInfo.isValid()).isTrue();
+            assertThat(noneInfo.getSuggestedRole()).isNull();
+        }
+
+        @Test
+        @DisplayName("getPendingGoogleRegistration: Token không tồn tại hoặc rỗng -> ném BadRequestException")
+        void getPendingGoogleRegistration_whenExpiredOrUnknown_throwsBadRequestException() {
+            assertThrows(BadRequestException.class, () -> authService.getPendingGoogleRegistration("invalid-token"));
+            assertThrows(BadRequestException.class, () -> authService.getPendingGoogleRegistration(" "));
+        }
+
+        @Test
+        @DisplayName("completeGoogleRegistration: Chọn ROLE_TUTOR -> tạo User + Tutor (UNVERIFIED, FREE) và tiêu thụ token (lần 2 lỗi 400)")
+        void completeGoogleRegistration_withRoleTutor_createsUserAndTutorProfileAndConsumesToken() {
+            String token = googleOAuthPendingStore.create(
+                    "new.tutor.choice@gmail.com",
+                    "Gia Sư Mới",
+                    "https://lh3.googleusercontent.com/tutor.png",
+                    null
+            );
+            Role tutorRole = Role.builder().roleName("ROLE_TUTOR").build();
+            when(userRepository.findByEmail("new.tutor.choice@gmail.com")).thenReturn(Optional.empty());
+            when(roleRepository.findByRoleName("ROLE_TUTOR")).thenReturn(Optional.of(tutorRole));
+            when(passwordEncoder.encode(anyString())).thenReturn("$2a$10$encoded");
+            when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+                User saved = inv.getArgument(0);
+                saved.setUserId(java.util.UUID.randomUUID());
+                return saved;
+            });
+            when(tokenProvider.generateToken(any(User.class))).thenReturn("jwt-completed-tutor");
+
+            LoginResponse response = authService.completeGoogleRegistration(token, "ROLE_TUTOR");
+
+            assertThat(response.getToken()).isEqualTo("jwt-completed-tutor");
+            assertThat(response.getUser().getRole()).isEqualTo("ROLE_TUTOR");
+            assertThat(response.getRedirectUrl()).isEqualTo("/tutor/dashboard");
+            ArgumentCaptor<Tutor> tutorCaptor = ArgumentCaptor.forClass(Tutor.class);
+            verify(tutorRepository, times(1)).save(tutorCaptor.capture());
+            assertThat(tutorCaptor.getValue().getVerificationStatus())
+                    .isEqualTo(com.kizuna.features.verification.entity.TutorVerificationStatus.UNVERIFIED);
+            assertThat(tutorCaptor.getValue().getMembershipStatus())
+                    .isEqualTo(com.kizuna.features.payment.entity.TutorMembershipStatus.FREE);
+            verify(learnerRepository, never()).save(any());
+
+            assertThrows(BadRequestException.class,
+                    () -> authService.completeGoogleRegistration(token, "ROLE_TUTOR"));
+        }
+
+        @Test
+        @DisplayName("completeGoogleRegistration: Chọn ROLE_LEARNER -> tạo User + Learner và redirect /pages/home/")
+        void completeGoogleRegistration_withRoleLearner_createsUserAndLearnerProfile() {
+            String token = googleOAuthPendingStore.create("new.learner.choice@gmail.com", "Học Viên Mới", null, null);
+            Role learnerRole = Role.builder().roleName("ROLE_LEARNER").build();
+            when(userRepository.findByEmail("new.learner.choice@gmail.com")).thenReturn(Optional.empty());
+            when(roleRepository.findByRoleName("ROLE_LEARNER")).thenReturn(Optional.of(learnerRole));
+            when(passwordEncoder.encode(anyString())).thenReturn("$2a$10$encoded");
+            when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+                User saved = inv.getArgument(0);
+                saved.setUserId(java.util.UUID.randomUUID());
+                return saved;
+            });
+            when(tokenProvider.generateToken(any(User.class))).thenReturn("jwt-completed-learner");
+
+            LoginResponse response = authService.completeGoogleRegistration(token, "ROLE_LEARNER");
+
+            assertThat(response.getToken()).isEqualTo("jwt-completed-learner");
+            assertThat(response.getUser().getRole()).isEqualTo("ROLE_LEARNER");
+            assertThat(response.getRedirectUrl()).isEqualTo("/pages/home/");
+            verify(learnerRepository, times(1)).save(any(Learner.class));
+            verify(tutorRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("completeGoogleRegistration: Role ngoài whitelist (ROLE_ADMIN / rỗng) -> ném BadRequestException và KHÔNG đốt token")
+        void completeGoogleRegistration_withDisallowedRole_throwsBadRequestWithoutConsumingToken() {
+            String token = googleOAuthPendingStore.create("safe@gmail.com", "Safe User", null, null);
+
+            assertThrows(BadRequestException.class,
+                    () -> authService.completeGoogleRegistration(token, "ROLE_ADMIN"));
+            assertThrows(BadRequestException.class,
+                    () -> authService.completeGoogleRegistration(token, ""));
+            assertThrows(BadRequestException.class,
+                    () -> authService.completeGoogleRegistration(token, null));
+
+            assertThat(googleOAuthPendingStore.peek(token)).isPresent();
+            verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("completeGoogleRegistration: Email đã được đăng ký song song trước khi bấm xác nhận -> ném BadRequestException")
+        void completeGoogleRegistration_whenEmailAlreadyRegisteredConcurrently_throwsBadRequestException() {
+            String token = googleOAuthPendingStore.create("race@gmail.com", "Race User", null, null);
+            User existing = buildUser("race@gmail.com", "ROLE_LEARNER", UserAccountStatus.ACTIVE, false);
+            when(userRepository.findByEmail("race@gmail.com")).thenReturn(Optional.of(existing));
+
+            assertThrows(BadRequestException.class,
+                    () -> authService.completeGoogleRegistration(token, "ROLE_TUTOR"));
+            verify(userRepository, never()).save(any());
+            verify(tutorRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("completeGoogleRegistration: DB thiếu ROLE_TUTOR -> ném IllegalStateException, KHÔNG âm thầm tạo ROLE_LEARNER")
+        void completeGoogleRegistration_whenRoleTutorMissingInDb_throwsIllegalStateInsteadOfFallingBack() {
+            String token = googleOAuthPendingStore.create("missingrole@gmail.com", "Tutor", null, null);
+            Role learnerRole = Role.builder().roleName("ROLE_LEARNER").build();
+            when(userRepository.findByEmail("missingrole@gmail.com")).thenReturn(Optional.empty());
+            when(roleRepository.findByRoleName("ROLE_TUTOR")).thenReturn(Optional.empty());
+            when(roleRepository.findByRoleName("ROLE_LEARNER")).thenReturn(Optional.of(learnerRole));
+            when(passwordEncoder.encode(anyString())).thenReturn("$2a$10$encoded");
+
+            assertThrows(IllegalStateException.class,
+                    () -> authService.completeGoogleRegistration(token, "ROLE_TUTOR"));
+            verify(learnerRepository, never()).save(any());
+            verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("completeGoogleRegistration: Vi phạm unique constraint do đua lệnh ghi DB -> chuyển thành BadRequestException (400)")
+        void completeGoogleRegistration_whenConcurrentDbUniqueViolation_throwsBadRequestException() {
+            String token = googleOAuthPendingStore.create("race.insert@gmail.com", "Race Insert", null, null);
+            Role tutorRole = Role.builder().roleName("ROLE_TUTOR").build();
+            when(userRepository.findByEmail("race.insert@gmail.com")).thenReturn(Optional.empty());
+            when(roleRepository.findByRoleName("ROLE_TUTOR")).thenReturn(Optional.of(tutorRole));
+            when(passwordEncoder.encode(anyString())).thenReturn("$2a$10$encoded");
+            when(userRepository.save(any(User.class)))
+                    .thenThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate key value violates unique constraint"));
+
+            assertThrows(BadRequestException.class,
+                    () -> authService.completeGoogleRegistration(token, "ROLE_TUTOR"));
         }
     }
 }

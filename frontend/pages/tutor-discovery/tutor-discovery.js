@@ -6,6 +6,7 @@
 
 import { API } from '../../js/api.js';
 import { debounce } from '../../js/main.js';
+import { isLoggedIn } from '../../js/booking-form.js';
 import {
   escapeHtml,
   getTutorProfileUrl,
@@ -17,6 +18,12 @@ import {
 } from './tutor-discovery-helpers.js';
 
 document.addEventListener('DOMContentLoaded', () => {
+  // Học viên: trạng thái với mọi gia sư (đang học / chờ phản hồi / học thử), tải 1 lần song song với tìm kiếm để gắn nhãn card
+  // Gia sư đăng nhập nhận 403 → không gắn nhãn (card như cũ)
+  const relationsReady = isLoggedIn()
+    ? API.connectionRequests.relations().catch(() => ({}))
+    : Promise.resolve({});
+  let relations = {};
   // 1. Trạng thái tìm kiếm trung tâm (State)
   const state = {
     keyword: '',
@@ -439,7 +446,8 @@ document.addEventListener('DOMContentLoaded', () => {
         searchParams.minPrice = 400000;
       }
 
-      const response = await API.tutors.search(searchParams);
+      const [response, loadedRelations] = await Promise.all([API.tutors.search(searchParams), relationsReady]);
+      relations = loadedRelations || {};
 
       // Nếu có request mới hơn đã được phát đi, hủy bỏ kết quả cũ (Chống Race Condition)
       if (requestId !== currentRequestId) return;
@@ -490,7 +498,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (tutorGrid) {
           tutorGrid.innerHTML = displayTutors
-            .map(t => buildTutorCardHtml(t, { isSelected: String(t.id) === String(activePreviewTutorId) }))
+            .map(t => buildTutorCardHtml(t, {
+              isSelected: String(t.id) === String(activePreviewTutorId),
+              relation: relations[String(t.id)]
+            }))
             .join('');
         }
         const selectedTutor = displayTutors.find(t => String(t.id) === String(activePreviewTutorId)) || displayTutors[0];

@@ -1,0 +1,55 @@
+package com.kizuna.features.booking.unit;
+
+import com.kizuna.features.booking.entity.ConnectionRequestStatus;
+import com.kizuna.features.booking.entity.ConnectionRequestType;
+import com.kizuna.features.booking.service.BookingLimits;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.when;
+
+/** Trạng thái quan hệ học viên - gia sư cho trang hồ sơ gia sư (ConnectionRequestServiceImpl.relationStatus). */
+class ConnectionRelationStatusTest extends ConnectionUnitTestBase {
+
+    @Test @DisplayName("Chưa có gì với gia sư -> NONE")
+    void none() {
+        asLearner();
+        assertEquals("NONE", service.relationStatus(LEARNER_EMAIL, tutor.getTutorId()));
+    }
+
+    @Test @DisplayName("Đang học (lớp mở / đã kết nối) -> STUDYING, ưu tiên hơn yêu cầu đang chờ")
+    void studying() {
+        asLearner();
+        when(requests.existsActiveDirectConnection(learner.getLearnerId(), tutor.getTutorId())).thenReturn(true);
+        when(requests.existsByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(learner.getLearnerId(), tutor.getTutorId(),
+                ConnectionRequestType.DIRECT, ConnectionRequestStatus.PENDING)).thenReturn(true);
+        assertEquals("STUDYING", service.relationStatus(LEARNER_EMAIL, tutor.getTutorId()));
+    }
+
+    @Test @DisplayName("Yêu cầu kết nối đang chờ -> PENDING_DIRECT")
+    void pendingDirect() {
+        asLearner();
+        when(requests.existsByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(learner.getLearnerId(), tutor.getTutorId(),
+                ConnectionRequestType.DIRECT, ConnectionRequestStatus.PENDING)).thenReturn(true);
+        assertEquals("PENDING_DIRECT", service.relationStatus(LEARNER_EMAIL, tutor.getTutorId()));
+    }
+
+    @Test @DisplayName("Buổi học thử đang mở -> TRIAL_OPEN")
+    void trialOpen() {
+        asLearner();
+        when(trials.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(learner.getLearnerId(), tutor.getTutorId(),
+                BookingLimits.OPEN_TRIAL_STATUSES)).thenReturn(true);
+        assertEquals("TRIAL_OPEN", service.relationStatus(LEARNER_EMAIL, tutor.getTutorId()));
+    }
+
+    @Test @DisplayName("Danh sách gia sư: mức 1/2/3 từ query -> STUDYING / PENDING_DIRECT / TRIAL_OPEN theo từng gia sư")
+    void relationsOfLearner() {
+        asLearner();
+        java.util.UUID a = java.util.UUID.randomUUID(), b = java.util.UUID.randomUUID(), c = java.util.UUID.randomUUID();
+        when(requests.findRelationsOfLearner(learner.getLearnerId())).thenReturn(java.util.List.of(
+                new Object[]{a, 1}, new Object[]{b, 2}, new Object[]{c, 3}));
+        assertEquals(java.util.Map.of(a.toString(), "STUDYING", b.toString(), "PENDING_DIRECT", c.toString(), "TRIAL_OPEN"),
+                service.relationsOfLearner(LEARNER_EMAIL));
+    }
+}

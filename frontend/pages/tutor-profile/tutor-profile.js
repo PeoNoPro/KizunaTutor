@@ -94,6 +94,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
+    // Học viên đăng nhập: chờ luôn trạng thái với gia sư (đang học / đang chờ...) rồi mới vẽ trang,
+    // để khu vực nút hiện đúng ngay từ đầu thay vì hiện nút đặt lịch rồi mới đổi (vẫn giữ màn hình đang tải)
+    const eligibilityReady = isLoggedIn()
+      ? API.connectionRequests.eligibility(tutor.tutorId).catch(() => ({}))
+      : Promise.resolve({});
+    await eligibilityReady;
+
     // Cập nhật tiêu đề trang
     document.title = `${tutor.fullName} - Chi tiết gia sư tiếng Nhật | KizunaTutor`;
 
@@ -482,7 +489,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <div class="lg:col-span-1 space-y-6 lg:sticky lg:top-28">
           <div class="bg-white border-2 border-primary/20 rounded-2xl p-6 shadow-lg space-y-6">
             <!-- Hành động chính (CTA) -->
-            <div class="space-y-2.5">
+            <div id="tutor-cta" class="space-y-2.5">
               <button type="button" id="open-booking-btn" class="w-full h-12 px-4 rounded-xl bg-[#006194] hover:bg-[#004b73] border border-[#004b73] text-white font-semibold text-[15px] transition-all active:scale-[0.98] flex items-center justify-center cursor-pointer">
                 Đặt lịch học thử 1-1
               </button>
@@ -580,12 +587,20 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Luật đặt lịch (mỗi gia sư học thử 1 lần, học thử xong mới kết nối): hỏi backend lý do bị chặn
     // và báo ngay khi bấm, áp cho mọi lối mở popup (nút, ô giờ trên lịch, link ?connect=...).
-    let eligibilityPromise = null;
+    // Khách mở trang thì chưa có trạng thái; đăng nhập bằng hộp đăng nhập ngay trên trang (không tải lại trang)
+    // thì tải lúc đó, để vẫn chặn đúng và đổi khu vực nút đúng tài khoản vừa đăng nhập
+    let eligibilityPromise = isLoggedIn() ? eligibilityReady : null;
+    function loadEligibility() {
+      if (!isLoggedIn()) return Promise.resolve({});
+      if (!eligibilityPromise) {
+        eligibilityPromise = API.connectionRequests.eligibility(tutor.tutorId).catch(() => ({}));
+        eligibilityPromise.then(applyRelationCta);
+      }
+      return eligibilityPromise;
+    }
     async function blockedReason(type) {
-      if (!isLoggedIn()) return null;
-      // Gia sư / khách xem trang nhận 403 → không chặn ở đây, backend vẫn chặn khi gửi
-      if (!eligibilityPromise) eligibilityPromise = API.connectionRequests.eligibility(tutor.tutorId).catch(() => ({}));
-      const e = await eligibilityPromise;
+      // Gia sư nhận 403 → không chặn ở đây, backend vẫn chặn khi gửi
+      const e = await loadEligibility();
       return (type === 'trial' ? e.trialBlockedReason : e.directBlockedReason) || null;
     }
     const openTrialModal = pickers.openTrialModal;
@@ -600,6 +615,29 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (reason) { showToast(reason, 'error'); return; }
       openDirectModal(...args);
     };
+
+    // Học viên đang học / đang chờ với gia sư này: báo ngay thay cho nút đặt lịch (backend vẫn chặn khi gửi)
+    const RELATION_CTA = {
+      STUDYING: { icon: 'school', text: 'Bạn đang học với gia sư này.', link: '/pages/my-courses/', label: 'Vào lớp học' },
+      PENDING_DIRECT: { icon: 'hourglass_top', text: 'Bạn đã gửi yêu cầu kết nối, đang chờ gia sư phản hồi.',
+        link: '/pages/learner-requests/?tab=direct', label: 'Xem yêu cầu của tôi' },
+      TRIAL_OPEN: { icon: 'event_available', text: 'Bạn đang có buổi học thử với gia sư này.',
+        link: '/pages/learner-requests/?tab=trial', label: 'Xem buổi học thử' }
+    };
+    function applyRelationCta(e) {
+      const cta = RELATION_CTA[e?.status];
+      const box = document.getElementById('tutor-cta');
+      if (!cta || !box) return;
+      box.innerHTML = `
+        <div class="flex items-start gap-2 p-3 rounded-xl bg-sky-50 border border-sky-200 text-sm text-sky-900">
+          <span class="material-symbols-outlined text-[20px] text-sky-700 shrink-0">${cta.icon}</span>
+          <span>${cta.text}</span>
+        </div>
+        <a href="${cta.link}" class="w-full h-12 px-4 rounded-xl bg-[#006194] hover:bg-[#004b73] text-white font-semibold text-[15px] transition-all flex items-center justify-center gap-1.5 no-underline">
+          <span>${cta.label}</span><span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+        </a>`;
+    }
+    if (eligibilityPromise) eligibilityPromise.then(applyRelationCta);
 
     function renderWeeklyCalendar() {
       const gridEl = document.getElementById('weekly-calendar-grid');

@@ -59,13 +59,21 @@ public class GoogleOAuth2AuthorizationRequestResolver implements OAuth2Authoriza
         }
 
         String requestedRole = request != null ? request.getParameter("role") : null;
-        String safeRole = RoleEnum.ROLE_TUTOR.name().equals(requestedRole)
-                ? RoleEnum.ROLE_TUTOR.name()
-                : RoleEnum.ROLE_LEARNER.name();
+        String safeSuggestedRole = (RoleEnum.ROLE_TUTOR.name().equals(requestedRole)
+                || RoleEnum.ROLE_LEARNER.name().equals(requestedRole))
+                ? requestedRole
+                : null;
 
         if (request != null) {
-            HttpSession session = request.getSession(true);
-            session.setAttribute(SESSION_SELECTED_ROLE, safeRole);
+            if (safeSuggestedRole != null) {
+                HttpSession session = request.getSession(true);
+                session.setAttribute(SESSION_SELECTED_ROLE, safeSuggestedRole);
+            } else {
+                HttpSession existingSession = request.getSession(false);
+                if (existingSession != null) {
+                    existingSession.removeAttribute(SESSION_SELECTED_ROLE);
+                }
+            }
         }
         return authorizationRequest;
     }

@@ -119,6 +119,7 @@ class ClassroomServiceImplTest {
     @Test
     void expiredMembershipMakesClassroomReadOnly() {
         Tutor expired = tutor(TutorMembershipStatus.EXPIRED);
+        expireMembership(expired);
         LearningSpace s = space(expired, learner, LearningSpaceStatus.ACTIVE);
         when(spaces.findByTutor_TutorIdOrderByCreatedAtDesc(expired.getTutorId())).thenReturn(List.of(s));
 
@@ -131,6 +132,7 @@ class ClassroomServiceImplTest {
     void expiredTutorMembershipDoesNotLockTheLearner() {
         // Gia sư hết gói: học viên vẫn học / nộp bài / làm đề (lớp không chỉ xem), chỉ thấy ghi chú gia sư tạm ngưng
         Tutor expired = tutor(TutorMembershipStatus.EXPIRED);
+        expireMembership(expired);
         LearningSpace s = space(expired, learner, LearningSpaceStatus.ACTIVE);
         when(spaces.findByLearner_LearnerIdOrderByCreatedAtDesc(learner.getLearnerId())).thenReturn(List.of(s));
 
@@ -138,6 +140,26 @@ class ClassroomServiceImplTest {
         assertThat(r.readOnly()).isFalse();
         assertThat(r.tutorInactive()).isTrue();
         assertThat(service.isReadOnly(s)).isFalse();
+    }
+
+    @Test
+    void membershipIsReadFromMembershipServiceNotFromTheTutorColumn() {
+        // Cột tutors.membership_status còn ghi PREMIUM nhưng gói đã hết hạn theo bảng gói → coi là hết gói (một nguồn: Service)
+        Tutor stale = tutor(TutorMembershipStatus.PREMIUM);
+        expireMembership(stale);
+        LearningSpace s = space(stale, learner, LearningSpaceStatus.ACTIVE);
+        when(spaces.findByTutor_TutorIdOrderByCreatedAtDesc(stale.getTutorId())).thenReturn(List.of(s));
+        ClassroomSummaryResponse r = service.listMine(asTutor(stale)).get(0);
+        assertThat(r.readOnly()).isTrue();
+        assertThat(r.tutorInactive()).isTrue();
+    }
+
+    /** Gói hội viên của gia sư đã hết hạn theo TutorMembershipService (nguồn duy nhất). */
+    private void expireMembership(Tutor t) {
+        com.kizuna.features.payment.service.TutorMembershipService ms =
+                mock(com.kizuna.features.payment.service.TutorMembershipService.class);
+        when(ms.hasActiveMembership(any(), any())).thenAnswer(inv -> !t.getTutorId().equals(inv.getArgument(0)));
+        service.setMembershipService(ms);
     }
 
     // ----- Học viên đủ điều kiện -----

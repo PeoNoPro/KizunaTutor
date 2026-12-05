@@ -21,7 +21,6 @@ import com.kizuna.features.classroom.service.ClassroomService;
 import com.kizuna.features.classroom.util.ClassScheduleRules;
 import com.kizuna.features.classroom.util.ClassSessionCalendar;
 import com.kizuna.features.classroom.util.CurrentActor;
-import com.kizuna.features.classroom.util.MembershipRules;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,6 +61,23 @@ public class ClassroomServiceImpl implements ClassroomService {
     /** Thông báo tự động (FE-12). Không bắt buộc, nên test dựng service bằng tay vẫn chạy. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.kizuna.features.notification.service.NotificationEvents notificationEvents;
+
+    /**
+     * Gói hội viên của gia sư (FE-12, feature payment): MỘT nguồn duy nhất, giống CurrentUserResolver (hỏi qua Service công khai,
+     * không đọc cột tutors.membership_status). Null khi unit test dựng tay → coi như gia sư còn gói.
+     */
+    private com.kizuna.features.payment.service.TutorMembershipService membershipService;
+
+    @Autowired
+    public void setMembershipService(com.kizuna.features.payment.service.TutorMembershipService membershipService) {
+        this.membershipService = membershipService;
+    }
+
+    /** Gia sư còn gói hội viên hôm nay (giờ Việt Nam) không – cùng quy tắc với CurrentUserResolver. */
+    private boolean tutorHasMembership(LearningSpace space) {
+        return membershipService == null || space.getTutor() == null
+                || membershipService.hasActiveMembership(space.getTutor().getTutorId(), LocalDate.now(clock.withZone(ClassScheduleRules.VN_ZONE)));
+    }
 
     /** Thông báo thay đổi khóa học cho học viên (FE-12). Không bắt buộc, như trên. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -560,7 +576,7 @@ public class ClassroomServiceImpl implements ClassroomService {
 
     private ClassroomSummaryResponse toSummary(LearningSpace space, CurrentActor actor, ClassSessionCalendar.Progress progress,
                                                long materialCount, List<ClassScheduleResponse> schedules) {
-        boolean tutorInactive = !MembershipRules.isActive(space.getTutor());
+        boolean tutorInactive = !tutorHasMembership(space);
         // Phía gia sư: hết gói thì lớp chỉ xem (không quản lý được); phía học viên chỉ chỉ xem khi lớp không còn hoạt động
         boolean readOnly = isReadOnly(space) || (tutorInactive && isTutorOf(actor, space));
         User tutorUser = space.getTutor().getUser();

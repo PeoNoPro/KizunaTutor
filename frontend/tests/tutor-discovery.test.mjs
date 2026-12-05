@@ -11,13 +11,11 @@ import {
   computePreviewOffsetPx,
   escapeHtml,
   formatHourlyRateInfo,
-  getShortDisplayName,
   getTutorInitials,
   getTutorProfileUrl,
   matchTutorTimeFilter,
   normalizeTutorRecord,
-  resolveTutorSessionPrice,
-  summarizeAvailabilities
+  resolveTutorSessionPrice
 } from '../pages/tutor-discovery/tutor-discovery-helpers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -92,7 +90,7 @@ test('buildMetricTriplet chỉ dùng dữ liệu thật từ DB (đánh giá, s�
   ]);
 });
 
-test('formatHourlyRateInfo, summarizeAvailabilities và các hàm tên gia sư hoạt động chính xác', () => {
+test('formatHourlyRateInfo và các hàm tên gia sư hoạt động chính xác', () => {
   const rate = formatHourlyRateInfo(250000);
   assert.match(rate.primary, /^250[.,]000đ$/);
   assert.equal(rate.unit, '/ buổi');
@@ -123,20 +121,9 @@ test('formatHourlyRateInfo, summarizeAvailabilities và các hàm tên gia sư h
   assert.equal(resolvedMulti.amount, 100000);
   assert.equal(resolvedMulti.fromLowest, true);
 
-  assert.equal(getShortDisplayName('Nguyễn Thị Minh Anh'), 'Minh Anh');
-  assert.equal(getShortDisplayName('Kenji'), 'Kenji');
   assert.equal(getTutorInitials('Nguyễn Thị Minh Anh'), 'NA');
   assert.equal(getTutorProfileUrl({ tutorCode: 10012, id: 'abc' }), '/pages/tutor-profile/?code=10012');
   assert.equal(getTutorProfileUrl({ id: 'abc' }), '/pages/tutor-profile/?id=abc');
-
-  const slots = summarizeAvailabilities([
-    { dayName: 'Thứ hai', startTime: '19:00:00', endTime: '21:00:00' },
-    { dayName: 'Thứ tư', startTime: '20:00', endTime: '21:30' },
-    { dayName: '', startTime: '08:00', endTime: '09:00' }
-  ], 2);
-  assert.equal(slots.length, 2);
-  assert.deepEqual(slots[0], { dayName: 'Thứ hai', timeRange: '19:00 - 21:00' });
-  assert.deepEqual(slots[1], { dayName: 'Thứ tư', timeRange: '20:00 - 21:30' });
 });
 
 test('buildTutorCardHtml dựng thẻ ngang tiếng Việt an toàn, không inline style/onclick hay dữ liệu giả', () => {

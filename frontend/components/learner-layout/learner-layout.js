@@ -123,7 +123,7 @@ export const LEARNER_MENU_GROUPS = [
         children: [
           {
             key: 'practice',
-            title: 'Luyện đề thi JLPT',
+            title: 'Luyện đề',
             url: '/learner/practice',
             icon: 'quiz',
             matcher: ['/learner/practice', '/learner/practice/', '/pages/practice', '/pages/practice-attempt', '/pages/practice-history']

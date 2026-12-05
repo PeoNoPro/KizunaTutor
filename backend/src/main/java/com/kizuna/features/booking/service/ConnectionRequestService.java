@@ -21,6 +21,16 @@ public interface ConnectionRequestService {
     /** Lý do học viên chưa gửi được yêu cầu kết nối tới gia sư này (để trang gia sư khóa nút); null nếu gửi được. */
     String directBlockReason(String learnerEmail, UUID tutorId);
 
+    /**
+     * Quan hệ hiện tại giữa học viên và gia sư, để trang gia sư hiện trạng thái thay cho nút đặt lịch:
+     * STUDYING (lớp đang mở / chờ xác nhận / đã kết nối chưa mở lớp), PENDING_DIRECT (yêu cầu kết nối đang chờ),
+     * TRIAL_OPEN (buổi học thử đang chờ / đã chốt), NONE.
+     */
+    String relationStatus(String learnerEmail, UUID tutorId);
+
+    /** Như relationStatus cho mọi gia sư có quan hệ với học viên (1 query), để danh sách gia sư gắn nhãn: {tutorId: status}. */
+    java.util.Map<String, String> relationsOfLearner(String learnerEmail);
+
     /** Lịch bận của học viên (lớp đang mở, ca đã được đồng ý chưa mở lớp, học thử đang chờ / đã chốt) để lịch chọn giờ tô xám. */
     java.util.Map<String, Object> learnerSchedule(String learnerEmail);
 

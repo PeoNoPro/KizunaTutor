@@ -49,6 +49,7 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -180,6 +181,37 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
                 .flatMap(learnerRepository::findByUser)
                 .map(learner -> directBlockReason(learner.getLearnerId(), tutorId))
                 .orElse(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String relationStatus(String learnerEmail, UUID tutorId) {
+        return userRepository.findByEmail(learnerEmail)
+                .flatMap(learnerRepository::findByUser)
+                .map(learner -> {
+                    UUID learnerId = learner.getLearnerId();
+                    // Cùng truy vấn với luật chặn (directBlockReason / trialBlockReason) để trang gia sư không lệch backend
+                    if (connectionRequestRepository.existsActiveDirectConnection(learnerId, tutorId)) return "STUDYING";
+                    if (connectionRequestRepository.existsByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(
+                            learnerId, tutorId, ConnectionRequestType.DIRECT, ConnectionRequestStatus.PENDING)) return "PENDING_DIRECT";
+                    if (trialBookingRepository.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(
+                            learnerId, tutorId, BookingLimits.OPEN_TRIAL_STATUSES)) return "TRIAL_OPEN";
+                    return "NONE";
+                })
+                .orElse("NONE");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, String> relationsOfLearner(String learnerEmail) {
+        Map<String, String> result = new LinkedHashMap<>();
+        userRepository.findByEmail(learnerEmail).flatMap(learnerRepository::findByUser).ifPresent(learner -> {
+            for (Object[] row : connectionRequestRepository.findRelationsOfLearner(learner.getLearnerId())) {
+                int level = ((Number) row[1]).intValue();
+                result.put(String.valueOf(row[0]), level == 1 ? "STUDYING" : level == 2 ? "PENDING_DIRECT" : "TRIAL_OPEN");
+            }
+        });
+        return result;
     }
 
     /**

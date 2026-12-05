@@ -44,6 +44,13 @@ public class ConnectionRequestController {
         return ResponseEntity.ok(ApiResponse.ok("OK", connectionRequestService.learnerSchedule(currentEmail())));
     }
 
+    /** Trạng thái học viên với mọi gia sư có quan hệ (danh sách gia sư gắn nhãn): {tutorId: STUDYING | PENDING_DIRECT | TRIAL_OPEN}. */
+    @GetMapping("/relations")
+    @PreAuthorize("hasAuthority('ROLE_LEARNER')")
+    public ResponseEntity<ApiResponse<Map<String, String>>> relations() {
+        return ResponseEntity.ok(ApiResponse.ok("OK", connectionRequestService.relationsOfLearner(currentEmail())));
+    }
+
     @GetMapping("/eligibility")
     @PreAuthorize("hasAuthority('ROLE_LEARNER')")
     public ResponseEntity<ApiResponse<Map<String, String>>> eligibility(@RequestParam UUID tutorId) {
@@ -51,6 +58,7 @@ public class ConnectionRequestController {
         Map<String, String> data = new LinkedHashMap<>();
         data.put("trialBlockedReason", trialBookingService.trialBlockReason(email, tutorId));
         data.put("directBlockedReason", connectionRequestService.directBlockReason(email, tutorId));
+        data.put("status", connectionRequestService.relationStatus(email, tutorId));
         return ResponseEntity.ok(ApiResponse.ok("OK", data));
     }
 

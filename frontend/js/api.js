@@ -212,21 +212,6 @@ export const API = {
       }
     },
 
-    async getFeatured() {
-      try {
-        const response = await fetch(`${API_BASE_URL}/tutors/featured`, {
-          signal: AbortSignal.timeout(8000)
-        });
-        if (!response.ok) {
-          throw new Error(`Lỗi kết nối máy chủ: HTTP ${response.status}`);
-        }
-        return await response.json();
-      } catch (err) {
-        console.error('API.tutors.getFeatured error:', err);
-        throw err;
-      }
-    },
-
     /**
      * Tra cứu chi tiết hồ sơ gia sư theo mã tự tăng tutor_code (ví dụ: 10001)
      */
@@ -349,6 +334,11 @@ export const API = {
     /** Học viên còn đặt được học thử / gửi kết nối với gia sư này không: { trialBlockedReason, directBlockedReason } (null = được). */
     eligibility(tutorId) {
       return this._call(`/eligibility?tutorId=${encodeURIComponent(tutorId)}`, { timeout: 8000 });
+    },
+
+    /** Trạng thái học viên với mọi gia sư có quan hệ: { tutorId: 'STUDYING' | 'PENDING_DIRECT' | 'TRIAL_OPEN' } (gắn nhãn danh sách gia sư). */
+    relations() {
+      return this._call('/relations', { timeout: 8000 });
     }
   },
 

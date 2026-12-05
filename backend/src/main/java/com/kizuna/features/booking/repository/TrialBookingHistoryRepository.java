@@ -14,8 +14,6 @@ import java.util.UUID;
 @Repository
 public interface TrialBookingHistoryRepository extends JpaRepository<TrialBookingHistory, UUID> {
 
-    List<TrialBookingHistory> findByTrialBookingBookingIdOrderByCreatedAtDesc(UUID bookingId);
-
     /**
      * Học viên đã TỰ hủy một buổi học thử với gia sư này mà gia sư từng đồng ý (CONFIRMED / RESCHEDULED),
      * kể cả khi học viên đổi giờ cho buổi quay về chờ duyệt rồi mới hủy: coi như đã dùng lượt học thử.

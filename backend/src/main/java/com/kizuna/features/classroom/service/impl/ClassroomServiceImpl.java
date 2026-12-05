@@ -79,6 +79,23 @@ public class ClassroomServiceImpl implements ClassroomService {
                 || membershipService.hasActiveMembership(space.getTutor().getTutorId(), LocalDate.now(clock.withZone(ClassScheduleRules.VN_ZONE)));
     }
 
+    /**
+     * Đề nghị đổi hình thức học chờ học viên đồng ý (migration 042). Null khi unit test dựng tay → đổi hình thức áp dụng ngay
+     * như trước.
+     */
+    private com.kizuna.features.classroom.repository.ClassDeliveryRequestRepository deliveryRequests;
+
+    @Autowired
+    public void setDeliveryRequestRepository(com.kizuna.features.classroom.repository.ClassDeliveryRequestRepository deliveryRequests) {
+        this.deliveryRequests = deliveryRequests;
+    }
+
+    /** Học viên có chừng này giờ để trả lời đề nghị chuyển sang học trực tiếp / đổi địa điểm. */
+    public static final int DELIVERY_REPLY_HOURS = 24;
+    /** Gia sư còn thấy kết quả "học viên từ chối / không trả lời" trong chừng này ngày. */
+    static final int DELIVERY_RESULT_DAYS = 7;
+    private static final DateTimeFormatter HH_MM_DD_MM = DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM/yyyy");
+
     /** Thông báo thay đổi khóa học cho học viên (FE-12). Không bắt buộc, như trên. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.kizuna.features.classroom.service.ClassroomNotifier notifier;
@@ -118,12 +135,13 @@ public class ClassroomServiceImpl implements ClassroomService {
         // Lịch hằng tuần và số tài liệu lấy một lần cho mọi lớp (không truy vấn riêng từng lớp)
         Map<UUID, List<ClassScheduleResponse>> slots = activeSlotsOf(data);
         Map<UUID, Long> materialCounts = materialCountsOf(spaces);
+        Map<UUID, com.kizuna.features.classroom.entity.ClassDeliveryRequest> latestRequests = latestDeliveryRequestsOf(spaces);
         // Lớp đang hoạt động / tạm dừng lên trước, lớp đã kết thúc xuống cuối (giữ thứ tự mới nhất trong từng nhóm)
         return spaces.stream()
                 .sorted(Comparator.comparing((LearningSpace sp) -> !OPEN_STATUSES.contains(sp.getStatus())))
                 .map(space -> toSummary(space, actor, progress.get(space.getSpaceId()),
                         materialCounts.getOrDefault(space.getSpaceId(), 0L),
-                        slots.getOrDefault(space.getSpaceId(), List.of())))
+                        slots.getOrDefault(space.getSpaceId(), List.of()), latestRequests.get(space.getSpaceId())))
                 .toList();
     }
 
@@ -457,12 +475,32 @@ public class ClassroomServiceImpl implements ClassroomService {
     @Transactional
     public ClassroomSummaryResponse updateDelivery(CurrentActor actor, UUID spaceId,
                                                    com.kizuna.features.classroom.dto.ClassroomDeliveryRequest request) {
+        if (deliveryRequests != null) spaceRepository.lockById(spaceId);
         LearningSpace space = loadManageableSpace(actor, spaceId);
+        // Kiểm tra, chuẩn hóa trên bản nháp trước: lớp chưa đổi gì nếu phải chờ học viên đồng ý
+        LearningSpace draft = new LearningSpace();
+        applyDelivery(draft, request == null ? null : request.learningMode(),
+                request == null ? null : request.meetingLink(), request == null ? null : request.locationDetails());
+        com.kizuna.features.classroom.entity.ClassDeliveryRequest pending = livePendingRequest(space);
+        boolean toOffline = "OFFLINE".equals(draft.getLearningMode());
+        boolean sameOffline = toOffline && "OFFLINE".equals(space.getLearningMode())
+                && Objects.equals(draft.getLocationDetails(), space.getLocationDetails());
+        if (deliveryRequests != null && toOffline && !sameOffline) {
+            // Chuyển sang học trực tiếp / đổi địa điểm: học viên phải đồng ý, lớp giữ hình thức cũ trong lúc chờ
+            return proposeDelivery(actor, space, draft, pending);
+        }
+        boolean withdrewProposal = false;
+        if (pending != null && !toOffline) {
+            // Gia sư chuyển lớp sang online / đổi link: đề nghị học trực tiếp đang chờ không còn ý nghĩa
+            closeRequest(pending, com.kizuna.features.classroom.entity.ClassDeliveryRequest.WITHDRAWN, null);
+            withdrewProposal = true;
+        }
         String oldMode = space.getLearningMode();
         String oldLink = space.getMeetingLink();
         String oldLocation = space.getLocationDetails();
-        applyDelivery(space, request == null ? null : request.learningMode(),
-                request == null ? null : request.meetingLink(), request == null ? null : request.locationDetails());
+        space.setLearningMode(draft.getLearningMode());
+        space.setMeetingLink(draft.getMeetingLink());
+        space.setLocationDetails(draft.getLocationDetails());
         LearningSpace saved = spaceRepository.save(space);
         boolean changed = !Objects.equals(oldMode, saved.getLearningMode()) || !Objects.equals(oldLink, saved.getMeetingLink())
                 || !Objects.equals(oldLocation, saved.getLocationDetails());
@@ -475,10 +513,213 @@ public class ClassroomServiceImpl implements ClassroomService {
                     saved.getLearningMode(), saved.getMeetingLink(), saved.getLocationDetails()));
             notificationEvents.publish("classroom:" + saved.getSpaceId() + ":delivery:" + transition, "CONNECTION",
                     "Lớp học cập nhật hình thức học",
-                    "Lớp \"" + saved.getTitle() + "\" chuyển sang " + detail + ".",
+                    "Lớp \"" + saved.getTitle() + "\" chuyển sang " + detail + "."
+                            + (withdrewProposal ? " Đề nghị chuyển sang học trực tiếp trước đó đã được gia sư rút lại." : ""),
                     "/learner/connections", List.of(saved.getLearner().getUser().getUserId()));
         }
         return toSummary(saved, actor);
+    }
+
+    // ------------------------------------------------------------------ đề nghị đổi hình thức học (học viên đồng ý)
+
+    private ClassroomSummaryResponse proposeDelivery(CurrentActor actor, LearningSpace space, LearningSpace draft,
+                                                     com.kizuna.features.classroom.entity.ClassDeliveryRequest pending) {
+        if (pending != null) {
+            throw ClassroomException.conflict("Lớp đang có một đề nghị đổi hình thức học chờ học viên trả lời. "
+                    + "Hãy rút đề nghị đó trước khi gửi đề nghị mới.");
+        }
+        // Đề nghị cũ đã quá hạn nhưng tác vụ nền chưa kịp xử lý: đóng trước (mỗi lớp chỉ 1 đề nghị đang chờ)
+        expireStalePending(space);
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        com.kizuna.features.classroom.entity.ClassDeliveryRequest created = deliveryRequests.save(
+                com.kizuna.features.classroom.entity.ClassDeliveryRequest.builder()
+                        .space(space)
+                        .learningMode(draft.getLearningMode())
+                        .locationDetails(draft.getLocationDetails())
+                        .expiresAt(now.plusHours(DELIVERY_REPLY_HOURS))
+                        .build());
+        String tutorName = space.getTutor().getUser() != null ? space.getTutor().getUser().getFullName() : "Gia sư";
+        notifyLearner(space, "delivery-request:" + created.getRequestId() + ":sent",
+                "Gia sư đề nghị đổi hình thức học",
+                tutorName + " đề nghị lớp \"" + space.getTitle() + "\" chuyển sang học trực tiếp tại "
+                        + created.getLocationDetails() + ". Vui lòng đồng ý hoặc từ chối trước "
+                        + vnTime(created.getExpiresAt()) + ". Trong lúc chờ, lớp vẫn học theo hình thức hiện tại.");
+        return toSummary(space, actor);
+    }
+
+    @Override
+    @Transactional
+    public ClassroomSummaryResponse acceptDeliveryChange(CurrentActor actor, UUID spaceId) {
+        LearningSpace space = loadSpaceForDeliveryReply(actor, spaceId);
+        com.kizuna.features.classroom.entity.ClassDeliveryRequest r = requireLivePending(space);
+        // Áp dụng từ buổi chưa bắt đầu: lớp chỉ lưu MỘT hình thức hiện tại, buổi đã học không bị ảnh hưởng
+        applyDelivery(space, r.getLearningMode(), null, r.getLocationDetails());
+        LearningSpace saved = spaceRepository.save(space);
+        closeRequest(r, com.kizuna.features.classroom.entity.ClassDeliveryRequest.ACCEPTED, null);
+        notifyTutor(saved, "delivery-request:" + r.getRequestId() + ":accepted", "Học viên đồng ý đổi hình thức học",
+                learnerName(saved) + " đã đồng ý cho lớp \"" + saved.getTitle() + "\" chuyển sang học trực tiếp tại "
+                        + saved.getLocationDetails() + ". Áp dụng từ buổi học tiếp theo.");
+        return toSummary(saved, actor);
+    }
+
+    @Override
+    @Transactional
+    public ClassroomSummaryResponse declineDeliveryChange(CurrentActor actor, UUID spaceId, String rawReason) {
+        String reason = rawReason == null ? "" : rawReason.strip();
+        if (reason.isEmpty()) {
+            throw ClassroomException.field("reason", "Vui lòng nhập lý do từ chối để gia sư biết và điều chỉnh.");
+        }
+        if (reason.length() > 1000) {
+            throw ClassroomException.field("reason", "Lý do tối đa 1000 ký tự.");
+        }
+        LearningSpace space = loadSpaceForDeliveryReply(actor, spaceId);
+        com.kizuna.features.classroom.entity.ClassDeliveryRequest r = requireLivePending(space);
+        closeRequest(r, com.kizuna.features.classroom.entity.ClassDeliveryRequest.DECLINED, reason);
+        notifyTutor(space, "delivery-request:" + r.getRequestId() + ":declined", "Học viên từ chối đổi hình thức học",
+                learnerName(space) + " từ chối chuyển lớp \"" + space.getTitle() + "\" sang học trực tiếp tại "
+                        + r.getLocationDetails() + ". Lý do: " + reason + " Lớp giữ hình thức học hiện tại.");
+        return toSummary(space, actor);
+    }
+
+    @Override
+    @Transactional
+    public ClassroomSummaryResponse withdrawDeliveryChange(CurrentActor actor, UUID spaceId) {
+        requireDeliveryRequests();
+        spaceRepository.lockById(spaceId);
+        LearningSpace space = loadManageableSpace(actor, spaceId);
+        com.kizuna.features.classroom.entity.ClassDeliveryRequest r = livePendingRequest(space);
+        if (r == null) {
+            throw ClassroomException.conflict("Lớp không có đề nghị đổi hình thức học nào đang chờ học viên trả lời.");
+        }
+        closeRequest(r, com.kizuna.features.classroom.entity.ClassDeliveryRequest.WITHDRAWN, null);
+        String tutorName = space.getTutor().getUser() != null ? space.getTutor().getUser().getFullName() : "Gia sư";
+        notifyLearner(space, "delivery-request:" + r.getRequestId() + ":withdrawn", "Gia sư đã rút đề nghị đổi hình thức học",
+                tutorName + " đã rút đề nghị chuyển lớp \"" + space.getTitle() + "\" sang học trực tiếp. "
+                        + "Lớp giữ hình thức học hiện tại, bạn không cần làm gì thêm.");
+        return toSummary(space, actor);
+    }
+
+    @Override
+    @Transactional
+    public int closeStaleDeliveryRequests() {
+        if (deliveryRequests == null) return 0;
+        int closed = 0;
+        for (com.kizuna.features.classroom.entity.ClassDeliveryRequest r : deliveryRequests.findPendingOfInactiveSpaces()) {
+            closeRequest(r, com.kizuna.features.classroom.entity.ClassDeliveryRequest.CANCELLED, null);
+            closed++;
+        }
+        for (com.kizuna.features.classroom.entity.ClassDeliveryRequest r
+                : deliveryRequests.findPendingExpiredBefore(OffsetDateTime.now(clock))) {
+            if (!com.kizuna.features.classroom.entity.ClassDeliveryRequest.PENDING.equals(r.getStatus())) continue;
+            expireRequest(r);
+            closed++;
+        }
+        return closed;
+    }
+
+    private LearningSpace loadSpaceForDeliveryReply(CurrentActor actor, UUID spaceId) {
+        requireDeliveryRequests();
+        // Khóa dòng lớp: đồng ý / từ chối / gia sư rút gửi cùng lúc chạy lần lượt, thao tác sau thấy trạng thái mới nhất
+        spaceRepository.lockById(spaceId);
+        LearningSpace space = loadAccessibleSpace(actor, spaceId);
+        if (!isLearnerOf(actor, space)) {
+            throw ClassroomException.forbidden("Chỉ học viên của lớp mới được trả lời đề nghị đổi hình thức học.");
+        }
+        if (space.getStatus() != LearningSpaceStatus.ACTIVE) {
+            throw ClassroomException.conflict("Lớp học không còn hoạt động nên không thể đổi hình thức học.");
+        }
+        return space;
+    }
+
+    private com.kizuna.features.classroom.entity.ClassDeliveryRequest requireLivePending(LearningSpace space) {
+        com.kizuna.features.classroom.entity.ClassDeliveryRequest r = livePendingRequest(space);
+        if (r != null) return r;
+        boolean stale = deliveryRequests.findFirstBySpace_SpaceIdAndStatus(space.getSpaceId(),
+                com.kizuna.features.classroom.entity.ClassDeliveryRequest.PENDING).isPresent();
+        throw ClassroomException.conflict(stale
+                ? "Đề nghị đổi hình thức học đã quá hạn trả lời. Lớp giữ hình thức học hiện tại."
+                : "Lớp không có đề nghị đổi hình thức học nào đang chờ bạn trả lời.");
+    }
+
+    /** Đề nghị đang chờ và còn hạn trả lời của lớp; null nếu không có. */
+    private com.kizuna.features.classroom.entity.ClassDeliveryRequest livePendingRequest(LearningSpace space) {
+        if (deliveryRequests == null || space.getSpaceId() == null) return null;
+        return deliveryRequests.findFirstBySpace_SpaceIdAndStatus(space.getSpaceId(),
+                        com.kizuna.features.classroom.entity.ClassDeliveryRequest.PENDING)
+                .filter(r -> r.getExpiresAt().isAfter(OffsetDateTime.now(clock)))
+                .orElse(null);
+    }
+
+    private void expireStalePending(LearningSpace space) {
+        deliveryRequests.findFirstBySpace_SpaceIdAndStatus(space.getSpaceId(),
+                        com.kizuna.features.classroom.entity.ClassDeliveryRequest.PENDING)
+                .ifPresent(this::expireRequest);
+    }
+
+    private void expireRequest(com.kizuna.features.classroom.entity.ClassDeliveryRequest r) {
+        closeRequest(r, com.kizuna.features.classroom.entity.ClassDeliveryRequest.EXPIRED, null);
+        LearningSpace space = r.getSpace();
+        notifyTutor(space, "delivery-request:" + r.getRequestId() + ":expired", "Đề nghị đổi hình thức học đã hết hạn",
+                learnerName(space) + " chưa trả lời đề nghị chuyển lớp \"" + space.getTitle() + "\" sang học trực tiếp trong "
+                        + DELIVERY_REPLY_HOURS + " giờ nên đề nghị đã tự hủy. Lớp giữ hình thức học hiện tại.");
+    }
+
+    private void closeRequest(com.kizuna.features.classroom.entity.ClassDeliveryRequest r, String status, String reason) {
+        r.setStatus(status);
+        r.setDeclineReason(reason);
+        r.setRespondedAt(OffsetDateTime.now(clock));
+        deliveryRequests.save(r);
+    }
+
+    private void requireDeliveryRequests() {
+        if (deliveryRequests == null) {
+            throw ClassroomException.conflict("Chức năng đề nghị đổi hình thức học chưa sẵn sàng.");
+        }
+    }
+
+    private void notifyLearner(LearningSpace space, String key, String title, String content) {
+        if (notificationEvents == null || space.getLearner() == null || space.getLearner().getUser() == null) return;
+        notificationEvents.publish("classroom:" + space.getSpaceId() + ":" + key, "CONNECTION", title, content,
+                LEARNER_CLASSES_PATH, List.of(space.getLearner().getUser().getUserId()));
+    }
+
+    private static String vnTime(OffsetDateTime t) {
+        return t.atZoneSameInstant(ClassScheduleRules.VN_ZONE).format(HH_MM_DD_MM);
+    }
+
+    /** Đề nghị mới nhất của từng lớp (một câu truy vấn). */
+    private Map<UUID, com.kizuna.features.classroom.entity.ClassDeliveryRequest> latestDeliveryRequestsOf(List<LearningSpace> spaces) {
+        if (deliveryRequests == null || spaces.isEmpty()) return Map.of();
+        Map<UUID, com.kizuna.features.classroom.entity.ClassDeliveryRequest> result = new HashMap<>();
+        for (com.kizuna.features.classroom.entity.ClassDeliveryRequest r
+                : deliveryRequests.findLatestBySpaceIds(spaces.stream().map(LearningSpace::getSpaceId).toList())) {
+            result.put(r.getSpace().getSpaceId(), r);
+        }
+        return result;
+    }
+
+    /**
+     * Đề nghị hiển thị kèm lớp: đang chờ (còn hạn) cho cả hai bên; đã bị từ chối / hết hạn trong 7 ngày gần đây chỉ cho gia sư.
+     * Lớp không còn hoạt động thì không hiện.
+     */
+    private com.kizuna.features.classroom.dto.ClassDeliveryChangeResponse deliveryChangeView(
+            LearningSpace space, CurrentActor actor, com.kizuna.features.classroom.entity.ClassDeliveryRequest r) {
+        if (r == null || space.getStatus() != LearningSpaceStatus.ACTIVE) return null;
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        boolean visible = switch (r.getStatus()) {
+            case com.kizuna.features.classroom.entity.ClassDeliveryRequest.PENDING -> r.getExpiresAt().isAfter(now)
+                    || isTutorOf(actor, space);
+            case com.kizuna.features.classroom.entity.ClassDeliveryRequest.DECLINED,
+                 com.kizuna.features.classroom.entity.ClassDeliveryRequest.EXPIRED -> isTutorOf(actor, space)
+                    && r.getRespondedAt() != null && r.getRespondedAt().isAfter(now.minusDays(DELIVERY_RESULT_DAYS));
+            default -> false;
+        };
+        if (!visible) return null;
+        // Đang chờ nhưng đã quá hạn (tác vụ nền chưa kịp xử lý): gia sư thấy như đã hết hạn
+        String status = com.kizuna.features.classroom.entity.ClassDeliveryRequest.PENDING.equals(r.getStatus())
+                && !r.getExpiresAt().isAfter(now) ? com.kizuna.features.classroom.entity.ClassDeliveryRequest.EXPIRED : r.getStatus();
+        return new com.kizuna.features.classroom.dto.ClassDeliveryChangeResponse(r.getRequestId(), r.getLearningMode(),
+                r.getLocationDetails(), status, r.getDeclineReason(), r.getExpiresAt(), r.getRespondedAt(), r.getCreatedAt());
     }
 
     /**
@@ -571,11 +812,14 @@ public class ClassroomServiceImpl implements ClassroomService {
         return toSummary(space, actor, progress,
                 saved ? materialRepository.countBySpace_SpaceId(space.getSpaceId()) : 0,
                 saved ? scheduleRepository.findBySpace_SpaceIdOrderByDayOfWeekAscStartTimeAsc(space.getSpaceId())
-                        .stream().map(ClassScheduleResponse::of).toList() : List.of());
+                        .stream().map(ClassScheduleResponse::of).toList() : List.of(),
+                saved && deliveryRequests != null
+                        ? deliveryRequests.findFirstBySpace_SpaceIdOrderByCreatedAtDesc(space.getSpaceId()).orElse(null) : null);
     }
 
     private ClassroomSummaryResponse toSummary(LearningSpace space, CurrentActor actor, ClassSessionCalendar.Progress progress,
-                                               long materialCount, List<ClassScheduleResponse> schedules) {
+                                               long materialCount, List<ClassScheduleResponse> schedules,
+                                               com.kizuna.features.classroom.entity.ClassDeliveryRequest latestDeliveryRequest) {
         boolean tutorInactive = !tutorHasMembership(space);
         // Phía gia sư: hết gói thì lớp chỉ xem (không quản lý được); phía học viên chỉ chỉ xem khi lớp không còn hoạt động
         boolean readOnly = isReadOnly(space) || (tutorInactive && isTutorOf(actor, space));
@@ -605,6 +849,7 @@ public class ClassroomServiceImpl implements ClassroomService {
                 .statusNote(space.getStatusNote())
                 .confirmDeadline(space.getStatus() == LearningSpaceStatus.PENDING_CONFIRM && space.getCreatedAt() != null
                         ? space.getCreatedAt().plusHours(CONFIRM_HOURS) : null)
+                .deliveryChange(deliveryChangeView(space, actor, latestDeliveryRequest))
                 .build();
     }
 

@@ -207,6 +207,10 @@
                   <p class="font-label-md text-label-md text-on-surface">Hình thức học</p>
                   <p id="deliverySummary" class="font-body-sm text-body-sm text-on-surface-variant [overflow-wrap:anywhere]"></p>
                   <p id="deliveryMissingNote" class="hidden mt-1 font-body-sm text-body-sm font-semibold text-error">Lớp học online chưa có link phòng học. Hãy thêm link để học viên vào học.</p>
+                  <div id="deliveryChangeNote" class="hidden mt-1 flex flex-wrap items-center gap-2">
+                    <p id="deliveryChangeText" class="font-body-sm text-body-sm text-on-surface [overflow-wrap:anywhere]"></p>
+                    <button type="button" id="withdrawDeliveryBtn" class="kz-btn hidden">Rút đề nghị</button>
+                  </div>
                 </div>
                 <button type="button" id="openDeliveryBtn" class="kz-btn shrink-0 hidden"><span class="material-symbols-outlined text-[16px]">edit_location_alt</span>Sửa hình thức học</button>
               </div>
@@ -432,7 +436,7 @@
       </div>
       <div id="deliveryLocationBox" class="hidden"></div>
       <p id="deliveryLocationError" class="field-error hidden"></p>
-      <p class="font-caption text-caption text-on-surface-variant">Học viên sẽ nhận thông báo khi bạn thay đổi.</p>
+      <p class="font-caption text-caption text-on-surface-variant">Đổi sang online hoặc đổi link: áp dụng ngay, học viên nhận thông báo. Chuyển sang học trực tiếp hoặc đổi địa điểm: gửi đề nghị, học viên có 24 giờ để đồng ý; trong lúc chờ lớp vẫn học theo hình thức hiện tại.</p>
       <p id="deliveryFormError" class="field-error hidden"></p>
       <div class="flex justify-end gap-3 pt-1">
         <button type="button" class="kz-btn" data-close-modal="deliveryModal">Hủy</button>

@@ -180,6 +180,7 @@ async function loadCourses() {
           ${lines.progress ? `<li class="flex items-start gap-2"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">trending_up</span><span class="min-w-0">Tiến độ: ${escapeHtml(lines.progress)}</span></li>` : ''}
           <li class="flex items-start gap-2"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">calendar_month</span><span class="min-w-0">${c.schedules?.length ? escapeHtml(summarizeSchedules(c.schedules)) : 'Chưa có lịch học'}</span></li>
           <li class="flex items-start gap-2"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_open</span><span class="min-w-0">${Number(c.materialCount) || 0} tài liệu</span></li>
+          ${c.deliveryChange?.status === 'PENDING' ? `<li class="flex items-start gap-2 font-semibold text-sky-900"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">home_pin</span><span class="min-w-0">Gia sư đề nghị đổi hình thức học, vào lớp để trả lời</span></li>` : ''}
         </ul>
         ${c.status === 'PENDING_CONFIRM' ? `
         <div class="rounded-xl border border-sky-200 bg-sky-50/60 p-3 space-y-2.5">
@@ -281,7 +282,7 @@ function ensureCourseDialog() {
 }
 
 /** Mở hộp xác nhận; bấm nút hành động thì chạy action(reason), xong thì đóng hộp và tải lại danh sách lớp. */
-function confirmCourseDialog({ tone, icon, title, text, noteTitle, noteText, okText, withReason = false, action }) {
+function confirmCourseDialog({ tone, icon, title, text, noteTitle, noteText, okText, withReason = false, reasonPlaceholder = '', action, after = loadCourses }) {
   ensureCourseDialog();
   const modal = $('courseConfirmModal');
   const t = COURSE_DIALOG_TONES[tone];
@@ -296,6 +297,7 @@ function confirmCourseDialog({ tone, icon, title, text, noteTitle, noteText, okT
   $('courseConfirmNoteText').textContent = noteText;
   $('courseConfirmReasonWrap').classList.toggle('hidden', !withReason);
   reasonEl.value = '';
+  reasonEl.placeholder = reasonPlaceholder || 'Ví dụ: Em muốn mỗi buổi 60 phút và học 8 buổi.';
   errorEl.classList.add('hidden');
   okBtn.className = `py-3 rounded-2xl text-white text-label-md font-semibold shadow-md cursor-pointer disabled:opacity-60 ${t.ok}`;
   okBtn.textContent = okText;
@@ -327,7 +329,7 @@ function confirmCourseDialog({ tone, icon, title, text, noteTitle, noteText, okT
     try {
       await action(reason);
       close();
-      await loadCourses();
+      await after();
     } catch (err) {
       errorEl.textContent = friendlyErrorMessage(err);
       errorEl.classList.remove('hidden');
@@ -434,6 +436,52 @@ function renderDelivery(space) {
   } else {
     box.innerHTML = '<p class="flex items-center gap-2 text-on-surface-variant"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">videocam</span>Học online · Gia sư chưa gửi link phòng học.</p>';
   }
+  renderDeliveryChange(space, box);
+}
+
+/**
+ * Gia sư đề nghị chuyển sang học trực tiếp / đổi địa điểm: học viên đồng ý hoặc từ chối (kèm lý do) trước hạn 24 giờ.
+ * Trong lúc chờ lớp vẫn học theo hình thức hiện tại.
+ */
+function renderDeliveryChange(space, box) {
+  const r = space.deliveryChange;
+  if (!r || r.status !== 'PENDING' || space.readOnly) return;
+  box.insertAdjacentHTML('beforeend', `
+    <div class="rounded-xl border border-sky-200 bg-sky-50/60 p-3 space-y-2.5">
+      <p class="font-body-sm text-body-sm text-sky-900">
+        Gia sư đề nghị chuyển sang <strong>học trực tiếp tại ${escapeHtml(r.locationDetails || '')}</strong>.
+        Hạn trả lời: <strong>${escapeHtml(formatDeadline(r.expiresAt))}</strong>. Trong lúc chờ, lớp vẫn học theo hình thức hiện tại.
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="kz-btn kz-btn-primary" id="acceptDeliveryBtn"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span>Đồng ý</button>
+        <button type="button" class="kz-btn" id="declineDeliveryBtn"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>Từ chối</button>
+      </div>
+    </div>`);
+  const reload = () => loadCourse(space.spaceId);
+  $('acceptDeliveryBtn').addEventListener('click', () => confirmCourseDialog({
+    tone: 'primary',
+    icon: 'home_pin',
+    title: 'Đồng ý học trực tiếp',
+    text: `Lớp "${space.title || ''}" sẽ chuyển sang học trực tiếp tại ${r.locationDetails || ''}.`,
+    noteTitle: 'Áp dụng khi nào',
+    noteText: 'Từ buổi học tiếp theo chưa bắt đầu. Gia sư sẽ nhận được thông báo.',
+    okText: 'Đồng ý',
+    action: () => API.classrooms.acceptDeliveryChange(space.spaceId),
+    after: reload
+  }));
+  $('declineDeliveryBtn').addEventListener('click', () => confirmCourseDialog({
+    tone: 'danger',
+    icon: 'warning',
+    title: 'Từ chối đổi hình thức học',
+    text: `Lớp "${space.title || ''}" giữ hình thức học hiện tại và gia sư nhận được lý do bạn gửi.`,
+    noteTitle: 'Muốn học ở chỗ khác?',
+    noteText: 'Hãy ghi rõ địa điểm hoặc hình thức bạn mong muốn để gia sư điều chỉnh.',
+    okText: 'Từ chối',
+    withReason: true,
+    reasonPlaceholder: 'Ví dụ: Nhà em xa, em muốn tiếp tục học online.',
+    action: (reason) => API.classrooms.declineDeliveryChange(space.spaceId, reason),
+    after: reload
+  }));
 }
 
 function renderSchedule(list) {

@@ -1163,6 +1163,21 @@ API.classrooms = {
     return classroomRequest(`/${encodeURIComponent(spaceId)}/delivery`, { method: 'PUT', body: { learningMode, meetingLink, locationDetails } });
   },
 
+  /** Học viên đồng ý đề nghị chuyển sang học trực tiếp / đổi địa điểm của gia sư */
+  acceptDeliveryChange(spaceId) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/delivery-request/accept`, { method: 'POST' });
+  },
+
+  /** Học viên từ chối đề nghị đổi hình thức học (lý do bắt buộc, tối đa 1000 ký tự) */
+  declineDeliveryChange(spaceId, reason) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/delivery-request/decline`, { method: 'POST', body: { reason } });
+  },
+
+  /** Gia sư rút đề nghị đổi hình thức học đang chờ học viên trả lời */
+  withdrawDeliveryChange(spaceId) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/delivery-request`, { method: 'DELETE' });
+  },
+
   /**
    * Thời khóa biểu của người đang đăng nhập: lịch hằng tuần của mọi lớp đang mở.
    * Mỗi phần tử: {scheduleId, spaceId, classTitle, partnerName, classStatus, dayOfWeek (1 = Thứ Hai), startTime, endTime, classStartedAt}

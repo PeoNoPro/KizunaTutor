@@ -5,7 +5,9 @@ import com.kizuna.features.auth.controller.GoogleOAuthController;
 import com.kizuna.features.auth.dto.response.LoginResponse;
 import com.kizuna.features.auth.dto.response.UserSummaryDto;
 import com.kizuna.features.auth.service.AuthService;
+import com.kizuna.features.auth.service.GoogleOAuthPendingStore;
 import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,7 +15,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
@@ -25,6 +29,7 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -33,14 +38,22 @@ import static org.mockito.Mockito.*;
 class GoogleOAuth2HandlersTest {
 
     private AuthService authService;
+    private GoogleOAuthPendingStore pendingStore;
     private GoogleOAuth2SuccessHandler successHandler;
     private GoogleOAuth2FailureHandler failureHandler;
 
     @BeforeEach
     void setUp() {
+        SecurityContextHolder.clearContext();
         authService = mock(AuthService.class);
-        successHandler = new GoogleOAuth2SuccessHandler(authService);
+        pendingStore = new GoogleOAuthPendingStore();
+        successHandler = new GoogleOAuth2SuccessHandler(authService, pendingStore);
         failureHandler = new GoogleOAuth2FailureHandler();
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
     }
 
     private ClientRegistrationRepository googleRepoWithClientId(String clientId) {
@@ -129,18 +142,29 @@ class GoogleOAuth2HandlersTest {
     }
 
     @Test
-    @DisplayName("Security Case: ?role=ROLE_ADMIN -> Chỉ lưu ROLE_LEARNER vào session")
-    void resolver_whenAdminRoleRequested_storesLearnerRoleInSession() {
+    @DisplayName("Security Case: ?role=ROLE_ADMIN hoặc không truyền role -> Xóa SESSION_SELECTED_ROLE cũ (không lưu role mặc định)")
+    void resolver_whenNoRoleOrAdminRole_clearsSessionSelectedRole() {
         GoogleOAuth2AuthorizationRequestResolver resolver = new GoogleOAuth2AuthorizationRequestResolver(
                 googleRepoWithClientId("123456789-real.apps.googleusercontent.com"));
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/oauth2/authorization/google");
-        request.setServletPath("/oauth2/authorization/google");
-        request.setParameter("role", "ROLE_ADMIN");
 
-        resolver.resolve(request);
+        MockHttpServletRequest adminRequest = new MockHttpServletRequest("GET", "/oauth2/authorization/google");
+        adminRequest.setServletPath("/oauth2/authorization/google");
+        MockHttpSession staleSession = new MockHttpSession();
+        staleSession.setAttribute(GoogleOAuth2AuthorizationRequestResolver.SESSION_SELECTED_ROLE, "ROLE_TUTOR");
+        adminRequest.setSession(staleSession);
+        adminRequest.setParameter("role", "ROLE_ADMIN");
 
-        assertThat(request.getSession(false).getAttribute(GoogleOAuth2AuthorizationRequestResolver.SESSION_SELECTED_ROLE))
-                .isEqualTo("ROLE_LEARNER");
+        resolver.resolve(adminRequest);
+        assertThat(staleSession.getAttribute(GoogleOAuth2AuthorizationRequestResolver.SESSION_SELECTED_ROLE)).isNull();
+
+        MockHttpServletRequest noRoleRequest = new MockHttpServletRequest("GET", "/oauth2/authorization/google");
+        noRoleRequest.setServletPath("/oauth2/authorization/google");
+        MockHttpSession staleSession2 = new MockHttpSession();
+        staleSession2.setAttribute(GoogleOAuth2AuthorizationRequestResolver.SESSION_SELECTED_ROLE, "ROLE_TUTOR");
+        noRoleRequest.setSession(staleSession2);
+
+        resolver.resolve(noRoleRequest);
+        assertThat(staleSession2.getAttribute(GoogleOAuth2AuthorizationRequestResolver.SESSION_SELECTED_ROLE)).isNull();
     }
 
     @Test
@@ -164,8 +188,8 @@ class GoogleOAuth2HandlersTest {
     }
 
     @Test
-    @DisplayName("Google user hợp lệ -> Gọi authenticateWithGoogle, gắn cookie access_token và redirect relative /login?token=...")
-    void successHandler_whenValidGoogleUser_setsCookieAndRedirectsRelativeLoginUrl() throws Exception {
+    @DisplayName("Gmail đã có tài khoản -> Gọi authenticateExistingGoogleUser, gắn cookie access_token và redirect /login?token=...")
+    void successHandler_whenExistingGoogleUser_setsCookieAndRedirectsRelativeLoginUrl() throws Exception {
         OAuth2User googleUser = new DefaultOAuth2User(
                 List.of(() -> "ROLE_USER"),
                 Map.of(
@@ -182,6 +206,8 @@ class GoogleOAuth2HandlersTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpSession session = new MockHttpSession();
         session.setAttribute(GoogleOAuth2AuthorizationRequestResolver.SESSION_SELECTED_ROLE, "ROLE_TUTOR");
+        SecurityContextHolder.getContext().setAuthentication(auth);
+        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, SecurityContextHolder.getContext());
         request.setSession(session);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -195,12 +221,10 @@ class GoogleOAuth2HandlersTest {
                 .redirectUrl("/tutor/dashboard")
                 .build();
 
-        when(authService.authenticateWithGoogle(
+        when(authService.authenticateExistingGoogleUser(
                 "hocvien@gmail.com",
-                "Học Viên",
-                "https://lh3.googleusercontent.com/pic.png",
-                "ROLE_TUTOR"
-        )).thenReturn(loginResponse);
+                "https://lh3.googleusercontent.com/pic.png"
+        )).thenReturn(Optional.of(loginResponse));
 
         successHandler.onAuthenticationSuccess(request, response, auth);
 
@@ -216,7 +240,57 @@ class GoogleOAuth2HandlersTest {
         assertThat(cookie).isNotNull();
         assertThat(cookie.isHttpOnly()).isTrue();
         assertThat(cookie.getValue()).isEqualTo("jwt-123");
-        assertThat(session.getAttribute(GoogleOAuth2AuthorizationRequestResolver.SESSION_SELECTED_ROLE)).isNull();
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        assertThat(session.isInvalid()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Gmail mới chưa có tài khoản -> Lưu pendingStore, xóa SecurityContext/session, hết hạn access_token cũ, redirect /login?oauthPending=...")
+    void successHandler_whenNewGoogleUser_storesPendingAndRedirectsOAuthPendingWithoutCookie() throws Exception {
+        OAuth2User googleUser = new DefaultOAuth2User(
+                List.of(() -> "ROLE_USER"),
+                Map.of(
+                        "sub", "456",
+                        "email", "newuser@gmail.com",
+                        "email_verified", true,
+                        "name", "Người Mới",
+                        "picture", "https://lh3.googleusercontent.com/new.png"
+                ),
+                "sub"
+        );
+        OAuth2AuthenticationToken auth = new OAuth2AuthenticationToken(googleUser, googleUser.getAuthorities(), "google");
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute(GoogleOAuth2AuthorizationRequestResolver.SESSION_SELECTED_ROLE, "ROLE_TUTOR");
+        SecurityContextHolder.getContext().setAuthentication(auth);
+        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, SecurityContextHolder.getContext());
+        request.setSession(session);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        when(authService.authenticateExistingGoogleUser(
+                "newuser@gmail.com",
+                "https://lh3.googleusercontent.com/new.png"
+        )).thenReturn(Optional.empty());
+
+        successHandler.onAuthenticationSuccess(request, response, auth);
+
+        assertThat(response.getStatus()).isEqualTo(302);
+        String location = response.getHeader("Location");
+        assertThat(location).startsWith("/login?oauthPending=");
+        Cookie expiredCookie = response.getCookie("access_token");
+        assertThat(expiredCookie).isNotNull();
+        assertThat(expiredCookie.getMaxAge()).isZero();
+        assertThat(expiredCookie.getValue()).isEmpty();
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        assertThat(session.isInvalid()).isTrue();
+
+        String pendingToken = location.substring("/login?oauthPending=".length());
+        Optional<GoogleOAuthPendingStore.PendingGoogleOAuthUser> stored = pendingStore.peek(pendingToken);
+        assertThat(stored).isPresent();
+        assertThat(stored.get().email()).isEqualTo("newuser@gmail.com");
+        assertThat(stored.get().fullName()).isEqualTo("Người Mới");
+        assertThat(stored.get().suggestedRole()).isEqualTo("ROLE_TUTOR");
     }
 
     @Test
@@ -229,7 +303,7 @@ class GoogleOAuth2HandlersTest {
         );
         OAuth2AuthenticationToken auth = new OAuth2AuthenticationToken(googleUser, googleUser.getAuthorities(), "google");
 
-        when(authService.authenticateWithGoogle(anyString(), any(), any(), anyString()))
+        when(authService.authenticateExistingGoogleUser(anyString(), any()))
                 .thenThrow(new BusinessException(403, "Tài khoản bị khóa"));
 
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -241,11 +315,14 @@ class GoogleOAuth2HandlersTest {
     }
 
     @Test
-    @DisplayName("FailureHandler -> Xóa role session và redirect /login?error=oauth2_failure")
+    @DisplayName("FailureHandler -> Xóa SecurityContext, hủy session OAuth và redirect /login?error=oauth2_failure")
     void failureHandler_redirectsOAuth2Failure() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpSession session = new MockHttpSession();
         session.setAttribute(GoogleOAuth2AuthorizationRequestResolver.SESSION_SELECTED_ROLE, "ROLE_TUTOR");
+        SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.TestingAuthenticationToken("u", "p"));
+        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, SecurityContextHolder.getContext());
         request.setSession(session);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -253,6 +330,7 @@ class GoogleOAuth2HandlersTest {
 
         assertThat(response.getStatus()).isEqualTo(302);
         assertThat(response.getHeader("Location")).isEqualTo("/login?error=oauth2_failure");
-        assertThat(session.getAttribute(GoogleOAuth2AuthorizationRequestResolver.SESSION_SELECTED_ROLE)).isNull();
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        assertThat(session.isInvalid()).isTrue();
     }
 }

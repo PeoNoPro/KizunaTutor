@@ -7,8 +7,13 @@ import com.kizuna.core.security.JwtTokenVerifier;
 import com.kizuna.core.security.RestAuthErrorHandlers;
 import com.kizuna.core.security.SecurityConfig;
 import com.kizuna.features.admin.service.OperationsActorResolver;
+import com.kizuna.features.auth.controller.AuthController;
 import com.kizuna.features.auth.controller.GoogleOAuthController;
+import com.kizuna.features.auth.dto.response.GoogleOAuthPendingInfoResponse;
 import com.kizuna.features.auth.service.AuthService;
+import com.kizuna.features.auth.service.EmailService;
+import com.kizuna.features.auth.service.GoogleOAuthPendingStore;
+import com.kizuna.features.auth.service.OtpService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,15 +33,18 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = GoogleOAuthController.class)
+@WebMvcTest(controllers = {GoogleOAuthController.class, AuthController.class})
 @Import({
         SecurityConfig.class,
         JwtAuthenticationFilter.class,
         RestAuthErrorHandlers.class,
+        GoogleOAuthPendingStore.class,
         GoogleOAuth2SuccessHandler.class,
         GoogleOAuth2FailureHandler.class,
         SecurityConfigOAuth2Test.OAuthTestConfig.class
@@ -76,6 +84,12 @@ class SecurityConfigOAuth2Test {
     private AuthService authService;
 
     @MockBean
+    private OtpService otpService;
+
+    @MockBean
+    private EmailService emailService;
+
+    @MockBean
     private JwtTokenProvider jwtTokenProvider;
 
     @MockBean
@@ -111,5 +125,40 @@ class SecurityConfigOAuth2Test {
         assertThat(session).isNotNull();
         assertThat(session.getAttribute(GoogleOAuth2AuthorizationRequestResolver.SESSION_SELECTED_ROLE))
                 .isEqualTo("ROLE_TUTOR");
+    }
+
+    @Test
+    @DisplayName("GET /oauth2/authorization/google không truyền role -> không tự gán ROLE_LEARNER trong session")
+    void oauth2AuthorizationGoogle_withoutRole_doesNotSetDefaultRoleInSession() throws Exception {
+        MvcResult result = mockMvc.perform(get("/oauth2/authorization/google"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+
+        MockHttpSession session = (MockHttpSession) result.getRequest().getSession(false);
+        assertThat(session).isNotNull();
+        assertThat(session.getAttribute(GoogleOAuth2AuthorizationRequestResolver.SESSION_SELECTED_ROLE))
+                .isNull();
+    }
+
+    @Test
+    @DisplayName("/api/auth/oauth2/pending và /api/auth/oauth2/complete đi qua SecurityConfig mà không yêu cầu đăng nhập (permitAll)")
+    void oauth2PendingAndCompleteEndpoints_arePermittedWithoutAuth() throws Exception {
+        when(authService.getPendingGoogleRegistration("tok-sec"))
+                .thenReturn(GoogleOAuthPendingInfoResponse.builder().valid(true).suggestedRole(null).build());
+        when(authService.completeGoogleRegistration("tok-sec", "ROLE_TUTOR"))
+                .thenReturn(com.kizuna.features.auth.dto.response.LoginResponse.builder()
+                        .token("jwt-sec")
+                        .redirectUrl("/tutor/dashboard")
+                        .build());
+
+        mockMvc.perform(get("/api/auth/oauth2/pending").param("token", "tok-sec"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(true));
+
+        mockMvc.perform(post("/api/auth/oauth2/complete")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"pendingToken\":\"tok-sec\",\"role\":\"ROLE_TUTOR\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").value("jwt-sec"));
     }
 }

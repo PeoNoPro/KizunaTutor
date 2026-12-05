@@ -29,9 +29,11 @@ import com.kizuna.core.security.JwtTokenProvider;
 import com.kizuna.features.auth.dto.request.FirstTimePasswordChangeRequest;
 import com.kizuna.features.auth.dto.request.LoginRequest;
 import com.kizuna.features.auth.dto.request.RegisterRequest;
+import com.kizuna.features.auth.dto.response.GoogleOAuthPendingInfoResponse;
 import com.kizuna.features.auth.dto.response.LoginResponse;
 import com.kizuna.features.auth.dto.response.UserSummaryDto;
 import com.kizuna.features.auth.service.AuthService;
+import com.kizuna.features.auth.service.GoogleOAuthPendingStore;
 import com.kizuna.features.auth.service.OtpService;
 import com.kizuna.features.auth.service.EmailService;
 import com.kizuna.features.auth.dto.request.ResetPasswordRequest;
@@ -41,8 +43,8 @@ import com.kizuna.features.payment.entity.TutorMembershipStatus;
 import com.kizuna.features.verification.entity.TutorVerificationStatus;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,7 +56,6 @@ import java.util.UUID;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
     private final UserRepository userRepository;
@@ -66,6 +67,44 @@ public class AuthServiceImpl implements AuthService {
     private final OtpService otpService;
     private final EmailService emailService;
     private final JavaMailSender mailSender;
+    private final GoogleOAuthPendingStore googleOAuthPendingStore;
+
+    public AuthServiceImpl(UserRepository userRepository,
+                           RoleRepository roleRepository,
+                           LearnerRepository learnerRepository,
+                           TutorRepository tutorRepository,
+                           PasswordEncoder passwordEncoder,
+                           JwtTokenProvider tokenProvider,
+                           OtpService otpService,
+                           EmailService emailService,
+                           JavaMailSender mailSender) {
+        this(userRepository, roleRepository, learnerRepository, tutorRepository,
+                passwordEncoder, tokenProvider, otpService, emailService, mailSender,
+                new GoogleOAuthPendingStore());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AuthServiceImpl(UserRepository userRepository,
+                           RoleRepository roleRepository,
+                           LearnerRepository learnerRepository,
+                           TutorRepository tutorRepository,
+                           PasswordEncoder passwordEncoder,
+                           JwtTokenProvider tokenProvider,
+                           OtpService otpService,
+                           EmailService emailService,
+                           JavaMailSender mailSender,
+                           GoogleOAuthPendingStore googleOAuthPendingStore) {
+        this.userRepository = userRepository;
+        this.roleRepository = roleRepository;
+        this.learnerRepository = learnerRepository;
+        this.tutorRepository = tutorRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.tokenProvider = tokenProvider;
+        this.otpService = otpService;
+        this.emailService = emailService;
+        this.mailSender = mailSender;
+        this.googleOAuthPendingStore = googleOAuthPendingStore;
+    }
 
     // FE-14: ghi lần đăng nhập gần nhất. Tiêm qua field (không qua constructor) để không đổi cách dựng class trong test;
     // test dựng tay thì field là null và bỏ qua.
@@ -334,6 +373,73 @@ public class AuthServiceImpl implements AuthService {
             );
         }
 
+        return buildGoogleLoginResponse(user);
+    }
+
+    @Override
+    @Transactional
+    public Optional<LoginResponse> authenticateExistingGoogleUser(String email, String avatarUrl) {
+        String cleanEmail = email == null ? "" : email.trim().toLowerCase();
+        if (cleanEmail.isBlank()) {
+            throw new BadRequestException("Dịch vụ xác thực không cung cấp thông tin email của bạn.");
+        }
+
+        User user = userRepository.findByEmail(cleanEmail).orElse(null);
+        if (user == null) {
+            return Optional.empty();
+        }
+        if (user.getDeletedAt() != null || user.getAccountStatus() != UserAccountStatus.ACTIVE) {
+            throw new BusinessException(403, "Tài khoản của bạn hiện đang bị tạm khóa/cấm. Vui lòng liên hệ bộ phận hỗ trợ.");
+        }
+        String safeAvatar = sanitizeAvatarUrl(avatarUrl);
+        if ((user.getAvatarUrl() == null || user.getAvatarUrl().isBlank()) && safeAvatar != null) {
+            user.setAvatarUrl(safeAvatar);
+            user = userRepository.save(user);
+        }
+        return Optional.of(buildGoogleLoginResponse(user));
+    }
+
+    @Override
+    public GoogleOAuthPendingInfoResponse getPendingGoogleRegistration(String pendingToken) {
+        GoogleOAuthPendingStore.PendingGoogleOAuthUser pending = googleOAuthPendingStore.peek(pendingToken)
+                .orElseThrow(() -> new BadRequestException(
+                        "Phiên đăng ký Google đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại bằng Google."));
+        return GoogleOAuthPendingInfoResponse.builder()
+                .valid(true)
+                .suggestedRole(pending.suggestedRole())
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public LoginResponse completeGoogleRegistration(String pendingToken, String role) {
+        String validatedRole = requireSelectableOAuthRole(role);
+
+        GoogleOAuthPendingStore.PendingGoogleOAuthUser pending = googleOAuthPendingStore.consume(pendingToken)
+                .orElseThrow(() -> new BadRequestException(
+                        "Phiên đăng ký Google đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại bằng Google."));
+
+        if (userRepository.findByEmail(pending.email()).isPresent()) {
+            throw new BadRequestException("Tài khoản đã được đăng ký trước đó. Vui lòng đăng nhập.");
+        }
+
+        User user;
+        try {
+            user = createUserWithProfile(
+                    pending.email(),
+                    sanitizeFullName(pending.fullName()),
+                    passwordEncoder.encode(UUID.randomUUID().toString()),
+                    sanitizeAvatarUrl(pending.avatarUrl()),
+                    validatedRole,
+                    "N3"
+            );
+        } catch (DataIntegrityViolationException ex) {
+            throw new BadRequestException("Tài khoản đã được đăng ký trước đó. Vui lòng đăng nhập.");
+        }
+        return buildGoogleLoginResponse(user);
+    }
+
+    private LoginResponse buildGoogleLoginResponse(User user) {
         recordLogin(user);
         String token = tokenProvider.generateToken(user);
         RoleEnum roleEnum = RoleEnum.fromString(user.getRole().getRoleName());
@@ -347,6 +453,14 @@ public class AuthServiceImpl implements AuthService {
                 .message("Đăng nhập bằng Google thành công")
                 .mustChangePassword(user.isMustChangePassword())
                 .build();
+    }
+
+    private static String requireSelectableOAuthRole(String requestedRole) {
+        if (RoleEnum.ROLE_TUTOR.name().equals(requestedRole)
+                || RoleEnum.ROLE_LEARNER.name().equals(requestedRole)) {
+            return requestedRole;
+        }
+        throw new BadRequestException("Vui lòng chọn vai trò Học viên hoặc Gia sư.");
     }
 
     private static String sanitizeOAuthRole(String requestedRole) {
@@ -378,8 +492,7 @@ public class AuthServiceImpl implements AuthService {
                                        String targetRoleName,
                                        String targetJlpt) {
         Role role = roleRepository.findByRoleName(targetRoleName)
-                .orElseGet(() -> roleRepository.findByRoleName("ROLE_LEARNER")
-                        .orElseThrow(() -> new IllegalStateException("Không tìm thấy vai trò " + targetRoleName)));
+                .orElseThrow(() -> new IllegalStateException("Không tìm thấy vai trò " + targetRoleName));
 
         User user = User.builder()
                 .email(cleanEmail)

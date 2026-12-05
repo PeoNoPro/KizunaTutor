@@ -35,7 +35,8 @@ public interface ClassDeliveryRequestRepository extends JpaRepository<ClassDeliv
     /** Đề nghị còn chờ của lớp đã không còn hoạt động (kết thúc / đóng / tạm dừng). */
     @Query("""
             SELECT r FROM ClassDeliveryRequest r JOIN FETCH r.space s
-            WHERE r.status = 'PENDING' AND s.status <> com.kizuna.features.classroom.entity.LearningSpaceStatus.ACTIVE
+            WHERE r.status = 'PENDING' AND s.status <> :active
             """)
-    List<ClassDeliveryRequest> findPendingOfInactiveSpaces();
+    List<ClassDeliveryRequest> findPendingOfInactiveSpaces(
+            @Param("active") com.kizuna.features.classroom.entity.LearningSpaceStatus active);
 }

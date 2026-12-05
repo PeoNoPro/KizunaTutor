@@ -90,7 +90,7 @@ class ClassDeliveryRequestTest {
         when(repo.findPendingExpiredBefore(any())).thenAnswer(inv -> store.stream()
                 .filter(r -> r.getStatus().equals(ClassDeliveryRequest.PENDING)
                         && r.getExpiresAt().isBefore(inv.getArgument(0))).toList());
-        when(repo.findPendingOfInactiveSpaces()).thenAnswer(inv -> store.stream()
+        when(repo.findPendingOfInactiveSpaces(any())).thenAnswer(inv -> store.stream()
                 .filter(r -> r.getStatus().equals(ClassDeliveryRequest.PENDING)
                         && r.getSpace().getStatus() != LearningSpaceStatus.ACTIVE).toList());
         return repo;
@@ -245,6 +245,42 @@ class ClassDeliveryRequestTest {
         service.closeStaleDeliveryRequests();
 
         assertThat(store.get(0).getStatus()).isEqualTo(ClassDeliveryRequest.CANCELLED);
+    }
+
+    private void tutorTeaches(String format) {
+        var posts = mock(com.kizuna.features.tutor_post.service.TutorPostService.class);
+        var post = new com.kizuna.features.tutor_post.entity.TutorPost();
+        post.setTeachingFormat(format);
+        when(posts.publishedPost(tutor.getTutorId())).thenReturn(Optional.of(post));
+        service.setTutorPostService(posts);
+    }
+
+    @Test
+    void onlineOnlyTutorCannotProposeOfflineButCanChangeLink() {
+        tutorTeaches("ONLINE");
+
+        assertStatus(() -> proposeOffline("Địa điểm A"), HttpStatus.BAD_REQUEST);
+        assertThat(store).isEmpty();
+        ClassroomSummaryResponse r = service.updateDelivery(asTutor(tutor), space.getSpaceId(),
+                new ClassroomDeliveryRequest("ONLINE", "https://zoom.us/j/9", null));
+        assertThat(r.meetingLink()).isEqualTo("https://zoom.us/j/9");
+    }
+
+    @Test
+    void offlineOnlyTutorCannotMoveClassOnlineAndBothAllowsEither() {
+        space.setLearningMode("OFFLINE");
+        space.setMeetingLink(null);
+        space.setLocationDetails("Nhà học viên");
+        tutorTeaches("OFFLINE");
+        assertStatus(() -> service.updateDelivery(asTutor(tutor), space.getSpaceId(),
+                new ClassroomDeliveryRequest("ONLINE", "https://meet.google.com/x", null)), HttpStatus.BAD_REQUEST);
+        proposeOffline("Thư viện");
+        assertThat(store).hasSize(1);
+
+        tutorTeaches("BOTH");
+        ClassroomSummaryResponse r = service.updateDelivery(asTutor(tutor), space.getSpaceId(),
+                new ClassroomDeliveryRequest("ONLINE", "https://meet.google.com/x", null));
+        assertThat(r.learningMode()).isEqualTo("ONLINE");
     }
 
     @Test

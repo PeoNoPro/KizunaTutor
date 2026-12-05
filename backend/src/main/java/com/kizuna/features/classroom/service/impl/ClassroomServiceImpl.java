@@ -90,6 +90,35 @@ public class ClassroomServiceImpl implements ClassroomService {
         this.deliveryRequests = deliveryRequests;
     }
 
+    /**
+     * Bài đăng gia sư (FE-04) – hỏi qua Service công khai publishedPost, không đọc Repository của feature khác.
+     * Null khi unit test dựng tay → không giới hạn hình thức.
+     */
+    private com.kizuna.features.tutor_post.service.TutorPostService tutorPostService;
+
+    @Autowired
+    public void setTutorPostService(@org.springframework.context.annotation.Lazy
+                                    com.kizuna.features.tutor_post.service.TutorPostService tutorPostService) {
+        this.tutorPostService = tutorPostService;
+    }
+
+    /**
+     * Gia sư chỉ đổi lớp trong phạm vi hình thức dạy của bài đăng đang hiển thị (ONLINE / OFFLINE / BOTH).
+     * Chưa có bài đăng đang hiển thị (bài cũ, đang chờ duyệt lại…) → không chặn.
+     */
+    private void ensureTutorTeaches(LearningSpace space, String mode) {
+        if (tutorPostService == null || space.getTutor() == null) return;
+        String format = tutorPostService.publishedPost(space.getTutor().getTutorId())
+                .map(p -> p.getTeachingFormat() == null ? "" : p.getTeachingFormat().strip().toUpperCase(java.util.Locale.ROOT))
+                .orElse("");
+        if (format.isEmpty() || format.equals("BOTH") || format.equals(mode)) return;
+        throw ClassroomException.field("learningMode", "OFFLINE".equals(mode)
+                ? "Bài đăng của bạn chỉ đăng ký dạy online nên không thể chuyển lớp sang học trực tiếp. "
+                        + "Hãy cập nhật hình thức dạy trong bài đăng trước."
+                : "Bài đăng của bạn chỉ đăng ký dạy trực tiếp nên không thể chuyển lớp sang học online. "
+                        + "Hãy cập nhật hình thức dạy trong bài đăng trước.");
+    }
+
     /** Học viên có chừng này giờ để trả lời đề nghị chuyển sang học trực tiếp / đổi địa điểm. */
     public static final int DELIVERY_REPLY_HOURS = 24;
     /** Gia sư còn thấy kết quả "học viên từ chối / không trả lời" trong chừng này ngày. */
@@ -485,6 +514,9 @@ public class ClassroomServiceImpl implements ClassroomService {
         boolean toOffline = "OFFLINE".equals(draft.getLearningMode());
         boolean sameOffline = toOffline && "OFFLINE".equals(space.getLearningMode())
                 && Objects.equals(draft.getLocationDetails(), space.getLocationDetails());
+        boolean sameOnline = !toOffline && !"OFFLINE".equals(space.getLearningMode())
+                && Objects.equals(draft.getMeetingLink(), space.getMeetingLink());
+        if (!sameOffline && !sameOnline) ensureTutorTeaches(space, draft.getLearningMode());
         if (deliveryRequests != null && toOffline && !sameOffline) {
             // Chuyển sang học trực tiếp / đổi địa điểm: học viên phải đồng ý, lớp giữ hình thức cũ trong lúc chờ
             return proposeDelivery(actor, space, draft, pending);
@@ -604,7 +636,7 @@ public class ClassroomServiceImpl implements ClassroomService {
     public int closeStaleDeliveryRequests() {
         if (deliveryRequests == null) return 0;
         int closed = 0;
-        for (com.kizuna.features.classroom.entity.ClassDeliveryRequest r : deliveryRequests.findPendingOfInactiveSpaces()) {
+        for (com.kizuna.features.classroom.entity.ClassDeliveryRequest r : deliveryRequests.findPendingOfInactiveSpaces(LearningSpaceStatus.ACTIVE)) {
             closeRequest(r, com.kizuna.features.classroom.entity.ClassDeliveryRequest.CANCELLED, null);
             closed++;
         }

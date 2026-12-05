@@ -3,7 +3,13 @@ package com.kizuna.features.verification.service;
 import com.kizuna.features.storage.R2FileStore;
 import com.kizuna.features.verification.entity.TutorCredential;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -16,11 +22,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -50,9 +58,64 @@ public class VerificationDocumentStorage {
     /** Nơi lưu nội dung giấy tờ: khóa "verification/{file_url}". */
     private final R2FileStore r2;
 
+    /** R2 trực tiếp, chỉ để đọc dung lượng tệp (lệnh HEAD, không tải nội dung) khi kiểm tra tệp trùng. */
+    @Autowired(required = false)
+    private ObjectProvider<S3Client> s3Provider;
+    @Value("${app.r2.bucket:}")
+    private String bucket;
+
     public VerificationDocumentStorage(@Value("${app.verification.storage-dir}") String storageDir, R2FileStore r2) {
         this.legacyDir = Paths.get(storageDir).toAbsolutePath().normalize();
         this.r2 = r2;
+    }
+
+    /**
+     * FE-17 (FR-028): giấy tờ trong danh sách có nội dung giống hệt tệp mới (null/rỗng nếu không có).
+     * Để không chậm: so dung lượng trước bằng lệnh HEAD (không tải tệp, chạy song song); chỉ tải về những
+     * giấy tờ có đúng cùng dung lượng để so từng byte. Không biết được dung lượng thì tải về để so cho chắc.
+     */
+    public Optional<TutorCredential> findIdentical(Collection<TutorCredential> documents, byte[] content) {
+        if (documents == null || documents.isEmpty() || content == null || content.length == 0) {
+            return Optional.empty();
+        }
+        List<TutorCredential> sameSize = documents.parallelStream()
+                .filter(document -> {
+                    OptionalLong size = sizeOf(document);
+                    return size.isEmpty() || size.getAsLong() == content.length;
+                })
+                .toList();
+        return sameSize.stream()
+                .filter(document -> load(document).map(data -> Arrays.equals(data, content)).orElse(false))
+                .findFirst();
+    }
+
+    /** Dung lượng tệp của giấy tờ; rỗng = không biết (lỗi R2); -1 = không còn tệp ở đâu (không thể trùng). */
+    private OptionalLong sizeOf(TutorCredential credential) {
+        String key = credential.getStorageKey();
+        S3Client s3 = s3Provider == null ? null : s3Provider.getIfAvailable();
+        if (isManagedKey(key) && s3 != null && r2.enabled()) {
+            try {
+                Long length = s3.headObject(HeadObjectRequest.builder().bucket(bucket).key(r2Key(key)).build())
+                        .contentLength();
+                if (length != null) {
+                    return OptionalLong.of(length);
+                }
+            } catch (NoSuchKeyException e) {
+                // Không có trên R2: thử thư mục cũ trên máy bên dưới
+            } catch (SdkException e) {
+                log.warn("Không đọc được dung lượng tệp giấy tờ {} trên R2: {}", key, e.getMessage());
+                return OptionalLong.empty();
+            }
+        }
+        Optional<Path> path = resolveExisting(key);
+        if (path.isEmpty()) {
+            return OptionalLong.of(-1);
+        }
+        try {
+            return OptionalLong.of(Files.size(path.get()));
+        } catch (IOException e) {
+            return OptionalLong.empty();
+        }
     }
 
     static String r2Key(String storageKey) {

@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -56,5 +57,13 @@ public interface TutorPostRepository extends JpaRepository<TutorPost, UUID> {
                            @Param("toTime") java.time.OffsetDateTime toTime,
                            Pageable pageable);
 
-    long countByStatus(TutorPostStatus status);
+    /** Số bài đăng của một trạng thái (một dòng của {@link #countGroupByStatus()}). */
+    interface StatusCount {
+        TutorPostStatus getStatus();
+        Long getTotal();
+    }
+
+    /** Đếm bài đăng theo mọi trạng thái trong một câu truy vấn (trước đây mỗi trạng thái một câu). */
+    @Query("SELECT p.status AS status, COUNT(p) AS total FROM TutorPost p GROUP BY p.status")
+    List<StatusCount> countGroupByStatus();
 }

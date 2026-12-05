@@ -108,12 +108,14 @@ async function loadPayments(page = 0) {
 
 async function resumePayment(transactionId, button) {
   button.disabled = true;
+  button.classList.add('is-busy');
   try {
     const resumed = await API.tutorMembership.resumePayment(transactionId);
     window.location.href = resumed.paymentUrl;
   } catch (err) {
     toast(errorText(err), 'error');
     button.disabled = false;
+    button.classList.remove('is-busy');
     loadPayments(state.paymentsPage);
   }
 }

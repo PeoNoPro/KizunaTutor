@@ -189,6 +189,7 @@ async function downloadTemplate() {
   const t = findContentType(state.type);
   const button = $('templateButton');
   button.disabled = true;
+  button.classList.add('is-busy');
   try {
     const blob = await API.academicContent.downloadTemplate(t.type);
     const url = URL.createObjectURL(blob);
@@ -203,6 +204,7 @@ async function downloadTemplate() {
     if (!(err instanceof ApiError && err.status === 401)) showToast(err.message || 'Không tải được tệp mẫu.', 'error');
   } finally {
     button.disabled = false;
+    button.classList.remove('is-busy');
   }
 }
 

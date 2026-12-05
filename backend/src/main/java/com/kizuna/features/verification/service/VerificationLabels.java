@@ -96,5 +96,8 @@ public final class VerificationLabels {
      * Nhãn nhóm giấy tờ bắt buộc dùng trong danh sách "còn thiếu" khi nộp hồ sơ.
      */
     public static final String MISSING_IDENTITY = "Căn cước công dân (mặt trước và mặt sau)";
+    /** Tên hai mặt CCCD do trình duyệt gửi lên (REQUIRED_SLOTS trong js/verification-document-slots.js). */
+    public static final String IDENTITY_FRONT_TITLE = "Căn cước công dân - mặt trước";
+    public static final String IDENTITY_BACK_TITLE = "Căn cước công dân - mặt sau";
     public static final String MISSING_JAPANESE = "Chứng chỉ năng lực tiếng Nhật (JLPT hoặc chứng chỉ tương đương)";
 }

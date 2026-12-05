@@ -59,6 +59,7 @@ const state = {
   replaceTargetId: null,
   // Đích của tệp đang chọn: 'slot:<khóa mục>' | 'optional' | 'update:<lựa chọn>'
   uploadTarget: null,
+  actionButton: null,
   optionalType: '',
   // Đang nhập dở ở bước 1 → không ghi đè khi tải lại dữ liệu
   profileDirty: false,
@@ -122,10 +123,19 @@ function messageOf(err) {
   return err instanceof ApiError ? err.message : 'Hệ thống đang bận, bạn vui lòng thử lại sau.';
 }
 
+/** Khóa nút trong lúc chờ máy chủ và hiện vòng xoay (lớp is-busy trong tutor-theme.css). */
 function setBusy(button, busy) {
   if (!button) return;
   button.disabled = busy;
+  button.classList.toggle('is-busy', busy);
   button.setAttribute('aria-busy', busy ? 'true' : 'false');
+}
+
+/** Nút vừa mở hộp chọn tệp / bấm gỡ: hiện vòng xoay trên đúng nút đó trong lúc gửi. */
+function takeActionButton() {
+  const button = state.actionButton;
+  state.actionButton = null;
+  return button && button.isConnected ? button : null;
 }
 
 function icon(name, cls = 'text-base') {
@@ -880,6 +890,7 @@ function chooseUpdateFile() {
     $('updateUploadType').focus();
     return;
   }
+  state.actionButton = $('updateUploadButton');
   chooseFile(`update:${choice}`);
 }
 
@@ -946,6 +957,8 @@ async function uploadChosenFile(file) {
     showToast(duplicate, 'error');
     return;
   }
+  const button = takeActionButton();
+  setBusy(button, true);
   try {
     await API.tutorVerification.addDocument({ type: dest.type, title: dest.title, file });
     showToast(`Đã tải lên ${dest.title.toLowerCase()}.`, 'success');
@@ -955,6 +968,8 @@ async function uploadChosenFile(file) {
   } catch (err) {
     showFieldErrors(err.code === 'INVALID_FILE' ? { file: err.message } : (err.fields || {}));
     showToast(messageOf(err), 'error');
+  } finally {
+    setBusy(button, false);
   }
 }
 
@@ -972,6 +987,8 @@ async function replaceDocument(file) {
     showToast(duplicate, 'error');
     return;
   }
+  const button = takeActionButton();
+  setBusy(button, true);
   try {
     await API.tutorVerification.updateDocument(id, { file });
     state.thumbs.delete(id);
@@ -980,18 +997,24 @@ async function replaceDocument(file) {
     await refreshQuietly();
   } catch (err) {
     showToast(messageOf(err), 'error');
+  } finally {
+    setBusy(button, false);
   }
 }
 
 async function removeDocument(id) {
   const doc = (state.data.documents || []).find((d) => d.id === id);
   if (!window.confirm(`Gỡ giấy tờ "${doc ? doc.title : ''}" khỏi hồ sơ?`)) return;
+  const button = takeActionButton();
+  setBusy(button, true);
   try {
     await API.tutorVerification.removeDocument(id);
     showToast('Đã gỡ giấy tờ.', 'success');
     await refreshQuietly();
   } catch (err) {
     showToast(messageOf(err), 'error');
+  } finally {
+    setBusy(button, false);
   }
 }
 
@@ -1080,6 +1103,7 @@ function bindEvents() {
     const button = event.target.closest('[data-action]');
     if (!button || button.disabled) return;
     const { action, id } = button.dataset;
+    if (['upload-slot', 'upload-optional', 'replace', 'remove'].includes(action)) state.actionButton = button;
     if (action === 'upload-slot') chooseFile(`slot:${button.dataset.slot}`);
     if (action === 'upload-optional') chooseOptionalFile();
     if (action === 'view') viewDocument(id);

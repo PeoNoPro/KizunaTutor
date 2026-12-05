@@ -51,9 +51,38 @@ public interface VerificationTutorRepository extends JpaRepository<Tutor, UUID>,
     boolean existsOtherTutorWithPhone(@Param("normalizedPhone") String normalizedPhone,
                                       @Param("excludeTutorId") UUID excludeTutorId);
 
-    long countByVerificationStatus(TutorVerificationStatus status);
+    /** Số đếm của bảng tổng quan thẩm định; SUM trả null khi chưa có gia sư nào. */
+    interface StatusCounts {
+        Long getTotal();
+        Long getUnverified();
+        Long getPending();
+        Long getPendingNewToday();
+        Long getPendingOver24h();
+        Long getNeedsInfo();
+        Long getApproved();
+        Long getRejected();
+    }
 
-    long countByVerificationStatusAndSubmittedAtGreaterThanEqual(TutorVerificationStatus status, OffsetDateTime from);
-
-    long countByVerificationStatusAndSubmittedAtLessThan(TutorVerificationStatus status, OffsetDateTime before);
+    /**
+     * Đếm gia sư theo trạng thái xác minh trong một câu truy vấn (trước đây 8 câu riêng,
+     * mỗi câu tốn một lượt đi về cơ sở dữ liệu).
+     */
+    @Query("""
+            SELECT COUNT(t) AS total,
+              SUM(CASE WHEN t.verificationStatus = :unverified THEN 1 ELSE 0 END) AS unverified,
+              SUM(CASE WHEN t.verificationStatus = :pending THEN 1 ELSE 0 END) AS pending,
+              SUM(CASE WHEN t.verificationStatus = :pending AND t.submittedAt >= :startOfDay THEN 1 ELSE 0 END) AS pendingNewToday,
+              SUM(CASE WHEN t.verificationStatus = :pending AND t.submittedAt < :over24hBefore THEN 1 ELSE 0 END) AS pendingOver24h,
+              SUM(CASE WHEN t.verificationStatus = :needsInfo THEN 1 ELSE 0 END) AS needsInfo,
+              SUM(CASE WHEN t.verificationStatus = :approved THEN 1 ELSE 0 END) AS approved,
+              SUM(CASE WHEN t.verificationStatus = :rejected THEN 1 ELSE 0 END) AS rejected
+            FROM Tutor t
+            """)
+    StatusCounts countSummary(@Param("unverified") TutorVerificationStatus unverified,
+                              @Param("pending") TutorVerificationStatus pending,
+                              @Param("needsInfo") TutorVerificationStatus needsInfo,
+                              @Param("approved") TutorVerificationStatus approved,
+                              @Param("rejected") TutorVerificationStatus rejected,
+                              @Param("startOfDay") OffsetDateTime startOfDay,
+                              @Param("over24hBefore") OffsetDateTime over24hBefore);
 }

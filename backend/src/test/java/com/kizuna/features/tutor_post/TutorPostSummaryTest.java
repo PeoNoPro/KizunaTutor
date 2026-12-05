@@ -9,6 +9,8 @@ import com.kizuna.features.tutor_post.repository.TutorPostRepository;
 import com.kizuna.features.tutor_post.service.TutorPostService;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
@@ -21,12 +23,18 @@ class TutorPostSummaryTest {
     TutorPostService service = new TutorPostService(postRepository, mock(TutorRepository.class),
             mock(TutorMembershipService.class), mock(UserRepository.class));
 
+    static TutorPostRepository.StatusCount row(TutorPostStatus status, long total) {
+        return new TutorPostRepository.StatusCount() {
+            public TutorPostStatus getStatus() { return status; }
+            public Long getTotal() { return total; }
+        };
+    }
+
     @Test
     void summaryCountsPostsByReviewStatus() {
-        when(postRepository.countByStatus(TutorPostStatus.PENDING_REVIEW)).thenReturn(7L);
-        when(postRepository.countByStatus(TutorPostStatus.NEEDS_REVISION)).thenReturn(2L);
-        when(postRepository.countByStatus(TutorPostStatus.PUBLISHED)).thenReturn(15L);
-        when(postRepository.countByStatus(TutorPostStatus.REJECTED)).thenReturn(1L);
+        when(postRepository.countGroupByStatus()).thenReturn(List.of(
+                row(TutorPostStatus.PENDING_REVIEW, 7), row(TutorPostStatus.NEEDS_REVISION, 2),
+                row(TutorPostStatus.PUBLISHED, 15), row(TutorPostStatus.REJECTED, 1)));
 
         ReviewSummaryView summary = service.summary();
 
@@ -44,6 +52,17 @@ class TutorPostSummaryTest {
         assertEquals(0, summary.needsInfoCount());
         assertEquals(0, summary.approvedCount());
         assertEquals(0, summary.rejectedCount());
-        verify(postRepository, times(4)).countByStatus(any());
+        // Một câu truy vấn cho mọi trạng thái (mỗi câu là một lượt đi về cơ sở dữ liệu)
+        verify(postRepository, times(1)).countGroupByStatus();
+    }
+
+    @Test
+    void statusWithoutPostsIsZeroWhileOthersAreCounted() {
+        when(postRepository.countGroupByStatus()).thenReturn(List.of(row(TutorPostStatus.PENDING_REVIEW, 3)));
+
+        ReviewSummaryView summary = service.summary();
+
+        assertEquals(3, summary.pendingCount());
+        assertEquals(0, summary.approvedCount());
     }
 }

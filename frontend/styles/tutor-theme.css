@@ -44,6 +44,30 @@
 .tv-btn-danger { color: #93000a; background: #ffdad6; }
 .tv-btn-danger:hover:not(:disabled) { background: #ffc9c3; }
 
+/* Phản hồi khi bấm: nút lún nhẹ ngay khi nhấn, kể cả khi máy chủ trả lời chậm */
+button:not(:disabled), a.tv-btn {
+  transition: transform .08s ease, filter .12s ease, background-color .15s ease, color .15s ease, box-shadow .15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+button:not(:disabled):active, a.tv-btn:active { transform: translateY(1px) scale(.97); filter: brightness(.93); }
+button:focus-visible, a.tv-btn:focus-visible { outline: 2px solid var(--tv-tutor); outline-offset: 2px; }
+
+/* Đang chờ máy chủ: JS của trang thêm lớp is-busy (cùng disabled); chữ ẩn đi, hiện vòng xoay giữa nút */
+.is-busy { position: relative; cursor: progress; color: transparent !important; }
+.is-busy:disabled { opacity: 1; }
+.is-busy * { color: transparent !important; }
+.is-busy::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 1.1em; height: 1.1em;
+  border: 2px solid var(--tv-ink); border-right-color: transparent; border-radius: 50%;
+  animation: tv-spin .65s linear infinite;
+}
+.tv-btn-primary.is-busy::after, .bg-primary.is-busy::after { border-color: #ffffff; border-right-color: transparent; }
+@keyframes tv-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active, a.tv-btn:active { transform: none; }
+  .is-busy::after { animation-duration: 1.6s; }
+}
+
 .tv-input {
   width: 100%; border: 1px solid var(--tv-line); border-radius: 10px; padding: 9px 12px;
   background: #ffffff; font-size: 14px; color: var(--tv-ink);

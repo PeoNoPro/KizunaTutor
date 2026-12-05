@@ -20,7 +20,7 @@ function renderPlans(plans) {
   }
   plans.forEach(plan => {
     const actions = text('td'), box = text('div', '', 'portal-actions');
-    box.append(actionButton('Sửa', () => openPlan(plan)), actionButton(plan.active ? 'Ngừng bán' : 'Mở bán', () => togglePlan(plan), plan.active ? 'danger' : 'primary'));
+    box.append(actionButton('Sửa', () => openPlan(plan)), actionButton(plan.active ? 'Ngừng bán' : 'Mở bán', (event) => togglePlan(plan, event.currentTarget), plan.active ? 'danger' : 'primary'));
     actions.append(box);
     const name = text('td'); name.append(text('strong', plan.planName));
     if (plan.benefits.length) {
@@ -98,7 +98,7 @@ async function savePlan(event) {
   if (!ok) return;
   const payload = { planName: name, price, benefits };
   const editing = state.plan;
-  state.savingPlan = true; byId('savePlan').disabled = true; byId('planNotice').textContent = '';
+  state.savingPlan = true; byId('savePlan').disabled = true; byId('savePlan').classList.add('is-busy'); byId('planNotice').textContent = '';
   try {
     if (editing) await plansApi.updatePlan(editing.planId, payload);
     else await plansApi.createPlan({ ...payload, durationMonths: months });
@@ -106,15 +106,20 @@ async function savePlan(event) {
     await page.run(async () => { await load(); notice(editing ? 'Đã lưu thay đổi gói hội viên.' : 'Đã tạo gói hội viên.'); });
   } catch (error) {
     byId('planNotice').textContent = error.message || 'Chưa lưu được gói. Vui lòng thử lại.';
-  } finally { state.savingPlan = false; byId('savePlan').disabled = false; }
+  } finally { state.savingPlan = false; byId('savePlan').disabled = false; byId('savePlan').classList.remove('is-busy'); }
 }
 
-async function togglePlan(plan) {
+async function togglePlan(plan, button) {
   if (plan.active && !confirm('Ngừng bán "' + plan.planName + '"? Gia sư đã mua vẫn dùng được đến hết hạn.')) return;
-  await page.run(async () => {
-    await plansApi.setActive(plan.planId, !plan.active);
-    await load(); notice(plan.active ? 'Đã ngừng bán gói ' + plan.planName + '.' : 'Đã mở bán gói ' + plan.planName + '.');
-  });
+  if (button) { button.disabled = true; button.classList.add('is-busy'); }
+  try {
+    await page.run(async () => {
+      await plansApi.setActive(plan.planId, !plan.active);
+      await load(); notice(plan.active ? 'Đã ngừng bán gói ' + plan.planName + '.' : 'Đã mở bán gói ' + plan.planName + '.');
+    });
+  } finally {
+    if (button) { button.disabled = false; button.classList.remove('is-busy'); }
+  }
 }
 
 const page = createOperationsPage(load);

@@ -197,6 +197,7 @@ async function submit(event) {
   if (errors.length) return;
 
   $('submitButton').disabled = true;
+  $('submitButton').classList.add('is-busy');
   try {
     const res = await API.tutorPost.submit(payload);
     toast(res.message, 'success');
@@ -209,6 +210,7 @@ async function submit(event) {
     $('formError').classList.remove('hidden');
   } finally {
     $('submitButton').disabled = false;
+    $('submitButton').classList.remove('is-busy');
   }
 }
 

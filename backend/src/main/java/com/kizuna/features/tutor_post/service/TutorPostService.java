@@ -196,11 +196,15 @@ public class TutorPostService {
 
     @Transactional(readOnly = true)
     public ReviewSummaryView summary() {
+        java.util.Map<TutorPostStatus, Long> counts = new java.util.EnumMap<>(TutorPostStatus.class);
+        for (TutorPostRepository.StatusCount row : postRepository.countGroupByStatus()) {
+            if (row.getStatus() != null && row.getTotal() != null) counts.put(row.getStatus(), row.getTotal());
+        }
         return new ReviewSummaryView(
-                postRepository.countByStatus(TutorPostStatus.PENDING_REVIEW),
-                postRepository.countByStatus(TutorPostStatus.NEEDS_REVISION),
-                postRepository.countByStatus(TutorPostStatus.PUBLISHED),
-                postRepository.countByStatus(TutorPostStatus.REJECTED));
+                counts.getOrDefault(TutorPostStatus.PENDING_REVIEW, 0L),
+                counts.getOrDefault(TutorPostStatus.NEEDS_REVISION, 0L),
+                counts.getOrDefault(TutorPostStatus.PUBLISHED, 0L),
+                counts.getOrDefault(TutorPostStatus.REJECTED, 0L));
     }
 
     @Transactional(readOnly = true)

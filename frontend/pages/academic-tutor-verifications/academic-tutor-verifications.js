@@ -208,9 +208,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   $('filterForm').addEventListener('submit', (e) => { e.preventDefault(); reload(); });
   $('retryButton').addEventListener('click', load);
+  // Tab lấy từ đường dẫn: tải danh sách ngay, song song với số đếm
+  if (urlTab) {
+    loadSummary();
+    load();
+    return;
+  }
   // Không còn đơn chờ xét duyệt thì mở tab "Tất cả"; còn đơn chờ thì giữ tab "Chờ xét duyệt" như cũ
   const pending = await loadSummary();
-  if (!urlTab && pending === 0) {
+  if (pending === 0) {
     state.status = 'ALL';
     renderTabs();
   }

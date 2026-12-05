@@ -98,6 +98,24 @@ public class VerificationException extends RuntimeException {
         return of(HttpStatus.BAD_REQUEST, "INVALID_FILE", MSG_INVALID_FILE);
     }
 
+    /**
+     * FE-17 (FR-028): tệp trùng nội dung với giấy tờ khác của hồ sơ. Câu thông báo giống câu trình duyệt hiện
+     * (js/verification-document-slots.js duplicateDocumentMessage).
+     */
+    public static VerificationException duplicateFile(String newTitle, String existingTitle) {
+        String a = newTitle == null ? "" : newTitle.trim();
+        String b = existingTitle == null ? "" : existingTitle.trim();
+        String message;
+        if (a.equals(VerificationLabels.IDENTITY_BACK_TITLE) && b.equals(VerificationLabels.IDENTITY_FRONT_TITLE)) {
+            message = "Ảnh mặt sau trùng với ảnh mặt trước. Vui lòng chọn đúng ảnh mặt sau của căn cước công dân.";
+        } else if (a.equals(VerificationLabels.IDENTITY_FRONT_TITLE) && b.equals(VerificationLabels.IDENTITY_BACK_TITLE)) {
+            message = "Ảnh mặt trước trùng với ảnh mặt sau. Vui lòng chọn đúng ảnh mặt trước của căn cước công dân.";
+        } else {
+            message = "Tệp này trùng với giấy tờ \"" + b + "\" đã tải lên. Vui lòng chọn tệp khác.";
+        }
+        return new VerificationException(HttpStatus.BAD_REQUEST, "DUPLICATE_FILE", message, Map.of("file", message), null);
+    }
+
     public static VerificationException commitmentRequired() {
         return of(HttpStatus.BAD_REQUEST, "COMMITMENT_REQUIRED", "Vui lòng xác nhận cam kết trước khi nộp hồ sơ.");
     }

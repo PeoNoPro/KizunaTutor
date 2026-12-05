@@ -50,8 +50,23 @@ public interface TutorVerificationHistoryRepository extends JpaRepository<TutorV
             + "WHERE h.tutor.tutorId = :tutorId ORDER BY h.createdAt ASC")
     List<TutorVerificationHistory> findTimeline(@Param("tutorId") UUID tutorId);
 
-    long countByActionAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
-            TutorVerifAction action, OffsetDateTime from, OffsetDateTime to);
+    /** Số hồ sơ được phê duyệt / bị từ chối trong khoảng [from, to); SUM trả null khi không có dòng nào. */
+    interface DecisionCounts {
+        Long getApproved();
+        Long getRejected();
+    }
+
+    /** Đếm quyết định phê duyệt và từ chối trong một câu truy vấn (trước đây 2 câu riêng). */
+    @Query("""
+            SELECT SUM(CASE WHEN h.action = :approve THEN 1 ELSE 0 END) AS approved,
+                   SUM(CASE WHEN h.action = :reject THEN 1 ELSE 0 END) AS rejected
+            FROM TutorVerificationHistory h
+            WHERE h.action IN (:approve, :reject) AND h.createdAt >= :from AND h.createdAt < :to
+            """)
+    DecisionCounts countDecisions(@Param("approve") TutorVerifAction approve,
+                                  @Param("reject") TutorVerifAction reject,
+                                  @Param("from") OffsetDateTime from,
+                                  @Param("to") OffsetDateTime to);
 
     @Query("SELECT h FROM TutorVerificationHistory h "
             + "JOIN FETCH h.tutor t JOIN FETCH t.user LEFT JOIN FETCH h.officer "

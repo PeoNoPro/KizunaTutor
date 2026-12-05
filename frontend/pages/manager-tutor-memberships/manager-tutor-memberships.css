@@ -35,3 +35,10 @@
 @media (max-width: 640px) {
   .tm-fields { grid-template-columns: 1fr; }
 }
+
+/* Phản hồi khi bấm: nút lún nhẹ ngay khi nhấn */
+#dashboardMain button:not(:disabled), dialog button:not(:disabled) { transition: transform .08s ease, filter .12s ease; }
+#dashboardMain button:not(:disabled):active, dialog button:not(:disabled):active { transform: translateY(1px) scale(.97); filter: brightness(.93); }
+@media (prefers-reduced-motion: reduce) {
+  #dashboardMain button:not(:disabled):active, dialog button:not(:disabled):active { transform: none; }
+}

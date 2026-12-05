@@ -139,7 +139,43 @@ public class ClassroomController extends ClassroomExceptionHandler {
             @PathVariable UUID spaceId,
             @RequestBody ClassroomDeliveryRequest request) {
         CurrentActor actor = currentUserResolver.resolve(auth);
-        return ClassroomApiResponse.ok("Cập nhật hình thức học thành công.", classroomService.updateDelivery(actor, spaceId, request));
+        ClassroomSummaryResponse result = classroomService.updateDelivery(actor, spaceId, request);
+        boolean proposed = result.deliveryChange() != null && "PENDING".equals(result.deliveryChange().status())
+                && request != null && "OFFLINE".equalsIgnoreCase(request.learningMode() == null ? "" : request.learningMode().strip())
+                && !java.util.Objects.equals(result.locationDetails(), request.locationDetails() == null ? null : request.locationDetails().strip());
+        return ClassroomApiResponse.ok(proposed
+                ? "Đã gửi đề nghị cho học viên. Lớp giữ hình thức học hiện tại tới khi học viên đồng ý."
+                : "Cập nhật hình thức học thành công.", result);
+    }
+
+    /** Học viên đồng ý đề nghị chuyển sang học trực tiếp / đổi địa điểm của gia sư. */
+    @PostMapping("/{spaceId}/delivery-request/accept")
+    public ClassroomApiResponse<ClassroomSummaryResponse> acceptDeliveryChange(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable UUID spaceId) {
+        CurrentActor actor = currentUserResolver.resolve(auth);
+        return ClassroomApiResponse.ok("Đã đồng ý đổi hình thức học. Áp dụng từ buổi học tiếp theo.",
+                classroomService.acceptDeliveryChange(actor, spaceId));
+    }
+
+    /** Học viên từ chối đề nghị đổi hình thức học (lý do bắt buộc). */
+    @PostMapping("/{spaceId}/delivery-request/decline")
+    public ClassroomApiResponse<ClassroomSummaryResponse> declineDeliveryChange(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable UUID spaceId,
+            @RequestBody(required = false) com.kizuna.features.classroom.dto.ClassroomDeliveryDeclineRequest request) {
+        CurrentActor actor = currentUserResolver.resolve(auth);
+        return ClassroomApiResponse.ok("Đã từ chối đề nghị. Lớp giữ hình thức học hiện tại.",
+                classroomService.declineDeliveryChange(actor, spaceId, request == null ? null : request.reason()));
+    }
+
+    /** Gia sư rút đề nghị đổi hình thức học đang chờ. */
+    @DeleteMapping("/{spaceId}/delivery-request")
+    public ClassroomApiResponse<ClassroomSummaryResponse> withdrawDeliveryChange(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable UUID spaceId) {
+        CurrentActor actor = currentUserResolver.resolve(auth);
+        return ClassroomApiResponse.ok("Đã rút đề nghị đổi hình thức học.", classroomService.withdrawDeliveryChange(actor, spaceId));
     }
 
     // ===== Buổi học cụ thể của khóa (lưới tuần): dời / hủy / thêm riêng trong một tuần =====

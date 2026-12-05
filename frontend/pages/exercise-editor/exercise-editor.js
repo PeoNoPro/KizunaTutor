@@ -598,7 +598,7 @@ function cardHtml(q, i) {
           ${QUESTION_TYPES.map((t) => `<option value="${t.value}" ${t.value === q.type ? 'selected' : ''}>${t.label}</option>`).join('')}
         </select>
         <label class="flex items-center gap-1.5 font-caption text-caption text-on-surface-variant">Điểm
-          <input data-field="points" type="number" min="0.25" max="100" step="0.25" value="${escapeHtml(q.points)}" class="${INPUT} w-20 py-1.5" ${dis()}>
+          <input data-field="points" type="number" min="0.25" max="100" step="0.25" value="${escapeHtml(q.points)}" class="${INPUT} w-20 py-1.5">
         </label>
         <span class="flex-1"></span>
         ${state.locked ? '' : `
@@ -611,7 +611,7 @@ function cardHtml(q, i) {
       ${['FILL_BLANK', 'WORD_BANK'].includes(q.type) ? '' : `
         <div>
           <label class="kz-label">Đề bài</label>
-          <textarea data-field="prompt" rows="2" maxlength="2000" class="${INPUT}" placeholder="Nhập câu hỏi..." ${dis()}>${escapeHtml(q.prompt)}</textarea>
+          <textarea data-field="prompt" rows="2" maxlength="2000" class="${INPUT}" placeholder="Nhập câu hỏi...">${escapeHtml(q.prompt)}</textarea>
         </div>`}
       ${imageEditorHtml(q)}
       ${audioEditorHtml(q)}
@@ -637,7 +637,7 @@ function bodyHtml(q) {
         <div class="flex flex-col gap-2">
           ${(d.options || []).map((o, j) => `
             <div class="flex items-center gap-2">
-              <input type="${multi ? 'checkbox' : 'radio'}" name="${group}" data-correct="${j}" ${(multi ? correct.has(j) : correct === j) ? 'checked' : ''} ${dis()} aria-label="Đáp án đúng ${String.fromCharCode(65 + j)}" class="w-5 h-5 accent-[#006194]">
+              <input type="${multi ? 'checkbox' : 'radio'}" name="${group}" data-correct="${j}" ${(multi ? correct.has(j) : correct === j) ? 'checked' : ''} aria-label="Đáp án đúng ${String.fromCharCode(65 + j)}" class="w-5 h-5 accent-[#006194]">
               <span class="w-6 text-center font-bold text-on-surface-variant">${String.fromCharCode(65 + j)}</span>
               <input data-opt="${j}" value="${escapeHtml(o)}" class="${INPUT}" placeholder="Lựa chọn ${String.fromCharCode(65 + j)}" ${dis()}>
               ${state.locked ? '' : `<button type="button" data-act="opt-remove" data-j="${j}" class="${SMALL_BTN}" ${(d.options || []).length <= 2 ? 'disabled' : ''} aria-label="Xóa lựa chọn">✕</button>`}
@@ -651,7 +651,7 @@ function bodyHtml(q) {
         <p class="kz-label">Đáp án đúng</p>
         <div class="flex gap-4">
           ${[[true, 'Đúng'], [false, 'Sai']].map(([v, l]) => `
-            <label class="flex items-center gap-2"><input type="radio" name="${group}" data-tf="${v}" ${d.correct === v ? 'checked' : ''} ${dis()} class="w-5 h-5 accent-[#006194]">${l}</label>`).join('')}
+            <label class="flex items-center gap-2"><input type="radio" name="${group}" data-tf="${v}" ${d.correct === v ? 'checked' : ''} class="w-5 h-5 accent-[#006194]">${l}</label>`).join('')}
         </div>`;
     }
     case 'WORD_BANK': {
@@ -668,7 +668,7 @@ function bodyHtml(q) {
           <div class="flex flex-col gap-2">
             ${(d.options || []).map((o, j) => `
               <div class="flex items-center gap-2">
-                <input type="radio" name="${group}" data-correct="${j}" ${d.correct === j ? 'checked' : ''} ${dis()} aria-label="Phương án đúng ${String.fromCharCode(65 + j)}" class="w-5 h-5 accent-[#006194]">
+                <input type="radio" name="${group}" data-correct="${j}" ${d.correct === j ? 'checked' : ''} aria-label="Phương án đúng ${String.fromCharCode(65 + j)}" class="w-5 h-5 accent-[#006194]">
                 <span class="w-6 text-center font-bold text-on-surface-variant">${String.fromCharCode(65 + j)}</span>
                 <input data-opt="${j}" value="${escapeHtml(o)}" class="${INPUT}" placeholder="${n > 1 ? Array.from({ length: n }, (_, i) => `từ ${i + 1}`).join(' / ') : 'Từ cần điền'}" ${dis()}>
                 ${state.locked ? '' : `<button type="button" data-act="opt-remove" data-j="${j}" class="${SMALL_BTN}" ${(d.options || []).length <= 2 ? 'disabled' : ''} aria-label="Xóa phương án">✕</button>`}
@@ -748,7 +748,7 @@ function blanksHtml(q) {
       <div class="flex flex-col gap-2">
         ${Array.from({ length: n }, (_, i) => `
           <label class="flex items-center gap-2"><span class="w-10 font-bold text-on-surface-variant">(${i + 1})</span>
-            <input data-blank="${i}" value="${escapeHtml(((d.answers || [])[i] || []).join('; '))}" class="${INPUT}" placeholder="Để trống = AI chấm · ví dụ: たべます; 食べます" ${dis()}></label>`).join('')}
+            <input data-blank="${i}" value="${escapeHtml(((d.answers || [])[i] || []).join('; '))}" class="${INPUT}" placeholder="Để trống = AI chấm · ví dụ: たべます; 食べます"></label>`).join('')}
       </div>`;
   }
   return '';
@@ -926,7 +926,7 @@ async function save(publish) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
-  if (strict && !state.locked) {
+  if (strict) {
     if (!state.questions.length) {
       setFieldError('formError', 'Bài tập cần có ít nhất một câu hỏi.');
       return;
@@ -956,7 +956,7 @@ async function save(publish) {
     if (!ok) return;
   } else if (state.status === 'PUBLISHED') {
     const ok = await confirmBox('Cập nhật bài đã giao?', state.locked
-      ? 'Học viên đã làm bài nên chỉ cập nhật tiêu đề, hướng dẫn, giờ mở / đóng đề và số lượt. Câu hỏi giữ nguyên.'
+      ? 'Học viên đã làm bài nên chỉ cập nhật tiêu đề, hướng dẫn, giờ mở / đóng đề, số lượt, đáp án đúng, điểm và đề bài của từng câu. Nếu đáp án hoặc điểm thay đổi, các lượt đã nộp được chấm lại và học viên nhận thông báo điểm mới.'
       : 'Học viên sẽ thấy nội dung mới ngay.', 'Cập nhật');
     if (!ok) return;
   }

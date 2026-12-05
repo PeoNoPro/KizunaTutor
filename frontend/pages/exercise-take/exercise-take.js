@@ -519,7 +519,9 @@ async function renderResult() {
           <p class="font-label-md text-label-md text-on-surface-variant">Kết quả lượt ${a.attemptNumber} · ${escapeHtml(summary?.title || a.exerciseTitle || '')}</p>
           ${scoreLine}
           <p class="font-body-sm text-body-sm text-on-surface-variant">Nộp ${escapeHtml(formatDateTime(a.submittedAt))}${a.late ? ' · nộp muộn' : ''}${reason ? ` · ${reason}` : ''}${counts ? ` · ${counts}` : ''}</p>
-          ${a.answersVisible ? '' : '<p class="font-body-sm text-body-sm text-on-surface-variant">Gia sư không cho xem đáp án đúng của bài này. Bạn vẫn xem được câu nào đúng, câu nào sai.</p>'}
+          ${a.answersVisible ? '' : `<p class="font-body-sm text-body-sm text-on-surface-variant">${a.answersLater
+    ? `Đáp án đúng sẽ hiện khi bạn dùng hết ${a.maxAttempts} lượt${a.closesAt ? ` hoặc khi đề đóng (${escapeHtml(formatDateTime(a.closesAt))})` : ''}. Bây giờ bạn xem được câu nào đúng, câu nào sai.`
+    : 'Gia sư không cho xem đáp án đúng của bài này. Bạn vẫn xem được câu nào đúng, câu nào sai.'}</p>`}
         </div>
         <div class="flex flex-wrap gap-2">
           <button type="button" id="introBtn" class="kz-btn h-11 px-4">Về trang bài tập</button>

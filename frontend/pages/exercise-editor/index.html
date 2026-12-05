@@ -76,7 +76,7 @@
     <main id="editorMain" class="flex-1 w-full px-4 md:px-8 py-5 space-y-4">
       <div id="loadingBox" class="kz-card p-6 text-center text-on-surface-variant">Đang tải bài…</div>
       <div id="editPanel" class="space-y-4 hidden">
-        <p id="lockedNote" class="hidden rounded-xl bg-tertiary-fixed text-on-tertiary-fixed px-4 py-3 flex items-start gap-2"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">lock</span><span>Học viên đã bắt đầu làm bài này nên câu hỏi, file nghe, đáp án, thời gian làm bài và cách chấm đã bị khóa. Bạn vẫn sửa được tiêu đề, hướng dẫn, giờ mở / đóng đề, số lượt làm và tùy chọn cho xem đáp án.</span></p>
+        <p id="lockedNote" class="hidden rounded-xl bg-tertiary-fixed text-on-tertiary-fixed px-4 py-3 flex items-start gap-2"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">lock</span><span>Học viên đã bắt đầu làm bài này nên không thêm / xóa / đổi dạng câu, lựa chọn, chỗ trống, cặp nối, mục sắp xếp, file nghe, thời gian làm bài. Bạn vẫn sửa được <b>đáp án đúng, điểm và đề bài</b> của từng câu (các lượt đã nộp sẽ được chấm lại), cùng tiêu đề, hướng dẫn, giờ mở / đóng đề, số lượt và tùy chọn cho xem đáp án.</span></p>
         <p id="formError" class="field-error hidden rounded-xl bg-error-container px-4 py-3"></p>
 
         <!-- ===== TAB CÂU HỎI: danh sách câu (trái) + câu đang sửa (phải) ===== -->
@@ -147,7 +147,7 @@
           <h2 class="font-title-md text-title-md">Chấm bài</h2>
           <div id="gradingInfo" class="rounded-xl bg-surface-container-low px-4 py-3 flex items-start gap-2.5"></div>
           <label class="flex items-start gap-3 p-4 rounded-xl bg-surface-container-low"><input id="exShowAnswers" type="checkbox" class="w-5 h-5 mt-0.5 accent-[#006194]">
-            <span><span class="font-semibold">Cho học viên xem đáp án đúng sau khi nộp</span><br><span class="font-caption text-caption text-on-surface-variant">Tắt: học viên chỉ thấy điểm và câu nào đúng, câu nào sai. Đổi được bất cứ lúc nào.</span></span></label>
+            <span><span class="font-semibold">Cho học viên xem đáp án đúng</span><br><span class="font-caption text-caption text-on-surface-variant">Bật: học viên thấy đáp án khi đã dùng hết lượt hoặc khi đề đóng (tránh xem đáp án rồi làm lượt sau). Tắt: chỉ thấy điểm và câu nào đúng, câu nào sai. Đổi được bất cứ lúc nào.</span></span></label>
         </section>
         </div>
       </div>

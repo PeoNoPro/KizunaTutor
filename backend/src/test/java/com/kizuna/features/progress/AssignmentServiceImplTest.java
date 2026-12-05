@@ -128,9 +128,31 @@ class AssignmentServiceImplTest {
 
         assertThat(r.submissionState()).isEqualTo(SubmissionState.ON_TIME);
         assertThat(r.canSubmit()).isFalse();          // đã nộp
-        assertThat(r.canEditSubmission()).isFalse();  // quá hạn nên không sửa được
+        assertThat(r.canEditSubmission()).isTrue();   // quá hạn nhưng cho nộp muộn (mặc định) → vẫn sửa được tới khi chấm
+        assertThat(r.allowLate()).isTrue();
         assertThat(r.canGrade()).isFalse();           // học viên không chấm
         assertThat(r.canEdit()).isFalse();
+    }
+
+    @Test
+    void overdueIsLockedForLearnerWhenTutorDisallowsLateWork() {
+        Assignment submitted = assignment(space, NOW.minusDays(1));
+        submitted.setAllowLate(false);
+        Assignment missing = assignment(space, NOW.minusDays(1));
+        missing.setAllowLate(false);
+        when(assignments.findBySpace_SpaceIdOrderByCreatedAtDesc(space.getSpaceId())).thenReturn(List.of(submitted, missing));
+        when(submissions.findByAssignment_AssignmentIdAndLearner_LearnerIdOrderByAttemptNumberAsc(submitted.getAssignmentId(), learner.getLearnerId()))
+                .thenReturn(List.of(submission(submitted, learner, 1, NOW.minusDays(2), false)));
+        when(submissions.findByAssignment_AssignmentIdAndLearner_LearnerIdOrderByAttemptNumberAsc(missing.getAssignmentId(), learner.getLearnerId()))
+                .thenReturn(List.of());
+
+        List<AssignmentSummaryResponse> list = service.list(learnerActor, space.getSpaceId());
+        AssignmentSummaryResponse done = list.stream().filter(x -> x.assignmentId().equals(submitted.getAssignmentId())).findFirst().orElseThrow();
+        AssignmentSummaryResponse todo = list.stream().filter(x -> x.assignmentId().equals(missing.getAssignmentId())).findFirst().orElseThrow();
+        assertThat(done.allowLate()).isFalse();
+        assertThat(done.canEditSubmission()).isFalse();             // quá hạn, không nhận nộp muộn → khóa
+        assertThat(todo.submissionState()).isEqualTo(SubmissionState.OVERDUE_NOT_SUBMITTED); // "Còn thiếu"
+        assertThat(todo.canSubmit()).isFalse();
     }
 
     @Test

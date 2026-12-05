@@ -7,9 +7,9 @@ import { validateMaterialFile, validateMaterialFiles } from './classroom-helpers
 
 const STATE_LABELS = {
   NOT_SUBMITTED: 'Chưa nộp',
-  ON_TIME: 'Đúng hạn',
+  ON_TIME: 'Đã nộp',
   LATE: 'Nộp muộn',
-  OVERDUE_NOT_SUBMITTED: 'Quá hạn – chưa nộp',
+  OVERDUE_NOT_SUBMITTED: 'Còn thiếu',
   GRADED: 'Đã chấm'
 };
 

@@ -15,6 +15,7 @@ import com.kizuna.features.progress.repository.ExerciseAudioRepository;
 import com.kizuna.features.progress.repository.ExerciseImageRepository;
 import com.kizuna.features.progress.entity.ExerciseAttempt;
 import com.kizuna.features.progress.entity.ExerciseQuestion;
+import com.kizuna.features.progress.entity.ExerciseQuestionType;
 import com.kizuna.features.progress.entity.OnlineExercise;
 import com.kizuna.features.progress.repository.ExerciseAnswerRepository;
 import com.kizuna.features.progress.repository.ExerciseAttemptRepository;
@@ -183,6 +184,7 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
             e.setStatus(OnlineExercise.Status.PUBLISHED);
             e.setPublishedAt(now);
             e = exercises.save(e);
+            notifyPublished(e);
         }
         return detail(actor, spaceId, e.getExerciseId());
     }
@@ -198,9 +200,15 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         boolean locked = !ea.isEmpty();
         int used = ea.stream().mapToInt(ExerciseAttempt::getAttemptNumber).max().orElse(0);
         boolean publishNow = Boolean.TRUE.equals(req.publish()) && e.getStatus() == OnlineExercise.Status.DRAFT;
-        boolean strict = publishNow || e.getStatus() == OnlineExercise.Status.PUBLISHED;
+        boolean wasPublished = e.getStatus() == OnlineExercise.Status.PUBLISHED;
+        boolean strict = publishNow || wasPublished;
+        OffsetDateTime oldCloses = e.getClosesAt();
         applySettings(e, req, locked, used, strict, now);
-        if (!locked) {
+        boolean keysChanged = false;
+        if (locked) {
+            // Đã có người làm: chỉ sửa được đáp án đúng, điểm, đề bài của câu có sẵn; lưu xong chấm lại các lượt đã nộp
+            if (req.questions() != null && !req.questions().isEmpty()) keysChanged = updateAnswerKeys(e, req.questions());
+        } else {
             // File nghe các câu cũ đang dùng: câu mới không dùng nữa thì xóa
             List<ExerciseQuestion> old = questions.findByExercise_ExerciseIdOrderByPositionAsc(exerciseId);
             Set<UUID> previousAudio = old.stream()
@@ -216,6 +224,9 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
             e.setPublishedAt(now);
         }
         exercises.save(e);
+        if (keysChanged) regradeAll(e);
+        if (publishNow) notifyPublished(e);
+        else if (wasPublished && !sameInstant(oldCloses, e.getClosesAt())) notifyClosesChanged(e);
         return detail(actor, spaceId, exerciseId);
     }
 
@@ -389,8 +400,14 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
             ans.setTutorComment(comment);
             answers.save(ans);
         }
+        ExerciseAttempt.Status before = a.getStatus();
         recompute(a, eq, new ArrayList<>(existing.values()));
         attempts.save(a);
+        if (before == ExerciseAttempt.Status.SUBMITTED && a.getStatus() == ExerciseAttempt.Status.GRADED) {
+            notifyLearner(e, "exercise-attempt:" + a.getAttemptId() + ":graded", "Bài làm trực tiếp đã có điểm",
+                    "Bài \"" + e.getTitle() + "\" lượt " + a.getAttemptNumber() + " đã có điểm: "
+                            + plain(a.getFinalScore()) + "/" + plain(a.getMaxScore()) + ".");
+        }
         return toView(a, e, eq, true, now);
     }
 
@@ -440,6 +457,8 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
      * (correct null — điền khuyết có ô không có đáp án / điền khác đáp án).
      */
     private boolean awaitsReview(ExerciseQuestion q, ExerciseAnswer ans) {
+        // Tự luận đã có kết luận lúc nộp (bỏ trống → sai, 0 điểm) thì không còn chờ gia sư
+        if (q.getType() == ExerciseQuestionType.WRITTEN && ans != null && ans.getCorrect() != null) return false;
         return engine.needsManualGrading(q.getType(), q.getData())
                 || (ans != null && ans.getCorrect() == null && engine.mayNeedReview(q.getType(), q.getData()));
     }
@@ -491,7 +510,10 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
     private AttemptView toView(ExerciseAttempt a, OnlineExercise e, List<ExerciseQuestion> eq, boolean forTutor,
                                OffsetDateTime now) {
         boolean inProgress = a.getStatus() == ExerciseAttempt.Status.IN_PROGRESS;
-        boolean answersVisible = !inProgress && (forTutor || e.isShowAnswers());
+        // Học viên chỉ thấy đáp án khi không còn làm lại được (hết lượt hoặc đề đã đóng) – tránh xem đáp án rồi làm lượt sau
+        boolean released = forTutor || (!inProgress && e.isShowAnswers() && answersReleased(e, a, now));
+        boolean answersVisible = !inProgress && released;
+        boolean answersLater = !forTutor && !inProgress && e.isShowAnswers() && !released;
         Map<UUID, ExerciseAnswer> byQuestion = answers.findByAttempt_AttemptId(a.getAttemptId()).stream()
                 .collect(Collectors.toMap(ExerciseAnswer::getQuestionId, x -> x, (x, y) -> x));
         List<AttemptQuestion> items = eq.stream().map(q -> {
@@ -523,7 +545,22 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
                 a.getAttemptNumber(), e.getMaxAttempts(), a.getStatus().name(),
                 a.getStartedAt(), attemptDue, e.getClosesAt(), a.getSubmittedAt(), now, remaining,
                 a.getSubmitReason(), a.isLate(), inProgress ? null : a.getAutoScore(), a.getFinalScore(), a.getMaxScore(),
-                answersVisible, learnerUser == null ? null : learnerUser.getFullName(), items);
+                answersVisible, answersLater, learnerUser == null ? null : learnerUser.getFullName(), items);
+    }
+
+    /**
+     * Đáp án đúng được mở cho học viên khi họ không còn làm lại được: đề đã đóng, hoặc đã dùng hết số lượt
+     * và không còn lượt nào đang làm dở (đang làm lượt cuối thì chưa xem được đáp án các lượt trước).
+     */
+    private boolean answersReleased(OnlineExercise e, ExerciseAttempt a, OffsetDateTime now) {
+        if (e.getClosesAt() != null && !now.isBefore(e.getClosesAt())) return true;
+        UUID learnerId = a.getLearner() == null ? null : a.getLearner().getLearnerId();
+        List<ExerciseAttempt> mine = attempts.findByExercise_ExerciseIdOrderByAttemptNumberAsc(e.getExerciseId()).stream()
+                .filter(x -> x.getLearner() == null || learnerId == null || learnerId.equals(x.getLearner().getLearnerId()))
+                .toList();
+        boolean active = mine.stream().anyMatch(x -> x.getStatus() == ExerciseAttempt.Status.IN_PROGRESS);
+        int used = mine.stream().mapToInt(ExerciseAttempt::getAttemptNumber).max().orElse(a.getAttemptNumber());
+        return !active && used >= e.getMaxAttempts();
     }
 
     // ================================================================== kiểm tra dữ liệu bài
@@ -828,5 +865,159 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
 
     private OffsetDateTime now() {
         return OffsetDateTime.now(clock);
+    }
+
+    // ================================================================== sửa đáp án khi đã có người làm + chấm lại
+
+    /** Khóa đáp án của từng dạng câu: được sửa khi đã có người làm; mọi phần khác của câu phải giữ nguyên. */
+    private static final Map<ExerciseQuestionType, Set<String>> KEY_FIELDS = Map.of(
+            ExerciseQuestionType.SINGLE_CHOICE, Set.of("correct"),
+            ExerciseQuestionType.MULTI_CHOICE, Set.of("correct"),
+            ExerciseQuestionType.TRUE_FALSE, Set.of("correct"),
+            ExerciseQuestionType.WORD_BANK, Set.of("correct"),
+            ExerciseQuestionType.FILL_BLANK, Set.of("answers"),
+            ExerciseQuestionType.WRITTEN, Set.of("accepted"));
+    /** Phần gắn file nghe / ảnh: giữ như cũ (đã có người làm thì không đổi file). */
+    private static final Set<String> MEDIA_FIELDS = Set.of("audio", "listening", "image");
+
+    /**
+     * Đề đã có người làm: chỉ cho sửa đáp án đúng, điểm và đề bài của các câu có sẵn (không thêm / xóa / đổi dạng câu,
+     * không đổi lựa chọn, chỗ trống, cặp nối, mục sắp xếp – câu trả lời đã lưu theo vị trí). Trả về true nếu có câu thay đổi.
+     */
+    private boolean updateAnswerKeys(OnlineExercise e, List<QuestionInput> inputs) {
+        List<ExerciseQuestion> old = sorted(questions.findByExercise_ExerciseIdOrderByPositionAsc(e.getExerciseId()));
+        if (inputs.size() != old.size()) {
+            throw ClassroomException.field(ExerciseQuestionEngine.FIELD,
+                    "Học viên đã làm bài nên không thêm hoặc xóa câu hỏi được.");
+        }
+        boolean auto = e.getGradingMode() == OnlineExercise.GradingMode.AUTO;
+        boolean changed = false;
+        for (int i = 0; i < old.size(); i++) {
+            ExerciseQuestion q = old.get(i);
+            QuestionInput in = inputs.get(i);
+            String label = "Câu " + (i + 1);
+            if (in.type() != q.getType()) {
+                throw ClassroomException.field(ExerciseQuestionEngine.FIELD,
+                        label + ": học viên đã làm bài nên không đổi dạng câu được.");
+            }
+            String data = engine.validate(in.type(), in.prompt(), in.points(), in.data(), true, auto, label);
+            data = keepMedia(data, q.getData());
+            if (!structureOf(q.getType(), data).equals(structureOf(q.getType(), q.getData()))) {
+                throw ClassroomException.field(ExerciseQuestionEngine.FIELD, label + ": học viên đã làm bài nên chỉ sửa được "
+                        + "đáp án đúng, điểm và đề bài; không thêm / bớt / đổi lựa chọn, chỗ trống, cặp nối hay thứ tự mục.");
+            }
+            String prompt = in.prompt() == null || in.prompt().isBlank() ? null : in.prompt().strip();
+            BigDecimal points = in.points().setScale(2, RoundingMode.HALF_UP);
+            if (!Objects.equals(data, q.getData()) || !Objects.equals(prompt, q.getPrompt())
+                    || points.compareTo(q.getPoints()) != 0) {
+                q.setData(data);
+                q.setPrompt(prompt);
+                q.setPoints(points);
+                questions.save(q); // cập nhật câu có sẵn (giữ mã câu: câu trả lời đã lưu gắn theo mã câu)
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    /** Dữ liệu câu bỏ phần đáp án và phần file: hai câu cùng "khung" thì học viên thấy giống nhau. */
+    private JsonNode structureOf(ExerciseQuestionType type, String data) {
+        com.fasterxml.jackson.databind.node.ObjectNode node = engine.read(data).deepCopy();
+        boolean legacyBank = type == ExerciseQuestionType.WORD_BANK && !node.has("options");
+        if (!legacyBank) KEY_FIELDS.getOrDefault(type, Set.of()).forEach(node::remove);
+        MEDIA_FIELDS.forEach(node::remove);
+        return node;
+    }
+
+    private String keepMedia(String data, String oldData) {
+        com.fasterxml.jackson.databind.node.ObjectNode node = (com.fasterxml.jackson.databind.node.ObjectNode) engine.read(data);
+        JsonNode old = engine.read(oldData);
+        for (String f : MEDIA_FIELDS) if (old.has(f)) node.set(f, old.get(f));
+        return engine.write(node);
+    }
+
+    /**
+     * Chấm lại mọi lượt đã nộp theo đáp án / điểm mới: câu máy chấm được chấm lại, điểm gia sư đã cho thì giữ
+     * (cắt bớt nếu vượt điểm mới của câu). Học viên có điểm lượt thay đổi nhận thông báo.
+     */
+    private void regradeAll(OnlineExercise e) {
+        List<ExerciseQuestion> eq = sorted(questions.findByExercise_ExerciseIdOrderByPositionAsc(e.getExerciseId()));
+        BigDecimal max = maxScore(eq);
+        for (ExerciseAttempt a : attempts.findByExercise_ExerciseIdOrderByAttemptNumberAsc(e.getExerciseId())) {
+            if (a.getStatus() == ExerciseAttempt.Status.IN_PROGRESS) {
+                a.setMaxScore(max); // lượt đang làm sẽ được chấm theo đáp án mới khi nộp
+                attempts.save(a);
+                continue;
+            }
+            BigDecimal before = a.getFinalScore();
+            ExerciseAttempt.Status statusBefore = a.getStatus();
+            Map<UUID, ExerciseAnswer> byQuestion = answers.findByAttempt_AttemptId(a.getAttemptId()).stream()
+                    .collect(Collectors.toMap(ExerciseAnswer::getQuestionId, x -> x, (x, y) -> x));
+            List<ExerciseAnswer> all = new ArrayList<>();
+            for (ExerciseQuestion q : eq) {
+                ExerciseAnswer ans = byQuestion.getOrDefault(q.getQuestionId(),
+                        ExerciseAnswer.builder().attempt(a).questionId(q.getQuestionId()).build());
+                ExerciseQuestionEngine.Grade g = engine.grade(q.getType(), q.getData(), q.getPoints(), engine.read(ans.getResponse()));
+                ans.setCorrect(g.correct());
+                ans.setAutoScore(g.score());
+                if (ans.getTutorScore() != null && ans.getTutorScore().compareTo(q.getPoints()) > 0) ans.setTutorScore(q.getPoints());
+                all.add(answers.save(ans));
+            }
+            a.setMaxScore(max);
+            recompute(a, eq, all);
+            attempts.save(a);
+            boolean scoreChanged = a.getStatus() == ExerciseAttempt.Status.GRADED
+                    && (statusBefore != ExerciseAttempt.Status.GRADED || before == null || before.compareTo(a.getFinalScore()) != 0);
+            if (scoreChanged) {
+                notifyLearner(e, "exercise-attempt:" + a.getAttemptId() + ":regraded:" + plain(a.getFinalScore()) + "/" + plain(max),
+                        "Bài làm trực tiếp được chấm lại",
+                        "Gia sư đã sửa đáp án bài \"" + e.getTitle() + "\". Lượt " + a.getAttemptNumber() + ": "
+                                + (before == null ? "" : plain(before) + " → ") + plain(a.getFinalScore()) + "/" + plain(max) + " điểm.");
+            }
+        }
+    }
+
+    // ================================================================== thông báo cho học viên (FE-12)
+
+    /** Không bắt buộc: test dựng service bằng tay vẫn chạy khi không có module thông báo. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.kizuna.features.notification.service.NotificationEvents notificationEvents;
+
+    public void setNotificationEvents(com.kizuna.features.notification.service.NotificationEvents notificationEvents) {
+        this.notificationEvents = notificationEvents;
+    }
+
+    private void notifyPublished(OnlineExercise e) {
+        String when = (e.getOpensAt() == null ? "" : ", mở lúc " + vnTime(e.getOpensAt()))
+                + (e.getClosesAt() == null ? "" : ", đóng lúc " + vnTime(e.getClosesAt()));
+        notifyLearner(e, "exercise:" + e.getExerciseId() + ":published", "Có bài làm trực tiếp mới",
+                tutorLabel(e) + " vừa giao bài làm trực tiếp \"" + e.getTitle() + "\" trong lớp \""
+                        + e.getSpace().getTitle() + "\"" + when + ".");
+    }
+
+    private void notifyClosesChanged(OnlineExercise e) {
+        String key = "exercise:" + e.getExerciseId() + ":closes:" + (e.getClosesAt() == null ? "none" : e.getClosesAt().toInstant());
+        notifyLearner(e, key, "Bài làm trực tiếp đổi giờ đóng",
+                "Bài \"" + e.getTitle() + "\" " + (e.getClosesAt() == null ? "không còn giờ đóng đề." : "đổi giờ đóng đề thành " + vnTime(e.getClosesAt()) + "."));
+    }
+
+    private void notifyLearner(OnlineExercise e, String key, String title, String content) {
+        if (notificationEvents == null || e.getSpace() == null || e.getSpace().getLearner() == null
+                || e.getSpace().getLearner().getUser() == null) return;
+        notificationEvents.publish(key, "ASSIGNMENT", title, content, "/learner/my-courses",
+                List.of(e.getSpace().getLearner().getUser().getUserId()));
+    }
+
+    private static String tutorLabel(OnlineExercise e) {
+        User user = e.getSpace() == null || e.getSpace().getTutor() == null ? null : e.getSpace().getTutor().getUser();
+        return user == null || user.getFullName() == null || user.getFullName().isBlank() ? "Gia sư" : "Gia sư " + user.getFullName();
+    }
+
+    private static String vnTime(OffsetDateTime time) {
+        return time.atZoneSameInstant(VN).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy"));
+    }
+
+    private static String plain(BigDecimal value) {
+        return value == null ? "0" : value.stripTrailingZeros().toPlainString();
     }
 }

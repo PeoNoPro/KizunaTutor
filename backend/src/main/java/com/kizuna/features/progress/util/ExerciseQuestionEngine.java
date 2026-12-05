@@ -290,8 +290,9 @@ public class ExerciseQuestionEngine {
             case ORDERING -> correct = sameTexts(texts(r.get("order")), texts(d.get("items")));
             case WRITTEN -> {
                 List<String> accepted = texts(d.get("accepted"));
-                if (accepted.isEmpty()) return new Grade(null, BigDecimal.ZERO);
                 String g = normalize(text(r.get("text")));
+                // Tự luận bỏ trống: máy cho 0 luôn (giống điền khuyết bỏ trống hết), không chờ gia sư duyệt
+                if (accepted.isEmpty()) return g.isEmpty() ? new Grade(false, BigDecimal.ZERO) : new Grade(null, BigDecimal.ZERO);
                 correct = !g.isEmpty() && accepted.stream().anyMatch(a -> normalize(a).equals(g));
             }
             default -> correct = false;

@@ -95,3 +95,27 @@ Gia sư/học viên của lớp → **nội dung một tệp** (không bọc JSO
 
 Không có body. → 200, `data` = `null`, `message` = "Xóa tài liệu thành công.".
 Lỗi: 403 không phải gia sư của lớp; 404 tài liệu không thuộc lớp; 409 lớp không hoạt động hoặc hội viên hết hạn (chỉ xem).
+
+## PUT /classrooms/{spaceId}/delivery  *(gia sư của lớp)*
+Body `{ "learningMode": "ONLINE|OFFLINE", "meetingLink": "https://…|null", "locationDetails": "string ≤ 500|null" }`.
+- Sang **online** / đổi link: áp dụng ngay, báo học viên. Đề nghị học trực tiếp đang chờ (nếu có) tự rút → message "Cập nhật hình thức học thành công.".
+- Sang **học trực tiếp** / đổi **địa điểm**: KHÔNG đổi lớp ngay, tạo đề nghị chờ học viên trả lời trong 24 giờ (bảng `class_delivery_requests`, migration `042`) → message "Đã gửi đề nghị cho học viên. Lớp giữ hình thức học hiện tại tới khi học viên đồng ý.".
+- Gửi lại đúng địa điểm đang học: không thay đổi gì.
+Lỗi: 400 `fieldErrors.meetingLink` / `fieldErrors.locationDetails`; 409 lớp đã có đề nghị đang chờ (rút trước rồi gửi lại), lớp chỉ xem.
+
+ClassroomSummary có thêm `deliveryChange` (null nếu không có):
+`{ "requestId", "learningMode": "OFFLINE", "locationDetails", "status": "PENDING|DECLINED|EXPIRED", "declineReason", "expiresAt", "respondedAt", "createdAt" }`.
+PENDING: cả hai bên thấy. DECLINED / EXPIRED trong 7 ngày gần đây: chỉ gia sư thấy. Lớp không ACTIVE: luôn null.
+
+## POST /classrooms/{spaceId}/delivery-request/accept  *(học viên của lớp)*
+Không body → 200, message "Đã đồng ý đổi hình thức học. Áp dụng từ buổi học tiếp theo.", `data` = ClassroomSummary (đã đổi hình thức / địa điểm). Báo gia sư.
+Lỗi: 403 không phải học viên của lớp; 409 lớp không hoạt động / không có đề nghị đang chờ / đề nghị đã quá hạn.
+
+## POST /classrooms/{spaceId}/delivery-request/decline  *(học viên của lớp)*
+Body `{ "reason": "string 1–1000" }` → 200, message "Đã từ chối đề nghị. Lớp giữ hình thức học hiện tại.". Báo gia sư kèm lý do.
+Lỗi: 400 `fieldErrors.reason`; 403/409 như accept.
+
+## DELETE /classrooms/{spaceId}/delivery-request  *(gia sư của lớp)*
+Rút đề nghị đang chờ → 200, message "Đã rút đề nghị đổi hình thức học.". Báo học viên. 409 nếu không có đề nghị đang chờ.
+
+Tác vụ nền (mỗi 5 phút, `ClassConfirmExpiryScheduler`): đề nghị quá 24 giờ → `EXPIRED`, báo gia sư; lớp không còn ACTIVE → `CANCELLED`.

@@ -7,7 +7,12 @@ import com.kizuna.features.verification.service.VerificationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.util.ReflectionTestUtils;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -22,6 +27,8 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
 class VerificationDocumentStorageTest {
@@ -205,5 +212,63 @@ class VerificationDocumentStorageTest {
     @Test
     void availableIdsOfEmptyListIsEmpty() {
         assertTrue(storage.availableIds(List.of()).isEmpty());
+    }
+
+    // ===== FE-17 (FR-028): tệp trùng nội dung =====
+
+    private TutorCredential storedLocally(String ext, byte[] content) throws IOException {
+        String key = UUID.randomUUID() + "." + ext;
+        Files.write(tempDir.resolve(key), content);
+        return credential(key);
+    }
+
+    @Test
+    void findIdenticalReturnsDocumentWithSameBytes() throws IOException {
+        byte[] png = image("png");
+        TutorCredential other = storedLocally("pdf", validPdf());
+        TutorCredential same = storedLocally("png", png);
+
+        assertEquals(same, storage.findIdentical(List.of(other, same), png.clone()).orElseThrow());
+    }
+
+    @Test
+    void sameSizeButDifferentBytesIsNotDuplicate() throws IOException {
+        byte[] a = validPdf();
+        byte[] b = a.clone();
+        b[10] = (byte) (b[10] + 1);
+        TutorCredential stored = storedLocally("pdf", a);
+
+        assertTrue(storage.findIdentical(List.of(stored), b).isEmpty());
+    }
+
+    @Test
+    void emptyListOrMissingFileIsNotDuplicate() throws IOException {
+        byte[] png = image("png");
+        assertTrue(storage.findIdentical(List.of(), png).isEmpty());
+        assertTrue(storage.findIdentical(List.of(credential(UUID.randomUUID() + ".png")), png).isEmpty());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void onR2OnlyDocumentsWithSameSizeAreDownloaded() throws IOException {
+        byte[] png = image("png");
+        TutorCredential bigger = credential(UUID.randomUUID() + ".pdf");
+        TutorCredential same = credential(UUID.randomUUID() + ".png");
+        S3Client s3 = mock(S3Client.class);
+        ObjectProvider<S3Client> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(s3);
+        ReflectionTestUtils.setField(storage, "s3Provider", provider);
+        ReflectionTestUtils.setField(storage, "bucket", "kizuna");
+        when(r2.enabled()).thenReturn(true);
+        when(s3.headObject(any(HeadObjectRequest.class))).thenAnswer(inv -> {
+            String key = ((HeadObjectRequest) inv.getArgument(0)).key();
+            long length = key.endsWith(same.getStorageKey()) ? png.length : png.length + 500;
+            return HeadObjectResponse.builder().contentLength(length).build();
+        });
+        when(r2.read(isNull(), eq("verification/" + same.getStorageKey()))).thenReturn(png.clone());
+
+        assertEquals(same, storage.findIdentical(List.of(bigger, same), png).orElseThrow());
+        // Tệp khác dung lượng không bị tải về (chỉ đọc dung lượng bằng HEAD)
+        verify(r2, never()).read(any(), eq("verification/" + bigger.getStorageKey()));
     }
 }

@@ -145,6 +145,36 @@ class MembershipServicesTest {
             verify(tutorRepository, never()).findLockedByTutorId(any());
             assertEquals(TutorState.ACTIVE_PAID, tutor.getTutorState());
         }
+
+        TutorMembership membership(TutorMembershipState status, LocalDate end) {
+            return TutorMembership.builder().status(status).startDate(end.minusMonths(1)).endDate(end).build();
+        }
+
+        @Test
+        void needsRefreshOnlyWhenSomethingWouldChange() {
+            // Gói còn hạn, gia sư đang hoạt động: không cần cập nhật (trang chỉ tải 2 câu truy vấn)
+            assertFalse(MembershipExpiryService.needsRefresh(tutor,
+                    List.of(membership(TutorMembershipState.ACTIVE, TODAY.plusDays(5))), TODAY));
+            // Gói ACTIVE đã qua ngày kết thúc: cần cập nhật
+            assertTrue(MembershipExpiryService.needsRefresh(tutor,
+                    List.of(membership(TutorMembershipState.ACTIVE, TODAY.minusDays(1))), TODAY));
+            // Ngày kết thúc là hôm nay vẫn còn hiệu lực
+            assertFalse(MembershipExpiryService.needsRefresh(tutor,
+                    List.of(membership(TutorMembershipState.ACTIVE, TODAY)), TODAY));
+            // Chưa từng có gói: không đụng tới (giống refresh)
+            assertFalse(MembershipExpiryService.needsRefresh(tutor, List.of(), TODAY));
+        }
+
+        @Test
+        void needsRefreshWhenNoValidMembershipButTutorStateIsStale() {
+            List<TutorMembership> onlyExpired = List.of(membership(TutorMembershipState.EXPIRED, TODAY.minusDays(10)));
+            // Trạng thái gia sư vẫn là đang trả phí: cần đưa về hết hạn
+            assertTrue(MembershipExpiryService.needsRefresh(tutor, onlyExpired, TODAY));
+
+            tutor.setTutorState(TutorState.APPROVED_UNPAID);
+            tutor.setMembershipStatus(TutorMembershipStatus.EXPIRED);
+            assertFalse(MembershipExpiryService.needsRefresh(tutor, onlyExpired, TODAY));
+        }
     }
 
     @Nested

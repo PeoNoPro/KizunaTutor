@@ -97,24 +97,32 @@ public class VerificationReviewServiceImpl implements VerificationReviewService 
         OffsetDateTime startOfMonth = now.toLocalDate().withDayOfMonth(1).atStartOfDay(VerificationViewAssembler.ZONE).toOffsetDateTime();
         OffsetDateTime startOfNextMonth = startOfMonth.plusMonths(1);
 
+        // Gộp số đếm vào 3 câu truy vấn: mỗi câu là một lượt đi về cơ sở dữ liệu (khoảng 0,1 giây khi chạy với Supabase)
+        VerificationTutorRepository.StatusCounts tutors = tutorRepository.countSummary(
+                TutorVerificationStatus.UNVERIFIED, TutorVerificationStatus.PENDING,
+                TutorVerificationStatus.ADDITIONAL_INFO_REQUIRED, TutorVerificationStatus.APPROVED,
+                TutorVerificationStatus.REJECTED, startOfDay, now.toOffsetDateTime().minusHours(24));
+        TutorVerificationHistoryRepository.DecisionCounts decisions = historyRepository.countDecisions(
+                TutorVerifAction.APPROVE, TutorVerifAction.REJECT, startOfMonth, startOfNextMonth);
+
         return VerificationSummaryResponse.builder()
-                .totalTutors(tutorRepository.count())
-                .notSubmittedCount(tutorRepository.countByVerificationStatus(TutorVerificationStatus.UNVERIFIED))
-                .pendingCount(tutorRepository.countByVerificationStatus(TutorVerificationStatus.PENDING))
-                .pendingNewToday(tutorRepository.countByVerificationStatusAndSubmittedAtGreaterThanEqual(
-                        TutorVerificationStatus.PENDING, startOfDay))
-                .pendingOver24h(tutorRepository.countByVerificationStatusAndSubmittedAtLessThan(
-                        TutorVerificationStatus.PENDING, now.toOffsetDateTime().minusHours(24)))
-                .needsInfoCount(tutorRepository.countByVerificationStatus(TutorVerificationStatus.ADDITIONAL_INFO_REQUIRED))
-                .approvedCount(tutorRepository.countByVerificationStatus(TutorVerificationStatus.APPROVED))
-                .rejectedCount(tutorRepository.countByVerificationStatus(TutorVerificationStatus.REJECTED))
-                .approvedThisMonth(historyRepository.countByActionAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
-                        TutorVerifAction.APPROVE, startOfMonth, startOfNextMonth))
-                .rejectedThisMonth(historyRepository.countByActionAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
-                        TutorVerifAction.REJECT, startOfMonth, startOfNextMonth))
+                .totalTutors(tutors == null ? 0 : orZero(tutors.getTotal()))
+                .notSubmittedCount(tutors == null ? 0 : orZero(tutors.getUnverified()))
+                .pendingCount(tutors == null ? 0 : orZero(tutors.getPending()))
+                .pendingNewToday(tutors == null ? 0 : orZero(tutors.getPendingNewToday()))
+                .pendingOver24h(tutors == null ? 0 : orZero(tutors.getPendingOver24h()))
+                .needsInfoCount(tutors == null ? 0 : orZero(tutors.getNeedsInfo()))
+                .approvedCount(tutors == null ? 0 : orZero(tutors.getApproved()))
+                .rejectedCount(tutors == null ? 0 : orZero(tutors.getRejected()))
+                .approvedThisMonth(decisions == null ? 0 : orZero(decisions.getApproved()))
+                .rejectedThisMonth(decisions == null ? 0 : orZero(decisions.getRejected()))
                 .profileUpdatePendingCount(historyRepository.countPendingProfileUpdates(
                         TutorVerifAction.SUBMIT, TutorVerificationStatus.APPROVED, ProfileUpdateTimeline.MARKER + "%"))
                 .build();
+    }
+
+    private static long orZero(Long value) {
+        return value == null ? 0 : value;
     }
 
     @Override

@@ -117,15 +117,13 @@ public class TutorMembershipServiceImpl implements TutorMembershipService {
     private static final Comparator<MembershipPlan> PLAN_TIER =
             Comparator.comparing((MembershipPlan p) -> p.getDurationMonths() == null ? 0 : p.getDurationMonths());
 
-    private Integer ownedDurationMonths(UUID tutorId) {
-        MembershipPlan owned = highestOwnedPlan(tutorId);
-        return owned == null ? null : owned.getDurationMonths();
-    }
-
     /** Gói cao nhất trong các gói còn hiệu lực hoặc đã gia hạn nối tiếp; null nếu chưa có gói nào còn hạn. */
     private MembershipPlan highestOwnedPlan(UUID tutorId) {
-        LocalDate today = today();
-        return membershipRepository.findByTutorTutorIdOrderByStartDateDesc(tutorId).stream()
+        return highestOwnedPlan(membershipRepository.findByTutorTutorIdOrderByStartDateDesc(tutorId), today());
+    }
+
+    private static MembershipPlan highestOwnedPlan(List<TutorMembership> records, LocalDate today) {
+        return records.stream()
                 .filter(m -> m.getStatus() == TutorMembershipState.ACTIVE && !m.getEndDate().isBefore(today))
                 .map(TutorMembership::getPlan)
                 .max(PLAN_TIER)
@@ -134,12 +132,17 @@ public class TutorMembershipServiceImpl implements TutorMembershipService {
 
     @Override
     public MembershipViews.MyMembershipView getMyMembership(User user) {
-        Tutor found = requireTutor(user);
-        LocalDate today = today();
-        expiryService.refresh(found.getTutorId(), today);
+        // Trang này được gọi trên mọi trang gia sư: chỉ tải gia sư và danh sách gói một lần,
+        // chỉ cập nhật hết hạn (và tải lại) khi dữ liệu cho thấy có gói vừa hết hạn.
         Tutor tutor = requireTutor(user);
-
+        LocalDate today = today();
         List<TutorMembership> records = membershipRepository.findByTutorTutorIdOrderByStartDateDesc(tutor.getTutorId());
+        if (MembershipExpiryService.needsRefresh(tutor, records, today)) {
+            expiryService.refresh(tutor.getTutorId(), today);
+            tutor = requireTutor(user);
+            records = membershipRepository.findByTutorTutorIdOrderByStartDateDesc(tutor.getTutorId());
+        }
+
         MembershipViews.MembershipItemView current = null;
         LocalDate expiresOn = null;
         java.util.ArrayList<MembershipViews.MembershipItemView> upcoming = new java.util.ArrayList<>();
@@ -163,7 +166,12 @@ public class TutorMembershipServiceImpl implements TutorMembershipService {
         return new MembershipViews.MyMembershipView(eligible, eligible ? null : PaymentMessages.MSG34_NOT_APPROVED,
                 tutor.getTutorState() == null ? null : tutor.getTutorState().name(),
                 MembershipLabels.tutorState(tutor.getTutorState()),
-                current, upcoming, expiresOn, history, ownedDurationMonths(tutor.getTutorId()));
+                current, upcoming, expiresOn, history, ownedDuration(records, today));
+    }
+
+    private static Integer ownedDuration(List<TutorMembership> records, LocalDate today) {
+        MembershipPlan owned = highestOwnedPlan(records, today);
+        return owned == null ? null : owned.getDurationMonths();
     }
 
     @Override

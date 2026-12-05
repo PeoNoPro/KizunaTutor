@@ -5,7 +5,13 @@
 
 import { showToast } from '/js/main.js';
 import { initPasswordVisibilityToggles, initForgotPasswordModal } from '/js/auth-features.js';
-import { resolveLoginErrorMessage } from '/js/auth-oauth-helpers.js';
+import {
+  isSelectableOAuthRole,
+  normalizeSuggestedOAuthRole,
+  resolveLoginErrorMessage,
+  loadPendingGoogleOAuthSession,
+  submitPendingGoogleOAuthRole
+} from '/js/auth-oauth-helpers.js';
 import { validatePassword } from '/js/auth-validation.js';
 
 // =========================================================================
@@ -29,6 +35,11 @@ const DASHBOARD_ROUTES = {
 let firstTimeAuthData = {
   token: null,
   user: null
+};
+
+let pendingGoogleOAuthState = {
+  token: null,
+  isSubmitting: false
 };
 
 // =========================================================================
@@ -312,6 +323,133 @@ async function handleFirstTimeChangePassword(e) {
 }
 
 // =========================================================================
+// 5. MODAL CHỌN VAI TRÒ GOOGLE OAUTH2 (TÀI KHOẢN GMAIL MỚI)
+// =========================================================================
+function clearLoginUrlParams() {
+  try {
+    window.history.replaceState({}, document.title, window.location.pathname);
+  } catch (e) {}
+}
+
+function showGoogleRoleAlert(message, type = 'danger') {
+  const alertEl = document.getElementById('googleRoleModalAlert');
+  if (!alertEl) return;
+  if (type === 'success') {
+    alertEl.className = 'mb-4 p-3 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200';
+  } else {
+    alertEl.className = 'mb-4 p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200';
+  }
+  alertEl.textContent = message;
+  alertEl.classList.remove('hidden');
+}
+
+function hideGoogleRoleAlert() {
+  const alertEl = document.getElementById('googleRoleModalAlert');
+  if (alertEl) {
+    alertEl.classList.add('hidden');
+    alertEl.textContent = '';
+  }
+}
+
+function syncGoogleRoleConfirmState() {
+  const confirmBtn = document.getElementById('btnConfirmGoogleRole');
+  if (!confirmBtn) return;
+  const selected = document.querySelector('input[name="googleOAuthRole"]:checked')?.value || '';
+  confirmBtn.disabled = pendingGoogleOAuthState.isSubmitting || !isSelectableOAuthRole(selected);
+}
+
+function openGoogleRoleModal(pendingToken, suggestedRole) {
+  const modal = document.getElementById('googleRoleSelectionModal');
+  if (!modal) return;
+
+  pendingGoogleOAuthState.token = pendingToken;
+  pendingGoogleOAuthState.isSubmitting = false;
+  hideGoogleRoleAlert();
+
+  const normalizedSuggested = normalizeSuggestedOAuthRole(suggestedRole);
+  document.querySelectorAll('input[name="googleOAuthRole"]').forEach(radio => {
+    radio.checked = normalizedSuggested !== null && radio.value === normalizedSuggested;
+  });
+  syncGoogleRoleConfirmState();
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+function closeGoogleRoleModal(force = false) {
+  if (!force && pendingGoogleOAuthState.isSubmitting) return;
+  const modal = document.getElementById('googleRoleSelectionModal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+  pendingGoogleOAuthState.token = null;
+  pendingGoogleOAuthState.isSubmitting = false;
+  clearLoginUrlParams();
+}
+
+async function initGoogleRoleSelectionFlow(pendingToken) {
+  await loadPendingGoogleOAuthSession(pendingToken, {
+    clearAuthSession: () => {
+      clearAuthSession();
+      if (typeof window.syncAuthState === 'function') {
+        window.syncAuthState();
+      }
+    },
+    clearUrlParams: clearLoginUrlParams,
+    openModal: openGoogleRoleModal,
+    showLoginAlert
+  });
+}
+
+async function handleGoogleRoleSubmit(event) {
+  event.preventDefault();
+  if (pendingGoogleOAuthState.isSubmitting || !pendingGoogleOAuthState.token) return;
+
+  const selectedRole = document.querySelector('input[name="googleOAuthRole"]:checked')?.value || '';
+  if (!isSelectableOAuthRole(selectedRole)) {
+    showGoogleRoleAlert('Vui lòng chọn Học viên hoặc Gia sư để tiếp tục.', 'danger');
+    return;
+  }
+
+  const confirmBtn = document.getElementById('btnConfirmGoogleRole');
+  pendingGoogleOAuthState.isSubmitting = true;
+  hideGoogleRoleAlert();
+  if (confirmBtn) {
+    confirmBtn.disabled = true;
+    confirmBtn.setAttribute('aria-busy', 'true');
+    confirmBtn.innerHTML = `
+      <span class="material-symbols-outlined text-[18px] animate-spin motion-reduce:animate-none" aria-hidden="true">progress_activity</span>
+      <span>Đang hoàn tất đăng ký...</span>
+    `;
+  }
+
+  const result = await submitPendingGoogleOAuthRole(pendingGoogleOAuthState.token, selectedRole, {
+    dashboardRoutes: DASHBOARD_ROUTES,
+    closeModal: () => closeGoogleRoleModal(true),
+    clearUrlParams: clearLoginUrlParams,
+    showLoginAlert,
+    showModalAlert: showGoogleRoleAlert,
+    setAuthSession
+  });
+
+  if (!result.ok) {
+    pendingGoogleOAuthState.isSubmitting = false;
+    if (confirmBtn) {
+      confirmBtn.removeAttribute('aria-busy');
+      confirmBtn.innerHTML = `<span>Hoàn tất đăng ký</span><span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>`;
+    }
+    syncGoogleRoleConfirmState();
+    return;
+  }
+
+  showGoogleRoleAlert('Đăng ký thành công! Đang chuyển hướng...', 'success');
+  setTimeout(() => {
+    window.location.href = result.targetUrl;
+  }, 350);
+}
+
+// =========================================================================
 // 6. KHỞI TẠO DOM & LẮNG NGHE SỰ KIỆN (DOM READY)
 // =========================================================================
 document.addEventListener('DOMContentLoaded', () => {
@@ -333,11 +471,29 @@ document.addEventListener('DOMContentLoaded', () => {
   initForgotPasswordModal();
   document.getElementById('firstTimeChangePasswordForm')?.addEventListener('submit', handleFirstTimeChangePassword);
 
+  // Modal chọn vai trò Google OAuth2
+  document.querySelectorAll('input[name="googleOAuthRole"]').forEach(radio => {
+    radio.addEventListener('change', syncGoogleRoleConfirmState);
+  });
+  document.getElementById('googleRoleSelectionForm')?.addEventListener('submit', handleGoogleRoleSubmit);
+  document.getElementById('btnCloseGoogleRoleModal')?.addEventListener('click', () => closeGoogleRoleModal(false));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && pendingGoogleOAuthState.token && !pendingGoogleOAuthState.isSubmitting) {
+      closeGoogleRoleModal();
+    }
+  });
+
   // Xử lý query parameters trên URL
   const params = new URLSearchParams(window.location.search);
   const error = params.get('error');
   const registered = params.get('registered');
   const oauthToken = params.get('token');
+  const oauthPending = params.get('oauthPending');
+
+  if (oauthPending) {
+    initGoogleRoleSelectionFlow(oauthPending);
+    return;
+  }
 
   if (oauthToken) {
     const role = params.get('role') || 'ROLE_LEARNER';

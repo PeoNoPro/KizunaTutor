@@ -52,4 +52,9 @@ public class Assignment extends BaseEntity {
     /** Thời gian mở bài (migration 017); null = mở ngay. Trước giờ mở học viên không thấy bài. */
     @Column(name = "opens_at")
     private OffsetDateTime opensAt;
+
+    /** Gia sư cho nộp muộn không (migration 041): bật → quá hạn vẫn nộp / sửa được tới khi chấm, gắn nhãn "Nộp muộn". */
+    @Column(name = "allow_late", nullable = false)
+    @Builder.Default
+    private boolean allowLate = true;
 }

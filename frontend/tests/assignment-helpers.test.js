@@ -14,9 +14,9 @@ import {
 
 test('nhãn trạng thái nộp bài tiếng Việt, không lộ mã', () => {
   assert.equal(submissionStateLabel('NOT_SUBMITTED'), 'Chưa nộp');
-  assert.equal(submissionStateLabel('ON_TIME'), 'Đúng hạn');
+  assert.equal(submissionStateLabel('ON_TIME'), 'Đã nộp');
   assert.equal(submissionStateLabel('LATE'), 'Nộp muộn');
-  assert.equal(submissionStateLabel('OVERDUE_NOT_SUBMITTED'), 'Quá hạn – chưa nộp');
+  assert.equal(submissionStateLabel('OVERDUE_NOT_SUBMITTED'), 'Còn thiếu');
   assert.equal(submissionStateLabel('GRADED'), 'Đã chấm');
   assert.equal(submissionStateLabel('XYZ'), 'Không xác định');
 });

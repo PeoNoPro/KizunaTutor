@@ -25,6 +25,8 @@ public record ClassroomSummaryResponse(
         String learnerName,
         OffsetDateTime createdAt,
         boolean readOnly,
+        /** Gia sư của lớp đang hết gói hội viên (lớp đang hoạt động): học viên vẫn học / nộp bài, bài chờ gia sư gia hạn để chấm. */
+        boolean tutorInactive,
         boolean canManage,
         long materialCount,
         List<ClassScheduleResponse> schedules,
@@ -38,5 +40,7 @@ public record ClassroomSummaryResponse(
         /** Lý do lớp đóng khi chưa bắt đầu (học viên từ chối / quá hạn xác nhận). */
         String statusNote,
         /** Lớp đang chờ học viên xác nhận: hạn xác nhận (tạo lớp + 24 giờ); null nếu không chờ. */
-        OffsetDateTime confirmDeadline) {
+        OffsetDateTime confirmDeadline,
+        /** Đề nghị đổi sang học trực tiếp / đổi địa điểm đang chờ học viên (hoặc kết quả từ chối / hết hạn gần đây, chỉ gia sư thấy). */
+        ClassDeliveryChangeResponse deliveryChange) {
 }

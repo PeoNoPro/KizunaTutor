@@ -5,6 +5,19 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles/variables.css"><link rel="stylesheet" href="/styles/global.css"><link rel="stylesheet" href="/styles/components.css"><link rel="stylesheet" href="/styles/utilities.css"><link rel="stylesheet" href="/styles/admin.css"><link rel="stylesheet" href="/styles/operations.css"><link rel="stylesheet" href="/styles/admin-portal.css">
+<style>
+/* Phản hồi khi bấm: nút lún nhẹ ngay khi nhấn; is-busy: nút đang chờ máy chủ (JS của trang thêm cùng disabled) */
+#dashboardMain button:not(:disabled), dialog button:not(:disabled) { transition: transform .08s ease, filter .12s ease; }
+#dashboardMain button:not(:disabled):active, dialog button:not(:disabled):active { transform: translateY(1px) scale(.97); filter: brightness(.93); }
+.is-busy { position: relative; cursor: progress; color: transparent !important; }
+.is-busy:disabled { opacity: 1; }
+.is-busy::after { content: ""; position: absolute; inset: 0; margin: auto; width: 1.1em; height: 1.1em; border: 2px solid #131b2e; border-right-color: transparent; border-radius: 50%; animation: plan-spin .65s linear infinite; }
+@keyframes plan-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  #dashboardMain button:not(:disabled):active, dialog button:not(:disabled):active { transform: none; }
+  .is-busy::after { animation-duration: 1.6s; }
+}
+</style>
 </head>
 <!-- FE-09 (UC-99, UC-100): Quản lý cấu hình giá và quyền lợi gói hội viên gia sư (chuyển từ Cấu hình hệ thống của Admin). -->
 <body class="admin-dashboard operations-page">

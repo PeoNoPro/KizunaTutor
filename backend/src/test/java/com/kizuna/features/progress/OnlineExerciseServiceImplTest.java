@@ -406,8 +406,39 @@ class OnlineExerciseServiceImplTest {
         assertThatThrownBy(() -> service.update(tutorActor, space.getSpaceId(), ex, request("AUTO", null, 1, false, true, autoQuestions())))
                 .hasMessageContaining("2 trở lên");
         service.update(tutorActor, space.getSpaceId(), ex, request("AUTO", null, 3, true, true, autoQuestions()));
-        assertThat(service.start(learnerActor, space.getSpaceId(), ex).attemptNumber()).isEqualTo(3);
-        // Bật hiện đáp án → lượt cũ cũng xem được đáp án
+        AttemptView third = service.start(learnerActor, space.getSpaceId(), ex);
+        assertThat(third.attemptNumber()).isEqualTo(3);
+        // Đang làm lượt cuối thì chưa xem được đáp án các lượt trước (tránh mở lượt cũ chép đáp án)
+        assertThat(service.attempt(learnerActor, space.getSpaceId(), ex, first.attemptId()).answersVisible()).isFalse();
+        // Nộp xong lượt cuối (hết lượt) → bật hiện đáp án thì lượt cũ cũng xem được đáp án
+        service.submit(learnerActor, space.getSpaceId(), ex, third.attemptId());
+        assertThat(service.attempt(learnerActor, space.getSpaceId(), ex, first.attemptId()).answersVisible()).isTrue();
+    }
+
+    @Test
+    void correctAnswersStayHiddenWhileLearnerCanStillRetry() {
+        UUID ex = publishAuto(null, 2, true);
+        AttemptView first = service.start(learnerActor, space.getSpaceId(), ex);
+        AttemptView r1 = service.submit(learnerActor, space.getSpaceId(), ex, first.attemptId());
+        // Còn 1 lượt: thấy đúng / sai nhưng chưa thấy đáp án
+        assertThat(r1.answersVisible()).isFalse();
+        assertThat(r1.answersLater()).isTrue();
+        assertThat(r1.questions()).allSatisfy(item -> assertThat(item.correctAnswer()).isNull());
+        assertThat(r1.questions().get(0).correct()).isFalse();
+
+        AttemptView second = service.start(learnerActor, space.getSpaceId(), ex);
+        AttemptView r2 = service.submit(learnerActor, space.getSpaceId(), ex, second.attemptId());
+        assertThat(r2.answersVisible()).isTrue();
+        assertThat(r2.answersLater()).isFalse();
+        assertThat(service.attempt(learnerActor, space.getSpaceId(), ex, first.attemptId()).answersVisible()).isTrue();
+    }
+
+    @Test
+    void correctAnswersShowOnceExerciseClosesEvenWithAttemptsLeft() {
+        UUID ex = publishAuto(null, 3, true); // đóng đề sau 3 ngày
+        AttemptView first = service.start(learnerActor, space.getSpaceId(), ex);
+        assertThat(service.submit(learnerActor, space.getSpaceId(), ex, first.attemptId()).answersVisible()).isFalse();
+        clockAt(NOW.plusDays(4));
         assertThat(service.attempt(learnerActor, space.getSpaceId(), ex, first.attemptId()).answersVisible()).isTrue();
     }
 
@@ -415,11 +446,81 @@ class OnlineExerciseServiceImplTest {
     void questionsAreLockedOnceLearnerStarted() {
         UUID ex = publishAuto(null, 1, true);
         service.start(learnerActor, space.getSpaceId(), ex);
+        // Thêm / xóa / đổi dạng câu → bị chặn
         List<QuestionInput> changed = List.of(q(ExerciseQuestionType.TRUE_FALSE, "Mới", "1", "{'correct':true}"));
-        ExerciseDetail d = service.update(tutorActor, space.getSpaceId(), ex, request("AUTO", null, 1, true, true, changed));
+        assertStatus(() -> service.update(tutorActor, space.getSpaceId(), ex, request("AUTO", null, 1, true, true, changed)),
+                HttpStatus.BAD_REQUEST);
+        // Đổi lựa chọn (không chỉ đáp án) → bị chặn
+        List<QuestionInput> options = new ArrayList<>(autoQuestions());
+        options.set(0, q(ExerciseQuestionType.SINGLE_CHOICE, "「本」の読み方は？", "2", "{'options':['ほん','き','くるま'],'correct':0}"));
+        assertThatThrownBy(() -> service.update(tutorActor, space.getSpaceId(), ex, request("AUTO", null, 1, true, true, options)))
+                .hasMessageContaining("chỉ sửa được đáp án đúng, điểm và đề bài");
+        ExerciseDetail d = service.detail(tutorActor, space.getSpaceId(), ex);
         assertThat(d.questions()).hasSize(3);
         assertThat(d.summary().locked()).isTrue();
         assertStatus(() -> service.delete(tutorActor, space.getSpaceId(), ex), HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void tutorFixesWrongAnswerKeyAndSubmittedAttemptsAreRegraded() {
+        UUID ex = publishAuto(null, 1, true);
+        AttemptView a = service.start(learnerActor, space.getSpaceId(), ex);
+        answerAllCorrect(ex, a);
+        // Học viên chọn "き" (vị trí 1) ở câu 1
+        service.saveAnswer(learnerActor, space.getSpaceId(), ex, a.attemptId(), a.questions().get(0).questionId(), json("{'choice':1}"));
+        assertThat(service.submit(learnerActor, space.getSpaceId(), ex, a.attemptId()).finalScore()).isEqualByComparingTo("8");
+        List<UUID> idsBefore = qStore.stream().map(ExerciseQuestion::getQuestionId).toList();
+
+        // Gia sư sửa đáp án câu 1 thành vị trí 1 và tăng điểm câu 3 lên 6 → lượt đã nộp được chấm lại
+        List<QuestionInput> fixed = new ArrayList<>(autoQuestions());
+        fixed.set(0, q(ExerciseQuestionType.SINGLE_CHOICE, "「本」の読み方は？(sửa đề)", "2", "{'options':['ほん','き','ひと'],'correct':1}"));
+        fixed.set(2, q(ExerciseQuestionType.MATCHING, "Nối", "6", "{'pairs':[{'left':'犬','right':'dog'},{'left':'猫','right':'cat'}]}"));
+        service.update(tutorActor, space.getSpaceId(), ex, request("AUTO", null, 1, true, true, fixed));
+
+        AttemptView after = service.attempt(learnerActor, space.getSpaceId(), ex, a.attemptId());
+        assertThat(after.finalScore()).isEqualByComparingTo("11");
+        assertThat(after.maxScore()).isEqualByComparingTo("11");
+        assertThat(after.questions().get(0).correct()).isTrue();
+        assertThat(after.questions().get(0).prompt()).isEqualTo("「本」の読み方は？(sửa đề)");
+        assertThat(qStore.stream().map(ExerciseQuestion::getQuestionId).toList()).isEqualTo(idsBefore); // giữ mã câu
+    }
+
+    @Test
+    void blankEssayIsScoredZeroWithoutWaitingForTutor() {
+        List<QuestionInput> qs = List.of(
+                q(ExerciseQuestionType.TRUE_FALSE, "犬は動物です", "2", "{'correct':true}"),
+                q(ExerciseQuestionType.WRITTEN, "Giới thiệu bản thân", "8", "{}"));
+        UUID ex = service.create(tutorActor, space.getSpaceId(), request("TUTOR", null, 1, true, true, qs)).summary().exerciseId();
+        AttemptView a = service.start(learnerActor, space.getSpaceId(), ex);
+        service.saveAnswer(learnerActor, space.getSpaceId(), ex, a.attemptId(), a.questions().get(0).questionId(), json("{'value':true}"));
+        service.saveAnswer(learnerActor, space.getSpaceId(), ex, a.attemptId(), a.questions().get(1).questionId(), json("{'text':'   '}"));
+        AttemptView done = service.submit(learnerActor, space.getSpaceId(), ex, a.attemptId());
+        assertThat(done.status()).isEqualTo("GRADED");
+        assertThat(done.finalScore()).isEqualByComparingTo("2");
+        assertThat(done.questions().get(1).needsManualGrading()).isFalse();
+        assertThat(done.questions().get(1).correct()).isFalse();
+    }
+
+    @Test
+    void learnerIsNotifiedWhenExerciseIsPublishedAndWhenTutorFinishesGrading() {
+        com.kizuna.features.notification.service.NotificationEvents events =
+                mock(com.kizuna.features.notification.service.NotificationEvents.class);
+        service.setNotificationEvents(events);
+        List<QuestionInput> qs = List.of(q(ExerciseQuestionType.WRITTEN, "Viết 3 câu", "10", "{}"));
+        // Lưu nháp: không báo
+        UUID ex = service.create(tutorActor, space.getSpaceId(), request("TUTOR", null, 1, true, false, qs)).summary().exerciseId();
+        verify(events, never()).publish(any(), any(), any(), any(), any(), any());
+        // Giao bài: báo 1 lần
+        service.update(tutorActor, space.getSpaceId(), ex, request("TUTOR", null, 1, true, true, qs));
+        verify(events).publish(eq("exercise:" + ex + ":published"), eq("ASSIGNMENT"), any(), any(), any(), any());
+
+        AttemptView a = service.start(learnerActor, space.getSpaceId(), ex);
+        service.saveAnswer(learnerActor, space.getSpaceId(), ex, a.attemptId(), a.questions().get(0).questionId(), json("{'text':'私は学生です。'}"));
+        assertThat(service.submit(learnerActor, space.getSpaceId(), ex, a.attemptId()).status()).isEqualTo("SUBMITTED");
+        // Gia sư chấm xong câu tự luận → lượt "Đã chấm" → báo học viên có điểm
+        service.grade(tutorActor, space.getSpaceId(), ex, a.attemptId(),
+                new GradeAttemptRequest(List.of(new GradeItem(a.questions().get(0).questionId(), new BigDecimal("7"), null))));
+        verify(events).publish(eq("exercise-attempt:" + a.attemptId() + ":graded"), eq("ASSIGNMENT"), any(), any(), any(), any());
     }
 
     // ---------------------------------------------------------------- gia sư chấm

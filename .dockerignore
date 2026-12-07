@@ -1,10 +1,12 @@
 .git
 .gitignore
 .gitmodules
-.env
-.env.*
+**/.env
+**/.env.*
 !.env.example
-*.log
+**/*.log
+**/*.secret
+secrets/
 backend/target/
 backend/.mvn/wrapper/maven-wrapper.jar
 frontend/node_modules/

@@ -24,9 +24,6 @@ RUN apt-get update \
 
 COPY --from=builder /build/backend/target/kizuna-backend-*.jar /app/backend.jar
 
-COPY frontend/package*.json /app/frontend/
-RUN cd /app/frontend && (npm ci --omit=dev || npm install --omit=dev)
-
 COPY frontend /app/frontend
 COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 RUN sed -i 's/\r$//' /app/docker-entrypoint.sh && chmod +x /app/docker-entrypoint.sh

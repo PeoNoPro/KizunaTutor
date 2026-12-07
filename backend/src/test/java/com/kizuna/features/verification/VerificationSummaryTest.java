@@ -50,18 +50,26 @@ class VerificationSummaryTest {
                 mock(CurrentUserProvider.class));
     }
 
+    static VerificationTutorRepository.StatusCounts tutorCounts(long total, long unverified, long pending, long newToday,
+                                                             long over24h, long needsInfo, long approved, long rejected) {
+        return new VerificationTutorRepository.StatusCounts() {
+            public Long getTotal() { return total; }
+            public Long getUnverified() { return unverified; }
+            public Long getPending() { return pending; }
+            public Long getPendingNewToday() { return newToday; }
+            public Long getPendingOver24h() { return over24h; }
+            public Long getNeedsInfo() { return needsInfo; }
+            public Long getApproved() { return approved; }
+            public Long getRejected() { return rejected; }
+        };
+    }
+
     @Test
     void summaryCountsTutorsByVerificationStatus() {
-        when(tutorRepository.count()).thenReturn(60L);
-        when(tutorRepository.countByVerificationStatus(TutorVerificationStatus.UNVERIFIED)).thenReturn(1L);
-        when(tutorRepository.countByVerificationStatus(TutorVerificationStatus.PENDING)).thenReturn(12L);
-        when(tutorRepository.countByVerificationStatus(TutorVerificationStatus.ADDITIONAL_INFO_REQUIRED)).thenReturn(4L);
-        when(tutorRepository.countByVerificationStatus(TutorVerificationStatus.APPROVED)).thenReturn(40L);
-        when(tutorRepository.countByVerificationStatus(TutorVerificationStatus.REJECTED)).thenReturn(3L);
-        when(tutorRepository.countByVerificationStatusAndSubmittedAtGreaterThanEqual(eq(TutorVerificationStatus.PENDING), any()))
-                .thenReturn(3L);
-        when(tutorRepository.countByVerificationStatusAndSubmittedAtLessThan(eq(TutorVerificationStatus.PENDING), any()))
-                .thenReturn(2L);
+        when(tutorRepository.countSummary(eq(TutorVerificationStatus.UNVERIFIED), eq(TutorVerificationStatus.PENDING),
+                eq(TutorVerificationStatus.ADDITIONAL_INFO_REQUIRED), eq(TutorVerificationStatus.APPROVED),
+                eq(TutorVerificationStatus.REJECTED), any(), any()))
+                .thenReturn(tutorCounts(60, 1, 12, 3, 2, 4, 40, 3));
 
         VerificationSummaryResponse summary = service.getSummary();
 
@@ -73,21 +81,24 @@ class VerificationSummaryTest {
         assertEquals(4, summary.getNeedsInfoCount());
         assertEquals(40, summary.getApprovedCount());
         assertEquals(3, summary.getRejectedCount());
+        // Một câu truy vấn cho mọi số đếm gia sư (mỗi câu là một lượt đi về cơ sở dữ liệu)
+        verify(tutorRepository, times(1)).countSummary(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void approvedAndRejectedThisMonthUseCurrentMonthRange() {
-        when(historyRepository.countByActionAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(eq(TutorVerifAction.APPROVE),
-                any(), any())).thenReturn(8L);
-        when(historyRepository.countByActionAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(eq(TutorVerifAction.REJECT),
-                any(), any())).thenReturn(2L);
+        when(historyRepository.countDecisions(eq(TutorVerifAction.APPROVE), eq(TutorVerifAction.REJECT), any(), any()))
+                .thenReturn(new TutorVerificationHistoryRepository.DecisionCounts() {
+                    public Long getApproved() { return 8L; }
+                    public Long getRejected() { return 2L; }
+                });
 
         VerificationSummaryResponse summary = service.getSummary();
 
         ArgumentCaptor<OffsetDateTime> from = ArgumentCaptor.forClass(OffsetDateTime.class);
         ArgumentCaptor<OffsetDateTime> to = ArgumentCaptor.forClass(OffsetDateTime.class);
-        verify(historyRepository).countByActionAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
-                eq(TutorVerifAction.APPROVE), from.capture(), to.capture());
+        verify(historyRepository).countDecisions(eq(TutorVerifAction.APPROVE), eq(TutorVerifAction.REJECT),
+                from.capture(), to.capture());
         LocalDate firstDay = LocalDate.now(VerificationViewAssembler.ZONE).withDayOfMonth(1);
         assertEquals(firstDay.atStartOfDay(VerificationViewAssembler.ZONE).toOffsetDateTime(), from.getValue());
         assertEquals(from.getValue().plusMonths(1), to.getValue());
@@ -100,14 +111,11 @@ class VerificationSummaryTest {
         service.getSummary();
 
         ArgumentCaptor<OffsetDateTime> from = ArgumentCaptor.forClass(OffsetDateTime.class);
-        verify(tutorRepository).countByVerificationStatusAndSubmittedAtGreaterThanEqual(
-                eq(TutorVerificationStatus.PENDING), from.capture());
+        ArgumentCaptor<OffsetDateTime> before = ArgumentCaptor.forClass(OffsetDateTime.class);
+        verify(tutorRepository).countSummary(any(), any(), any(), any(), any(), from.capture(), before.capture());
         ZonedDateTime now = ZonedDateTime.now(VerificationViewAssembler.ZONE);
         assertEquals(now.toLocalDate().atStartOfDay(VerificationViewAssembler.ZONE).toOffsetDateTime(), from.getValue());
 
-        ArgumentCaptor<OffsetDateTime> before = ArgumentCaptor.forClass(OffsetDateTime.class);
-        verify(tutorRepository).countByVerificationStatusAndSubmittedAtLessThan(
-                eq(TutorVerificationStatus.PENDING), before.capture());
         Duration gap = Duration.between(before.getValue(), now.toOffsetDateTime());
         assertTrue(gap.compareTo(Duration.ofHours(24)) >= 0 && gap.compareTo(Duration.ofHours(24).plusMinutes(1)) < 0);
     }

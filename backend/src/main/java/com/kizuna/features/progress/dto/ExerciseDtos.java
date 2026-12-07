@@ -141,7 +141,10 @@ public final class ExerciseDtos {
                               OffsetDateTime submittedAt, OffsetDateTime serverNow, Long remainingSeconds,
                               String submitReason, boolean late,
                               BigDecimal autoScore, BigDecimal finalScore, BigDecimal maxScore,
-                              boolean answersVisible, String learnerName, List<AttemptQuestion> questions) {
+                              boolean answersVisible,
+                              /** Gia sư cho xem đáp án nhưng học viên còn làm lại được: đáp án hiện khi hết lượt hoặc đề đóng. */
+                              boolean answersLater,
+                              String learnerName, List<AttemptQuestion> questions) {
     }
 
     /** Gia sư chấm / sửa điểm một lượt: mỗi phần tử là một câu (score null = bỏ điểm sửa, dùng lại điểm máy chấm). */

@@ -38,8 +38,23 @@ public interface ClassroomService {
     /** Gia sư sửa khóa học: tổng số buổi (không nhỏ hơn số buổi đã học), ngày bắt đầu (khi chưa có buổi nào diễn ra). */
     ClassroomSummaryResponse updateCourse(CurrentActor actor, UUID spaceId, com.kizuna.features.classroom.dto.ClassroomCourseRequest request);
 
-    /** Gia sư đổi hình thức học của lớp (online + link phòng học, hoặc trực tiếp + địa điểm); báo cho học viên. */
+    /**
+     * Gia sư đổi hình thức học của lớp. Sang online / đổi link: áp dụng ngay, báo học viên. Sang học trực tiếp / đổi địa điểm:
+     * tạo đề nghị chờ học viên đồng ý trong 24 giờ, lớp giữ hình thức cũ (409 nếu đã có đề nghị đang chờ).
+     */
     ClassroomSummaryResponse updateDelivery(CurrentActor actor, UUID spaceId, com.kizuna.features.classroom.dto.ClassroomDeliveryRequest request);
+
+    /** Học viên đồng ý đề nghị đổi hình thức học: lớp áp dụng hình thức / địa điểm mới từ buổi tiếp theo, báo gia sư. */
+    ClassroomSummaryResponse acceptDeliveryChange(CurrentActor actor, UUID spaceId);
+
+    /** Học viên từ chối đề nghị đổi hình thức học (lý do bắt buộc, tối đa 1000 ký tự): lớp giữ nguyên, gia sư thấy lý do. */
+    ClassroomSummaryResponse declineDeliveryChange(CurrentActor actor, UUID spaceId, String reason);
+
+    /** Gia sư rút đề nghị đổi hình thức học đang chờ, báo học viên. */
+    ClassroomSummaryResponse withdrawDeliveryChange(CurrentActor actor, UUID spaceId);
+
+    /** Tác vụ nền: đề nghị quá 24 giờ → hết hạn (báo gia sư); lớp không còn hoạt động → hủy. @return số đề nghị vừa đóng */
+    int closeStaleDeliveryRequests();
 
     /** Lớp mà người dùng là gia sư hoặc học viên; 404 nếu không tồn tại, 403 nếu không thuộc lớp. */
     LearningSpace loadAccessibleSpace(CurrentActor actor, UUID spaceId);

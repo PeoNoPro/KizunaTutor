@@ -149,6 +149,7 @@ public class AssignmentServiceImpl implements AssignmentService {
                 .dueDate(req.dueDate())
                 .totalPoints(points)
                 .opensAt(req.opensAt())
+                .allowLate(req.allowLate() == null || req.allowLate())
                 .build());
         // Tệp đề bài lưu trong cùng giao dịch: tệp lỗi / thiếu cả nội dung lẫn tệp → hủy toàn bộ, bài tập không được tạo
         List<FileAttachmentResponse> attachments = attachmentService.applyChanges(saved, files, null);
@@ -186,6 +187,9 @@ public class AssignmentServiceImpl implements AssignmentService {
                 || !Objects.equals(description, assignment.getDescription())
                 || points.compareTo(assignment.getTotalPoints()) != 0
                 || !sameInstant(req.opensAt(), assignment.getOpensAt());
+        // allowLate null = giữ như cũ (máy khách cũ không gửi ô này)
+        boolean allowLate = req.allowLate() == null ? assignment.isAllowLate() : req.allowLate();
+        boolean lateChanged = allowLate != assignment.isAllowLate();
         OffsetDateTime oldDue = assignment.getDueDate();
 
         assignment.setOpensAt(req.opensAt());
@@ -193,18 +197,21 @@ public class AssignmentServiceImpl implements AssignmentService {
         assignment.setDescription(description);
         assignment.setTotalPoints(points);
         assignment.setDueDate(req.dueDate());
+        assignment.setAllowLate(allowLate);
         Assignment saved = assignmentRepository.save(assignment);
         // Thêm / gỡ / thay tệp đề bài trong cùng giao dịch; lỗi bất kỳ → hủy toàn bộ, bài tập giữ nguyên như trước
         List<FileAttachmentResponse> attachments = attachmentService.applyChanges(saved, files, removeFileIds);
         boolean filesChanged = (files != null && files.stream().anyMatch(f -> f != null && !f.isEmpty()))
                 || (removeFileIds != null && !removeFileIds.isEmpty());
-        if (notificationEvents != null && (contentChanged || dueChanged || filesChanged)) {
+        if (notificationEvents != null && (contentChanged || dueChanged || filesChanged || lateChanged)) {
             // Mã sự kiện gắn với trạng thái mới của bài tập (không dùng giờ hệ thống): xử lý lại cùng lần sửa không báo trùng.
             String state = Integer.toHexString(Objects.hash(title, description, points.stripTrailingZeros(),
                     req.opensAt() == null ? null : req.opensAt().toInstant(), req.dueDate() == null ? null : req.dueDate().toInstant(),
-                    attachments.stream().map(FileAttachmentResponse::fileId).toList()));
+                    attachments.stream().map(FileAttachmentResponse::fileId).toList(), allowLate));
             String change = dueChanged
                     ? (req.dueDate() == null ? "bỏ hạn nộp" : "hạn nộp " + (oldDue == null ? "được đặt là " : "đổi thành ") + fe12When(req.dueDate()))
+                    : lateChanged && !contentChanged && !filesChanged
+                    ? (allowLate ? "bài tập nhận nộp muộn sau hạn nộp" : "bài tập không nhận nộp muộn sau hạn nộp")
                     : "nội dung bài tập đã được cập nhật";
             notificationEvents.publish("assignment:" + saved.getAssignmentId() + ":updated:" + state, "ASSIGNMENT", "Bài tập được cập nhật",
                     fe12Tutor(space) + " vừa sửa bài \"" + title + "\" trong lớp \"" + space.getTitle() + "\": " + change + ".",
@@ -248,14 +255,15 @@ public class AssignmentServiceImpl implements AssignmentService {
                 .dueOver(AssignmentRules.dueOver(a.getDueDate(), now))
                 .opensAt(a.getOpensAt())
                 .opened(AssignmentRules.isOpen(a.getOpensAt(), now))
+                .allowLate(a.isAllowLate())
                 .submissionState(AssignmentRules.state(a.getDueDate(), now, latest))
                 .attemptCount(subs.size())
                 .grade(subs.stream().filter(AssignmentSubmission::isFinalized).map(AssignmentSubmission::getGrade)
                         .filter(Objects::nonNull).findFirst().orElse(null))
                 .canSubmit(actor.isLearner()
-                        && AssignmentRules.canSubmit(a.getDueDate(), now, subs.size(), graded, readOnly))
+                        && AssignmentRules.canSubmit(a.getDueDate(), now, subs.size(), graded, readOnly, a.isAllowLate()))
                 .canEditSubmission(actor.isLearner()
-                        && AssignmentRules.canEditSubmission(a.getDueDate(), now, latest != null, graded, readOnly))
+                        && AssignmentRules.canEditSubmission(a.getDueDate(), now, latest != null, graded, readOnly, a.isAllowLate()))
                 .canGrade(actor.isTutor()
                         && AssignmentRules.canGrade(a.getDueDate(), now, latest != null, graded, gradeLocked))
                 .canRegrade(actor.isTutor() && AssignmentRules.canRegrade(gradedAt, now, graded, gradeLocked))

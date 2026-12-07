@@ -10,8 +10,9 @@ import java.util.UUID;
 /**
  * Bài tập trong danh sách.
  * attachments: các tệp đề bài (tối đa 10).
- * canSubmit: học viên chưa nộp và còn được nộp (còn hạn, hoặc quá hạn nhưng chưa nộp lần nào → nộp muộn 1 lần).
- * canEditSubmission: học viên đã nộp, còn hạn và chưa được chấm → được sửa bài nộp (thêm/xóa/thay tệp, sửa nội dung).
+ * allowLate: gia sư cho nộp muộn sau hạn nộp (mặc định bật).
+ * canSubmit: học viên chưa nộp và còn được nộp (còn hạn, hoặc quá hạn nhưng bài cho nộp muộn).
+ * canEditSubmission: học viên đã nộp, chưa được chấm, và còn hạn (hoặc quá hạn nhưng cho nộp muộn) → được sửa bài nộp.
  */
 @Builder
 public record AssignmentSummaryResponse(
@@ -25,6 +26,7 @@ public record AssignmentSummaryResponse(
         boolean dueOver,
         OffsetDateTime opensAt,
         boolean opened,
+        boolean allowLate,
         SubmissionState submissionState,
         int attemptCount,
         BigDecimal grade,

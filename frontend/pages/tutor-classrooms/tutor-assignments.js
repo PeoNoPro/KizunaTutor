@@ -327,6 +327,8 @@ function openForm(assignment = null) {
   $('assignmentDueInput').value = toDateTimeLocalValue(assignment?.dueDate);
   $('assignmentOpensInput').value = toDateTimeLocalValue(assignment?.opensAt);
   $('assignmentPointsInput').value = assignment ? formatPoints(assignment.totalPoints) : '';
+  $('assignmentAllowLateInput').checked = assignment ? assignment.allowLate !== false : true;
+  syncAllowLate();
   ctx.picker.reset(assignment?.attachments || [], { max: MAX_FILES_PER_UPLOAD });
   $('assignmentFileHint').textContent = isEdit && assignment.attachments?.length
     ? `Bấm "Thay" để đổi đúng tệp đó, "Xóa" để bỏ tệp, "＋ Thêm tệp đề bài" để bổ sung. ${FILE_RULES_TEXT}`
@@ -335,6 +337,18 @@ function openForm(assignment = null) {
     'assignmentFileError', 'assignmentFormError'].forEach((id) => setFieldError(id, ''));
   open('assignmentModal');
   $('assignmentTitleInput').focus();
+}
+
+/** Ô "Cho phép nộp muộn" chỉ có ý nghĩa khi bài có hạn nộp: không có hạn thì làm mờ. */
+function syncAllowLate() {
+  const hasDue = Boolean($('assignmentDueInput').value);
+  $('assignmentAllowLateInput').disabled = !hasDue;
+  $('assignmentAllowLateBox').classList.toggle('opacity-50', !hasDue);
+  $('assignmentAllowLateHint').textContent = !hasDue
+    ? 'Bài không có hạn nộp: học viên nộp và sửa bài được tới khi bạn chấm.'
+    : $('assignmentAllowLateInput').checked
+      ? 'Quá hạn học viên vẫn nộp hoặc sửa bài được tới khi bạn chấm; bài nộp sau hạn mang nhãn "Nộp muộn".'
+      : 'Quá hạn học viên không nộp, không sửa bài được nữa.';
 }
 
 async function submitForm(event) {
@@ -373,7 +387,8 @@ async function submitForm(event) {
     description: form.description.trim(),
     dueDate: unchangedDue ? ctx.editing.dueDate : fromDateTimeLocalValue(form.dueLocal),
     totalPoints: parsePoints(form.totalPoints),
-    opensAt: fromDateTimeLocalValue($('assignmentOpensInput').value)
+    opensAt: fromDateTimeLocalValue($('assignmentOpensInput').value),
+    allowLate: $('assignmentAllowLateInput').checked
   };
   const button = $('assignmentSubmit');
   busy(button, true, newFiles.length
@@ -453,7 +468,7 @@ function renderSubmissions() {
       <li class="kz-item p-3 space-y-2">
         <div class="flex flex-wrap items-center gap-2">
           <strong>Bài nộp của học viên</strong>
-          <span class="kz-badge" data-tone="${s.onTime ? 'active' : 'paused'}">${s.onTime ? 'Đúng hạn' : 'Nộp muộn'}</span>
+          <span class="kz-badge" data-tone="${s.onTime ? 'active' : 'paused'}">${s.onTime ? 'Đã nộp' : 'Nộp muộn'}</span>
           ${s.graded ? '<span class="kz-badge" data-tone="active">Đã chấm</span>' : ''}
           <span class="font-caption text-caption text-on-surface-variant">Cập nhật lần cuối: ${escapeHtml(formatDueDate(s.submittedAt))}</span>
         </div>
@@ -561,6 +576,8 @@ export function initTutorAssignments({ showToast }) {
     window.location.href = exerciseEditorUrl();
   });
   $('assignmentForm')?.addEventListener('submit', submitForm);
+  $('assignmentDueInput')?.addEventListener('input', syncAllowLate);
+  $('assignmentAllowLateInput')?.addEventListener('change', syncAllowLate);
   $('gradeForm')?.addEventListener('submit', submitGrade);
   // Bộ lọc tab Bài tập
   $('assignmentSearch')?.addEventListener('input', (e) => {

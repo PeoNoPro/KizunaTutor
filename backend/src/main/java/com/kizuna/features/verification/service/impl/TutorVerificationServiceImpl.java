@@ -249,6 +249,7 @@ public class TutorVerificationServiceImpl implements TutorVerificationService {
         CredentialType credentialType = parseType(type, true);
         String cleanTitle = validTitle(title, true);
         VerificationDocumentStorage.ValidatedDocument document = storage.validate(file);
+        rejectDuplicate(tutor, null, cleanTitle, document.content());
         TutorCredential credential = TutorCredential.builder()
                 .tutor(tutor)
                 .credentialType(credentialType)
@@ -280,6 +281,7 @@ public class TutorVerificationServiceImpl implements TutorVerificationService {
         VerificationDocumentStorage.ValidatedDocument document = null;
         if (file != null && !file.isEmpty()) {
             document = storage.validate(file);
+            rejectDuplicate(tutor, credential.getCredentialId(), credential.getTitle(), document.content());
             storage.deleteLegacyAfterCommit(credential.getStorageKey());
             credential.setStorageKey(document.key());
             credential.setVerifiedStatus(TutorCredentialStatus.PENDING);
@@ -291,6 +293,20 @@ public class TutorVerificationServiceImpl implements TutorVerificationService {
             storage.saveContent(saved.getCredentialId(), document.key(), document.content());
         }
         return assembler.document(saved);
+    }
+
+    /**
+     * FE-17 (FR-028): chặn tệp trùng nội dung với giấy tờ khác của chính hồ sơ này (trình duyệt cũng kiểm tra,
+     * đây là lớp chặn khi gọi thẳng API). excludeId = giấy tờ đang được thay tệp.
+     */
+    private void rejectDuplicate(Tutor tutor, UUID excludeId, String newTitle, byte[] content) {
+        List<TutorCredential> others = credentialRepository.findByTutor_TutorIdOrderByUploadedAtAsc(tutor.getTutorId())
+                .stream()
+                .filter(c -> excludeId == null || !excludeId.equals(c.getCredentialId()))
+                .toList();
+        storage.findIdentical(others, content).ifPresent(same -> {
+            throw VerificationException.duplicateFile(newTitle, same.getTitle());
+        });
     }
 
     @Override

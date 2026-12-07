@@ -715,6 +715,35 @@ function renderDeliveryInfo() {
     : `Học online${c.meetingLink ? ` · ${c.meetingLink}` : ''}`;
   $('deliveryMissingNote').classList.toggle('hidden', offline || !!c.meetingLink || !c.canManage);
   $('openDeliveryBtn').classList.toggle('hidden', !c.canManage);
+  const text = deliveryChangeText(c.deliveryChange);
+  $('deliveryChangeNote').classList.toggle('hidden', !text);
+  $('deliveryChangeText').textContent = text;
+  $('withdrawDeliveryBtn').classList.toggle('hidden', !(c.canManage && c.deliveryChange?.status === 'PENDING'));
+}
+
+/** Dòng trạng thái đề nghị chuyển sang học trực tiếp / đổi địa điểm (đang chờ, bị từ chối, hết hạn). */
+function deliveryChangeText(r) {
+  if (!r) return '';
+  const place = r.locationDetails || '';
+  if (r.status === 'PENDING') return `Đang chờ học viên đồng ý chuyển sang học trực tiếp tại ${place} (hạn ${formatDeadline(r.expiresAt)}).`;
+  if (r.status === 'DECLINED') return `Học viên đã từ chối học trực tiếp tại ${place}. Lý do: ${r.declineReason || ''}`;
+  if (r.status === 'EXPIRED') return `Học viên chưa trả lời đề nghị học trực tiếp tại ${place} trong 24 giờ nên đề nghị đã hủy.`;
+  return '';
+}
+
+async function withdrawDeliveryChange() {
+  if (!window.confirm('Rút đề nghị đổi hình thức học? Lớp giữ hình thức học hiện tại.')) return;
+  const btn = $('withdrawDeliveryBtn');
+  setBusy(btn, true, 'Đang rút...');
+  try {
+    state.currentSpace = await API.classrooms.withdrawDeliveryChange(state.currentSpace.spaceId);
+    showToast('Đã rút đề nghị đổi hình thức học.');
+    renderSpace();
+  } catch (err) {
+    showToast(friendlyErrorMessage(err), 'error');
+  } finally {
+    setBusy(btn, false);
+  }
 }
 
 function syncDeliveryFields() {
@@ -759,7 +788,11 @@ async function submitDelivery(event) {
       locationDetails: learningMode === 'OFFLINE' ? locationDetails : null
     });
     closeModal('deliveryModal');
-    showToast('Cập nhật hình thức học thành công.');
+    const proposed = state.currentSpace.deliveryChange?.status === 'PENDING' && learningMode === 'OFFLINE'
+      && state.currentSpace.locationDetails !== locationDetails;
+    showToast(proposed
+      ? 'Đã gửi đề nghị cho học viên. Lớp giữ hình thức học hiện tại tới khi học viên đồng ý.'
+      : 'Cập nhật hình thức học thành công.');
     renderSpace();
   } catch (err) {
     const fe = err.fieldErrors || {};
@@ -1491,6 +1524,7 @@ function init() {
   $('courseForm').addEventListener('submit', submitCourse);
   $('openDeliveryBtn').addEventListener('click', openDeliveryModal);
   $('deliveryForm').addEventListener('submit', submitDelivery);
+  $('withdrawDeliveryBtn').addEventListener('click', withdrawDeliveryChange);
   document.querySelectorAll('input[name="deliveryMode"]').forEach((r) => r.addEventListener('change', syncDeliveryFields));
   $('deleteScheduleConfirm').addEventListener('click', confirmDeleteSchedule);
   $('withdrawClassConfirm').addEventListener('click', confirmWithdrawClass);

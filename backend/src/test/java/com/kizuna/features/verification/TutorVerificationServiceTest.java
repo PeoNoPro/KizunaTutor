@@ -432,6 +432,70 @@ class TutorVerificationServiceTest {
         verify(storage, never()).saveContent(any(), any(), any());
     }
 
+    // ===== FE-17 (FR-028): chặn tệp trùng khi gọi thẳng API =====
+
+    @Test
+    void addDocumentRejectsBackSideIdenticalToFrontSide() {
+        TutorCredential front = TutorCredential.builder().credentialId(UUID.randomUUID()).tutor(tutor)
+                .credentialType(CredentialType.IDENTITY_DOCUMENT).title("Căn cước công dân - mặt trước")
+                .storageKey(UUID.randomUUID() + ".png").build();
+        credentials.add(front);
+        byte[] content = "same-image".getBytes(StandardCharsets.US_ASCII);
+        when(storage.validate(any())).thenReturn(new VerificationDocumentStorage.ValidatedDocument(
+                UUID.randomUUID() + ".png", content));
+        when(storage.findIdentical(any(), eq(content))).thenReturn(Optional.of(front));
+
+        VerificationException ex = assertThrows(VerificationException.class, () -> service.addDocument(
+                "IDENTITY_DOCUMENT", "Căn cước công dân - mặt sau",
+                new MockMultipartFile("file", "sau.png", "image/png", content)));
+
+        assertEquals("DUPLICATE_FILE", ex.getCode());
+        assertEquals("Ảnh mặt sau trùng với ảnh mặt trước. Vui lòng chọn đúng ảnh mặt sau của căn cước công dân.",
+                ex.getMessage());
+        assertEquals(ex.getMessage(), ex.getFields().get("file"));
+        verify(credentialRepository, never()).save(any());
+        verify(storage, never()).saveContent(any(), any(), any());
+    }
+
+    @Test
+    void addDocumentDuplicateOfOtherDocumentNamesThatDocument() {
+        addDocument(CredentialType.JLPT_CERTIFICATE);
+        TutorCredential jlpt = credentials.get(0);
+        byte[] content = "same-pdf".getBytes(StandardCharsets.US_ASCII);
+        when(storage.validate(any())).thenReturn(new VerificationDocumentStorage.ValidatedDocument(
+                UUID.randomUUID() + ".pdf", content));
+        when(storage.findIdentical(any(), eq(content))).thenReturn(Optional.of(jlpt));
+
+        VerificationException ex = assertThrows(VerificationException.class, () -> service.addDocument(
+                "DEGREE", "Bằng cấp", new MockMultipartFile("file", "bang.pdf", "application/pdf", content)));
+
+        assertEquals("Tệp này trùng với giấy tờ \"" + jlpt.getTitle() + "\" đã tải lên. Vui lòng chọn tệp khác.",
+                ex.getMessage());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void replacingFileComparesOnlyWithOtherDocuments() {
+        addDocument(CredentialType.JLPT_CERTIFICATE);
+        addDocument(CredentialType.DEGREE);
+        TutorCredential target = credentials.get(0);
+        when(credentialRepository.findByCredentialIdAndTutor_TutorId(target.getCredentialId(), tutor.getTutorId()))
+                .thenReturn(Optional.of(target));
+        when(credentialRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        byte[] content = "new-file".getBytes(StandardCharsets.US_ASCII);
+        when(storage.validate(any())).thenReturn(new VerificationDocumentStorage.ValidatedDocument(
+                UUID.randomUUID() + ".pdf", content));
+
+        service.updateDocument(target.getCredentialId(), null, null,
+                new MockMultipartFile("file", "moi.pdf", "application/pdf", content));
+
+        org.mockito.ArgumentCaptor<java.util.Collection<TutorCredential>> compared =
+                org.mockito.ArgumentCaptor.forClass(java.util.Collection.class);
+        verify(storage).findIdentical(compared.capture(), eq(content));
+        assertEquals(List.of(credentials.get(1)), List.copyOf(compared.getValue()));
+        verify(storage).saveContent(any(), any(), eq(content));
+    }
+
     // ===== Cập nhật hồ sơ sau khi đã phê duyệt =====
 
     private void approve() {

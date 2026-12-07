@@ -34,6 +34,24 @@ public class MembershipExpiryService {
         this.tutorRepository = tutorRepository;
     }
 
+    /**
+     * Kiểm tra trên dữ liệu đã tải sẵn (gia sư + mọi gói của gia sư) xem {@link #refresh} có việc để làm không,
+     * cùng điều kiện với refresh: còn gói ACTIVE đã qua ngày kết thúc, hoặc hết gói còn hiệu lực mà trạng thái
+     * gia sư chưa về hết hạn. Dùng để trang đọc không phải chạy thêm 4 câu truy vấn khi không có gì thay đổi.
+     */
+    public static boolean needsRefresh(Tutor tutor, java.util.List<TutorMembership> memberships, LocalDate today) {
+        if (tutor == null || memberships == null || memberships.isEmpty()) {
+            return false;
+        }
+        boolean ended = memberships.stream().anyMatch(m -> m.getStatus() == TutorMembershipState.ACTIVE
+                && m.getEndDate() != null && m.getEndDate().isBefore(today));
+        boolean valid = memberships.stream().anyMatch(m -> m.getStatus() == TutorMembershipState.ACTIVE
+                && m.getEndDate() != null && !m.getEndDate().isBefore(today));
+        boolean stateStale = !valid && (tutor.getTutorState() == TutorState.ACTIVE_PAID
+                || tutor.getMembershipStatus() != TutorMembershipStatus.EXPIRED);
+        return ended || stateStale;
+    }
+
     @Transactional
     public void refresh(UUID tutorId, LocalDate today) {
         if (!membershipRepository.existsByTutorTutorId(tutorId)) {

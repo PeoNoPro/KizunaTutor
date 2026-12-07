@@ -8,10 +8,13 @@ import java.time.OffsetDateTime;
 /**
  * Quy tắc nộp bài / chấm điểm FE-07 (hàm thuần, đã thống nhất với người phụ trách):
  * - Mỗi học viên có MỘT bài nộp cho mỗi bài tập (nội dung + nhiều tệp).
- * - Chưa nộp: được nộp khi còn hạn; quá hạn mà chưa nộp lần nào thì được nộp muộn 1 lần.
+ * - Chưa nộp: được nộp khi còn hạn.
  * - Đã nộp: được SỬA bài nộp (thêm/xóa/thay tệp, sửa nội dung) khi còn hạn và chưa được chấm;
- *   bài không có hạn: sửa được tới khi được chấm. Quá hạn hoặc đã chấm thì khóa.
- * - Gia sư chấm bài nộp 1 lần duy nhất, sau khi hết hạn (bài không có hạn: chấm lúc nào cũng được).
+ *   bài không có hạn: sửa được tới khi được chấm. Đã chấm thì khóa.
+ * - Quá hạn: gia sư chọn cho mỗi bài tập (allowLate, mặc định bật):
+ *   bật → vẫn nộp / sửa được tới khi được chấm, bài nộp sau hạn mang nhãn "Nộp muộn";
+ *   tắt → không nộp, không sửa được nữa.
+ * - Gia sư chấm sau khi hết hạn (bài không có hạn: chấm lúc nào cũng được); sửa điểm trong REGRADE_DAYS ngày.
  */
 public final class AssignmentRules {
 
@@ -31,16 +34,33 @@ public final class AssignmentRules {
         return dueDate == null || submittedAt == null || !submittedAt.isAfter(dueDate);
     }
 
-    /** Nộp lần đầu: chưa có bài nộp (còn hạn hoặc nộp muộn 1 lần khi quá hạn). */
-    public static boolean canSubmit(OffsetDateTime dueDate, OffsetDateTime now, int attempts, boolean graded,
-                                    boolean readOnly) {
-        return !graded && !readOnly && attempts == 0;
+    /** Còn nhận bài lúc này không: còn hạn / không có hạn, hoặc quá hạn nhưng gia sư cho nộp muộn. */
+    public static boolean acceptsWork(OffsetDateTime dueDate, OffsetDateTime now, boolean allowLate) {
+        return allowLate || !dueOver(dueDate, now);
     }
 
-    /** Sửa bài đã nộp: còn hạn (hoặc không có hạn) và chưa được chấm. */
+    /** Nộp lần đầu: chưa có bài nộp, chưa chấm, và còn nhận bài (quá hạn chỉ khi cho nộp muộn). */
+    public static boolean canSubmit(OffsetDateTime dueDate, OffsetDateTime now, int attempts, boolean graded,
+                                    boolean readOnly, boolean allowLate) {
+        return !graded && !readOnly && attempts == 0 && acceptsWork(dueDate, now, allowLate);
+    }
+
+    /** Như trên với bài cho nộp muộn (mặc định). */
+    public static boolean canSubmit(OffsetDateTime dueDate, OffsetDateTime now, int attempts, boolean graded,
+                                    boolean readOnly) {
+        return canSubmit(dueDate, now, attempts, graded, readOnly, true);
+    }
+
+    /** Sửa bài đã nộp: chưa được chấm, và còn hạn (quá hạn vẫn sửa được nếu cho nộp muộn – bài thành "Nộp muộn"). */
+    public static boolean canEditSubmission(OffsetDateTime dueDate, OffsetDateTime now, boolean hasSubmission,
+                                            boolean graded, boolean readOnly, boolean allowLate) {
+        return hasSubmission && !graded && !readOnly && acceptsWork(dueDate, now, allowLate);
+    }
+
+    /** Như trên với bài KHÔNG cho nộp muộn (giữ hành vi cũ: quá hạn thì khóa). */
     public static boolean canEditSubmission(OffsetDateTime dueDate, OffsetDateTime now, boolean hasSubmission,
                                             boolean graded, boolean readOnly) {
-        return hasSubmission && !graded && !readOnly && !dueOver(dueDate, now);
+        return canEditSubmission(dueDate, now, hasSubmission, graded, readOnly, false);
     }
 
     public static boolean canGrade(OffsetDateTime dueDate, OffsetDateTime now, boolean hasSubmission, boolean graded,

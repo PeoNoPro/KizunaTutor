@@ -278,6 +278,7 @@ function reload() {
 
 async function approve(postId, button) {
   button.disabled = true;
+  button.classList.add('is-busy');
   try {
     const res = await API.academicPosts.approve(postId);
     showToast(res.message, 'success');
@@ -286,6 +287,7 @@ async function approve(postId, button) {
     load();
   } catch (err) {
     button.disabled = false;
+    button.classList.remove('is-busy');
     showToast(err instanceof ApiError ? err.message : 'Không thể duyệt bài đăng.', 'error');
     if (err instanceof ApiError && err.status === 409) { closeDetail(); loadSummary(); load(); }
   }
@@ -321,6 +323,7 @@ async function confirmDialog() {
     return;
   }
   $('rejectConfirm').disabled = true;
+  $('rejectConfirm').classList.add('is-busy');
   try {
     const res = await d.call(state.dialog.postId, text);
     showToast(res.message, 'success');
@@ -333,6 +336,7 @@ async function confirmDialog() {
     $('rejectError').classList.remove('hidden');
   } finally {
     $('rejectConfirm').disabled = false;
+    $('rejectConfirm').classList.remove('is-busy');
   }
 }
 

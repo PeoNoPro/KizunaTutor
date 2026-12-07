@@ -80,11 +80,15 @@ async function load() {
     showError('Không tìm thấy hồ sơ hoặc giấy tờ được yêu cầu.');
     return;
   }
+  // Lịch sử thẩm định tải song song với chi tiết hồ sơ (không phải chờ nhau)
+  const historyTask = loadHistory();
   try {
     state.data = await API.academicVerification.getDetail(tutorId);
     render(state.data);
     $('contentState').classList.remove('hidden');
-    loadHistory();
+    historyTask.then((loaded) => {
+      if (loaded && window.location.hash === '#history') $('history').scrollIntoView({ behavior: 'smooth' });
+    });
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) return;
     showError(err instanceof ApiError ? err.message : 'Hệ thống đang bận, bạn vui lòng thử lại sau.');
@@ -108,10 +112,11 @@ async function loadHistory() {
     $('historyList').innerHTML = items.length === 0 ? '' : `
       <div class="absolute left-2.5 top-2 bottom-2 w-0.5 bg-surface-container-high"></div>
       ${items.map(historyItemHtml).join('')}`;
-    if (window.location.hash === '#history') $('history').scrollIntoView({ behavior: 'smooth' });
+    return true;
   } catch (err) {
     $('historyList').innerHTML = '';
     $('historyError').classList.remove('hidden');
+    return false;
   }
 }
 
@@ -235,6 +240,7 @@ async function decideProfileUpdate(approve) {
   if (state.busy) return;
   state.busy = true;
   button.disabled = true;
+  button.classList.add('is-busy');
   try {
     const result = approve
       ? await API.academicVerification.approveProfileUpdate(tutorId)
@@ -249,6 +255,7 @@ async function decideProfileUpdate(approve) {
   } finally {
     state.busy = false;
     button.disabled = false;
+    button.classList.remove('is-busy');
   }
 }
 
@@ -285,6 +292,7 @@ async function runDecision(modalId, button, action) {
   if (state.busy) return;
   state.busy = true;
   button.disabled = true;
+  button.classList.add('is-busy');
   try {
     const result = await action();
     closeModal(modalId);
@@ -305,6 +313,7 @@ async function runDecision(modalId, button, action) {
   } finally {
     state.busy = false;
     button.disabled = false;
+    button.classList.remove('is-busy');
   }
 }
 

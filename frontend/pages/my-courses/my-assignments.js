@@ -355,7 +355,10 @@ async function openDetail(assignmentId, title) {
 
 function lockedReason(a, submission) {
   if (a.submissionState === 'GRADED') return 'Bài tập đã được chấm điểm nên không thể chỉnh sửa bài nộp.';
-  if (submission && a.dueOver) return 'Đã quá hạn nộp bài nên không thể chỉnh sửa bài nộp.';
+  if (a.dueOver && a.allowLate === false) {
+    return submission ? 'Đã hết hạn nộp. Bài tập này không nhận nộp muộn nên không thể chỉnh sửa bài nộp.'
+      : 'Đã hết hạn nộp. Bài tập này không nhận nộp muộn.';
+  }
   if (!a.canSubmit && !a.canEditSubmission) return 'Lớp học đang ở chế độ chỉ xem nên không thể nộp hoặc sửa bài.';
   return '';
 }
@@ -373,8 +376,12 @@ function submissionFormHtml(a, submission) {
   return `
     <form id="mySubmissionForm" class="space-y-4" novalidate>
       <h2 class="mc-section-title">${editing ? 'Chỉnh sửa bài nộp' : 'Nộp bài làm'}</h2>
-      ${!editing && a.dueOver ? noticeHtml('schedule', 'Đã quá hạn nộp. Bạn chỉ được nộp một lần (nộp muộn) và không thể chỉnh sửa sau đó.', 'warn') : ''}
-      ${editing && a.dueDate ? `<p class="font-body-sm text-body-sm text-on-surface-variant">Bạn có thể chỉnh sửa đến ${escapeHtml(formatDueDate(a.dueDate))}, khi gia sư chưa chấm điểm.</p>` : ''}
+      ${a.dueOver ? noticeHtml('schedule', editing
+    ? (submission.onTime
+      ? 'Đã quá hạn nộp. Bài của bạn đang được tính đúng hạn; lưu chỉnh sửa bây giờ sẽ chuyển thành "Nộp muộn".'
+      : 'Đã quá hạn nộp. Bài vẫn được chỉnh sửa tới khi gia sư chấm và mang nhãn "Nộp muộn".')
+    : 'Đã quá hạn nộp. Bài nộp bây giờ sẽ mang nhãn "Nộp muộn". Bạn vẫn sửa được tới khi gia sư chấm.', 'warn') : ''}
+      ${editing && a.dueDate && !a.dueOver ? `<p class="font-body-sm text-body-sm text-on-surface-variant">Bạn có thể chỉnh sửa tới khi gia sư chấm điểm. Sửa sau ${escapeHtml(formatDueDate(a.dueDate))} bài sẽ thành "Nộp muộn"${a.allowLate === false ? ' – bài này không nhận nộp muộn nên sau hạn sẽ khóa' : ''}.</p>` : ''}
       <div>
         <label for="mySubmissionContent" class="kz-label">Nội dung trả lời <span class="font-normal text-on-surface-variant">(không bắt buộc nếu có tệp)</span></label>
         <textarea id="mySubmissionContent" rows="5" maxlength="5000" class="kz-input resize-y">${escapeHtml(submission?.content || '')}</textarea>
@@ -432,7 +439,7 @@ function renderDetail({ editMode = false, message = '' } = {}) {
     <div class="space-y-3">
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="mc-section-title">Bài nộp của bạn</h2>
-        <span class="kz-badge" data-tone="${submission.onTime ? 'active' : 'paused'}">${submission.onTime ? 'Đúng hạn' : 'Nộp muộn'}</span>
+        <span class="kz-badge" data-tone="${submission.onTime ? 'active' : 'paused'}">${submission.onTime ? 'Đã nộp' : 'Nộp muộn'}</span>
       </div>
       <p class="font-body-sm text-body-sm text-on-surface-variant">Cập nhật lần cuối: ${escapeHtml(formatDueDate(submission.submittedAt))}</p>
       ${submission.content ? `<p class="whitespace-pre-line [overflow-wrap:anywhere]">${escapeHtml(submission.content)}</p>` : ''}
@@ -458,6 +465,7 @@ function renderDetail({ editMode = false, message = '' } = {}) {
           ${infoTileHtml('event', 'Hạn nộp', formatDueDate(a.dueDate))}
           ${infoTileHtml('grade', 'Điểm tối đa', `${formatPoints(a.totalPoints)} điểm`)}
         </div>
+        ${a.dueDate ? `<p class="flex items-center gap-1.5 font-body-sm text-body-sm text-on-surface-variant"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">${a.allowLate === false ? 'block' : 'history'}</span>${a.allowLate === false ? 'Không nhận bài nộp muộn' : 'Nhận bài nộp muộn (gắn nhãn "Nộp muộn")'}</p>` : ''}
         ${a.description ? `<p class="whitespace-pre-line leading-relaxed [overflow-wrap:anywhere]">${escapeHtml(a.description)}</p>` : ''}
         ${a.attachments?.length ? `<div class="space-y-2"><p class="font-label-md text-label-md text-on-surface">Tệp đề bài (${a.attachments.length})</p>${fileButtonsHtml(a.attachments, 'data-open-attachment')}</div>` : ''}
       </section>

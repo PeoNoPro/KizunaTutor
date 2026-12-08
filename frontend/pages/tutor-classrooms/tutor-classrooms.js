@@ -37,6 +37,7 @@ import {
   MATERIAL_ACCEPT_ATTR,
   createModeOptions,
   isConfirmExpired,
+  stoppedReason,
   msUntilNextConfirmDeadline,
   unconfirmedHintText,
   ROLE_TUTOR,
@@ -313,6 +314,10 @@ function closedClassReason(note) {
   const text = String(note || '').trim();
   if (!text) return { icon: 'block', html: 'Lớp đã đóng.' };
   if (text.startsWith('Gia sư đã hủy lớp')) return { icon: 'block', html: 'Bạn đã hủy lớp trước khi học viên xác nhận.' };
+  const why = stoppedReason(text);
+  if (why !== null) {
+    return { icon: 'person_off', html: `Học viên không muốn tiếp tục học${why ? `. Lý do: <em>${escapeHtml(why)}</em>` : '.'} Học viên cần gửi yêu cầu kết nối mới thì bạn mới tạo lớp được.` };
+  }
   if (text.startsWith('Học viên chưa xác nhận trong')) {
     const hours = text.match(/\d+/)?.[0] || '24';
     return { icon: 'schedule', html: `Học viên chưa xác nhận trong ${hours} giờ nên lớp tự đóng.` };

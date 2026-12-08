@@ -1133,9 +1133,12 @@ API.classrooms = {
     return classroomRequest(`/${encodeURIComponent(spaceId)}/confirm`, { method: 'PUT' });
   },
 
-  /** Học viên từ chối lớp gia sư vừa tạo, kèm lý do (bắt buộc) */
-  decline(spaceId, reason) {
-    return classroomRequest(`/${encodeURIComponent(spaceId)}/decline`, { method: 'PUT', body: { reason } });
+  /**
+   * Học viên từ chối lớp gia sư vừa tạo. type 'ADJUST' (mặc định, lý do bắt buộc) = muốn điều chỉnh lớp;
+   * 'STOP' (lý do không bắt buộc) = không muốn học với gia sư này nữa.
+   */
+  decline(spaceId, reason, type = 'ADJUST') {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/decline`, { method: 'PUT', body: { reason, type } });
   },
 
   /** Gia sư hủy lớp vừa tạo khi học viên chưa xác nhận (Chờ học viên xác nhận → Đã đóng) */

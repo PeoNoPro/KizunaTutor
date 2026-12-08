@@ -23,6 +23,7 @@ import {
   clearSessionAndGoToLogin,
   formatDeadline,
   isConfirmExpired,
+  stoppedReason,
   msUntilNextConfirmDeadline
 } from '../../js/classroom-helpers.js';
 import { fileChipHtml, RETRY_BUTTON_HTML } from './my-courses-ui.js';
@@ -96,6 +97,10 @@ function closedReasonText(note) {
   const text = String(note || '').trim();
   if (!text) return 'Lớp đã đóng.';
   if (text.startsWith('Gia sư đã hủy lớp')) return 'Gia sư đã hủy lớp trước khi bạn xác nhận.';
+  const why = stoppedReason(text);
+  if (why !== null) {
+    return `Bạn đã báo không muốn tiếp tục học với gia sư này${why ? ` (lý do: ${why})` : ''}. Muốn học lại, hãy gửi yêu cầu kết nối mới.`;
+  }
   if (text.startsWith('Học viên chưa xác nhận trong')) {
     const hours = text.match(/\d+/)?.[0] || '24';
     return `Lớp đã đóng vì bạn chưa xác nhận trong ${hours} giờ.`;
@@ -244,10 +249,11 @@ async function loadCourses() {
           title: 'Từ chối lớp học',
           text: `Lớp "${c?.title || ''}" sẽ đóng và gia sư nhận được lý do bạn gửi.`,
           noteTitle: 'Chỉ muốn đổi thời lượng hoặc số buổi?',
-          noteText: 'Hãy ghi rõ mong muốn trong lý do, gia sư có thể tạo lại lớp phù hợp với bạn.',
+          noteText: 'Chọn "Muốn điều chỉnh lớp" và ghi rõ mong muốn, gia sư có thể tạo lại lớp phù hợp với bạn.',
           okText: 'Từ chối',
           withReason: true,
-          action: (reason) => API.classrooms.decline(btn.dataset.declineCourse, reason)
+          withDeclineType: true,
+          action: (reason, type) => API.classrooms.decline(btn.dataset.declineCourse, reason, type)
         });
       });
     });
@@ -283,8 +289,19 @@ function ensureCourseDialog() {
           <p id="courseConfirmNoteText" class="text-body-sm text-on-surface-variant"></p>
         </div>
       </div>
+      <fieldset id="courseDeclineTypeWrap" class="hidden space-y-2">
+        <legend class="text-body-sm font-semibold text-on-surface mb-1.5">Bạn từ chối vì</legend>
+        <label class="flex items-start gap-2.5 p-3 rounded-2xl border border-outline-variant/60 cursor-pointer has-[:checked]:border-primary has-[:checked]:bg-primary-fixed/40">
+          <input type="radio" name="courseDeclineType" value="ADJUST" class="mt-1" checked>
+          <span class="text-body-sm"><b class="block text-on-surface">Muốn điều chỉnh lớp</b><span class="text-on-surface-variant">Lịch, thời lượng, số buổi… Gia sư sẽ tạo lại lớp theo mong muốn của bạn.</span></span>
+        </label>
+        <label class="flex items-start gap-2.5 p-3 rounded-2xl border border-outline-variant/60 cursor-pointer has-[:checked]:border-red-400 has-[:checked]:bg-red-50">
+          <input type="radio" name="courseDeclineType" value="STOP" class="mt-1">
+          <span class="text-body-sm"><b class="block text-on-surface">Không muốn học với gia sư này nữa</b><span class="text-on-surface-variant">Gia sư sẽ không tạo lớp mới cho bạn. Muốn học lại, bạn gửi yêu cầu kết nối mới.</span></span>
+        </label>
+      </fieldset>
       <div id="courseConfirmReasonWrap" class="hidden">
-        <label for="courseConfirmReason" class="text-body-sm font-semibold text-on-surface">Lý do (bắt buộc)</label>
+        <label id="courseConfirmReasonLabel" for="courseConfirmReason" class="text-body-sm font-semibold text-on-surface">Lý do (bắt buộc)</label>
         <textarea id="courseConfirmReason" rows="3" maxlength="1000" class="kz-input mt-1.5 w-full" placeholder="Ví dụ: Em muốn mỗi buổi 60 phút và học 8 buổi."></textarea>
       </div>
       <p id="courseConfirmError" class="hidden text-body-sm text-error"></p>
@@ -297,7 +314,7 @@ function ensureCourseDialog() {
 }
 
 /** Mở hộp xác nhận; bấm nút hành động thì chạy action(reason), xong thì đóng hộp và tải lại danh sách lớp. */
-function confirmCourseDialog({ tone, icon, title, text, noteTitle, noteText, okText, withReason = false, reasonPlaceholder = '', action, after = loadCourses }) {
+function confirmCourseDialog({ tone, icon, title, text, noteTitle, noteText, okText, withReason = false, withDeclineType = false, reasonPlaceholder = '', action, after = loadCourses }) {
   ensureCourseDialog();
   const modal = $('courseConfirmModal');
   const t = COURSE_DIALOG_TONES[tone];
@@ -311,9 +328,22 @@ function confirmCourseDialog({ tone, icon, title, text, noteTitle, noteText, okT
   $('courseConfirmNoteTitle').textContent = noteTitle;
   $('courseConfirmNoteText').textContent = noteText;
   $('courseConfirmReasonWrap').classList.toggle('hidden', !withReason);
+  // Từ chối lớp: chọn "muốn điều chỉnh" (lý do bắt buộc) hay "không muốn học nữa" (lý do không bắt buộc)
+  $('courseDeclineTypeWrap').classList.toggle('hidden', !withDeclineType);
+  const typeRadios = document.querySelectorAll('input[name="courseDeclineType"]');
+  typeRadios.forEach((r) => { r.checked = r.value === 'ADJUST'; });
+  const declineType = () => (withDeclineType ? document.querySelector('input[name="courseDeclineType"]:checked')?.value || 'ADJUST' : 'ADJUST');
+  const syncDeclineType = () => {
+    const stop = declineType() === 'STOP';
+    $('courseConfirmReasonLabel').textContent = stop ? 'Lý do (không bắt buộc)' : 'Lý do (bắt buộc)';
+    reasonEl.placeholder = stop ? 'Ví dụ: Em đã tìm được lớp khác.' : (reasonPlaceholder || 'Ví dụ: Em muốn mỗi buổi 60 phút và học 8 buổi.');
+    errorEl.classList.add('hidden');
+  };
+  typeRadios.forEach((r) => { r.onchange = syncDeclineType; });
   reasonEl.value = '';
   reasonEl.placeholder = reasonPlaceholder || 'Ví dụ: Em muốn mỗi buổi 60 phút và học 8 buổi.';
   errorEl.classList.add('hidden');
+  syncDeclineType();
   okBtn.className = `py-3 rounded-2xl text-white text-label-md font-semibold shadow-md cursor-pointer disabled:opacity-60 ${t.ok}`;
   okBtn.textContent = okText;
   okBtn.disabled = false;
@@ -333,7 +363,7 @@ function confirmCourseDialog({ tone, icon, title, text, noteTitle, noteText, okT
   modal.onclick = (e) => { if (e.target === modal && !okBtn.disabled) close(); };
   okBtn.onclick = async () => {
     const reason = reasonEl.value.trim();
-    if (withReason && !reason) {
+    if (withReason && !reason && declineType() !== 'STOP') {
       errorEl.textContent = 'Vui lòng nhập lý do để gia sư điều chỉnh lớp học.';
       errorEl.classList.remove('hidden');
       reasonEl.focus();
@@ -342,7 +372,7 @@ function confirmCourseDialog({ tone, icon, title, text, noteTitle, noteText, okT
     okBtn.disabled = true;
     okBtn.textContent = 'Đang xử lý...';
     try {
-      await action(reason);
+      await action(reason, declineType());
       close();
       await after();
     } catch (err) {

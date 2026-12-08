@@ -21,8 +21,17 @@ public interface ClassroomService {
     /** Học viên đồng ý lớp gia sư vừa tạo (PENDING_CONFIRM → ACTIVE). */
     ClassroomSummaryResponse confirm(CurrentActor actor, UUID spaceId);
 
-    /** Học viên từ chối lớp gia sư vừa tạo, kèm lý do (PENDING_CONFIRM → CLOSED). */
-    ClassroomSummaryResponse decline(CurrentActor actor, UUID spaceId, String reason);
+    /** Học viên từ chối lớp gia sư vừa tạo để gia sư điều chỉnh, kèm lý do (PENDING_CONFIRM → CLOSED). */
+    default ClassroomSummaryResponse decline(CurrentActor actor, UUID spaceId, String reason) {
+        return decline(actor, spaceId, reason, null);
+    }
+
+    /**
+     * Học viên từ chối lớp (PENDING_CONFIRM → CLOSED). type "ADJUST" (mặc định): muốn điều chỉnh, lý do bắt buộc,
+     * gia sư tạo lại lớp được. type "STOP": không muốn học với gia sư này nữa, lý do không bắt buộc; học viên bị loại
+     * khỏi danh sách tạo lớp tới khi gửi yêu cầu kết nối mới và được chấp nhận.
+     */
+    ClassroomSummaryResponse decline(CurrentActor actor, UUID spaceId, String reason, String type);
 
     /** Gia sư hủy lớp mình vừa tạo khi học viên chưa xác nhận (PENDING_CONFIRM → CLOSED), để tạo lại lớp khác. */
     ClassroomSummaryResponse withdraw(CurrentActor actor, UUID spaceId);

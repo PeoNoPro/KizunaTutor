@@ -142,3 +142,14 @@ tác vụ nền 5 phút (`ClassConfirmExpiryScheduler`) vẫn đóng các lớp 
 Khi đóng, cả gia sư (`classroom:{spaceId}:expired`) và học viên (`classroom:{spaceId}:expired-learner`) nhận thông báo, mỗi lớp một lần.
 Đồng ý / Từ chối sau hạn → 409 "Đã quá hạn xác nhận lớp học. Hãy liên hệ gia sư để tạo lại lớp.".
 Giao diện: quá hạn thì ẩn nút Đồng ý / Từ chối / Hủy lớp; trang đang mở tự tải lại đúng lúc hết hạn.
+
+## PUT /classrooms/{spaceId}/decline  *(học viên của lớp, lớp PENDING_CONFIRM)*
+Body `{ "type": "ADJUST|STOP", "reason": "string ≤ 1000" }` → 200, message "Đã từ chối lớp học.", `data` = ClassroomSummary (`CLOSED`).
+- `ADJUST` (mặc định khi thiếu `type`): muốn điều chỉnh lớp; `reason` bắt buộc; `statusNote` = lý do. Gia sư nhận
+  "Học viên từ chối lớp học … Bạn có thể tạo lại lớp…"; học viên vẫn ở `eligible-learners`.
+- `STOP`: không muốn học với gia sư này nữa; `reason` không bắt buộc; `statusNote` = "Học viên không muốn tiếp tục học"
+  (+ ". Lý do: …"). Gia sư nhận "Học viên không muốn tiếp tục học". Học viên bị loại khỏi `GET /classrooms/eligible-learners`
+  và `POST /classrooms` trả 409 cho tới khi gia sư chấp nhận một yêu cầu kết nối MỚI của học viên (sau lúc từ chối).
+Lỗi: 400 `fieldErrors.reason` (ADJUST thiếu lý do, quá 1000 ký tự) / `fieldErrors.type` (kiểu không hợp lệ);
+403 không phải học viên của lớp; 409 lớp không còn chờ xác nhận / đã quá hạn xác nhận.
+

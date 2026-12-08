@@ -120,6 +120,18 @@ public interface LearningSpaceRepository extends JpaRepository<LearningSpace, UU
             """, nativeQuery = true)
     List<Object[]> findAcceptedConnectionSlots(@Param("tutorId") UUID tutorId, @Param("learnerIds") Collection<UUID> learnerIds);
 
+    /**
+     * Truy vấn CHỈ ĐỌC: lần gần nhất gia sư chấp nhận kết nối của từng học viên: [learner_id, thời điểm].
+     * Dùng để biết học viên đã báo "không muốn học nữa" có gửi lại yêu cầu kết nối mới sau đó chưa.
+     */
+    @Query(value = """
+            SELECT cr.learner_id, MAX(COALESCE(cr.responded_at, cr.created_at))
+            FROM connection_requests cr
+            WHERE cr.tutor_id = :tutorId AND cr.learner_id IN (:learnerIds) AND cr.status = 'ACCEPTED'
+            GROUP BY cr.learner_id
+            """, nativeQuery = true)
+    List<Object[]> findLatestAcceptedAt(@Param("tutorId") UUID tutorId, @Param("learnerIds") Collection<UUID> learnerIds);
+
     /** Lớp ở trạng thái cho trước được tạo trước mốc thời gian (lớp chờ học viên xác nhận đã quá hạn). */
     List<LearningSpace> findByStatusAndCreatedAtBefore(LearningSpaceStatus status, java.time.OffsetDateTime before);
 }

@@ -571,4 +571,90 @@ class ClassroomServiceImplTest {
         assertThat(s.getStatus()).isEqualTo(LearningSpaceStatus.CLOSED);
         assertThat(result.get(0).lastUnconfirmedAt()).isNotNull();
     }
+
+    // ----- Từ chối kiểu "không muốn học nữa" -----
+
+    private LearningSpace pendingOf() {
+        LearningSpace s = space(tutor, learner, LearningSpaceStatus.PENDING_CONFIRM);
+        when(spaces.findWithParticipantsBySpaceId(s.getSpaceId())).thenReturn(Optional.of(s));
+        when(spaces.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        return s;
+    }
+
+    @Test
+    void declineStopNeedsNoReasonAndTellsTutor() {
+        LearningSpace s = pendingOf();
+        var events = mock(com.kizuna.features.notification.service.NotificationEvents.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "notificationEvents", events);
+
+        ClassroomSummaryResponse r = service.decline(asLearner(learner), s.getSpaceId(), "  ", "STOP");
+
+        assertThat(r.status()).isEqualTo(LearningSpaceStatus.CLOSED);
+        assertThat(s.getStatusNote()).isEqualTo(ClassroomServiceImpl.STOPPED_NOTE);
+        verify(events).publish(eq("classroom:" + s.getSpaceId() + ":declined"), eq("CONNECTION"),
+                eq("Học viên không muốn tiếp tục học"), contains("yêu cầu kết nối mới"), any(), any());
+    }
+
+    @Test
+    void declineStopKeepsOptionalReason() {
+        LearningSpace s = pendingOf();
+        service.decline(asLearner(learner), s.getSpaceId(), "Em đã tìm được lớp khác", "stop");
+        assertThat(s.getStatusNote()).isEqualTo(ClassroomServiceImpl.STOPPED_NOTE + ". Lý do: Em đã tìm được lớp khác");
+    }
+
+    @Test
+    void declineAdjustStillNeedsReasonAndUnknownTypeRejected() {
+        LearningSpace s = pendingOf();
+        assertStatus(() -> service.decline(asLearner(learner), s.getSpaceId(), " ", "ADJUST"), HttpStatus.BAD_REQUEST);
+        assertStatus(() -> service.decline(asLearner(learner), s.getSpaceId(), "abc", "MAYBE"), HttpStatus.BAD_REQUEST);
+        assertThat(s.getStatus()).isEqualTo(LearningSpaceStatus.PENDING_CONFIRM);
+    }
+
+    private LearningSpace stoppedClass(OffsetDateTime at) {
+        LearningSpace s = space(tutor, learner, LearningSpaceStatus.CLOSED);
+        s.setStatusNote(ClassroomServiceImpl.STOPPED_NOTE);
+        s.setCreatedAt(at.minusHours(2));
+        s.setUpdatedAt(at);
+        when(spaces.findByTutor_TutorIdOrderByCreatedAtDesc(tutor.getTutorId())).thenReturn(List.of(s));
+        return s;
+    }
+
+    @Test
+    void stoppedLearnerLeavesEligibleListUntilNewConnectionAccepted() {
+        OffsetDateTime stoppedAt = OffsetDateTime.now().minusDays(1);
+        stoppedClass(stoppedAt);
+        when(spaces.findEligibleLearnerIds(tutor.getTutorId())).thenReturn(List.of(learner.getLearnerId()));
+        when(learners.findAllById(any())).thenReturn(List.of(learner));
+        // Kết nối cũ (trước lúc từ chối) → vẫn bị loại
+        when(spaces.findLatestAcceptedAt(eq(tutor.getTutorId()), any()))
+                .thenReturn(List.<Object[]>of(new Object[]{learner.getLearnerId(), stoppedAt.minusDays(3).toInstant()}));
+        assertThat(service.listEligibleLearners(asTutor(tutor))).isEmpty();
+
+        // Học viên gửi yêu cầu kết nối mới, gia sư chấp nhận sau lúc từ chối → hiện lại
+        when(spaces.findLatestAcceptedAt(eq(tutor.getTutorId()), any()))
+                .thenReturn(List.<Object[]>of(new Object[]{learner.getLearnerId(), OffsetDateTime.now()}));
+        assertThat(service.listEligibleLearners(asTutor(tutor))).extracting(EligibleLearnerResponse::learnerId)
+                .containsExactly(learner.getLearnerId());
+    }
+
+    @Test
+    void createRejectedForStoppedLearner() {
+        allowConnection();
+        stoppedClass(OffsetDateTime.now().minusHours(1));
+
+        assertThatThrownBy(() -> service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp")))
+                .isInstanceOf(ClassroomException.class).hasMessageContaining("không muốn tiếp tục học");
+        verify(spaces, never()).save(any());
+    }
+
+    @Test
+    void adjustDeclineDoesNotBlockRecreate() {
+        allowConnection();
+        LearningSpace s = space(tutor, learner, LearningSpaceStatus.CLOSED);
+        s.setStatusNote("Muốn mỗi buổi 60 phút");
+        when(spaces.findByTutor_TutorIdOrderByCreatedAtDesc(tutor.getTutorId())).thenReturn(List.of(s));
+
+        assertThat(service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp")).status())
+                .isEqualTo(LearningSpaceStatus.PENDING_CONFIRM);
+    }
 }

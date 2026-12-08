@@ -573,3 +573,13 @@ export function unconfirmedHintText(learner) {
   const when = Number.isNaN(d.getTime()) ? '' : ` (${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')})`;
   return `Lớp trước với học viên này đã đóng do quá hạn xác nhận${when}. Nên liên hệ học viên trước khi tạo lại.`;
 }
+
+/** Đầu câu ghi chú của lớp học viên từ chối vì không muốn học với gia sư này nữa (khớp ClassroomServiceImpl.STOPPED_NOTE). */
+export const STOPPED_NOTE = 'Học viên không muốn tiếp tục học';
+
+/** Lớp bị từ chối kiểu "không muốn học nữa" → lý do học viên ghi ('' nếu không ghi); lớp khác → null. */
+export function stoppedReason(note) {
+  const text = String(note || '').trim();
+  if (!text.startsWith(STOPPED_NOTE)) return null;
+  return text.slice(STOPPED_NOTE.length).replace(/^\.\s*Lý do:\s*/, '').trim();
+}

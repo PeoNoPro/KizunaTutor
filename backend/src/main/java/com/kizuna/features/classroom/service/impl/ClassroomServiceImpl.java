@@ -254,7 +254,9 @@ public class ClassroomServiceImpl implements ClassroomService {
         Tutor tutor = requireTutor(actor);
         // Lớp đã học xong / quá hạn xác nhận không còn chặn việc mở lớp mới với học viên đó
         List<LearningSpace> tutorSpaces = completeFinishedOfTutor(tutor.getTutorId());
-        List<UUID> ids = spaceRepository.findEligibleLearnerIds(tutor.getTutorId());
+        List<UUID> ids = new java.util.ArrayList<>(spaceRepository.findEligibleLearnerIds(tutor.getTutorId()));
+        // Học viên đã báo không muốn học nữa (chưa kết nối lại) → không hiện trong danh sách tạo lớp
+        ids.removeAll(stoppedLearners(tutor.getTutorId(), tutorSpaces, ids));
         if (ids.isEmpty()) return List.of();
         // Lớp gần nhất với học viên đã đóng do quá hạn xác nhận → form tạo lớp nhắc gia sư liên hệ trước khi tạo lại
         Map<UUID, OffsetDateTime> expiredAt = new HashMap<>();
@@ -315,7 +317,11 @@ public class ClassroomServiceImpl implements ClassroomService {
         if (!spaceRepository.hasAcceptedConnection(tutor.getTutorId(), learner.getLearnerId())) {
             throw ClassroomException.forbidden("Học viên này chưa được kết nối với bạn nên chưa thể thêm vào lớp học.");
         }
-        completeFinishedOfTutor(tutor.getTutorId());
+        List<LearningSpace> tutorSpaces = completeFinishedOfTutor(tutor.getTutorId());
+        if (stoppedLearners(tutor.getTutorId(), tutorSpaces, List.of(learner.getLearnerId())).contains(learner.getLearnerId())) {
+            throw ClassroomException.conflict("Học viên đã báo không muốn tiếp tục học với bạn. "
+                    + "Học viên cần gửi yêu cầu kết nối mới thì bạn mới tạo lớp được.");
+        }
         if (spaceRepository.existsByTutor_TutorIdAndLearner_LearnerIdAndStatusIn(
                 tutor.getTutorId(), learner.getLearnerId(), OPEN_STATUSES)) {
             if (spaceRepository.existsByTutor_TutorIdAndLearner_LearnerIdAndStatusIn(
@@ -426,9 +432,13 @@ public class ClassroomServiceImpl implements ClassroomService {
 
     @Override
     @Transactional
-    public ClassroomSummaryResponse decline(CurrentActor actor, UUID spaceId, String rawReason) {
+    public ClassroomSummaryResponse decline(CurrentActor actor, UUID spaceId, String rawReason, String rawType) {
+        boolean stop = rawType != null && rawType.strip().equalsIgnoreCase("STOP");
+        if (rawType != null && !rawType.isBlank() && !stop && !rawType.strip().equalsIgnoreCase("ADJUST")) {
+            throw ClassroomException.field("type", "Kiểu từ chối không hợp lệ.");
+        }
         String reason = rawReason == null ? "" : rawReason.strip();
-        if (reason.isEmpty()) {
+        if (!stop && reason.isEmpty()) {
             throw ClassroomException.field("reason", "Vui lòng nhập lý do từ chối để gia sư điều chỉnh lớp học.");
         }
         if (reason.length() > 1000) {
@@ -436,12 +446,64 @@ public class ClassroomServiceImpl implements ClassroomService {
         }
         LearningSpace space = loadPendingOfLearner(actor, spaceId);
         space.setStatus(LearningSpaceStatus.CLOSED);
-        space.setStatusNote(reason);
+        space.setStatusNote(stop ? STOPPED_NOTE + (reason.isEmpty() ? "" : ". Lý do: " + reason) : reason);
         LearningSpace saved = spaceRepository.save(space);
-        notifyTutor(saved, "declined", "Học viên từ chối lớp học",
-                learnerName(saved) + " từ chối lớp \"" + saved.getTitle() + "\". Lý do: " + reason
-                        + " Bạn có thể tạo lại lớp với thời lượng, số buổi phù hợp.");
+        if (stop) {
+            notifyTutor(saved, "declined", "Học viên không muốn tiếp tục học",
+                    learnerName(saved) + " đã từ chối lớp \"" + saved.getTitle() + "\" và không muốn tiếp tục học với bạn."
+                            + (reason.isEmpty() ? "" : " Lý do: " + reason + ".")
+                            + " Học viên sẽ gửi yêu cầu kết nối mới nếu muốn học lại.");
+        } else {
+            notifyTutor(saved, "declined", "Học viên từ chối lớp học",
+                    learnerName(saved) + " từ chối lớp \"" + saved.getTitle() + "\". Lý do: " + reason
+                            + " Bạn có thể tạo lại lớp với thời lượng, số buổi phù hợp.");
+        }
         return toSummary(saved, actor);
+    }
+
+    /** Ghi chú (đầu câu) của lớp học viên từ chối vì không muốn học với gia sư này nữa. */
+    public static final String STOPPED_NOTE = "Học viên không muốn tiếp tục học";
+
+    /**
+     * Học viên có lớp gần nhất với gia sư bị từ chối kiểu "không muốn học nữa" và chưa có kết nối nào được chấp nhận
+     * sau đó → không được tạo lớp. tutorSpaces: mọi lớp của gia sư, mới nhất trước.
+     */
+    private java.util.Set<UUID> stoppedLearners(UUID tutorId, List<LearningSpace> tutorSpaces, java.util.Collection<UUID> learnerIds) {
+        Map<UUID, OffsetDateTime> stoppedAt = new HashMap<>();
+        java.util.Set<UUID> seen = new java.util.HashSet<>();
+        for (LearningSpace sp : tutorSpaces) {
+            if (sp.getLearner() == null || !learnerIds.contains(sp.getLearner().getLearnerId())
+                    || !seen.add(sp.getLearner().getLearnerId())) continue;
+            if (sp.getStatus() == LearningSpaceStatus.CLOSED && sp.getStatusNote() != null
+                    && sp.getStatusNote().startsWith(STOPPED_NOTE)) {
+                stoppedAt.put(sp.getLearner().getLearnerId(), sp.getUpdatedAt() != null ? sp.getUpdatedAt() : sp.getCreatedAt());
+            }
+        }
+        if (stoppedAt.isEmpty()) return java.util.Set.of();
+        Map<UUID, java.time.Instant> accepted = new HashMap<>();
+        List<Object[]> rows = spaceRepository.findLatestAcceptedAt(tutorId, stoppedAt.keySet());
+        if (rows != null) {
+            for (Object[] row : rows) {
+                java.time.Instant at = toInstant(row[1]);
+                if (at != null) accepted.put(UUID.fromString(String.valueOf(row[0])), at);
+            }
+        }
+        java.util.Set<UUID> result = new java.util.HashSet<>();
+        stoppedAt.forEach((learnerId, at) -> {
+            java.time.Instant again = accepted.get(learnerId);
+            if (again == null || at == null || !again.isAfter(at.toInstant())) result.add(learnerId);
+        });
+        return result;
+    }
+
+    /** Giá trị thời gian của truy vấn native (Instant / OffsetDateTime / Timestamp tùy driver). */
+    private static java.time.Instant toInstant(Object value) {
+        if (value instanceof java.time.Instant i) return i;
+        if (value instanceof OffsetDateTime o) return o.toInstant();
+        if (value instanceof java.time.ZonedDateTime z) return z.toInstant();
+        if (value instanceof java.util.Date d) return d.toInstant();
+        if (value instanceof LocalDateTime l) return l.atZone(ClassScheduleRules.VN_ZONE).toInstant();
+        return null;
     }
 
     @Override

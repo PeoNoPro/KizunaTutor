@@ -311,3 +311,13 @@ test('form tạo lớp nhắc khi lớp trước đã đóng do quá hạn xác 
   assert.equal(unconfirmedHintText({}), '');
   assert.match(unconfirmedHintText({ lastUnconfirmedAt: '2026-12-09T03:00:00Z' }), /đã đóng do quá hạn xác nhận \(09\/12\)/);
 });
+
+import { stoppedReason, STOPPED_NOTE } from '../js/classroom-helpers.js';
+
+test('lớp bị từ chối kiểu "không muốn học nữa": nhận ra và tách lý do', () => {
+  assert.equal(STOPPED_NOTE, 'Học viên không muốn tiếp tục học');
+  assert.equal(stoppedReason('Học viên không muốn tiếp tục học'), '');
+  assert.equal(stoppedReason('Học viên không muốn tiếp tục học. Lý do: Em đã tìm được lớp khác'), 'Em đã tìm được lớp khác');
+  assert.equal(stoppedReason('Muốn mỗi buổi 60 phút'), null);
+  assert.equal(stoppedReason(null), null);
+});

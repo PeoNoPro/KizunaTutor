@@ -1,5 +1,6 @@
 package com.kizuna.features.auth.service.impl;
 
+import com.kizuna.core.exception.ServiceUnavailableException;
 import com.kizuna.features.auth.service.EmailService;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
@@ -7,7 +8,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 @Slf4j
@@ -24,7 +24,6 @@ public class EmailServiceImpl implements EmailService {
     private String senderName;
 
     @Override
-    @Async
     public void sendRegistrationOtpEmail(String toEmail, String fullName, String otp) {
         log.info("[OTP DISPATCH] Mã OTP [{}] gửi tới: [{}] ({}) qua Sender: [{}]", otp, toEmail, fullName, senderEmail);
 
@@ -49,8 +48,8 @@ public class EmailServiceImpl implements EmailService {
             log.info("Email OTP đã gửi thành công tới: {}", toEmail);
 
         } catch (Exception e) {
-            log.error("Không thể gửi email OTP qua SMTP (vui lòng kiểm tra thông tin Brevo / SMTP): {}", e.getMessage(), e);
-            log.info("[DEV FALLBACK] Trong môi trường phát triển (Offline/Sandbox), mã OTP có thể dùng trực tiếp là: {}", otp);
+            log.error("Không thể gửi email OTP (vui lòng kiểm tra cấu hình Brevo API / SMTP): {}", e.getMessage(), e);
+            throw new ServiceUnavailableException("Không thể gửi email xác thực OTP lúc này. Vui lòng thử lại sau.", e);
         }
     }
 }

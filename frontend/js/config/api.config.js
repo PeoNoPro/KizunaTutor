@@ -8,7 +8,7 @@ const USE_SAME_ORIGIN_PROXY = typeof window !== 'undefined'
   && !['5500', '5501'].includes(window.location.port);
 
 export const API_CONFIG = {
-  BASE_URL: USE_SAME_ORIGIN_PROXY ? '/api' : 'http://localhost:8085/api',
+  BASE_URL: USE_SAME_ORIGIN_PROXY ? `${window.location.origin}/api` : 'http://localhost:8085/api',
   TIMEOUT_MS: 15000,
   ENDPOINTS: {
     AUTH: {

@@ -9,6 +9,10 @@ import com.kizuna.features.payment.entity.PaymentTransaction;
 import com.kizuna.features.payment.entity.PaymentTransactionStatus;
 import com.kizuna.features.payment.entity.TutorMembership;
 import com.kizuna.features.payment.entity.TutorMembershipState;
+import com.kizuna.features.payment.repository.AiQuotaRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -17,10 +21,13 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * Chuyển entity sang dữ liệu trả về FE-09.
  */
+@Slf4j
 @Component
 public class MembershipViewMapper {
 
@@ -30,6 +37,40 @@ public class MembershipViewMapper {
     public MembershipViewMapper(ObjectMapper objectMapper, VnpayProperties properties) {
         this.objectMapper = objectMapper;
         this.properties = properties;
+    }
+
+    /** FE-18: đọc lượt AI của gói; không có (test dựng tay) thì không gắn thông số. */
+    private AiQuotaRepository aiQuotaRepository;
+
+    @Autowired(required = false)
+    void setAiQuotaRepository(AiQuotaRepository aiQuotaRepository) {
+        this.aiQuotaRepository = aiQuotaRepository;
+    }
+
+    /** FE-18: lượt AI của các gói (1 câu SQL); rỗng khi DB chưa chạy migration 043 → giao diện không hiện thông số. */
+    public Map<UUID, MembershipViews.AiLimitsView> aiLimits(List<MembershipPlan> plans) {
+        if (aiQuotaRepository == null || plans == null || plans.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            if (!aiQuotaRepository.limitColumnsExist()) {
+                return Map.of();
+            }
+            return aiQuotaRepository.findLimits(plans.stream().map(MembershipPlan::getPlanId).toList());
+        } catch (DataAccessException e) {
+            log.warn("Không đọc được lượt AI của gói: {}", e.getClass().getSimpleName());
+            return Map.of();
+        }
+    }
+
+    public List<MembershipViews.PlanView> plans(List<MembershipPlan> plans) {
+        Map<UUID, MembershipViews.AiLimitsView> limits = aiLimits(plans);
+        return plans.stream().map(p -> plan(p, limits.get(p.getPlanId()))).toList();
+    }
+
+    public List<MembershipViews.PlanManagerView> planManagers(List<MembershipPlan> plans) {
+        Map<UUID, MembershipViews.AiLimitsView> limits = aiLimits(plans);
+        return plans.stream().map(p -> planManager(p, limits.get(p.getPlanId()))).toList();
     }
 
     public static long money(BigDecimal amount) {
@@ -56,16 +97,20 @@ public class MembershipViewMapper {
         }
     }
 
-    public MembershipViews.PlanView plan(MembershipPlan plan) {
+    public MembershipViews.PlanView plan(MembershipPlan plan, MembershipViews.AiLimitsView aiLimits) {
         return new MembershipViews.PlanView(plan.getPlanId(), plan.getPlanName(), plan.getDurationMonths(),
-                money(plan.getPrice()), benefits(plan.getFeaturesJson()));
+                money(plan.getPrice()), benefits(plan.getFeaturesJson()), aiLimits);
     }
 
     public MembershipViews.PlanManagerView planManager(MembershipPlan plan) {
+        return planManagers(List.of(plan)).get(0);
+    }
+
+    public MembershipViews.PlanManagerView planManager(MembershipPlan plan, MembershipViews.AiLimitsView aiLimits) {
         boolean active = Boolean.TRUE.equals(plan.getIsActive());
         return new MembershipViews.PlanManagerView(plan.getPlanId(), plan.getPlanName(), plan.getDurationMonths(),
                 money(plan.getPrice()), benefits(plan.getFeaturesJson()), active, MembershipLabels.planActive(active),
-                plan.getCreatedAt());
+                plan.getCreatedAt(), aiLimits);
     }
 
     public MembershipViews.MembershipItemView membership(TutorMembership m, LocalDate today) {

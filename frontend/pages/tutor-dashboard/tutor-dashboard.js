@@ -8,6 +8,7 @@ import { API, ApiError } from '/js/api.js';
 import { mountTutorLayout, setTutorIdentity } from '/components/tutor-layout/tutor-layout.js';
 import { hm, ymd, listOf, todayLessons, lessonState } from '/js/tutor-dashboard-helpers.js';
 import { statusBadge, badge } from '/js/membership-format.js';
+import { quotaUsage } from '/js/exercise-ai-review-helpers.js';
 
 const STATUS_VIEW = {
   UNVERIFIED: {
@@ -347,11 +348,47 @@ async function loadTodaySchedule() {
   }).join('');
 }
 
+/**
+ * FE-18: hàng "Lượt AI hôm nay" kiểu thanh đã dùng: tên + giờ làm mới | thanh tiến độ | phần trăm đã dùng.
+ * Thanh là thẻ <progress> (không cần style nội tuyến); hết lượt thì thanh và phần trăm chuyển đỏ.
+ * Chưa tải được lượt thì không hiện.
+ */
+function aiQuotaHtml(quota) {
+  const usage = quotaUsage(quota);
+  if (!usage) return '';
+  const label = `
+      <div class="min-w-0">
+        <p class="text-body-md font-semibold text-on-surface">Lượt AI hôm nay</p>
+        <p class="text-body-sm text-on-surface-variant">${usage.kind === 'bar' ? escapeHtml(usage.detail) : 'Làm mới lúc 00:00'}</p>
+      </div>`;
+  if (usage.kind !== 'bar') {
+    return `
+    <div class="mt-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6 rounded-xl bg-surface-container-low px-4 py-3">
+      ${label}
+      <p class="text-body-sm sm:ml-auto ${usage.kind === 'none' ? 'text-error' : 'text-on-surface-variant'}">${escapeHtml(usage.text)}</p>
+    </div>`;
+  }
+  const tone = usage.full
+    ? '[&::-webkit-progress-value]:bg-error [&::-moz-progress-bar]:bg-error'
+    : '[&::-webkit-progress-value]:bg-primary [&::-moz-progress-bar]:bg-primary';
+  return `
+    <div class="mt-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6 rounded-xl bg-surface-container-low px-4 py-3">
+      ${label}
+      <progress class="w-full sm:flex-1 h-2 appearance-none overflow-hidden rounded-full bg-surface-container-high [&::-webkit-progress-bar]:bg-surface-container-high [&::-webkit-progress-value]:rounded-full ${tone}"
+        max="${usage.limit}" value="${usage.used}" aria-label="Lượt AI đã dùng hôm nay"></progress>
+      <p class="text-body-sm whitespace-nowrap sm:text-right sm:min-w-[96px] ${usage.full ? 'text-error font-semibold' : 'text-on-surface-variant'}">${usage.percent}% đã dùng</p>
+    </div>`;
+}
+
 /** Gói hội viên đang dùng (FE-09, UC-97) — trước đây ở trang Gói hội viên. */
 async function loadMembership() {
   const block = $('membershipBlock');
   try {
-    const mine = await API.tutorMembership.getMine();
+    // FE-18: lượt AI chấm bài hôm nay tải song song; lỗi thì chỉ không hiện dòng này
+    const [mine, quota] = await Promise.all([
+      API.tutorMembership.getMine(),
+      API.aiQuota.me().catch(() => null)
+    ]);
     $('membershipStateBadge').innerHTML = mine.tutorStateLabel
       ? badge(mine.tutorStateLabel, mine.tutorState === 'ACTIVE_PAID' ? 'success' : 'neutral') : '';
     const current = mine.current;
@@ -368,7 +405,8 @@ async function loadMembership() {
           </div>
         </div>
         ${mine.expiresOn && mine.expiresOn !== current.endDate
-          ? `<p class="text-body-sm text-on-surface-variant mt-3">Tính cả các gói đã gia hạn, gói của bạn có hiệu lực đến <strong>${formatDate(mine.expiresOn)}</strong>.</p>` : ''}`;
+          ? `<p class="text-body-sm text-on-surface-variant mt-3">Tính cả các gói đã gia hạn, gói của bạn có hiệu lực đến <strong>${formatDate(mine.expiresOn)}</strong>.</p>` : ''}
+        ${aiQuotaHtml(quota)}`;
       $('membershipLinkText').textContent = 'Gia hạn / nâng cấp gói';
     } else {
       const hadBefore = (mine.history || []).length > 0;

@@ -116,3 +116,20 @@ export function applyValues(view, currentComment) {
     comment: keepComment ? currentComment : (view.comment || '').slice(0, 5000)
   };
 }
+
+/**
+ * FE-18: số liệu cho thanh "đã dùng" (Tổng quan gia sư). null khi chưa tải được lượt.
+ * kind: 'unlimited' (không vẽ thanh) | 'none' (không được dùng AI, có reason) | 'bar'.
+ */
+export function quotaUsage(quota) {
+  if (!quota) return null;
+  if (quota.unlimited) return { kind: 'unlimited', text: 'Không giới hạn lượt AI' };
+  const limit = Number(quota.dailyLimit) || 0;
+  if (limit <= 0) return { kind: 'none', text: quota.reason || 'Tài khoản của bạn chưa được dùng tính năng AI.' };
+  const used = Math.min(limit, Math.max(0, Number(quota.usedToday) || 0));
+  const percent = Math.round((used / limit) * 100);
+  return {
+    kind: 'bar', used, limit, percent, full: used >= limit,
+    detail: `Đã dùng ${used}/${limit} lượt · làm mới lúc 00:00`
+  };
+}

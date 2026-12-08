@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <!-- Chưa đăng nhập: chuyển sang trang đăng nhập ngay, không hiện khung trang trống trong lúc tải JS -->
   <script>try{if(!localStorage.getItem('kizuna_token'))location.replace('/login');}catch(e){location.replace('/login');}</script>
+  <!-- Gia sư: ẩn nội dung tới khi tutor-layout biết có gói hội viên hay không (tránh lộ trang trước khung "cần gói"); tối đa 10 giây -->
+  <style>html.kz-membership-pending main{visibility:hidden}</style>
+  <script>(function(){try{var c=JSON.parse(sessionStorage.getItem('kizuna_tutor_membership_lock')||'null');if(c&&!c.locked&&Date.now()-c.at<300000)return;}catch(e){}var h=document.documentElement;h.classList.add('kz-membership-pending');setTimeout(function(){h.classList.remove('kz-membership-pending');},10000);})();</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="shell-type" content="web_dashboard">
   <title>Quản lý lớp học - KizunaTutor</title>

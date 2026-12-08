@@ -1449,10 +1449,13 @@ function init() {
   if (role !== ROLE_TUTOR) {
     root.innerHTML = roleDeniedHtml('Soạn bài làm trực tiếp', 'gia sư', role);
     root.querySelector('[data-switch-account]')?.addEventListener('click', clearSessionAndGoToLogin);
+    // Không mở tutor-layout nên tự bỏ lớp ẩn nội dung đặt ở <head> (chờ kiểm gói hội viên)
+    document.documentElement.classList.remove('kz-membership-pending');
     return;
   }
   if (!spaceId) {
     $('editorMain').innerHTML = '<div class="kz-card p-6 text-center">Không tìm thấy lớp học.</div>';
+    document.documentElement.classList.remove('kz-membership-pending');
     return;
   }
   // Sidebar dùng chung của gia sư, mục "Quản lý bài tập" đang mở

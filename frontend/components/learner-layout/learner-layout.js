@@ -518,16 +518,43 @@ export function bindLearnerLayoutEvents() {
     document.body.classList.remove('overflow-hidden', 'lg:overflow-auto');
   };
 
-  btnOpen?.addEventListener('click', openSidebar);
-  btnClose?.addEventListener('click', closeSidebar);
-  backdrop?.addEventListener('click', closeSidebar);
+  if (btnOpen && !btnOpen.__kizunaBound) {
+    btnOpen.__kizunaBound = true;
+    btnOpen.addEventListener('click', openSidebar);
+  }
+  if (btnClose && !btnClose.__kizunaBound) {
+    btnClose.__kizunaBound = true;
+    btnClose.addEventListener('click', closeSidebar);
+  }
+  if (backdrop && !backdrop.__kizunaBound) {
+    backdrop.__kizunaBound = true;
+    backdrop.addEventListener('click', closeSidebar);
+  }
 
-  // Xử lý phím ESC để đóng sidebar trên mobile
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !sidebar?.classList.contains('-translate-x-full')) {
-      closeSidebar();
+  // Xử lý phím ESC và tự đóng drawer khi phóng to màn hình qua mốc 1024px
+  if (!document.__kizunaLearnerSidebarGlobalBound) {
+    document.__kizunaLearnerSidebarGlobalBound = true;
+    document.addEventListener('keydown', (e) => {
+      const currentSidebar = document.getElementById('learnerSidebar');
+      if (e.key === 'Escape' && currentSidebar && !currentSidebar.classList.contains('-translate-x-full')) {
+        currentSidebar.classList.add('-translate-x-full');
+        document.getElementById('learnerSidebarBackdrop')?.classList.add('hidden');
+        document.body.classList.remove('overflow-hidden', 'lg:overflow-auto');
+      }
+    });
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      const desktopMq = window.matchMedia('(min-width: 1024px)');
+      const syncDesktopDrawer = (e) => {
+        if (!e.matches) return;
+        document.getElementById('learnerSidebar')?.classList.add('-translate-x-full');
+        document.getElementById('learnerSidebarBackdrop')?.classList.add('hidden');
+        document.body.classList.remove('overflow-hidden', 'lg:overflow-auto');
+      };
+      if (typeof desktopMq.addEventListener === 'function') {
+        desktopMq.addEventListener('change', syncDesktopDrawer);
+      }
     }
-  });
+  }
 
   // Bắt sự kiện click các nút Dropdown Toggle trên Sidebar
   const dropdownToggles = document.querySelectorAll('#learnerSidebar .nav-dropdown-toggle');

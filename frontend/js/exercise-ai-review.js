@@ -2,11 +2,12 @@
  * KizunaTutor - FE-15: chèn gợi ý chấm của AI vào màn chấm bài làm trực tiếp (tab "Bài làm của học viên", FE-07).
  * Trang FE-07 gọi attachAiSuggestions(...) ở cuối renderAttemptDetail; module này không đổi logic chấm của FE-07:
  * nút "Áp dụng gợi ý" chỉ điền ô điểm / nhận xét, gia sư vẫn phải bấm "Lưu điểm".
+ * FE-18: AI chỉ chấm khi gia sư bấm "Nhờ AI gợi ý chấm" / "Chấm lại bằng AI"; mỗi lần bấm trừ 1 lượt AI của gia sư.
  */
 
 import { API } from './api.js';
 import { escapeHtml, friendlyErrorMessage } from './classroom-helpers.js';
-import { reviewsByQuestion, aiSuggestionView, shouldPoll, canRetry, applyValues, isRecentSubmission, isTypedQuestion } from './exercise-ai-review-helpers.js';
+import { reviewsByQuestion, aiSuggestionView, shouldPoll, canRetry, canRequest, applyValues, quotaLine, isTypedQuestion } from './exercise-ai-review-helpers.js';
 
 const POLL_MS = 15000;
 /** Tự tải lại tối đa 20 lần (khoảng 5 phút) mỗi lần mở lượt. */
@@ -60,7 +61,7 @@ function render(box, spaceId, exerciseId, attempt, reviews, polls = 0) {
   const byQuestion = reviewsByQuestion(reviews);
   const views = [];
   (attempt.questions || []).forEach((q) => {
-    const view = aiSuggestionView(q, byQuestion.get(q.questionId), attempt.status, isRecentSubmission(attempt.submittedAt));
+    const view = aiSuggestionView(q, byQuestion.get(q.questionId), attempt.status);
     if (!view) return;
     views.push(view);
     const li = box.querySelector(`[data-grade="${CSS.escape(q.questionId)}"]`);
@@ -79,29 +80,8 @@ function render(box, spaceId, exerciseId, attempt, reviews, polls = 0) {
     });
   });
 
-  if (canRetry(views)) {
-    const bar = document.createElement('div');
-    bar.dataset.aiRetryBar = 'true';
-    bar.className = 'kz-card p-4 flex flex-wrap items-center gap-3';
-    bar.innerHTML = `
-      <p class="flex-1 min-w-0 text-on-surface-variant">Có câu tự luận AI chưa chấm được.</p>
-      <button type="button" class="kz-btn" data-ai-retry>Chấm lại bằng AI</button>
-      <p class="field-error hidden w-full" data-ai-retry-error></p>`;
-    const list = box.querySelector('ol');
-    (list && list.parentNode ? list.parentNode : box).insertBefore(bar, list);
-    bar.querySelector('[data-ai-retry]').addEventListener('click', async (event) => {
-      const btn = event.currentTarget;
-      btn.disabled = true;
-      try {
-        const updated = await API.exerciseAiReviews.retry(spaceId, exerciseId, attempt.attemptId);
-        if (box.isConnected) render(box, spaceId, exerciseId, attempt, updated, 0);
-      } catch (err) {
-        const msg = bar.querySelector('[data-ai-retry-error]');
-        msg.textContent = friendlyErrorMessage(err);
-        msg.classList.remove('hidden');
-        btn.disabled = false;
-      }
-    });
+  if (canRetry(views) || canRequest(views)) {
+    renderRequestBar(box, spaceId, exerciseId, attempt, canRetry(views));
   }
 
   if (shouldPoll(views) && polls < MAX_POLLS) {
@@ -109,4 +89,55 @@ function render(box, spaceId, exerciseId, attempt, reviews, polls = 0) {
       if (box.isConnected) attachAiSuggestions(box, spaceId, exerciseId, attempt, polls + 1);
     }, POLL_MS);
   }
+}
+
+/**
+ * FE-18: thanh nhờ AI chấm. Có câu AI chưa chấm được thì nút là "Chấm lại bằng AI" (chấm lại cả câu chưa nhờ AI),
+ * không thì "Nhờ AI gợi ý chấm". Kèm số lượt AI còn lại hôm nay; hết lượt thì khóa nút.
+ */
+function renderRequestBar(box, spaceId, exerciseId, attempt, retry) {
+  const bar = document.createElement('div');
+  bar.dataset.aiRetryBar = 'true';
+  bar.className = 'kz-card p-4 flex flex-wrap items-center gap-3';
+  bar.innerHTML = `
+    <div class="flex-1 min-w-0">
+      <p class="text-on-surface-variant">${retry ? 'Có câu tự gõ AI chưa chấm được.' : 'AI có thể gợi ý điểm và nhận xét cho các câu tự gõ của bài này.'}</p>
+      <p class="text-sm text-on-surface-variant" data-ai-quota></p>
+    </div>
+    <button type="button" class="kz-btn" data-ai-request>${retry ? 'Chấm lại bằng AI' : 'Nhờ AI gợi ý chấm'}</button>
+    <p class="field-error hidden w-full" data-ai-retry-error></p>`;
+  const list = box.querySelector('ol');
+  (list && list.parentNode ? list.parentNode : box).insertBefore(bar, list);
+
+  const btn = bar.querySelector('[data-ai-request]');
+  const quotaText = bar.querySelector('[data-ai-quota]');
+  const showQuota = async () => {
+    let quota = null;
+    try {
+      quota = await API.aiQuota.me();
+    } catch (err) {
+      console.debug('Không tải được lượt AI:', err);
+    }
+    const line = quotaLine(quota);
+    quotaText.textContent = line.text;
+    btn.disabled = line.blocked;
+  };
+  showQuota();
+
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    btn.classList.add('is-busy');
+    const error = bar.querySelector('[data-ai-retry-error]');
+    error.classList.add('hidden');
+    try {
+      const call = retry ? API.exerciseAiReviews.retry : API.exerciseAiReviews.request;
+      const updated = await call(spaceId, exerciseId, attempt.attemptId);
+      if (box.isConnected) render(box, spaceId, exerciseId, attempt, updated, 0);
+    } catch (err) {
+      error.textContent = friendlyErrorMessage(err);
+      error.classList.remove('hidden');
+      btn.classList.remove('is-busy');
+      await showQuota();
+    }
+  });
 }

@@ -2,11 +2,14 @@ package com.kizuna.features.progress.service.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.kizuna.core.entity.User;
+import com.kizuna.core.exception.BusinessException;
 import com.kizuna.features.classroom.entity.LearningSpace;
 import com.kizuna.features.classroom.exception.ClassroomException;
 import com.kizuna.features.classroom.service.ClassroomService;
 import com.kizuna.features.classroom.util.CurrentActor;
 import com.kizuna.features.notification.service.NotificationEvents;
+import com.kizuna.features.payment.service.AiQuotaService;
 import com.kizuna.features.progress.dto.ExerciseAiReviewResponse;
 import com.kizuna.features.progress.entity.ExerciseQuestionType;
 import com.kizuna.features.progress.repository.ExerciseAiReviewRepository;
@@ -15,25 +18,37 @@ import com.kizuna.features.progress.repository.ExerciseAiReviewRepository.Review
 import com.kizuna.features.progress.service.ExerciseAiReviewService;
 import com.kizuna.features.progress.util.ExerciseAiPrompt;
 import com.kizuna.features.progress.util.ExerciseQuestionEngine;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.util.LinkedHashSet;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 /**
- * FE-15. Bộ xử lý nền chọn câu tự luận không đáp án của lượt đã nộp, giữ chỗ từng câu (một máy một câu),
- * gọi AI, kiểm tra kết quả và lưu gợi ý vào exercise_ai_reviews. Không ghi vào bảng nào của FE-07.
+ * FE-15 + FE-18. Gia sư bấm "Nhờ AI gợi ý chấm" (hoặc "Chấm lại bằng AI"): trong một giao dịch hệ thống khóa theo lượt,
+ * giữ chỗ các câu tự gõ chờ chấm và trừ 1 lượt AI của gia sư; sau đó AI chấm ở nền (tối đa 2 luồng), lưu gợi ý vào
+ * exercise_ai_reviews. Lần bấm không ra gợi ý AI nào thì hoàn lượt. Không ghi vào bảng nào của FE-07.
  */
 @Slf4j
 @Service
@@ -45,18 +60,24 @@ public class ExerciseAiReviewServiceImpl implements ExerciseAiReviewService {
     public static final String EMPTY_ANSWER_FEEDBACK = "Học viên chưa trả lời câu này.";
     public static final String MATCHED_FEEDBACK = "Câu trả lời khớp đáp án gia sư đã nhập.";
     public static final String MSG_LIST = "Tải gợi ý chấm của AI thành công.";
+    public static final String MSG_REQUEST = "Đã gửi cho AI chấm. Kết quả sẽ có trong ít phút.";
     public static final String MSG_RETRY = "Đã gửi lại cho AI chấm. Kết quả sẽ có trong ít phút.";
     public static final String MSG_FORBIDDEN = "Chỉ gia sư của lớp mới xem được gợi ý chấm của AI.";
     public static final String MSG_NOT_FOUND = "Không tìm thấy lượt làm bài.";
     public static final String MSG_NOT_SUBMITTED = "Học viên chưa nộp lượt làm bài này.";
+    public static final String MSG_GRADED = "Lượt làm bài này đã có điểm cuối nên không cần AI gợi ý chấm.";
     public static final String MSG_UNAVAILABLE = "Chức năng AI chấm bài chưa sẵn sàng. Vui lòng thử lại sau.";
     public static final String NOTIFY_TITLE = "AI đã gợi ý điểm bài làm";
 
-    /** Chỉ chấm lượt nộp trong khoảng này (tránh gọi AI hàng loạt cho dữ liệu cũ). */
-    static final Duration WINDOW = Duration.ofDays(7);
-    /** Câu "đang chấm" lâu hơn khoảng này coi như máy xử lý đã dừng. */
-    static final Duration STALE = Duration.ofMinutes(10);
-    static final int BATCH = 20;
+    /** Câu "đang chấm" không tiến triển lâu hơn khoảng này coi như máy xử lý đã dừng (chấm lại được). */
+    static final Duration STALE = Duration.ofMinutes(15);
+    /** Một khóa AI dùng chung toàn hệ thống: tối đa 2 lần chấm chạy song song, tối đa 100 lần chờ. */
+    static final int AI_THREADS = 2;
+    static final int AI_QUEUE = 100;
+
+    /** Các câu cần gọi AI của một lần bấm, cùng người và ngày đã trừ lượt (null = không trừ). */
+    record Batch(UUID attemptId, List<Candidate> questions, UUID chargedUserId, LocalDate chargedDate) {
+    }
 
     private final ExerciseAiReviewRepository repository;
     private final ExerciseAiClient client;
@@ -64,44 +85,154 @@ public class ExerciseAiReviewServiceImpl implements ExerciseAiReviewService {
     private final ObjectMapper mapper;
     private final ClassroomService classroomService;
     private final NotificationEvents notifications;
+    private final AiQuotaService quota;
+    private final TransactionOperations tx;
+    private final Executor executor;
     private final Clock clock;
 
     @Autowired
     public ExerciseAiReviewServiceImpl(ExerciseAiReviewRepository repository, ExerciseAiClient client,
                                        ExerciseQuestionEngine engine, ObjectMapper mapper,
-                                       ClassroomService classroomService, NotificationEvents notifications) {
-        this(repository, client, engine, mapper, classroomService, notifications, Clock.systemUTC());
+                                       ClassroomService classroomService, NotificationEvents notifications,
+                                       AiQuotaService quota, PlatformTransactionManager transactionManager) {
+        this(repository, client, engine, mapper, classroomService, notifications, quota,
+                new TransactionTemplate(transactionManager), newAiExecutor(), Clock.systemUTC());
     }
 
     public ExerciseAiReviewServiceImpl(ExerciseAiReviewRepository repository, ExerciseAiClient client,
                                        ExerciseQuestionEngine engine, ObjectMapper mapper,
-                                       ClassroomService classroomService, NotificationEvents notifications, Clock clock) {
+                                       ClassroomService classroomService, NotificationEvents notifications,
+                                       AiQuotaService quota, TransactionOperations tx, Executor executor, Clock clock) {
         this.repository = repository;
         this.client = client;
         this.engine = engine;
         this.mapper = mapper;
         this.classroomService = classroomService;
         this.notifications = notifications;
+        this.quota = quota;
+        this.tx = tx;
+        this.executor = executor;
         this.clock = clock;
     }
 
-    // ================================================================== xử lý nền
+    /**
+     * Bộ thực thi riêng (không đăng ký làm bean để không thay bộ thực thi @Async mặc định của các feature khác).
+     */
+    private static ExecutorService newAiExecutor() {
+        AtomicInteger seq = new AtomicInteger();
+        return new ThreadPoolExecutor(AI_THREADS, AI_THREADS, 60, TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(AI_QUEUE), r -> {
+                    Thread t = new Thread(r, "exercise-ai-" + seq.incrementAndGet());
+                    t.setDaemon(true);
+                    return t;
+                });
+    }
+
+    @PreDestroy
+    void shutdown() {
+        if (executor instanceof ExecutorService service) {
+            service.shutdownNow();
+        }
+    }
+
+    // ================================================================== gia sư bấm chấm
 
     @Override
-    public int processPending() {
-        OffsetDateTime cutoff = now().minus(WINDOW);
-        Set<UUID> touched = new LinkedHashSet<>();
-        int processed = 0;
-        for (Candidate c : repository.findCandidates(cutoff, BATCH)) {
+    public List<ExerciseAiReviewResponse> request(CurrentActor actor, UUID spaceId, UUID exerciseId, UUID attemptId) {
+        return start(actor, spaceId, exerciseId, attemptId, false);
+    }
+
+    @Override
+    public List<ExerciseAiReviewResponse> retry(CurrentActor actor, UUID spaceId, UUID exerciseId, UUID attemptId) {
+        return start(actor, spaceId, exerciseId, attemptId, true);
+    }
+
+    private List<ExerciseAiReviewResponse> start(CurrentActor actor, UUID spaceId, UUID exerciseId, UUID attemptId,
+                                                 boolean retry) {
+        classroomService.loadGradableSpace(actor, spaceId);
+        if (!client.isConfigured()) {
+            // Chưa cấu hình AI: báo ngay, không trừ lượt
+            throw new ClassroomException(HttpStatus.SERVICE_UNAVAILABLE, MSG_UNAVAILABLE);
+        }
+        Batch batch = guarded(() -> tx.execute(status -> claim(actor.user(), spaceId, exerciseId, attemptId, retry)));
+        if (batch != null && !batch.questions().isEmpty()) {
+            dispatch(batch);
+        }
+        return guarded(() -> responses(attemptId));
+    }
+
+    /** Trong một giao dịch: khóa lượt, giữ chỗ câu, trừ 1 lượt nếu có câu phải gọi AI. Lỗi thì hủy cả hai. */
+    private Batch claim(User tutorUser, UUID spaceId, UUID exerciseId, UUID attemptId, boolean retry) {
+        ExerciseAiReviewRepository.AttemptRef attempt = requireAttempt(spaceId, exerciseId, attemptId);
+        if ("IN_PROGRESS".equals(attempt.status())) {
+            throw ClassroomException.conflict(MSG_NOT_SUBMITTED);
+        }
+        if (!"SUBMITTED".equals(attempt.status())) {
+            throw ClassroomException.conflict(MSG_GRADED);
+        }
+        repository.lockAttempt(attemptId);
+        if (retry) {
+            repository.deleteRetryable(attemptId, now().minus(STALE));
+        }
+        List<Candidate> toAi = new ArrayList<>();
+        for (Candidate c : repository.findCandidates(attemptId)) {
             if (!needsAi(c) || !repository.claim(c.attemptId(), c.questionId())) {
                 continue;
             }
-            touched.add(c.attemptId());
-            grade(c);
-            processed++;
+            if (!finishWithoutAi(c)) {
+                toAi.add(c);
+            }
         }
-        touched.forEach(attemptId -> notifyIfComplete(attemptId, cutoff));
-        return processed;
+        LocalDate charged = toAi.isEmpty() ? null : consumeQuota(tutorUser);
+        return new Batch(attemptId, toAi, tutorUser == null ? null : tutorUser.getUserId(), charged);
+    }
+
+    /** Lỗi hạn mức (403 / 429 / 503) trả qua API lớp học với đúng mã và thông điệp. */
+    private LocalDate consumeQuota(User tutorUser) {
+        try {
+            return quota.consumeOne(tutorUser);
+        } catch (BusinessException e) {
+            HttpStatus status = HttpStatus.resolve(e.status());
+            throw new ClassroomException(status == null ? HttpStatus.SERVICE_UNAVAILABLE : status, e.getMessage());
+        }
+    }
+
+    private void dispatch(Batch batch) {
+        try {
+            executor.execute(() -> runBatch(batch));
+        } catch (RejectedExecutionException e) {
+            log.warn("Hàng đợi AI chấm bài đã đầy, lượt {} chưa được chấm", batch.attemptId());
+            batch.questions().forEach(c -> repository.finish(c.attemptId(), c.questionId(), FAILED, null, null, null,
+                    "Hàng đợi AI đầy"));
+            quota.refundOne(batch.chargedUserId(), batch.chargedDate());
+        }
+    }
+
+    /** Chạy ở nền, ngoài giao dịch: gọi AI từng câu, ghi kết quả ngắn; không ra gợi ý nào thì hoàn lượt. */
+    void runBatch(Batch batch) {
+        int done = 0;
+        try {
+            for (Candidate c : batch.questions()) {
+                if (!repository.isPending(c.attemptId(), c.questionId())) {
+                    continue;
+                }
+                if (gradeWithAi(c)) {
+                    done++;
+                }
+                repository.touchPending(batch.attemptId());
+            }
+        } catch (RuntimeException e) {
+            // Mất kết nối DB giữa chừng: câu còn "đang chấm" sẽ quá hạn và chấm lại được
+            log.warn("AI chấm lượt {} bị dừng: {}", batch.attemptId(), e.getClass().getSimpleName());
+        }
+        if (done == 0) {
+            quota.refundOne(batch.chargedUserId(), batch.chargedDate());
+        }
+        try {
+            notifyIfComplete(batch.attemptId());
+        } catch (RuntimeException e) {
+            log.warn("Không kiểm tra được lượt {} đã chấm xong: {}", batch.attemptId(), e.getClass().getSimpleName());
+        }
     }
 
     /**
@@ -124,22 +255,30 @@ public class ExerciseAiReviewServiceImpl implements ExerciseAiReviewService {
         }
     }
 
-    private void grade(Candidate c) {
+    /** Câu trống hoặc khớp đáp án gia sư đã nhập: ghi gợi ý ngay, không gọi AI. Trả true nếu đã xong. */
+    private boolean finishWithoutAi(Candidate c) {
         ExerciseQuestionType type = typeOf(c);
-        JsonNode data = engine.read(c.data());
         JsonNode response = engine.read(c.response());
         String answer = type == ExerciseQuestionType.FILL_BLANK ? blanksText(response) : answerText(c.response());
         if (answer.isBlank()) {
             repository.finish(c.attemptId(), c.questionId(), DONE, BigDecimal.ZERO.setScale(2), EMPTY_ANSWER_FEEDBACK,
                     null, null);
-            return;
+            return true;
         }
-        // Khớp đáp án gia sư đã nhập → gợi ý đủ điểm, không cần gọi AI
         if (!engine.needsManualGrading(type, c.data())
                 && Boolean.TRUE.equals(engine.grade(type, c.data(), c.points(), response).correct())) {
             repository.finish(c.attemptId(), c.questionId(), DONE, c.points().setScale(2), MATCHED_FEEDBACK, null, null);
-            return;
+            return true;
         }
+        return false;
+    }
+
+    /** Gọi AI cho một câu và lưu kết quả. Trả true khi có gợi ý. */
+    private boolean gradeWithAi(Candidate c) {
+        ExerciseQuestionType type = typeOf(c);
+        JsonNode data = engine.read(c.data());
+        JsonNode response = engine.read(c.response());
+        String answer = type == ExerciseQuestionType.FILL_BLANK ? blanksText(response) : answerText(c.response());
         String prompt = c.prompt() == null ? "" : c.prompt().strip();
         if (type == ExerciseQuestionType.FILL_BLANK) {
             prompt = (prompt.isEmpty() ? "" : prompt + "\n") + "Câu có chỗ trống (___): " + data.path("text").asText("");
@@ -150,6 +289,7 @@ public class ExerciseAiReviewServiceImpl implements ExerciseAiReviewService {
             ExerciseAiClient.Reply reply = client.complete(ExerciseAiPrompt.build(question));
             ExerciseAiPrompt.Result result = ExerciseAiPrompt.parse(reply.text(), c.points(), question.truncated(), mapper);
             repository.finish(c.attemptId(), c.questionId(), DONE, result.score(), result.feedback(), reply.model(), null);
+            return true;
         } catch (ExerciseAiClient.AiUnavailableException | ExerciseAiPrompt.InvalidResultException e) {
             log.info("AI chưa chấm được câu {} của lượt {}: {}", c.questionId(), c.attemptId(), e.getMessage());
             repository.finish(c.attemptId(), c.questionId(), FAILED, null, null, null, e.getMessage());
@@ -160,6 +300,7 @@ public class ExerciseAiReviewServiceImpl implements ExerciseAiReviewService {
             repository.finish(c.attemptId(), c.questionId(), FAILED, null, null, null,
                     "Lỗi xử lý: " + e.getClass().getSimpleName());
         }
+        return false;
     }
 
     /** Câu trả lời điền khuyết dạng "Chỗ 1: ...\nChỗ 2: ..." (rỗng nếu học viên không điền chỗ nào). */
@@ -210,10 +351,10 @@ public class ExerciseAiReviewServiceImpl implements ExerciseAiReviewService {
     }
 
     /** Gửi một thông báo cho gia sư khi mọi câu tự gõ của lượt đã có kết quả. */
-    private void notifyIfComplete(UUID attemptId, OffsetDateTime cutoff) {
+    private void notifyIfComplete(UUID attemptId) {
         List<ReviewRow> rows = repository.findByAttempt(attemptId);
         if (rows.isEmpty() || rows.stream().anyMatch(r -> PENDING.equals(r.status()))) return;
-        if (repository.findCandidates(attemptId, cutoff).stream().anyMatch(this::needsAi)) return;
+        if (repository.findCandidates(attemptId).stream().anyMatch(this::needsAi)) return;
         repository.findNotifyTarget(attemptId).ifPresent(t -> {
             long done = rows.stream().filter(r -> DONE.equals(r.status())).count();
             long failed = rows.size() - done;
@@ -235,7 +376,7 @@ public class ExerciseAiReviewServiceImpl implements ExerciseAiReviewService {
         });
     }
 
-    // ================================================================== gia sư xem / chấm lại
+    // ================================================================== gia sư xem
 
     @Override
     public List<ExerciseAiReviewResponse> list(CurrentActor actor, UUID spaceId, UUID exerciseId, UUID attemptId) {
@@ -245,19 +386,6 @@ public class ExerciseAiReviewServiceImpl implements ExerciseAiReviewService {
         }
         return guarded(() -> {
             requireAttempt(spaceId, exerciseId, attemptId);
-            return responses(attemptId);
-        });
-    }
-
-    @Override
-    public List<ExerciseAiReviewResponse> retry(CurrentActor actor, UUID spaceId, UUID exerciseId, UUID attemptId) {
-        classroomService.loadGradableSpace(actor, spaceId);
-        return guarded(() -> {
-            ExerciseAiReviewRepository.AttemptRef attempt = requireAttempt(spaceId, exerciseId, attemptId);
-            if ("IN_PROGRESS".equals(attempt.status())) {
-                throw ClassroomException.conflict(MSG_NOT_SUBMITTED);
-            }
-            repository.deleteRetryable(attemptId, now().minus(STALE));
             return responses(attemptId);
         });
     }

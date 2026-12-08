@@ -35,17 +35,16 @@ function formatPoints(value) {
  * - question: câu trong lượt (FE-07): { questionId, type, points, needsManualGrading, score }
  * - review: gợi ý từ API hoặc undefined (chưa tới lượt AI chấm)
  * - attemptStatus: trạng thái lượt (IN_PROGRESS / SUBMITTED / GRADED)
- * - recent: lượt nộp trong 7 ngày gần đây (AI chỉ tự chấm các lượt này)
  * Trả null nếu câu không cần khối AI.
+ * FE-18: AI chỉ chấm khi gia sư bấm "Nhờ AI gợi ý chấm"; câu chưa nhờ AI ở trạng thái "idle".
  */
-export function aiSuggestionView(question, review, attemptStatus, recent = true) {
+export function aiSuggestionView(question, review, attemptStatus) {
   if (!question || !isTypedQuestion(question) || attemptStatus === 'IN_PROGRESS') return null;
   if (!review) {
-    // Lượt đã có điểm cuối, hoặc gia sư đã chấm câu này trước khi AI chạy → AI bỏ qua
+    // Lượt đã có điểm cuối, hoặc gia sư đã tự chấm câu này → không cần AI
     if (attemptStatus === 'GRADED') return null;
     if (question.needsManualGrading && question.score !== null && question.score !== undefined) return null;
-    if (!recent) return null;
-    return { state: 'waiting', tone: 'info', text: 'AI sẽ chấm câu này trong ít phút.', canApply: false };
+    return { state: 'idle', tone: 'info', text: 'Chưa nhờ AI gợi ý chấm câu này.', canApply: false };
   }
   if (review.status === 'DONE') {
     const score = Number(review.suggestedScore);
@@ -72,17 +71,32 @@ export function aiSuggestionView(question, review, attemptStatus, recent = true)
   return { state: 'pending', tone: 'info', text: 'AI đang chấm câu này…', canApply: false };
 }
 
-/** AI chỉ tự chấm lượt nộp trong 7 ngày (khớp backend). */
-export const AI_WINDOW_DAYS = 7;
-
-export function isRecentSubmission(submittedAt, now = Date.now()) {
-  const t = Date.parse(submittedAt || "");
-  return Number.isFinite(t) && now - t <= AI_WINDOW_DAYS * 24 * 3600 * 1000;
+/** Còn câu AI đang chấm → trang nên tự tải lại. */
+export function shouldPoll(views) {
+  return (views || []).some((v) => v && v.state === 'pending');
 }
 
-/** Còn câu đang chờ AI (đang chấm hoặc chưa tới lượt) → trang nên tự tải lại. */
-export function shouldPoll(views) {
-  return (views || []).some((v) => v && (v.state === 'pending' || v.state === 'waiting'));
+/** FE-18: có câu chưa nhờ AI chấm → hiện nút "Nhờ AI gợi ý chấm". */
+export function canRequest(views) {
+  return (views || []).some((v) => v && v.state === 'idle');
+}
+
+/**
+ * FE-18: dòng lượt AI hôm nay trên thanh nhờ AI chấm (dữ liệu GET /api/ai-quota/me).
+ * blocked = khóa nút (hết lượt hoặc không được dùng AI). Chưa tải được lượt thì không khóa: backend vẫn kiểm tra.
+ */
+export function quotaLine(quota) {
+  if (!quota) return { text: '', blocked: false };
+  if (quota.unlimited) return { text: 'Không giới hạn lượt AI hôm nay.', blocked: false };
+  const limit = Number(quota.dailyLimit) || 0;
+  const remaining = Math.max(0, Number(quota.remaining) || 0);
+  if (limit <= 0) {
+    return { text: quota.reason || 'Tài khoản của bạn chưa được dùng tính năng AI.', blocked: true };
+  }
+  if (remaining === 0) {
+    return { text: `Bạn đã dùng hết ${limit} lượt AI hôm nay. Lượt sẽ được làm mới lúc 00:00 ngày mai.`, blocked: true };
+  }
+  return { text: `Còn ${remaining}/${limit} lượt AI hôm nay · làm mới lúc 00:00`, blocked: false };
 }
 
 /** Có câu AI chưa chấm được → hiện nút "Chấm lại bằng AI". */

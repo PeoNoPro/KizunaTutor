@@ -6,10 +6,12 @@ import com.kizuna.core.exception.ResourceNotFoundException;
 import com.kizuna.features.payment.dto.request.MembershipRequests;
 import com.kizuna.features.payment.dto.response.MembershipViews;
 import com.kizuna.features.payment.entity.MembershipPlan;
+import com.kizuna.features.payment.repository.AiQuotaRepository;
 import com.kizuna.features.payment.repository.MembershipPlanRepository;
 import com.kizuna.features.payment.service.MembershipPlanManagerService;
 import com.kizuna.features.payment.service.MembershipViewMapper;
 import com.kizuna.features.payment.service.PaymentMessages;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +32,9 @@ public class MembershipPlanManagerServiceImpl implements MembershipPlanManagerSe
     static final int MAX_BENEFITS = 20;
     static final int MAX_BENEFIT_LENGTH = 200;
     static final String BENEFIT_INVALID = "Mỗi gói có tối đa 20 quyền lợi, mỗi quyền lợi tối đa 200 ký tự.";
+    /** FE-18: lượt AI / ngày của gói. */
+    static final int MAX_AI_LIMIT = 10_000;
+    static final String AI_LIMIT_INVALID = "Số lượt AI mỗi ngày phải là số nguyên từ 0 đến 10.000.";
 
     private final MembershipPlanRepository planRepository;
     private final MembershipViewMapper mapper;
@@ -39,10 +44,18 @@ public class MembershipPlanManagerServiceImpl implements MembershipPlanManagerSe
         this.mapper = mapper;
     }
 
+    /** FE-18: lưu lượt AI của gói; không có (test dựng tay) thì bỏ qua. */
+    private AiQuotaRepository aiQuotaRepository;
+
+    @Autowired(required = false)
+    void setAiQuotaRepository(AiQuotaRepository aiQuotaRepository) {
+        this.aiQuotaRepository = aiQuotaRepository;
+    }
+
     @Override
     @Transactional(readOnly = true)
     public List<MembershipViews.PlanManagerView> listPlans() {
-        return planRepository.findAllByOrderByDurationMonthsAscPriceAsc().stream().map(mapper::planManager).toList();
+        return mapper.planManagers(planRepository.findAllByOrderByDurationMonthsAscPriceAsc());
     }
 
     @Override
@@ -51,12 +64,15 @@ public class MembershipPlanManagerServiceImpl implements MembershipPlanManagerSe
         String name = normalizeName(request.planName());
         long price = validatePrice(request.price());
         List<String> benefits = normalizeBenefits(request.benefits());
+        Integer tutorAi = validateAiLimit(request.tutorDailyAiLimit());
+        Integer learnerAi = validateAiLimit(request.learnerDailyAiLimit());
         if (planRepository.existsByPlanNameIgnoreCase(name)) {
             throw new ConflictException(PaymentMessages.PLAN_NAME_DUPLICATE);
         }
         UUID planId = UUID.randomUUID();
         planRepository.insertPlan(planId, name, request.durationMonths(), BigDecimal.valueOf(price),
                 mapper.benefitsJson(benefits));
+        saveAiLimits(planId, tutorAi, learnerAi);
         return mapper.planManager(load(planId));
     }
 
@@ -68,10 +84,13 @@ public class MembershipPlanManagerServiceImpl implements MembershipPlanManagerSe
         String name = normalizeName(request.planName());
         long price = validatePrice(request.price());
         List<String> benefits = normalizeBenefits(request.benefits());
+        Integer tutorAi = validateAiLimit(request.tutorDailyAiLimit());
+        Integer learnerAi = validateAiLimit(request.learnerDailyAiLimit());
         if (planRepository.existsByPlanNameIgnoreCaseAndPlanIdNot(name, planId)) {
             throw new ConflictException(PaymentMessages.PLAN_NAME_DUPLICATE);
         }
         planRepository.updatePlan(planId, name, BigDecimal.valueOf(price), mapper.benefitsJson(benefits));
+        saveAiLimits(planId, tutorAi, learnerAi);
         return mapper.planManager(load(planId));
     }
 
@@ -84,6 +103,21 @@ public class MembershipPlanManagerServiceImpl implements MembershipPlanManagerSe
             planRepository.updateActive(planId, active);
         }
         return mapper.planManager(load(planId));
+    }
+
+    /** Lưu lượt AI của gói; DB chưa chạy migration 043 thì bỏ qua (giao diện cũng không hiện 2 ô này). */
+    private void saveAiLimits(UUID planId, Integer tutorAi, Integer learnerAi) {
+        if (aiQuotaRepository != null && aiQuotaRepository.limitColumnsExist()) {
+            aiQuotaRepository.updateLimits(planId, tutorAi, learnerAi);
+        }
+    }
+
+    /** null = không giới hạn; khác null phải trong 0–10.000. */
+    static Integer validateAiLimit(Integer value) {
+        if (value != null && (value < 0 || value > MAX_AI_LIMIT)) {
+            throw new BadRequestException(AI_LIMIT_INVALID);
+        }
+        return value;
     }
 
     private MembershipPlan load(UUID planId) {

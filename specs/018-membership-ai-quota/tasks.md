@@ -51,3 +51,4 @@ description: "Danh sách công việc triển khai FE-18 — Hạn mức lượt
 
 - [X] T019 `test-compile`, test liên quan, `node --test`; rà chữ giao diện
 - [X] T020 Cập nhật plan.md (ghi chú triển khai), ghi chú thay đổi FE-15 vào `specs/015-ai-exercise-grading/plan.md`
+- [X] T021 [US4] `FE/pages/tutor-dashboard/tutor-dashboard.js`: dòng lượt AI chấm bài hôm nay trong khối "Gói hội viên của tôi" (yêu cầu bổ sung 2026-12-09)

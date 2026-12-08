@@ -2,6 +2,8 @@
 <html lang="vi">
 <head>
   <meta charset="utf-8">
+  <!-- Chưa đăng nhập: chuyển sang trang đăng nhập ngay, không hiện khung trang trống trong lúc tải JS -->
+  <script>try{if(!localStorage.getItem('kizuna_token'))location.replace('/login');}catch(e){location.replace('/login');}</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lớp học của tôi - KizunaTutor</title>
   <link rel="icon" type="image/png" href="/assets/logos/kizuna-logo.png">

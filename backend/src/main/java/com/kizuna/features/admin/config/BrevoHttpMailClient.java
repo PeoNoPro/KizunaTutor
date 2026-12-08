@@ -136,10 +136,7 @@ public class BrevoHttpMailClient {
 
     private Map<String, Object> buildSimplePayload(SimpleMailMessage message) {
         Map<String, Object> payload = new LinkedHashMap<>();
-        String fromEmail = (message.getFrom() != null && !message.getFrom().isBlank())
-                ? message.getFrom().trim()
-                : defaultSenderEmail;
-        payload.put("sender", senderMap(fromEmail, defaultSenderName));
+        payload.put("sender", extractSimpleSender(message.getFrom()));
         addSimpleRecipients(payload, "to", message.getTo());
         addSimpleRecipients(payload, "cc", message.getCc());
         addSimpleRecipients(payload, "bcc", message.getBcc());
@@ -148,6 +145,23 @@ public class BrevoHttpMailClient {
         }
         payload.put("textContent", message.getText() == null ? "" : message.getText());
         return payload;
+    }
+
+    private Map<String, String> extractSimpleSender(String rawFrom) {
+        if (rawFrom != null && !rawFrom.isBlank()) {
+            try {
+                InternetAddress[] parsed = InternetAddress.parse(rawFrom.trim(), false);
+                if (parsed.length > 0 && parsed[0].getAddress() != null && !parsed[0].getAddress().isBlank()) {
+                    String name = (parsed[0].getPersonal() != null && !parsed[0].getPersonal().isBlank())
+                            ? parsed[0].getPersonal()
+                            : defaultSenderName;
+                    return senderMap(parsed[0].getAddress().trim(), name);
+                }
+            } catch (MessagingException ignored) {
+                return senderMap(rawFrom.trim(), defaultSenderName);
+            }
+        }
+        return senderMap(defaultSenderEmail, defaultSenderName);
     }
 
     private Map<String, String> extractSender(Address[] from) {
@@ -161,6 +175,9 @@ public class BrevoHttpMailClient {
     }
 
     private static Map<String, String> senderMap(String email, String name) {
+        if (email == null || email.isBlank()) {
+            throw new MailSendException("Thiếu địa chỉ email người gửi (MAIL_SENDER_EMAIL hoặc MAIL_USERNAME) để gửi qua Brevo API");
+        }
         Map<String, String> sender = new LinkedHashMap<>();
         sender.put("email", email);
         if (name != null && !name.isBlank()) {
@@ -185,9 +202,16 @@ public class BrevoHttpMailClient {
     private static void addSimpleRecipients(Map<String, Object> payload, String key, String[] addresses) {
         if (addresses == null || addresses.length == 0) return;
         List<Map<String, String>> list = new ArrayList<>(addresses.length);
-        for (String address : addresses) {
-            if (address != null && !address.isBlank()) {
-                list.add(Map.of("email", address.trim()));
+        for (String raw : addresses) {
+            if (raw == null || raw.isBlank()) continue;
+            try {
+                for (InternetAddress ia : InternetAddress.parse(raw.trim(), false)) {
+                    if (ia.getAddress() != null && !ia.getAddress().isBlank()) {
+                        list.add(Map.of("email", ia.getAddress().trim()));
+                    }
+                }
+            } catch (MessagingException ignored) {
+                list.add(Map.of("email", raw.trim()));
             }
         }
         if (!list.isEmpty()) {

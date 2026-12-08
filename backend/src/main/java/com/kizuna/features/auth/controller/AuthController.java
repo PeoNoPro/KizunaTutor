@@ -68,11 +68,27 @@ public class AuthController {
             throw new BadRequestException("Tài khoản này đã được kích hoạt thành công. Vui lòng chuyển sang trang đăng nhập.");
         }
 
+        PendingRegistration previous = otpService.getPendingRegistration(cleanEmail);
+        String oldOtp = (previous != null) ? previous.getOtp() : null;
+        var oldExpiresAt = (previous != null) ? previous.getExpiresAt() : null;
+        var oldLastSentAt = (previous != null) ? previous.getLastSentAt() : null;
+        int oldAttempts = (previous != null) ? previous.getAttempts() : 0;
+
         String newOtp = otpService.resendOtp(cleanEmail);
         PendingRegistration pending = otpService.getPendingRegistration(cleanEmail);
         String fullName = (pending != null) ? pending.getFullName() : "Quý học viên";
 
-        emailService.sendRegistrationOtpEmail(cleanEmail, fullName, newOtp);
+        try {
+            emailService.sendRegistrationOtpEmail(cleanEmail, fullName, newOtp);
+        } catch (RuntimeException ex) {
+            if (previous != null) {
+                previous.setOtp(oldOtp);
+                previous.setExpiresAt(oldExpiresAt);
+                previous.setLastSentAt(oldLastSentAt);
+                previous.setAttempts(oldAttempts);
+            }
+            throw ex;
+        }
 
         return ResponseEntity.ok(Map.of(
                 "success", true,

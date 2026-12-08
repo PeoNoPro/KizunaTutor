@@ -194,4 +194,60 @@ class BrevoHttpMailClientTest {
         assertTrue(ex.getMessage().contains("401"));
         assertFalse(ex.getMessage().contains("test-key"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void parsesRfc2822DisplayNameInSimpleMailMessage() throws Exception {
+        HttpClient httpClient = mock(HttpClient.class);
+        HttpResponse<String> resp = mockResponse(201, "{}");
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(resp);
+
+        var client = new BrevoHttpMailClient(
+                "test-key",
+                "fallback@kizuna.test",
+                "KizunaTutor",
+                BrevoHttpMailClient.DEFAULT_ENDPOINT,
+                httpClient,
+                OBJECT_MAPPER
+        );
+
+        SimpleMailMessage simple = new SimpleMailMessage();
+        simple.setFrom("KizunaTutor <no-reply@kizuna.test>");
+        simple.setTo("Learner <learner@test.invalid>");
+        simple.setSubject("Notification");
+        simple.setText("Hello");
+
+        client.send(simple);
+
+        ArgumentCaptor<HttpRequest> captor = ArgumentCaptor.forClass(HttpRequest.class);
+        verify(httpClient).send(captor.capture(), any(HttpResponse.BodyHandler.class));
+        JsonNode json = OBJECT_MAPPER.readTree(readBody(captor.getValue()));
+
+        assertEquals("no-reply@kizuna.test", json.path("sender").path("email").asText());
+        assertEquals("KizunaTutor", json.path("sender").path("name").asText());
+        assertEquals("learner@test.invalid", json.path("to").get(0).path("email").asText());
+    }
+
+    @Test
+    void throwsMailSendExceptionWhenSenderEmailIsBlank() throws Exception {
+        HttpClient httpClient = mock(HttpClient.class);
+        var client = new BrevoHttpMailClient(
+                "test-key",
+                "",
+                "KizunaTutor",
+                BrevoHttpMailClient.DEFAULT_ENDPOINT,
+                httpClient,
+                OBJECT_MAPPER
+        );
+
+        SimpleMailMessage simple = new SimpleMailMessage();
+        simple.setTo("learner@test.invalid");
+        simple.setSubject("Test");
+        simple.setText("Body");
+
+        MailSendException ex = assertThrows(MailSendException.class, () -> client.send(simple));
+        assertTrue(ex.getMessage().contains("MAIL_SENDER_EMAIL"));
+        verifyNoInteractions(httpClient);
+    }
 }

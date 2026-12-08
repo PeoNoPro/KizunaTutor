@@ -25,7 +25,6 @@ import java.util.UUID;
  * Chỉ ROLE_ACADEMIC_OFFICER truy cập được (SecurityConfig).
  */
 @RestController
-@CrossOrigin(origins = {"http://localhost:3000", "http://127.0.0.1:3000"})
 @RequestMapping("/api/academic/verifications")
 @RequiredArgsConstructor
 public class VerificationReviewController extends VerificationErrorResponses {

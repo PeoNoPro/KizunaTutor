@@ -9,7 +9,6 @@ import com.kizuna.features.progress.service.ExerciseAiReviewService;
 import com.kizuna.features.progress.service.impl.ExerciseAiReviewServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,7 +26,6 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/classrooms/{spaceId}/exercises/{exerciseId}/attempts/{attemptId}/ai-reviews")
 @RequiredArgsConstructor
-@CrossOrigin(origins = {"http://localhost:3000", "http://127.0.0.1:3000"})
 public class ExerciseAiReviewController extends ClassroomExceptionHandler {
 
     private final CurrentUserResolver currentUserResolver;

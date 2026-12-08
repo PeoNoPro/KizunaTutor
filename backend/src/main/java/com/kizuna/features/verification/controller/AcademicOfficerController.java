@@ -16,7 +16,6 @@ import java.util.Map;
  * Chỉ ROLE_ACADEMIC_OFFICER truy cập được (SecurityConfig).
  */
 @RestController
-@CrossOrigin(origins = {"http://localhost:3000", "http://127.0.0.1:3000"})
 @RequestMapping("/api/academic")
 @RequiredArgsConstructor
 public class AcademicOfficerController extends VerificationErrorResponses {

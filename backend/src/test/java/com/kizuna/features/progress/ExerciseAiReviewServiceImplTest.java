@@ -6,7 +6,9 @@ import com.kizuna.core.entity.Tutor;
 import com.kizuna.features.classroom.entity.LearningSpace;
 import com.kizuna.features.classroom.exception.ClassroomException;
 import com.kizuna.features.classroom.service.ClassroomService;
+import com.kizuna.core.exception.BusinessException;
 import com.kizuna.features.notification.service.NotificationEvents;
+import com.kizuna.features.payment.service.AiQuotaService;
 import com.kizuna.features.progress.dto.ExerciseAiReviewResponse;
 import com.kizuna.features.progress.repository.ExerciseAiReviewRepository;
 import com.kizuna.features.progress.repository.ExerciseAiReviewRepository.AttemptRef;
@@ -22,9 +24,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
-import java.time.OffsetDateTime;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,7 +43,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
-/** FE-15: AI gợi ý chấm câu tự luận — xử lý nền, quyền xem, chấm lại, thông báo. Không chạm DB. */
+/**
+ * FE-15 + FE-18: AI gợi ý chấm câu tự gõ — gia sư bấm mới chấm, trừ / hoàn lượt AI, quyền xem, chấm lại, thông báo.
+ * Bộ thực thi chạy đồng bộ và không có giao dịch thật để test không chạm DB.
+ */
 class ExerciseAiReviewServiceImplTest {
 
     private static final String MANUAL = "{\"accepted\":[],\"sample\":\"わたしは〜です。\"}";
@@ -51,9 +57,15 @@ class ExerciseAiReviewServiceImplTest {
     private ExerciseAiClient client;
     private ClassroomService classroomService;
     private NotificationEvents notifications;
+    private AiQuotaService quota;
     private ExerciseAiReviewServiceImpl service;
 
     private final UUID attemptId = UUID.randomUUID();
+    private final UUID exerciseId = UUID.randomUUID();
+    private final LocalDate today = LocalDate.of(2026, 11, 10);
+    private Tutor tutor;
+    private Learner learner;
+    private LearningSpace space;
 
     @BeforeEach
     void setUp() {
@@ -62,9 +74,26 @@ class ExerciseAiReviewServiceImplTest {
         classroomService = mock(ClassroomService.class);
         notifications = mock(NotificationEvents.class);
         ObjectMapper mapper = new ObjectMapper();
+        quota = mock(AiQuotaService.class);
         service = new ExerciseAiReviewServiceImpl(repository, client, new ExerciseQuestionEngine(mapper), mapper,
-                classroomService, notifications, ProgressTestData.CLOCK);
+                classroomService, notifications, quota, TransactionOperations.withoutTransaction(), Runnable::run,
+                ProgressTestData.CLOCK);
+        tutor = ProgressTestData.tutor();
+        learner = ProgressTestData.learner();
+        space = ProgressTestData.space(tutor, learner);
+        when(classroomService.loadAccessibleSpace(any(), eq(space.getSpaceId()))).thenReturn(space);
+        when(classroomService.loadGradableSpace(any(), eq(space.getSpaceId()))).thenReturn(space);
+        when(repository.findAttempt(space.getSpaceId(), exerciseId, attemptId))
+                .thenReturn(Optional.of(new AttemptRef(attemptId, "SUBMITTED")));
         when(repository.claim(any(), any())).thenReturn(true);
+        when(repository.isPending(any(), any())).thenReturn(true);
+        when(client.isConfigured()).thenReturn(true);
+        when(quota.consumeOne(any())).thenReturn(today);
+    }
+
+    /** Gia sư của lớp bấm "Nhờ AI gợi ý chấm". */
+    private List<ExerciseAiReviewResponse> request() {
+        return service.request(ProgressTestData.asTutor(tutor), space.getSpaceId(), exerciseId, attemptId);
     }
 
     private Candidate candidate(String type, String data, String response) {
@@ -78,11 +107,12 @@ class ExerciseAiReviewServiceImplTest {
     }
 
     private void queue(Candidate... items) {
-        when(repository.findCandidates(any(OffsetDateTime.class), anyInt())).thenReturn(List.of(items));
+        // Lần đầu: câu cần giữ chỗ; sau khi giữ chỗ không còn câu nào chưa giữ chỗ
+        when(repository.findCandidates(attemptId)).thenReturn(List.of(items), List.of());
     }
 
     @Nested
-    class Processing {
+    class Grading {
 
         @Test
         void writtenQuestionWithoutAnswerKeyIsGradedByAi() {
@@ -91,7 +121,7 @@ class ExerciseAiReviewServiceImplTest {
             when(client.complete(anyString())).thenReturn(new ExerciseAiClient.Reply(
                     "{\"score\": 4.1, \"feedback\": \"Đúng ý, thiếu です ở câu 2.\"}", "GEMINI:gemini-2.5-flash"));
 
-            assertThat(service.processPending()).isEqualTo(1);
+            request();
 
             verify(repository).finish(eq(attemptId), eq(c.questionId()), eq(DONE),
                     argThat(s -> s.compareTo(new BigDecimal("4.00")) == 0), eq("Đúng ý, thiếu です ở câu 2."),
@@ -103,7 +133,7 @@ class ExerciseAiReviewServiceImplTest {
             queue(candidate("WRITTEN", MANUAL, "{\"text\":\"わたしはアンです。\"}"));
             when(client.complete(anyString())).thenReturn(new ExerciseAiClient.Reply("{\"score\":5,\"feedback\":\"ok\"}", "m"));
 
-            service.processPending();
+            request();
 
             ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
             verify(client).complete(prompt.capture());
@@ -115,10 +145,10 @@ class ExerciseAiReviewServiceImplTest {
             queue(candidate("SINGLE_CHOICE", "{\"options\":[\"a\",\"b\"],\"correct\":0}", "{\"choice\":1}"),
                     candidate("UNKNOWN_TYPE", MANUAL, "{\"text\":\"x\"}"));
 
-            assertThat(service.processPending()).isZero();
+            request();
 
             verify(repository, never()).claim(any(), any());
-            verifyNoInteractions(client);
+            verify(client, never()).complete(anyString());
         }
 
         @Test
@@ -131,10 +161,10 @@ class ExerciseAiReviewServiceImplTest {
             Candidate oldWritten = candidate("WRITTEN", WITH_KEY, "{\"text\":\"いいえ\"}", false);
             queue(matched, allEmpty, oldWritten);
 
-            assertThat(service.processPending()).isZero();
+            request();
 
             verify(repository, never()).claim(any(), any());
-            verifyNoInteractions(client);
+            verify(client, never()).complete(anyString());
         }
 
         @Test
@@ -144,7 +174,7 @@ class ExerciseAiReviewServiceImplTest {
             queue(c);
             when(client.complete(anyString())).thenReturn(new ExerciseAiClient.Reply("{\"score\": 0, \"feedback\": \"Sai từ.\"}", "m"));
 
-            service.processPending();
+            request();
 
             ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
             verify(client).complete(prompt.capture());
@@ -161,7 +191,7 @@ class ExerciseAiReviewServiceImplTest {
             queue(c);
             when(client.complete(anyString())).thenReturn(new ExerciseAiClient.Reply("{\"score\": 5, \"feedback\": \"Đúng.\"}", "m"));
 
-            service.processPending();
+            request();
 
             ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
             verify(client).complete(prompt.capture());
@@ -173,11 +203,11 @@ class ExerciseAiReviewServiceImplTest {
             Candidate c = candidate("FILL_BLANK", "{\"text\":\"___\",\"answers\":[[]],\"review\":true}", "{\"blanks\":[\"  \"]}", null);
             queue(c);
 
-            service.processPending();
+            request();
 
             verify(repository).finish(eq(attemptId), eq(c.questionId()), eq(DONE), argThat(s -> s.signum() == 0),
                     eq(ExerciseAiReviewServiceImpl.EMPTY_ANSWER_FEEDBACK), isNull(), isNull());
-            verifyNoInteractions(client);
+            verify(client, never()).complete(anyString());
         }
 
         @Test
@@ -186,13 +216,13 @@ class ExerciseAiReviewServiceImplTest {
             Candidate none = candidate("WRITTEN", MANUAL, null);
             queue(c, none);
 
-            service.processPending();
+            request();
 
             verify(repository).finish(eq(attemptId), eq(c.questionId()), eq(DONE),
                     argThat(s -> s.signum() == 0), eq(ExerciseAiReviewServiceImpl.EMPTY_ANSWER_FEEDBACK), isNull(), isNull());
             verify(repository).finish(eq(attemptId), eq(none.questionId()), eq(DONE),
                     argThat(s -> s.signum() == 0), anyString(), isNull(), isNull());
-            verifyNoInteractions(client);
+            verify(client, never()).complete(anyString());
         }
 
         @Test
@@ -200,9 +230,9 @@ class ExerciseAiReviewServiceImplTest {
             queue(candidate("WRITTEN", MANUAL, "{\"text\":\"abc\"}"));
             when(repository.claim(any(), any())).thenReturn(false);
 
-            assertThat(service.processPending()).isZero();
+            request();
 
-            verifyNoInteractions(client);
+            verify(client, never()).complete(anyString());
             verify(repository, never()).finish(any(), any(), any(), any(), any(), any(), any());
         }
 
@@ -212,7 +242,7 @@ class ExerciseAiReviewServiceImplTest {
             queue(c);
             when(client.complete(anyString())).thenThrow(new ExerciseAiClient.AiUnavailableException("Chưa cấu hình khóa AI"));
 
-            service.processPending();
+            request();
 
             verify(repository).finish(attemptId, c.questionId(), FAILED, null, null, null, "Chưa cấu hình khóa AI");
         }
@@ -223,7 +253,7 @@ class ExerciseAiReviewServiceImplTest {
             queue(c);
             when(client.complete(anyString())).thenReturn(new ExerciseAiClient.Reply("{\"score\": 9, \"feedback\": \"x\"}", "m"));
 
-            service.processPending();
+            request();
 
             verify(repository).finish(eq(attemptId), eq(c.questionId()), eq(FAILED), isNull(), isNull(), isNull(), anyString());
         }
@@ -237,7 +267,7 @@ class ExerciseAiReviewServiceImplTest {
                     .thenThrow(new IllegalStateException("boom"))
                     .thenReturn(new ExerciseAiClient.Reply("{\"score\": 3, \"feedback\": \"ok\"}", "m"));
 
-            assertThat(service.processPending()).isEqualTo(2);
+            request();
 
             verify(repository).finish(eq(attemptId), eq(first.questionId()), eq(FAILED), isNull(), isNull(), isNull(), anyString());
             verify(repository).finish(eq(attemptId), eq(second.questionId()), eq(DONE), any(), eq("ok"), eq("m"), isNull());
@@ -248,19 +278,184 @@ class ExerciseAiReviewServiceImplTest {
             queue(candidate("WRITTEN", MANUAL, "{\"text\":\"abc\"}"));
             when(client.complete(anyString())).thenReturn(new ExerciseAiClient.Reply("{\"score\": 3, \"feedback\": \"ok\"}", "m"));
 
-            service.processPending();
+            request();
 
             // Chỉ ghi vào bảng gợi ý: repository FE-15 là chỗ ghi duy nhất, không có repository FE-07 nào được dùng
             verify(repository, atLeastOnce()).finish(any(), any(), any(), any(), any(), any(), any());
-            verifyNoInteractions(classroomService);
+            verify(classroomService, never()).loadAccessibleSpace(any(), any());
         }
 
         @Test
-        void missingTableErrorReachesTheWorker() {
-            when(repository.findCandidates(any(OffsetDateTime.class), anyInt()))
+        void missingTableGivesUnavailableAndChargesNothing() {
+            when(repository.findCandidates(attemptId))
                     .thenThrow(new DataAccessResourceFailureException("relation does not exist"));
 
-            assertThatThrownBy(() -> service.processPending()).isInstanceOf(DataAccessResourceFailureException.class);
+            assertThatThrownBy(ExerciseAiReviewServiceImplTest.this::request)
+                    .isInstanceOfSatisfying(ClassroomException.class,
+                            e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+            verify(quota, never()).consumeOne(any());
+        }
+    }
+
+    @Nested
+    class Quota {
+
+        private void aiReplies(String json) {
+            when(client.complete(anyString())).thenReturn(new ExerciseAiClient.Reply(json, "m"));
+        }
+
+        @Test
+        void onePressChargesExactlyOneTurnForTheWholeAttempt() {
+            queue(candidate("WRITTEN", MANUAL, "{\"text\":\"a\"}"), candidate("WRITTEN", MANUAL, "{\"text\":\"b\"}"));
+            aiReplies("{\"score\": 3, \"feedback\": \"ok\"}");
+
+            request();
+
+            verify(quota, times(1)).consumeOne(any());
+            verify(client, times(2)).complete(anyString());
+            verify(quota, never()).refundOne(any(), any());
+        }
+
+        @Test
+        void quotaIsChargedBeforeAnyAiCall() {
+            queue(candidate("WRITTEN", MANUAL, "{\"text\":\"a\"}"));
+            aiReplies("{\"score\": 3, \"feedback\": \"ok\"}");
+
+            request();
+
+            var order = inOrder(repository, quota, client);
+            order.verify(repository).lockAttempt(attemptId);
+            order.verify(repository).claim(eq(attemptId), any());
+            order.verify(quota).consumeOne(any());
+            order.verify(client).complete(anyString());
+        }
+
+        @Test
+        void noTurnChargedWhenNoQuestionNeedsAi() {
+            queue(candidate("WRITTEN", MANUAL, "{\"text\":\"  \"}"));
+
+            request();
+
+            verify(quota, never()).consumeOne(any());
+            verify(client, never()).complete(anyString());
+        }
+
+        @Test
+        void noTurnChargedWhenQuestionsAreAlreadyClaimed() {
+            queue(candidate("WRITTEN", MANUAL, "{\"text\":\"a\"}"));
+            when(repository.claim(any(), any())).thenReturn(false);
+
+            request();
+
+            verify(quota, never()).consumeOne(any());
+            verify(client, never()).complete(anyString());
+        }
+
+        @Test
+        void turnIsRefundedWhenAiGradesNothing() {
+            queue(candidate("WRITTEN", MANUAL, "{\"text\":\"a\"}"), candidate("WRITTEN", MANUAL, "{\"text\":\"b\"}"));
+            when(client.complete(anyString())).thenThrow(new ExerciseAiClient.AiUnavailableException("timeout"));
+
+            request();
+
+            verify(quota).refundOne(tutor.getUser().getUserId(), today);
+        }
+
+        @Test
+        void unlimitedAccountIsNeverRefunded() {
+            queue(candidate("WRITTEN", MANUAL, "{\"text\":\"a\"}"));
+            when(quota.consumeOne(any())).thenReturn(null);
+            when(client.complete(anyString())).thenThrow(new ExerciseAiClient.AiUnavailableException("timeout"));
+
+            request();
+
+            verify(quota).refundOne(any(), isNull());
+        }
+
+        @Test
+        void turnIsKeptWhenAtLeastOneQuestionIsGraded() {
+            queue(candidate("WRITTEN", MANUAL, "{\"text\":\"a\"}"), candidate("WRITTEN", MANUAL, "{\"text\":\"b\"}"));
+            when(client.complete(anyString()))
+                    .thenThrow(new ExerciseAiClient.AiUnavailableException("timeout"))
+                    .thenReturn(new ExerciseAiClient.Reply("{\"score\": 3, \"feedback\": \"ok\"}", "m"));
+
+            request();
+
+            verify(quota, never()).refundOne(any(), any());
+        }
+
+        @Test
+        void exhaustedQuotaIsReturnedAs429AndNothingIsGraded() {
+            queue(candidate("WRITTEN", MANUAL, "{\"text\":\"a\"}"));
+            when(quota.consumeOne(any())).thenThrow(new BusinessException(429,
+                    "Bạn đã dùng hết 20 lượt AI hôm nay. Lượt sẽ được làm mới lúc 00:00 ngày mai."));
+
+            assertThatThrownBy(ExerciseAiReviewServiceImplTest.this::request)
+                    .isInstanceOfSatisfying(ClassroomException.class, e -> {
+                        assertThat(e.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+                        assertThat(e.getMessage()).startsWith("Bạn đã dùng hết 20 lượt AI hôm nay");
+                    });
+            verify(client, never()).complete(anyString());
+        }
+
+        @Test
+        void tutorWithoutAiInPlanGets403() {
+            queue(candidate("WRITTEN", MANUAL, "{\"text\":\"a\"}"));
+            when(quota.consumeOne(any())).thenThrow(new BusinessException(403,
+                    "Bạn cần đăng ký gói hội viên để sử dụng tính năng AI."));
+
+            assertThatThrownBy(ExerciseAiReviewServiceImplTest.this::request)
+                    .isInstanceOfSatisfying(ClassroomException.class,
+                            e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+        }
+
+        @Test
+        void aiNotConfiguredIsReportedBeforeChargingOrClaiming() {
+            when(client.isConfigured()).thenReturn(false);
+
+            assertThatThrownBy(ExerciseAiReviewServiceImplTest.this::request)
+                    .isInstanceOfSatisfying(ClassroomException.class, e -> {
+                        assertThat(e.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+                        assertThat(e.getMessage()).isEqualTo(ExerciseAiReviewServiceImpl.MSG_UNAVAILABLE);
+                    });
+            verify(repository, never()).claim(any(), any());
+            verify(quota, never()).consumeOne(any());
+        }
+
+        @Test
+        void gradedOrInProgressAttemptIsRejectedWithoutCharging() {
+            when(repository.findAttempt(space.getSpaceId(), exerciseId, attemptId))
+                    .thenReturn(Optional.of(new AttemptRef(attemptId, "GRADED")));
+            assertThatThrownBy(ExerciseAiReviewServiceImplTest.this::request)
+                    .isInstanceOf(ClassroomException.class).hasMessage(ExerciseAiReviewServiceImpl.MSG_GRADED);
+
+            when(repository.findAttempt(space.getSpaceId(), exerciseId, attemptId))
+                    .thenReturn(Optional.of(new AttemptRef(attemptId, "IN_PROGRESS")));
+            assertThatThrownBy(ExerciseAiReviewServiceImplTest.this::request)
+                    .isInstanceOf(ClassroomException.class).hasMessage(ExerciseAiReviewServiceImpl.MSG_NOT_SUBMITTED);
+
+            verify(quota, never()).consumeOne(any());
+            verify(repository, never()).lockAttempt(any());
+        }
+
+        @Test
+        void questionRemovedWhileQueuedIsNotSentToAi() {
+            queue(candidate("WRITTEN", MANUAL, "{\"text\":\"a\"}"));
+            when(repository.isPending(any(), any())).thenReturn(false);
+
+            request();
+
+            verify(client, never()).complete(anyString());
+        }
+
+        @Test
+        void heartbeatKeepsRemainingQuestionsFromLookingStuck() {
+            queue(candidate("WRITTEN", MANUAL, "{\"text\":\"a\"}"), candidate("WRITTEN", MANUAL, "{\"text\":\"b\"}"));
+            aiReplies("{\"score\": 3, \"feedback\": \"ok\"}");
+
+            request();
+
+            verify(repository, times(2)).touchPending(attemptId);
         }
     }
 
@@ -287,7 +482,7 @@ class ExerciseAiReviewServiceImplTest {
             queue(candidate("WRITTEN", MANUAL, "{\"text\":\"a\"}"), candidate("WRITTEN", MANUAL, "{\"text\":\"b\"}"));
             when(repository.findByAttempt(attemptId)).thenReturn(List.of(row(DONE), row(DONE)));
 
-            service.processPending();
+            request();
 
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
             ArgumentCaptor<String> path = ArgumentCaptor.forClass(String.class);
@@ -304,7 +499,7 @@ class ExerciseAiReviewServiceImplTest {
             queue(candidate("WRITTEN", MANUAL, "{\"text\":\"a\"}"));
             when(repository.findByAttempt(attemptId)).thenReturn(List.of(row(DONE), row(FAILED)));
 
-            service.processPending();
+            request();
 
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
             verify(notifications).publish(anyString(), anyString(), anyString(), content.capture(), anyString(), any());
@@ -316,13 +511,14 @@ class ExerciseAiReviewServiceImplTest {
             queue(candidate("WRITTEN", MANUAL, "{\"text\":\"a\"}"));
             when(repository.findByAttempt(attemptId)).thenReturn(List.of(row(DONE), row(PENDING)));
 
-            service.processPending();
+            request();
             verifyNoInteractions(notifications);
 
+            // Còn câu cần AI chưa được giữ chỗ (ví dụ máy khác đang giữ) → chưa báo
             when(repository.findByAttempt(attemptId)).thenReturn(List.of(row(DONE)));
-            when(repository.findCandidates(eq(attemptId), any(OffsetDateTime.class)))
-                    .thenReturn(List.of(candidate("WRITTEN", MANUAL, "{\"text\":\"c\"}")));
-            service.processPending();
+            when(repository.findCandidates(attemptId)).thenReturn(List.of(candidate("WRITTEN", MANUAL, "{\"text\":\"c\"}")));
+            when(repository.claim(any(), any())).thenReturn(false);
+            request();
             verifyNoInteractions(notifications);
         }
 
@@ -333,28 +529,12 @@ class ExerciseAiReviewServiceImplTest {
             doThrow(new IllegalArgumentException("bad")).when(notifications)
                     .publish(anyString(), anyString(), anyString(), anyString(), anyString(), any());
 
-            assertThat(service.processPending()).isEqualTo(1);
+            request();
         }
     }
 
     @Nested
     class TutorAccess {
-
-        private Tutor tutor;
-        private Learner learner;
-        private LearningSpace space;
-        private final UUID exerciseId = UUID.randomUUID();
-
-        @BeforeEach
-        void classroom() {
-            tutor = ProgressTestData.tutor();
-            learner = ProgressTestData.learner();
-            space = ProgressTestData.space(tutor, learner);
-            when(classroomService.loadAccessibleSpace(any(), eq(space.getSpaceId()))).thenReturn(space);
-            when(classroomService.loadGradableSpace(any(), eq(space.getSpaceId()))).thenReturn(space);
-            when(repository.findAttempt(space.getSpaceId(), exerciseId, attemptId))
-                    .thenReturn(Optional.of(new AttemptRef(attemptId, "SUBMITTED")));
-        }
 
         @Test
         void tutorOfClassSeesSuggestionsWithVietnameseLabels() {
@@ -372,10 +552,10 @@ class ExerciseAiReviewServiceImplTest {
         }
 
         @Test
-        void pendingForMoreThan10MinutesIsShownAsFailed() {
+        void pendingWithoutProgressForMoreThan15MinutesIsShownAsFailed() {
             when(repository.findByAttempt(attemptId)).thenReturn(List.of(
-                    new ReviewRow(UUID.randomUUID(), PENDING, null, null, ProgressTestData.NOW.minusMinutes(11)),
-                    new ReviewRow(UUID.randomUUID(), PENDING, null, null, ProgressTestData.NOW.minusMinutes(9))));
+                    new ReviewRow(UUID.randomUUID(), PENDING, null, null, ProgressTestData.NOW.minusMinutes(16)),
+                    new ReviewRow(UUID.randomUUID(), PENDING, null, null, ProgressTestData.NOW.minusMinutes(14))));
 
             List<ExerciseAiReviewResponse> list = service.list(ProgressTestData.asTutor(tutor), space.getSpaceId(), exerciseId, attemptId);
 
@@ -414,11 +594,18 @@ class ExerciseAiReviewServiceImplTest {
         }
 
         @Test
-        void retryDeletesFailedAndStuckSuggestionsSoWorkerGradesAgain() {
+        void retryDeletesFailedAndStuckSuggestionsThenGradesRightAway() {
+            Candidate again = candidate("WRITTEN", MANUAL, "{\"text\":\"abc\"}");
+            when(repository.findCandidates(attemptId)).thenReturn(List.of(again), List.of());
+            when(client.complete(anyString())).thenReturn(new ExerciseAiClient.Reply("{\"score\": 3, \"feedback\": \"ok\"}", "m"));
+
             service.retry(ProgressTestData.asTutor(tutor), space.getSpaceId(), exerciseId, attemptId);
 
             verify(classroomService).loadGradableSpace(any(), eq(space.getSpaceId()));
-            verify(repository).deleteRetryable(attemptId, ProgressTestData.NOW.minusMinutes(10));
+            var order = inOrder(repository, quota, client);
+            order.verify(repository).deleteRetryable(attemptId, ProgressTestData.NOW.minusMinutes(15));
+            order.verify(quota).consumeOne(any());
+            order.verify(client).complete(anyString());
         }
 
         @Test

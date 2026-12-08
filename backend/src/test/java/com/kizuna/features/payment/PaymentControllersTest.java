@@ -96,7 +96,7 @@ class PaymentControllersTest {
     @Test
     void tutorPlansUseSuccessEnvelope() throws Exception {
         when(tutorService.listPlans()).thenReturn(List.of(
-                new MembershipViews.PlanView(UUID.randomUUID(), "Gói 1 tháng", 1, 199_000L, List.of("Mở khóa phòng học"))));
+                new MembershipViews.PlanView(UUID.randomUUID(), "Gói 1 tháng", 1, 199_000L, List.of("Mở khóa phòng học"), null)));
         mockMvc.perform(get("/api/tutor/memberships/plans").with(as("ROLE_TUTOR")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))

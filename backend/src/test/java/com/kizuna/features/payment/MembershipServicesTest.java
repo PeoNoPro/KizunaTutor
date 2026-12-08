@@ -617,7 +617,7 @@ class MembershipServicesTest {
                     .price(new BigDecimal("1500000")).isActive(true).featuresJson("[\"A\",\"B\"]").build()));
 
             var view = service.createPlan(new MembershipRequests.CreatePlanRequest("  Gói 12 tháng ", 12, 1_500_000L,
-                    List.of(" A ", "", "B")));
+                    List.of(" A ", "", "B"), null, null));
 
             verify(planRepository).insertPlan(any(), eq("Gói 12 tháng"), eq(12), eq(BigDecimal.valueOf(1_500_000L)),
                     eq("[\"A\",\"B\"]"));
@@ -629,14 +629,14 @@ class MembershipServicesTest {
         void rejectsDuplicateNamePriceOutOfRangeAndTooManyBenefits() {
             when(planRepository.existsByPlanNameIgnoreCase("Trùng")).thenReturn(true);
             assertThrows(ConflictException.class,
-                    () -> service.createPlan(new MembershipRequests.CreatePlanRequest("Trùng", 1, 100_000L, List.of())));
+                    () -> service.createPlan(new MembershipRequests.CreatePlanRequest("Trùng", 1, 100_000L, List.of(), null, null)));
             assertEquals(PaymentMessages.MSG36_PRICE_RANGE, assertThrows(BadRequestException.class,
-                    () -> service.createPlan(new MembershipRequests.CreatePlanRequest("Mới", 1, 0L, List.of()))).getMessage());
+                    () -> service.createPlan(new MembershipRequests.CreatePlanRequest("Mới", 1, 0L, List.of(), null, null))).getMessage());
             assertThrows(BadRequestException.class,
-                    () -> service.createPlan(new MembershipRequests.CreatePlanRequest("Mới", 1, 100_000_001L, List.of())));
+                    () -> service.createPlan(new MembershipRequests.CreatePlanRequest("Mới", 1, 100_000_001L, List.of(), null, null)));
             List<String> tooMany = java.util.stream.IntStream.range(0, 21).mapToObj(i -> "Q" + i).toList();
             assertThrows(BadRequestException.class,
-                    () -> service.createPlan(new MembershipRequests.CreatePlanRequest("Mới", 1, 100_000L, tooMany)));
+                    () -> service.createPlan(new MembershipRequests.CreatePlanRequest("Mới", 1, 100_000L, tooMany, null, null)));
             verify(planRepository, never()).insertPlan(any(), any(), anyInt(), any(), any());
         }
 
@@ -659,7 +659,7 @@ class MembershipServicesTest {
         }
 
         private MembershipRequests.CreatePlanRequest create(String name, long price, List<String> benefits) {
-            return new MembershipRequests.CreatePlanRequest(name, 1, price, benefits);
+            return new MembershipRequests.CreatePlanRequest(name, 1, price, benefits, null, null);
         }
 
         @Test

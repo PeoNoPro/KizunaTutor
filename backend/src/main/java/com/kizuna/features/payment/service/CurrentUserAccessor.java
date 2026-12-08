@@ -19,4 +19,13 @@ public class CurrentUserAccessor {
         }
         return user;
     }
+
+    /** FE-18: API mọi vai trò dùng (không phân quyền trong SecurityConfig) — chưa đăng nhập trả 401 thân thiện. */
+    public User requireLoggedIn() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !(authentication.getPrincipal() instanceof User user)) {
+            throw new com.kizuna.core.exception.BusinessException(401, "Vui lòng đăng nhập để tiếp tục.");
+        }
+        return user;
+    }
 }

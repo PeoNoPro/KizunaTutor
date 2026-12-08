@@ -65,3 +65,43 @@ export async function toast(message, type = 'info') {
     window.alert(message);
   }
 }
+
+/**
+ * FE-18: lượt AI / ngày của gói (aiLimits từ API). Trong aiLimits: null = không giới hạn, 0 = gói không có AI.
+ * aiLimits null (DB chưa có thông số) → trả null để trang không hiện gì.
+ */
+function dailyCount(value) {
+  return new Intl.NumberFormat('vi-VN').format(Number(value));
+}
+
+export function aiLimitLines(aiLimits) {
+  if (!aiLimits) return null;
+  const tutor = aiLimits.tutorDailyLimit;
+  const learner = aiLimits.learnerDailyLimit;
+  return {
+    tutor: tutor == null ? 'Không giới hạn lượt AI chấm bài'
+      : Number(tutor) === 0 ? 'Không có AI chấm bài' : `${dailyCount(tutor)} lượt AI chấm bài mỗi ngày`,
+    learner: learner == null ? 'Không giới hạn lượt AI cho học viên'
+      : Number(learner) === 0 ? 'Không có lượt AI cho học viên' : `${dailyCount(learner)} lượt AI mỗi ngày cho mỗi học viên`
+  };
+}
+
+/** Một dòng gọn cho bảng Quản lý gói: "Gia sư: 20 · Học viên: 10". */
+export function aiLimitSummary(aiLimits) {
+  if (!aiLimits) return '—';
+  const one = (v) => (v == null ? 'Không giới hạn' : Number(v) === 0 ? 'Không có AI' : dailyCount(v));
+  return `Gia sư: ${one(aiLimits.tutorDailyLimit)} · Học viên: ${one(aiLimits.learnerDailyLimit)}`;
+}
+
+/**
+ * Đọc ô "lượt AI / ngày" của biểu mẫu Quản lý gói. unlimited = đã chọn "Không giới hạn".
+ * Trả { value } (null = không giới hạn) hoặc { error }.
+ */
+export function parseAiLimit(text, unlimited) {
+  if (unlimited) return { value: null };
+  const raw = String(text == null ? '' : text).trim().replace(/\./g, '');
+  if (!/^\d+$/.test(raw) || Number(raw) > 10000) {
+    return { error: 'Nhập số nguyên từ 0 đến 10.000, hoặc chọn "Không giới hạn".' };
+  }
+  return { value: Number(raw) };
+}

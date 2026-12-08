@@ -73,6 +73,8 @@ frontend/tests/exercise-ai-review-helpers.test.mjs                     (mới)
 - Bổ sung lần 3 (2026-11-20, merge dev có PR #27–#30): lấy nguyên code FE-07 của Linh; FE-15 chọn câu theo `awaitsReview` của Linh (thêm cột `correct` vào truy vấn quét); `exercise-editor.js` (bản mới của Linh) chỉ thêm lại 1 import + 1 dòng gọi; migration đổi tên `032_exercise_ai_reviews.sql` → `036_exercise_ai_reviews.sql` (trùng số với `032_practice_exam_mode_only.sql` của nhóm).
 - Chưa xác minh: luồng có AI thật (cần chạy migration 036 và có khóa AI) — làm theo [quickstart.md](quickstart.md) mục 2.
 
+- **Thay đổi 2026-12-08 (FE-18, [specs/018-membership-ai-quota](../018-membership-ai-quota/spec.md))**: bỏ bộ xử lý nền và giới hạn 7 ngày; AI chỉ chấm khi gia sư bấm "Nhờ AI gợi ý chấm" (`POST .../ai-reviews/request`) hoặc "Chấm lại bằng AI", mỗi lần trừ 1 lượt AI của gia sư theo gói hội viên; câu "đang chấm" treo sau 15 phút.
+
 ## Complexity Tracking
 
 | Lệch | Vì sao | Phương án đơn giản hơn bị loại vì |

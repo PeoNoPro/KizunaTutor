@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  reviewsByQuestion, aiSuggestionView, shouldPoll, canRetry, canRequest, applyValues, quotaLine
+  reviewsByQuestion, aiSuggestionView, shouldPoll, canRetry, canRequest, applyValues, quotaLine, quotaUsage
 } from '../js/exercise-ai-review-helpers.js';
 
 const manual = { questionId: 'q1', points: 5, needsManualGrading: true, score: null };
@@ -83,4 +83,16 @@ test('câu điền khuyết đang chờ chấm có khối AI; câu máy đã ch�
     'AI gợi ý: 3 / 3 điểm');
   assert.equal(aiSuggestionView(blank, undefined, 'GRADED'), null, 'lượt cũ đã có điểm cuối');
   assert.equal(aiSuggestionView({ ...blank, type: 'SINGLE_CHOICE' }, undefined, 'SUBMITTED'), null);
+});
+
+test('thanh đã dùng lượt AI: phần trăm, đầy, không giới hạn, không được dùng', () => {
+  assert.deepEqual(quotaUsage({ dailyLimit: 50, usedToday: 32, unlimited: false }),
+    { kind: 'bar', used: 32, limit: 50, percent: 64, full: false, detail: 'Đã dùng 32/50 lượt · làm mới lúc 00:00' });
+  const full = quotaUsage({ dailyLimit: 20, usedToday: 25, unlimited: false });
+  assert.equal(full.percent, 100, 'Quản lý giảm lượt xuống dưới số đã dùng thì vẫn chỉ 100%');
+  assert.equal(full.full, true);
+  assert.equal(quotaUsage({ unlimited: true }).kind, 'unlimited');
+  assert.equal(quotaUsage({ dailyLimit: 0, unlimited: false, reason: 'Gói hội viên hiện tại chưa bao gồm tính năng AI.' }).text,
+    'Gói hội viên hiện tại chưa bao gồm tính năng AI.');
+  assert.equal(quotaUsage(null), null);
 });

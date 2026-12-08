@@ -35,6 +35,10 @@ import {
   friendlyErrorMessage,
   escapeHtml,
   MATERIAL_ACCEPT_ATTR,
+  createModeOptions,
+  isConfirmExpired,
+  msUntilNextConfirmDeadline,
+  unconfirmedHintText,
   ROLE_TUTOR,
   getCurrentRole,
   roleDeniedHtml,
@@ -232,6 +236,9 @@ function setBusy(button, busy, busyText) {
 // ----------------------------------------------------------------------------
 // Danh sách lớp (UC-93 bước 1–2)
 // ----------------------------------------------------------------------------
+/** Hẹn tải lại danh sách đúng lúc lớp chờ xác nhận hết hạn (backend đóng lớp khi tải). */
+let confirmDeadlineTimer = null;
+
 async function loadClassrooms() {
   const grid = $('classroomGrid');
   const stateBox = $('classroomListState');
@@ -273,17 +280,23 @@ function renderClassrooms() {
         <div>Lịch học: ${c.schedules?.length ? escapeHtml(summarizeSchedules(c.schedules)) : '<span class="text-tertiary">Chưa có lịch học</span>'}</div>
         <div>Tài liệu: ${Number(c.materialCount) || 0}</div>
       </dl>
-      ${c.status === 'PENDING_CONFIRM'
+      ${isConfirmExpired(c)
+        ? '<p class="font-caption text-caption text-on-surface-variant">Đã quá hạn xác nhận: học viên chưa xác nhận trong 24 giờ nên lớp tự đóng.</p>'
+        : c.status === 'PENDING_CONFIRM'
         ? `<p class="font-caption text-caption text-tertiary">Đang chờ học viên xác nhận lịch, thời lượng và số buổi${c.confirmDeadline ? ` (hạn ${escapeHtml(formatDeadline(c.confirmDeadline))})` : ''}.</p>`
         : c.readOnly ? '<p class="font-caption text-caption text-tertiary">Chế độ chỉ xem</p>' : ''}
       <div class="mt-auto flex flex-wrap gap-2">
         <button type="button" class="kz-btn kz-btn-primary flex-1" data-open-space="${escapeHtml(c.spaceId)}">Vào lớp học</button>
-        ${c.status === 'PENDING_CONFIRM'
+        ${c.status === 'PENDING_CONFIRM' && !isConfirmExpired(c)
           ? `<button type="button" class="kz-btn kz-btn-danger" data-withdraw-space="${escapeHtml(c.spaceId)}">Hủy lớp</button>`
           : ''}
       </div>
     </article>`;
   }).join('') + closedClassesHtml(closedClasses);
+  // Trang đang mở lúc hết hạn xác nhận: tải lại để lớp chuyển sang "Lớp đã đóng"
+  clearTimeout(confirmDeadlineTimer);
+  const wait = msUntilNextConfirmDeadline(state.classrooms);
+  if (wait !== null && wait < 2 ** 31 - 1) confirmDeadlineTimer = setTimeout(loadClassrooms, wait + 1000);
   grid.querySelectorAll('[data-open-space]').forEach((btn) => {
     btn.addEventListener('click', () => navigateToSpace(btn.dataset.openSpace));
   });
@@ -446,24 +459,35 @@ function syncCreateMode() {
   $('createAddressBox').classList.toggle('hidden', !offline);
 }
 
-/** Chọn học viên → điền sẵn hình thức học + địa điểm theo yêu cầu kết nối học viên đã gửi. */
+/** Chỉ hiện các ô hình thức được phép (modes); một ô thì giãn hết chiều ngang. */
+function showCreateModes(modes) {
+  document.querySelectorAll('input[name="createMode"]').forEach((r) => {
+    r.closest('label').classList.toggle('hidden', !modes.includes(r.value));
+  });
+  $('createModeGroup').classList.toggle('grid-cols-2', modes.length > 1);
+}
+
+/**
+ * Chọn học viên → hình thức học khóa theo yêu cầu kết nối (như lịch học), kết nối kiểu cũ thì theo bài đăng;
+ * gia sư chỉ nhập link (online) hoặc địa điểm (trực tiếp, điền sẵn theo học viên ghi).
+ */
 function prefillCreateMode() {
   const learner = eligibleLearners.find((l) => String(l.learnerId) === $('learnerSelect').value);
   prefillScheduleRows(learner?.slots);
   const note = $('createModeNote');
-  const mode = learner?.learningMode === 'OFFLINE' ? 'OFFLINE' : 'ONLINE';
+  const { modes, mode, note: noteText } = learner ? createModeOptions(learner) : { modes: ['ONLINE', 'OFFLINE'], mode: 'ONLINE', note: '' };
+  showCreateModes(modes);
   setMode('createMode', mode);
   $('createLinkInput').value = '';
   prefillMeetingLink($('createLinkInput')); // FE-02: điền sẵn link phòng học mặc định của gia sư
   setFieldError('createLinkError', '');
-  createAddress.setValue(mode === 'OFFLINE' ? (learner?.locationDetails || '') : '',
+  createAddress.setValue(mode === 'OFFLINE' && learner?.learningMode === 'OFFLINE' ? (learner?.locationDetails || '') : '',
     { sourceNote: 'Học viên ghi khi gửi yêu cầu kết nối' });
-  if (learner?.learningMode) {
-    note.querySelector('[data-text]').textContent = `Điền sẵn theo yêu cầu kết nối: học viên chọn ${mode === 'OFFLINE' ? 'học trực tiếp' : 'học online'}. Bạn vẫn đổi được.`;
-    note.classList.remove('hidden');
-  } else {
-    note.classList.add('hidden');
-  }
+  note.querySelector('[data-text]').textContent = noteText;
+  note.classList.toggle('hidden', !noteText);
+  const hint = unconfirmedHintText(learner);
+  $('learnerExpiredNote').textContent = hint;
+  $('learnerExpiredNote').classList.toggle('hidden', !hint);
   syncCreateMode();
 }
 
@@ -501,11 +525,13 @@ async function openAddLearner(preselectLearnerId = null) {
   setFieldError('courseTotalError', '');
   prefillScheduleRows(null);
   eligibleLearners = [];
+  showCreateModes(['ONLINE', 'OFFLINE']);
   setMode('createMode', 'ONLINE');
   $('createLinkInput').value = '';
   prefillMeetingLink($('createLinkInput')); // FE-02: điền sẵn link phòng học mặc định của gia sư
   setFieldError('createLinkError', '');
   $('createModeNote').classList.add('hidden');
+  $('learnerExpiredNote').classList.add('hidden');
   createAddress.setValue('');
   syncCreateMode();
   select.innerHTML = '';

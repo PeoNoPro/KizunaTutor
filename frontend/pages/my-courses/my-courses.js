@@ -21,7 +21,9 @@ import {
   getCurrentRole,
   roleDeniedHtml,
   clearSessionAndGoToLogin,
-  formatDeadline
+  formatDeadline,
+  isConfirmExpired,
+  msUntilNextConfirmDeadline
 } from '../../js/classroom-helpers.js';
 import { fileChipHtml, RETRY_BUTTON_HTML } from './my-courses-ui.js';
 import {
@@ -145,7 +147,11 @@ function showError(message) {
 // ----------------------------------------------------------------------------
 // Danh sách lớp
 // ----------------------------------------------------------------------------
+/** Hẹn tải lại danh sách đúng lúc lớp chờ xác nhận hết hạn (backend đóng lớp khi tải). */
+let confirmDeadlineTimer = null;
+
 async function loadCourses() {
+  clearTimeout(confirmDeadlineTimer);
   const grid = $('myCoursesGrid');
   const stateBox = $('myCoursesState');
   stateBox.classList.add('hidden');
@@ -182,7 +188,13 @@ async function loadCourses() {
           <li class="flex items-start gap-2"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_open</span><span class="min-w-0">${Number(c.materialCount) || 0} tài liệu</span></li>
           ${c.deliveryChange?.status === 'PENDING' ? `<li class="flex items-start gap-2 font-semibold text-sky-900"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">home_pin</span><span class="min-w-0">Gia sư đề nghị đổi hình thức học, vào lớp để trả lời</span></li>` : ''}
         </ul>
-        ${c.status === 'PENDING_CONFIRM' ? `
+        ${isConfirmExpired(c) ? `
+        <div class="rounded-xl border border-surface-container-high bg-surface-container-low p-3">
+          <p class="flex items-start gap-2 font-body-sm text-body-sm text-on-surface-variant">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">schedule</span>
+            <span class="min-w-0">Đã quá hạn xác nhận${c.confirmDeadline ? ` (${escapeHtml(formatDeadline(c.confirmDeadline))})` : ''} nên lớp đã đóng. Nếu vẫn muốn học, hãy liên hệ gia sư để được tạo lại lớp.</span>
+          </p>
+        </div>` : c.status === 'PENDING_CONFIRM' ? `
         <div class="rounded-xl border border-sky-200 bg-sky-50/60 p-3 space-y-2.5">
           <p class="font-body-sm text-body-sm text-sky-900">
             Gia sư đã tạo lớp với <strong>${Number(c.totalSessions) || 0} buổi</strong> theo lịch trên.
@@ -200,6 +212,9 @@ async function loadCourses() {
         <button type="button" class="kz-btn ${active ? 'kz-btn-primary' : ''} mt-auto h-11" data-open-course="${escapeHtml(c.spaceId)}">${active ? 'Vào lớp học<span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>' : 'Xem lớp học'}</button>`}
       </article>`;
     }).join('') + closedCoursesHtml(closedCourses);
+    // Trang đang mở lúc hết hạn: tải lại để lớp chuyển sang "Lớp đã đóng" (không cần người dùng bấm tải lại)
+    const wait = msUntilNextConfirmDeadline(courses);
+    if (wait !== null && wait < 2 ** 31 - 1) confirmDeadlineTimer = setTimeout(loadCourses, wait + 1000);
     grid.querySelectorAll('[data-open-course]').forEach((btn) => {
       btn.addEventListener('click', () => showCourse(btn.dataset.openCourse));
     });
@@ -335,6 +350,8 @@ function confirmCourseDialog({ tone, icon, title, text, noteTitle, noteText, okT
       errorEl.classList.remove('hidden');
       okBtn.disabled = false;
       okBtn.textContent = okText;
+      // 409: lớp đã quá hạn / không còn chờ xác nhận → tải lại danh sách phía sau để thẻ lớp cập nhật
+      if (err?.status === 409) after();
     }
   };
 }

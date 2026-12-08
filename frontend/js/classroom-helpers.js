@@ -520,3 +520,56 @@ export function notifyUnlessMembershipGate(err, show, { doc = globalThis.documen
     if (!doc || !doc.querySelector('[data-membership-gate]')) show();
   }, waitMs);
 }
+
+/**
+ * Hình thức học trong form tạo lớp (khóa như lịch học).
+ * - Học viên đã chọn hình thức khi kết nối → chỉ đúng hình thức đó.
+ * - Kết nối kiểu cũ → allowedModes theo bài đăng của gia sư (backend trả); thiếu thì cho cả hai.
+ * @returns {{modes: string[], mode: string, note: string}} note rỗng = không cần ghi chú
+ */
+export function createModeOptions(learner) {
+  const valid = (m) => m === 'ONLINE' || m === 'OFFLINE';
+  const label = (m) => (m === 'OFFLINE' ? 'học trực tiếp' : 'học online');
+  const chosen = valid(learner?.learningMode) ? learner.learningMode : null;
+  if (chosen) {
+    return {
+      modes: [chosen],
+      mode: chosen,
+      note: `Theo yêu cầu kết nối: học viên chọn ${label(chosen)}. Hình thức học không đổi được khi tạo lớp; sau khi lớp hoạt động, bạn đổi trong mục Lớp học của tôi.`
+    };
+  }
+  const allowed = Array.isArray(learner?.allowedModes) ? learner.allowedModes.filter(valid) : [];
+  const modes = allowed.length ? [...new Set(allowed)] : ['ONLINE', 'OFFLINE'];
+  return {
+    modes,
+    mode: modes[0],
+    note: modes.length === 1 ? `Bài đăng của bạn chỉ đăng ký dạy ${modes[0] === 'OFFLINE' ? 'trực tiếp' : 'online'} nên lớp sẽ ${label(modes[0])}.` : ''
+  };
+}
+
+/** Lớp chờ học viên xác nhận đã quá hạn (confirmDeadline đã qua) → không còn cho Đồng ý / Từ chối / Hủy. */
+export function isConfirmExpired(c, now = Date.now()) {
+  if (!c || c.status !== 'PENDING_CONFIRM' || !c.confirmDeadline) return false;
+  const t = new Date(c.confirmDeadline).getTime();
+  return !Number.isNaN(t) && t <= now;
+}
+
+/** Số mili giây tới hạn xác nhận gần nhất còn chưa qua (để tải lại danh sách đúng lúc hết hạn); null nếu không có. */
+export function msUntilNextConfirmDeadline(list, now = Date.now()) {
+  let best = null;
+  for (const c of Array.isArray(list) ? list : []) {
+    if (!c || c.status !== 'PENDING_CONFIRM' || !c.confirmDeadline) continue;
+    const t = new Date(c.confirmDeadline).getTime();
+    if (Number.isNaN(t) || t <= now) continue;
+    if (best === null || t - now < best) best = t - now;
+  }
+  return best;
+}
+
+/** Form tạo lớp: nhắc khi lớp gần nhất với học viên đã tự đóng vì quá hạn xác nhận. */
+export function unconfirmedHintText(learner) {
+  if (!learner?.lastUnconfirmedAt) return '';
+  const d = new Date(learner.lastUnconfirmedAt);
+  const when = Number.isNaN(d.getTime()) ? '' : ` (${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')})`;
+  return `Lớp trước với học viên này đã đóng do quá hạn xác nhận${when}. Nên liên hệ học viên trước khi tạo lại.`;
+}

@@ -425,4 +425,150 @@ class ClassroomServiceImplTest {
         assertThat(s.getStatus()).isEqualTo(LearningSpaceStatus.CLOSED);
         assertThat(s.getStatusNote()).contains("24 giờ");
     }
+
+    // ----- Hình thức học khi tạo lớp: khóa như lịch học -----
+
+    private static ClassroomCreateRequest reqMode(UUID learnerId, String mode, String location) {
+        return new ClassroomCreateRequest(learnerId, "Lớp", SLOTS, TODAY, 24, mode, null, location);
+    }
+
+    private void learnerChose(String mode, String location) {
+        when(spaces.findAcceptedConnectionDelivery(tutor.getTutorId(), learner.getLearnerId()))
+                .thenReturn(List.<Object[]>of(new Object[]{mode, location}));
+    }
+
+    private void tutorTeaches(String format) {
+        var posts = mock(com.kizuna.features.tutor_post.service.TutorPostService.class);
+        var post = new com.kizuna.features.tutor_post.entity.TutorPost();
+        post.setTeachingFormat(format);
+        when(posts.publishedPost(tutor.getTutorId())).thenReturn(Optional.of(post));
+        service.setTutorPostService(posts);
+    }
+
+    @Test
+    void createRejectsModeDifferentFromLearnerChosenMode() {
+        allowConnection();
+        learnerChose("ONLINE", null);
+
+        assertThatThrownBy(() -> service.create(asTutor(tutor), reqMode(learner.getLearnerId(), "OFFLINE", "12 Lê Lợi")))
+                .isInstanceOf(ClassroomException.class)
+                .hasMessageContaining("hình thức học viên đã chọn khi kết nối (học online)");
+        verify(spaces, never()).save(any());
+    }
+
+    @Test
+    void createUsesLearnerChosenModeAndLocation() {
+        allowConnection();
+        learnerChose("OFFLINE", "Thanh Khê, Đà Nẵng");
+
+        service.create(asTutor(tutor), reqMode(learner.getLearnerId(), null, null));
+        verify(spaces).save(argThat(s -> "OFFLINE".equals(s.getLearningMode())
+                && "Thanh Khê, Đà Nẵng".equals(s.getLocationDetails())));
+    }
+
+    @Test
+    void createKeepsTutorEnteredAddressForChosenOfflineMode() {
+        allowConnection();
+        learnerChose("OFFLINE", "Thanh Khê");
+
+        service.create(asTutor(tutor), reqMode(learner.getLearnerId(), "OFFLINE", "45 Hà Huy Tập, Thanh Khê"));
+        verify(spaces).save(argThat(s -> "45 Hà Huy Tập, Thanh Khê".equals(s.getLocationDetails())));
+    }
+
+    @Test
+    void legacyConnectionFollowsTutorPostFormat() {
+        allowConnection();
+        tutorTeaches("ONLINE");
+
+        assertStatus(() -> service.create(asTutor(tutor), reqMode(learner.getLearnerId(), "OFFLINE", "Địa điểm A")),
+                HttpStatus.BAD_REQUEST);
+        verify(spaces, never()).save(any());
+        service.create(asTutor(tutor), reqMode(learner.getLearnerId(), null, null));
+        verify(spaces).save(argThat(s -> "ONLINE".equals(s.getLearningMode())));
+    }
+
+    @Test
+    void createRejectsUnknownMode() {
+        allowConnection();
+        assertStatus(() -> service.create(asTutor(tutor), reqMode(learner.getLearnerId(), "HYBRID", null)),
+                HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void eligibleLearnersCarryAllowedModes() {
+        Learner legacy = learner();
+        when(spaces.findEligibleLearnerIds(tutor.getTutorId())).thenReturn(List.of(learner.getLearnerId(), legacy.getLearnerId()));
+        when(learners.findAllById(any())).thenReturn(List.of(learner, legacy));
+        when(spaces.findAcceptedConnectionDeliveries(eq(tutor.getTutorId()), any()))
+                .thenReturn(List.<Object[]>of(new Object[]{learner.getLearnerId(), "OFFLINE", "Thanh Khê"}));
+        tutorTeaches("ONLINE");
+
+        List<EligibleLearnerResponse> result = service.listEligibleLearners(asTutor(tutor));
+        var byId = result.stream().collect(java.util.stream.Collectors.toMap(EligibleLearnerResponse::learnerId, r -> r));
+        assertThat(byId.get(learner.getLearnerId()).allowedModes()).containsExactly("OFFLINE");
+        assertThat(byId.get(legacy.getLearnerId()).allowedModes()).containsExactly("ONLINE");
+    }
+
+    // ----- Quá hạn xác nhận: đóng ngay khi mở trang, báo cả hai bên -----
+
+    private LearningSpace expiredPending() {
+        LearningSpace s = space(tutor, learner, LearningSpaceStatus.PENDING_CONFIRM);
+        s.setCreatedAt(OffsetDateTime.now().minusHours(25));
+        return s;
+    }
+
+    @Test
+    void learnerListClosesExpiredPendingClassAndNotifiesBoth() {
+        LearningSpace s = expiredPending();
+        LearningSpace fresh = space(tutor, learner, LearningSpaceStatus.PENDING_CONFIRM);
+        when(spaces.findByLearner_LearnerIdOrderByCreatedAtDesc(learner.getLearnerId())).thenReturn(List.of(s, fresh));
+        var events = mock(com.kizuna.features.notification.service.NotificationEvents.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "notificationEvents", events);
+
+        List<ClassroomSummaryResponse> result = service.listMine(asLearner(learner));
+
+        assertThat(s.getStatus()).isEqualTo(LearningSpaceStatus.CLOSED);
+        assertThat(s.getStatusNote()).isEqualTo(ClassroomServiceImpl.UNCONFIRMED_NOTE);
+        assertThat(fresh.getStatus()).isEqualTo(LearningSpaceStatus.PENDING_CONFIRM);
+        assertThat(result).filteredOn(r -> r.spaceId().equals(s.getSpaceId()))
+                .extracting(ClassroomSummaryResponse::status).containsExactly(LearningSpaceStatus.CLOSED);
+        verify(events).publish(eq("classroom:" + s.getSpaceId() + ":expired"), eq("CONNECTION"), anyString(), anyString(),
+                eq("/tutor/classrooms"), eq(List.of(tutor.getUser().getUserId())));
+        verify(events).publish(eq("classroom:" + s.getSpaceId() + ":expired-learner"), eq("CONNECTION"),
+                eq("Lớp học đã quá hạn xác nhận"), contains("liên hệ gia sư"), eq("/pages/my-courses/"),
+                eq(List.of(learner.getUser().getUserId())));
+    }
+
+    @Test
+    void detailClosesExpiredPendingClass() {
+        LearningSpace s = expiredPending();
+        when(spaces.findWithParticipantsBySpaceId(s.getSpaceId())).thenReturn(Optional.of(s));
+
+        assertThat(service.getDetail(asTutor(tutor), s.getSpaceId()).status()).isEqualTo(LearningSpaceStatus.CLOSED);
+    }
+
+    @Test
+    void schedulerNotifiesLearnerToo() {
+        LearningSpace s = expiredPending();
+        when(spaces.findByStatusAndCreatedAtBefore(eq(LearningSpaceStatus.PENDING_CONFIRM), any())).thenReturn(List.of(s));
+        var events = mock(com.kizuna.features.notification.service.NotificationEvents.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "notificationEvents", events);
+
+        assertThat(service.closeUnconfirmed()).isEqualTo(1);
+        verify(events).publish(eq("classroom:" + s.getSpaceId() + ":expired-learner"), any(), any(), any(), any(),
+                eq(List.of(learner.getUser().getUserId())));
+    }
+
+    @Test
+    void eligibleLearnerCarriesLastUnconfirmedClose() {
+        LearningSpace s = expiredPending();
+        when(spaces.findByTutor_TutorIdOrderByCreatedAtDesc(tutor.getTutorId())).thenReturn(List.of(s));
+        when(spaces.findEligibleLearnerIds(tutor.getTutorId())).thenReturn(List.of(learner.getLearnerId()));
+        when(learners.findAllById(any())).thenReturn(List.of(learner));
+
+        List<EligibleLearnerResponse> result = service.listEligibleLearners(asTutor(tutor));
+
+        assertThat(s.getStatus()).isEqualTo(LearningSpaceStatus.CLOSED);
+        assertThat(result.get(0).lastUnconfirmedAt()).isNotNull();
+    }
 }

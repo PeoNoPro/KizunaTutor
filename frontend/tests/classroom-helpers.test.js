@@ -259,3 +259,55 @@ test('lỗi thường hiện thông báo ngay; lỗi gói hội viên chỉ hi�
   await wait(20);
   assert.equal(shown, 2, 'không có thẻ khóa thì vẫn báo cho gia sư');
 });
+
+import { createModeOptions } from '../js/classroom-helpers.js';
+
+test('tạo lớp: học viên đã chọn hình thức khi kết nối → chỉ đúng hình thức đó, không đổi được', () => {
+  const online = createModeOptions({ learningMode: 'ONLINE', allowedModes: ['ONLINE'] });
+  assert.deepEqual(online.modes, ['ONLINE']);
+  assert.equal(online.mode, 'ONLINE');
+  assert.match(online.note, /học viên chọn học online/);
+  const offline = createModeOptions({ learningMode: 'OFFLINE', allowedModes: ['ONLINE', 'OFFLINE'] });
+  assert.deepEqual(offline.modes, ['OFFLINE']);
+  assert.match(offline.note, /học trực tiếp/);
+});
+
+test('tạo lớp: kết nối kiểu cũ → theo bài đăng của gia sư', () => {
+  const onlyOffline = createModeOptions({ learningMode: null, allowedModes: ['OFFLINE'] });
+  assert.deepEqual(onlyOffline.modes, ['OFFLINE']);
+  assert.equal(onlyOffline.mode, 'OFFLINE');
+  assert.match(onlyOffline.note, /chỉ đăng ký dạy trực tiếp/);
+  const both = createModeOptions({ allowedModes: ['ONLINE', 'OFFLINE'] });
+  assert.deepEqual(both.modes, ['ONLINE', 'OFFLINE']);
+  assert.equal(both.note, '');
+  // Thiếu dữ liệu (backend cũ) → cho cả hai như trước
+  assert.deepEqual(createModeOptions({}).modes, ['ONLINE', 'OFFLINE']);
+  assert.deepEqual(createModeOptions({ allowedModes: ['XYZ'] }).modes, ['ONLINE', 'OFFLINE']);
+});
+
+import { isConfirmExpired, msUntilNextConfirmDeadline, unconfirmedHintText } from '../js/classroom-helpers.js';
+
+test('lớp chờ xác nhận quá hạn → coi là hết hạn, ẩn Đồng ý / Từ chối', () => {
+  const now = Date.parse('2026-12-09T10:00:00Z');
+  assert.equal(isConfirmExpired({ status: 'PENDING_CONFIRM', confirmDeadline: '2026-12-09T09:59:00Z' }, now), true);
+  assert.equal(isConfirmExpired({ status: 'PENDING_CONFIRM', confirmDeadline: '2026-12-09T10:30:00Z' }, now), false);
+  assert.equal(isConfirmExpired({ status: 'ACTIVE', confirmDeadline: '2026-12-09T09:00:00Z' }, now), false);
+  assert.equal(isConfirmExpired({ status: 'PENDING_CONFIRM' }, now), false);
+});
+
+test('hẹn tải lại đúng hạn xác nhận gần nhất còn chưa qua', () => {
+  const now = Date.parse('2026-12-09T10:00:00Z');
+  const list = [
+    { status: 'PENDING_CONFIRM', confirmDeadline: '2026-12-09T09:00:00Z' },
+    { status: 'PENDING_CONFIRM', confirmDeadline: '2026-12-09T10:05:00Z' },
+    { status: 'PENDING_CONFIRM', confirmDeadline: '2026-12-09T11:00:00Z' },
+    { status: 'ACTIVE', confirmDeadline: '2026-12-09T10:01:00Z' }
+  ];
+  assert.equal(msUntilNextConfirmDeadline(list, now), 5 * 60 * 1000);
+  assert.equal(msUntilNextConfirmDeadline([], now), null);
+});
+
+test('form tạo lớp nhắc khi lớp trước đã đóng do quá hạn xác nhận', () => {
+  assert.equal(unconfirmedHintText({}), '');
+  assert.match(unconfirmedHintText({ lastUnconfirmedAt: '2026-12-09T03:00:00Z' }), /đã đóng do quá hạn xác nhận \(09\/12\)/);
+});

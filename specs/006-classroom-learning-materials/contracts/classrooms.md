@@ -28,15 +28,29 @@ Gia sư → lớp của mình; học viên → lớp mình tham gia. Sắp xếp
 ## GET /classrooms/eligible-learners  *(chỉ gia sư)*
 
 ```json
-{ "data": [ { "learnerId": "uuid", "fullName": "…", "email": "…", "avatarUrl": null } ] }
+{ "data": [ { "learnerId": "uuid", "fullName": "…", "email": "…", "avatarUrl": null,
+  "learningMode": "ONLINE|OFFLINE|null", "locationDetails": "string|null",
+  "slots": [ { "dayOfWeek": 2, "startTime": "19:00", "endTime": "20:00" } ],
+  "allowedModes": ["ONLINE"] } ] }
 ```
+`learningMode` / `locationDetails` / `slots`: theo yêu cầu kết nối khóa học (DIRECT, ACCEPTED) được nhận gần nhất.
+`allowedModes`: hình thức gia sư được chọn khi tạo lớp. Có `learningMode` → chỉ đúng hình thức đó (khóa như lịch học).
+Kết nối kiểu cũ (không có `learningMode`) → theo `teaching_format` bài đăng đang hiển thị của gia sư
+(`ONLINE` → `["ONLINE"]`, `OFFLINE` → `["OFFLINE"]`, `BOTH` hoặc chưa có bài đăng → `["ONLINE","OFFLINE"]`).
+`lastUnconfirmedAt`: thời điểm lớp gần nhất với học viên này tự đóng vì quá hạn xác nhận (null nếu lớp gần nhất không phải vậy);
+form tạo lớp nhắc gia sư liên hệ học viên trước khi tạo lại. Lớp đã đóng không chặn việc tạo lại lớp.
 
 ## POST /classrooms  *(chỉ gia sư)*
 
 Tạo lớp = chọn học viên đã kết nối + tên lớp + lịch học hằng tuần. Chấp nhận kết nối KHÔNG tự tạo lớp.
 Body `{ "learnerId": "uuid", "title": "string 1–150", "schedules": [ { "dayOfWeek": 1, "startTime": "19:00", "endTime": "20:30" } ] }` → 201, message "Tạo lớp học thành công.", `data` = ClassroomSummary.
 Quy tắc lịch: 1–14 buổi/tuần; mỗi buổi 60 – 120 phút, giờ bắt đầu < giờ kết thúc; không trùng giờ nhau, không trùng lịch các lớp ACTIVE/PAUSED của gia sư hoặc của học viên (không lộ tên lớp của gia sư khác); không trùng buổi học thử `CONFIRMED`/`RESCHEDULED` chưa diễn ra của gia sư hoặc học viên (đọc `trial_bookings`, giờ Việt Nam).
-Lỗi: 400 tên lớp / lịch không hợp lệ (`fieldErrors.schedules`); 403 học viên chưa kết nối; 409 đã có lớp đang hoạt động; 409 trùng lịch; 409 hội viên hết hạn.
+Hình thức học (body thêm `learningMode`, `meetingLink`, `locationDetails`, không bắt buộc): khóa như lịch học.
+Học viên đã chọn hình thức khi kết nối → lớp theo đúng hình thức đó (để trống = lấy theo kết nối; `locationDetails` để trống = địa điểm học viên ghi);
+gửi hình thức khác → 400 `fieldErrors.learningMode` "Hình thức học phải theo đúng hình thức học viên đã chọn khi kết nối (…)".
+Kết nối kiểu cũ → phải nằm trong `allowedModes` theo bài đăng, ngoài phạm vi → 400 `fieldErrors.learningMode`.
+Gia sư chỉ nhập link (online) hoặc địa điểm (trực tiếp). Đổi hình thức sau khi lớp hoạt động: `PUT /classrooms/{spaceId}/delivery`.
+Lỗi: 400 tên lớp / lịch không hợp lệ (`fieldErrors.schedules`); 400 hình thức học (`fieldErrors.learningMode`); 403 học viên chưa kết nối; 409 đã có lớp đang hoạt động; 409 trùng lịch; 409 hội viên hết hạn.
 
 ## GET /classrooms/schedules/me
 Thời khóa biểu của người đang đăng nhập (gia sư hoặc học viên): lịch hằng tuần của mọi lớp `ACTIVE`/`PAUSED`, sắp theo thứ rồi giờ. Dùng cho lưới tuần "Lịch giảng dạy" (FE-05).
@@ -119,3 +133,12 @@ Lỗi: 400 `fieldErrors.reason`; 403/409 như accept.
 Rút đề nghị đang chờ → 200, message "Đã rút đề nghị đổi hình thức học.". Báo học viên. 409 nếu không có đề nghị đang chờ.
 
 Tác vụ nền (mỗi 5 phút, `ClassConfirmExpiryScheduler`): đề nghị quá 24 giờ → `EXPIRED`, báo gia sư; lớp không còn ACTIVE → `CANCELLED`.
+
+## Hạn xác nhận lớp (PENDING_CONFIRM)
+Học viên có 24 giờ (`confirmDeadline` = `createdAt` + 24 giờ) để Đồng ý / Từ chối lớp gia sư vừa tạo.
+Quá hạn → lớp `CLOSED`, `statusNote` = "Học viên chưa xác nhận trong 24 giờ". Lớp được đóng ngay khi có người mở
+`GET /classrooms`, `GET /classrooms/{spaceId}` hoặc `GET /classrooms/eligible-learners` (không chờ tác vụ nền);
+tác vụ nền 5 phút (`ClassConfirmExpiryScheduler`) vẫn đóng các lớp không ai mở trang.
+Khi đóng, cả gia sư (`classroom:{spaceId}:expired`) và học viên (`classroom:{spaceId}:expired-learner`) nhận thông báo, mỗi lớp một lần.
+Đồng ý / Từ chối sau hạn → 409 "Đã quá hạn xác nhận lớp học. Hãy liên hệ gia sư để tạo lại lớp.".
+Giao diện: quá hạn thì ẩn nút Đồng ý / Từ chối / Hủy lớp; trang đang mở tự tải lại đúng lúc hết hạn.

@@ -107,16 +107,67 @@ public class ClassroomServiceImpl implements ClassroomService {
      * Chưa có bài đăng đang hiển thị (bài cũ, đang chờ duyệt lại…) → không chặn.
      */
     private void ensureTutorTeaches(LearningSpace space, String mode) {
-        if (tutorPostService == null || space.getTutor() == null) return;
-        String format = tutorPostService.publishedPost(space.getTutor().getTutorId())
-                .map(p -> p.getTeachingFormat() == null ? "" : p.getTeachingFormat().strip().toUpperCase(java.util.Locale.ROOT))
-                .orElse("");
+        if (space.getTutor() == null) return;
+        String format = teachingFormatOf(space.getTutor().getTutorId());
         if (format.isEmpty() || format.equals("BOTH") || format.equals(mode)) return;
         throw ClassroomException.field("learningMode", "OFFLINE".equals(mode)
                 ? "Bài đăng của bạn chỉ đăng ký dạy online nên không thể chuyển lớp sang học trực tiếp. "
                         + "Hãy cập nhật hình thức dạy trong bài đăng trước."
                 : "Bài đăng của bạn chỉ đăng ký dạy trực tiếp nên không thể chuyển lớp sang học online. "
                         + "Hãy cập nhật hình thức dạy trong bài đăng trước.");
+    }
+
+    /** Hình thức dạy trong bài đăng đang hiển thị: ONLINE / OFFLINE / BOTH; "" = chưa có bài đăng (không giới hạn). */
+    private String teachingFormatOf(UUID tutorId) {
+        if (tutorPostService == null || tutorId == null) return "";
+        return tutorPostService.publishedPost(tutorId)
+                .map(p -> p.getTeachingFormat() == null ? "" : p.getTeachingFormat().strip().toUpperCase(java.util.Locale.ROOT))
+                .orElse("");
+    }
+
+    /** Hình thức gia sư được chọn khi tạo lớp với học viên kết nối kiểu cũ (chưa có hình thức): theo bài đăng. */
+    private static List<String> modesOfFormat(String format) {
+        return switch (format) {
+            case "ONLINE" -> List.of("ONLINE");
+            case "OFFLINE" -> List.of("OFFLINE");
+            default -> List.of("ONLINE", "OFFLINE");
+        };
+    }
+
+    private static String modeLabel(String mode) {
+        return "OFFLINE".equals(mode) ? "học trực tiếp" : "học online";
+    }
+
+    /**
+     * Hình thức học khi tạo lớp bị khóa như lịch học: theo đúng hình thức học viên đã chọn trong yêu cầu kết nối;
+     * kết nối kiểu cũ chưa có hình thức thì chỉ trong phạm vi bài đăng. Đổi hình thức sau khi lớp hoạt động
+     * dùng updateDelivery. Trả về [mode, location] đã chốt (location = địa điểm học viên ghi nếu gia sư để trống).
+     */
+    private String[] resolveCreateDelivery(UUID tutorId, UUID learnerId, String rawMode, String rawLocation) {
+        String requested = rawMode == null || rawMode.isBlank() ? null : rawMode.strip().toUpperCase(java.util.Locale.ROOT);
+        if (requested != null && !requested.equals("ONLINE") && !requested.equals("OFFLINE")) {
+            throw ClassroomException.field("learningMode", "Hình thức học không hợp lệ.");
+        }
+        String location = rawLocation;
+        Object[] accepted = spaceRepository.findAcceptedConnectionDelivery(tutorId, learnerId)
+                .stream().findFirst().orElse(null);
+        String chosen = accepted == null || accepted[0] == null || ((String) accepted[0]).isBlank() ? null
+                : ((String) accepted[0]).strip().toUpperCase(java.util.Locale.ROOT);
+        if (chosen != null) {
+            if (requested != null && !requested.equals(chosen)) {
+                throw ClassroomException.field("learningMode", "Hình thức học phải theo đúng hình thức học viên đã chọn khi kết nối ("
+                        + modeLabel(chosen) + "). Sau khi lớp hoạt động, bạn có thể đổi trong mục Lớp học của tôi.");
+            }
+            if (location == null || location.isBlank()) location = (String) accepted[1];
+            return new String[]{chosen, location};
+        }
+        List<String> allowed = modesOfFormat(teachingFormatOf(tutorId));
+        String mode = requested != null ? requested : allowed.get(0);
+        if (!allowed.contains(mode)) {
+            throw ClassroomException.field("learningMode", "Bài đăng của bạn chỉ đăng ký "
+                    + (allowed.get(0).equals("OFFLINE") ? "dạy trực tiếp" : "dạy online") + " nên lớp phải " + modeLabel(allowed.get(0)) + ".");
+        }
+        return new String[]{mode, location};
     }
 
     /** Học viên có chừng này giờ để trả lời đề nghị chuyển sang học trực tiếp / đổi địa điểm. */
@@ -156,6 +207,7 @@ public class ClassroomServiceImpl implements ClassroomService {
                 ? spaceRepository.findByTutor_TutorIdOrderByCreatedAtDesc(actor.tutor().getTutorId())
                 : spaceRepository.findByLearner_LearnerIdOrderByCreatedAtDesc(actor.learner().getLearnerId());
         if (spaces.isEmpty()) return List.of();
+        closeExpiredOf(spaces);
         List<ClassSessionCalendar.SpaceData> data = calendar.load(spaces);
         java.util.Map<UUID, ClassSessionCalendar.Progress> progress =
                 ClassSessionCalendar.progressOf(data, LocalDateTime.now(clock));
@@ -200,10 +252,20 @@ public class ClassroomServiceImpl implements ClassroomService {
     @Transactional
     public List<EligibleLearnerResponse> listEligibleLearners(CurrentActor actor) {
         Tutor tutor = requireTutor(actor);
-        // Lớp đã học xong không còn chặn việc mở lớp mới với học viên đó
-        completeFinishedOfTutor(tutor.getTutorId());
+        // Lớp đã học xong / quá hạn xác nhận không còn chặn việc mở lớp mới với học viên đó
+        List<LearningSpace> tutorSpaces = completeFinishedOfTutor(tutor.getTutorId());
         List<UUID> ids = spaceRepository.findEligibleLearnerIds(tutor.getTutorId());
         if (ids.isEmpty()) return List.of();
+        // Lớp gần nhất với học viên đã đóng do quá hạn xác nhận → form tạo lớp nhắc gia sư liên hệ trước khi tạo lại
+        Map<UUID, OffsetDateTime> expiredAt = new HashMap<>();
+        Map<UUID, Boolean> seen = new HashMap<>();
+        for (LearningSpace sp : tutorSpaces) {
+            if (sp.getLearner() == null || seen.putIfAbsent(sp.getLearner().getLearnerId(), true) != null) continue;
+            if (sp.getStatus() == LearningSpaceStatus.CLOSED && UNCONFIRMED_NOTE.equals(sp.getStatusNote())) {
+                expiredAt.put(sp.getLearner().getLearnerId(), sp.getUpdatedAt() != null ? sp.getUpdatedAt()
+                        : sp.getCreatedAt() == null ? null : sp.getCreatedAt().plusHours(CONFIRM_HOURS));
+            }
+        }
         // Hình thức học theo yêu cầu kết nối: lấy cho mọi học viên trong 1 query (tránh N+1)
         Map<String, Object[]> deliveries = new HashMap<>();
         for (Object[] row : spaceRepository.findAcceptedConnectionDeliveries(tutor.getTutorId(), ids)) {
@@ -215,14 +277,20 @@ public class ClassroomServiceImpl implements ClassroomService {
             chosen.computeIfAbsent(String.valueOf(row[0]), k -> new java.util.ArrayList<>())
                     .add(new EligibleLearnerResponse.Slot(((Number) row[1]).intValue(), (String) row[2], endOf(row)));
         }
+        // Kết nối kiểu cũ chưa có hình thức: chỉ cho các hình thức trong bài đăng (hỏi bài đăng 1 lần)
+        List<String> postModes = modesOfFormat(teachingFormatOf(tutor.getTutorId()));
         return learnerRepository.findAllById(ids).stream()
                 .map(learner -> {
                     User u = learner.getUser();
                     Object[] delivery = deliveries.get(String.valueOf(learner.getLearnerId()));
+                    String mode = delivery == null || delivery[0] == null || ((String) delivery[0]).isBlank() ? null
+                            : ((String) delivery[0]).strip().toUpperCase(java.util.Locale.ROOT);
                     return new EligibleLearnerResponse(learner.getLearnerId(), u.getFullName(), u.getEmail(), u.getAvatarUrl(),
-                            delivery == null ? null : (String) delivery[0],
+                            mode,
                             delivery == null ? null : (String) delivery[1],
-                            chosen.getOrDefault(String.valueOf(learner.getLearnerId()), List.of()));
+                            chosen.getOrDefault(String.valueOf(learner.getLearnerId()), List.of()),
+                            mode == null ? postModes : List.of(mode),
+                            expiredAt.get(learner.getLearnerId()));
                 })
                 .sorted(Comparator.comparing(EligibleLearnerResponse::fullName, Comparator.nullsLast(String::compareToIgnoreCase)))
                 .toList();
@@ -260,15 +328,11 @@ public class ClassroomServiceImpl implements ClassroomService {
         ensureMatchesChosenSlots(tutor.getTutorId(), learner.getLearnerId(), slots);
         scheduleRules.ensureNoConflict(tutor.getTutorId(), learner.getLearnerId(), null, null, startDate, slots);
 
-        // Hình thức học: gia sư không chọn thì lấy theo yêu cầu kết nối đã nhận
-        String mode = request.learningMode();
-        String location = request.locationDetails();
-        if (mode == null || mode.isBlank()) {
-            Object[] accepted = spaceRepository.findAcceptedConnectionDelivery(tutor.getTutorId(), learner.getLearnerId())
-                    .stream().findFirst().orElse(null);
-            mode = accepted == null ? null : (String) accepted[0];
-            if (location == null || location.isBlank()) location = accepted == null ? null : (String) accepted[1];
-        }
+        // Hình thức học: khóa theo yêu cầu kết nối (hoặc bài đăng với kết nối kiểu cũ), gia sư chỉ nhập link / địa điểm
+        String[] delivery = resolveCreateDelivery(tutor.getTutorId(), learner.getLearnerId(),
+                request.learningMode(), request.locationDetails());
+        String mode = delivery[0];
+        String location = delivery[1];
         LearningSpace space = LearningSpace.builder()
                 .tutor(tutor)
                 .learner(learner)
@@ -409,15 +473,42 @@ public class ClassroomServiceImpl implements ClassroomService {
     public int closeUnconfirmed() {
         List<LearningSpace> stale = spaceRepository.findByStatusAndCreatedAtBefore(
                 LearningSpaceStatus.PENDING_CONFIRM, OffsetDateTime.now(clock).minusHours(CONFIRM_HOURS));
-        for (LearningSpace space : stale) {
-            space.setStatus(LearningSpaceStatus.CLOSED);
-            space.setStatusNote("Học viên chưa xác nhận trong " + CONFIRM_HOURS + " giờ");
-            spaceRepository.save(space);
-            notifyTutor(space, "expired", "Lớp học chưa được học viên xác nhận",
-                    learnerName(space) + " chưa xác nhận lớp \"" + space.getTitle() + "\" trong " + CONFIRM_HOURS
-                            + " giờ nên lớp đã đóng. Bạn có thể liên hệ học viên và tạo lại lớp.");
-        }
+        stale.forEach(this::expireUnconfirmed);
         return stale.size();
+    }
+
+    /** Ghi chú của lớp tự đóng vì học viên không xác nhận kịp (dùng để nhận ra lớp quá hạn). */
+    public static final String UNCONFIRMED_NOTE = "Học viên chưa xác nhận trong " + CONFIRM_HOURS + " giờ";
+
+    private boolean isConfirmExpired(LearningSpace space) {
+        return space.getStatus() == LearningSpaceStatus.PENDING_CONFIRM && space.getCreatedAt() != null
+                && space.getCreatedAt().isBefore(OffsetDateTime.now(clock).minusHours(CONFIRM_HOURS));
+    }
+
+    /** Lớp chờ xác nhận quá hạn → "Đã đóng" và báo cả gia sư lẫn học viên (mỗi lớp một lần vì chỉ đóng từ PENDING_CONFIRM). */
+    private void expireUnconfirmed(LearningSpace space) {
+        space.setStatus(LearningSpaceStatus.CLOSED);
+        space.setStatusNote(UNCONFIRMED_NOTE);
+        spaceRepository.save(space);
+        notifyTutor(space, "expired", "Lớp học chưa được học viên xác nhận",
+                learnerName(space) + " chưa xác nhận lớp \"" + space.getTitle() + "\" trong " + CONFIRM_HOURS
+                        + " giờ nên lớp đã đóng. Bạn có thể liên hệ học viên và tạo lại lớp.");
+        notifyLearner(space, "expired-learner", "Lớp học đã quá hạn xác nhận",
+                "Bạn chưa xác nhận lớp \"" + space.getTitle() + "\" của gia sư " + tutorName(space) + " trong " + CONFIRM_HOURS
+                        + " giờ nên lớp đã đóng. Nếu vẫn muốn học, hãy liên hệ gia sư để được tạo lại lớp.");
+    }
+
+    /**
+     * Đóng ngay các lớp chờ xác nhận đã quá hạn khi có người mở trang (không chờ tác vụ nền 5 phút),
+     * để không còn hiện nút Đồng ý / Từ chối cho lớp đã hết hạn.
+     */
+    private void closeExpiredOf(List<LearningSpace> spaces) {
+        spaces.stream().filter(this::isConfirmExpired).toList().forEach(this::expireUnconfirmed);
+    }
+
+    private static String tutorName(LearningSpace space) {
+        User u = space.getTutor() == null ? null : space.getTutor().getUser();
+        return u != null && u.getFullName() != null ? u.getFullName() : "của bạn";
     }
 
     private LearningSpace loadPendingOfLearner(CurrentActor actor, UUID spaceId) {
@@ -453,14 +544,22 @@ public class ClassroomServiceImpl implements ClassroomService {
     @Transactional
     public ClassroomSummaryResponse getDetail(CurrentActor actor, UUID spaceId) {
         LearningSpace space = loadAccessibleSpace(actor, spaceId);
+        closeExpiredOf(List.of(space));
         ClassSessionCalendar.Progress progress = calendar.progress(space, LocalDateTime.now(clock));
         calendar.completeFinished(List.of(space), java.util.Map.of(space.getSpaceId(), progress));
         return toSummary(space, actor, progress);
     }
 
-    /** Các lớp đang hoạt động của gia sư đã học xong buổi cuối → "Đã hoàn thành". */
-    private void completeFinishedOfTutor(UUID tutorId) {
-        calendar.completeFinished(spaceRepository.findByTutor_TutorIdOrderByCreatedAtDesc(tutorId), LocalDateTime.now(clock));
+    /**
+     * Các lớp đang hoạt động của gia sư đã học xong buổi cuối → "Đã hoàn thành"; lớp chờ xác nhận quá hạn → "Đã đóng".
+     * Trả về mọi lớp của gia sư (mới nhất trước).
+     */
+    private List<LearningSpace> completeFinishedOfTutor(UUID tutorId) {
+        List<LearningSpace> spaces = spaceRepository.findByTutor_TutorIdOrderByCreatedAtDesc(tutorId);
+        if (spaces == null) return List.of();
+        closeExpiredOf(spaces);
+        calendar.completeFinished(spaces, LocalDateTime.now(clock));
+        return spaces;
     }
 
     @Override

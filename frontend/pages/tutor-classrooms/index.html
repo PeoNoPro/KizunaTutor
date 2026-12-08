@@ -324,6 +324,7 @@
         <div>
           <label for="learnerSelect" class="kz-label">Học viên đã kết nối</label>
           <select id="learnerSelect" class="kz-input"></select>
+          <p id="learnerExpiredNote" class="hidden mt-1.5 rounded-xl bg-amber-50 px-3 py-2 font-body-sm text-body-sm text-amber-900"></p>
           <p id="learnerSelectError" class="field-error hidden"></p>
         </div>
         <div>
@@ -352,12 +353,12 @@
           <p class="font-caption text-caption text-on-surface-variant mt-1.5">Mỗi buổi dài từ 60 phút đến 120 phút. Lịch tự sinh từ ngày bắt đầu cho đủ tổng số buổi của khóa rồi dừng.</p>
           <p id="scheduleRowsError" class="field-error hidden"></p>
         </div>
-        <!-- Hình thức học: điền sẵn theo yêu cầu kết nối của học viên -->
+        <!-- Hình thức học: khóa theo yêu cầu kết nối của học viên (kết nối kiểu cũ: theo bài đăng); chỉ nhập link / địa điểm -->
         <fieldset class="rounded-2xl border border-surface-container-high p-4 space-y-4">
           <legend class="px-1.5 font-title-sm text-title-sm text-on-surface">Hình thức học</legend>
           <p id="createModeNote" class="hidden flex items-start gap-2 rounded-xl bg-surface-container-low px-3 py-2 font-body-sm text-body-sm text-on-surface-variant">
             <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">info</span><span data-text></span></p>
-          <div class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Hình thức học">
+          <div id="createModeGroup" class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Hình thức học">
             <label class="mc-mode"><input type="radio" name="createMode" value="ONLINE" class="sr-only">
               <span class="material-symbols-outlined" aria-hidden="true">videocam</span>
               <span><b class="block">Học online</b><span class="font-caption text-caption text-on-surface-variant">Qua link phòng học</span></span></label>

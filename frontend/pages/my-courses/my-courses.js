@@ -248,7 +248,7 @@ async function loadCourses() {
           icon: 'warning',
           title: 'Từ chối lớp học',
           text: `Lớp "${c?.title || ''}" sẽ đóng và gia sư nhận được lý do bạn gửi.`,
-          noteTitle: 'Chỉ muốn đổi thời lượng hoặc số buổi?',
+          noteTitle: 'Chỉ muốn đổi số buổi hoặc ngày bắt đầu?',
           noteText: 'Chọn "Muốn điều chỉnh lớp" và ghi rõ mong muốn, gia sư có thể tạo lại lớp phù hợp với bạn.',
           okText: 'Từ chối',
           withReason: true,
@@ -293,7 +293,7 @@ function ensureCourseDialog() {
         <legend class="text-body-sm font-semibold text-on-surface mb-1.5">Bạn từ chối vì</legend>
         <label class="flex items-start gap-2.5 p-3 rounded-2xl border border-outline-variant/60 cursor-pointer has-[:checked]:border-primary has-[:checked]:bg-primary-fixed/40">
           <input type="radio" name="courseDeclineType" value="ADJUST" class="mt-1" checked>
-          <span class="text-body-sm"><b class="block text-on-surface">Muốn điều chỉnh lớp</b><span class="text-on-surface-variant">Lịch, thời lượng, số buổi… Gia sư sẽ tạo lại lớp theo mong muốn của bạn.</span></span>
+          <span class="text-body-sm"><b class="block text-on-surface">Muốn điều chỉnh lớp</b><span class="text-on-surface-variant">Số buổi, ngày bắt đầu, link hoặc địa chỉ học… Gia sư sẽ tạo lại lớp theo mong muốn của bạn. Lịch học và hình thức học theo yêu cầu kết nối, chỉ đổi được sau khi lớp bắt đầu.</span></span>
         </label>
         <label class="flex items-start gap-2.5 p-3 rounded-2xl border border-outline-variant/60 cursor-pointer has-[:checked]:border-red-400 has-[:checked]:bg-red-50">
           <input type="radio" name="courseDeclineType" value="STOP" class="mt-1">
@@ -302,7 +302,7 @@ function ensureCourseDialog() {
       </fieldset>
       <div id="courseConfirmReasonWrap" class="hidden">
         <label id="courseConfirmReasonLabel" for="courseConfirmReason" class="text-body-sm font-semibold text-on-surface">Lý do (bắt buộc)</label>
-        <textarea id="courseConfirmReason" rows="3" maxlength="1000" class="kz-input mt-1.5 w-full" placeholder="Ví dụ: Em muốn mỗi buổi 60 phút và học 8 buổi."></textarea>
+        <textarea id="courseConfirmReason" rows="3" maxlength="1000" class="kz-input mt-1.5 w-full" placeholder="Ví dụ: Em muốn học 8 buổi, bắt đầu từ 15/12."></textarea>
       </div>
       <p id="courseConfirmError" class="hidden text-body-sm text-error"></p>
       <div class="grid grid-cols-2 gap-3 pt-1">
@@ -336,12 +336,12 @@ function confirmCourseDialog({ tone, icon, title, text, noteTitle, noteText, okT
   const syncDeclineType = () => {
     const stop = declineType() === 'STOP';
     $('courseConfirmReasonLabel').textContent = stop ? 'Lý do (không bắt buộc)' : 'Lý do (bắt buộc)';
-    reasonEl.placeholder = stop ? 'Ví dụ: Em đã tìm được lớp khác.' : (reasonPlaceholder || 'Ví dụ: Em muốn mỗi buổi 60 phút và học 8 buổi.');
+    reasonEl.placeholder = stop ? 'Ví dụ: Em đã tìm được lớp khác.' : (reasonPlaceholder || 'Ví dụ: Em muốn học 8 buổi, bắt đầu từ 15/12.');
     errorEl.classList.add('hidden');
   };
   typeRadios.forEach((r) => { r.onchange = syncDeclineType; });
   reasonEl.value = '';
-  reasonEl.placeholder = reasonPlaceholder || 'Ví dụ: Em muốn mỗi buổi 60 phút và học 8 buổi.';
+  reasonEl.placeholder = reasonPlaceholder || 'Ví dụ: Em muốn học 8 buổi, bắt đầu từ 15/12.';
   errorEl.classList.add('hidden');
   syncDeclineType();
   okBtn.className = `py-3 rounded-2xl text-white text-label-md font-semibold shadow-md cursor-pointer disabled:opacity-60 ${t.ok}`;

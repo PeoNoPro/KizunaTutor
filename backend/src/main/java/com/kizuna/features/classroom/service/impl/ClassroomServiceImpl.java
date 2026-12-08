@@ -456,7 +456,7 @@ public class ClassroomServiceImpl implements ClassroomService {
         } else {
             notifyTutor(saved, "declined", "Học viên từ chối lớp học",
                     learnerName(saved) + " từ chối lớp \"" + saved.getTitle() + "\". Lý do: " + reason
-                            + " Bạn có thể tạo lại lớp với thời lượng, số buổi phù hợp.");
+                            + " Bạn có thể tạo lại lớp với số buổi, ngày bắt đầu phù hợp.");
         }
         return toSummary(saved, actor);
     }

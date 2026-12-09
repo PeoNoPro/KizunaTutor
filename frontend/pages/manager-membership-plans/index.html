@@ -13,6 +13,10 @@
 .is-busy:disabled { opacity: 1; }
 .is-busy::after { content: ""; position: absolute; inset: 0; margin: auto; width: 1.1em; height: 1.1em; border: 2px solid #131b2e; border-right-color: transparent; border-radius: 50%; animation: plan-spin .65s linear infinite; }
 @keyframes plan-spin { to { transform: rotate(360deg); } }
+/* FE-18: hai ô lượt AI mỗi ngày */
+.plan-ai-label { min-width: 170px; font-size: 13px; }
+.plan-ai-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.plan-ai-check input { width: auto; margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   #dashboardMain button:not(:disabled):active, dialog button:not(:disabled):active { transform: none; }
   .is-busy::after { animation-duration: 1.6s; }
@@ -29,7 +33,7 @@
 <section class="operations-card" aria-labelledby="plansTitle">
     <div class="staff-section-head"><h2 id="plansTitle">Gói hội viên gia sư</h2><button id="createPlan" type="button" class="primary">Thêm gói</button></div>
     <p class="staff-help">Gia sư đã mua gói vẫn dùng được đến hết hạn khi gói bị ngừng bán hoặc đổi giá.</p>
-    <div class="table-scroll"><table class="staff-table"><caption class="sr-only">Gói hội viên gia sư</caption><thead><tr><th scope="col">Tên gói</th><th scope="col">Thời hạn</th><th scope="col">Giá</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead><tbody id="planRows"></tbody></table></div>
+    <div class="table-scroll"><table class="staff-table"><caption class="sr-only">Gói hội viên gia sư</caption><thead><tr><th scope="col">Tên gói</th><th scope="col">Thời hạn</th><th scope="col">Giá</th><th scope="col">Lượt AI / ngày</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead><tbody id="planRows"></tbody></table></div>
 </section>
 </div>
 </main>
@@ -49,6 +53,12 @@
         <div class="plan-chips plan-chips-small"><button type="button" data-price="99000">99.000 đ</button><button type="button" data-price="199000">199.000 đ</button><button type="button" data-price="499000">499.000 đ</button><button type="button" data-price="1490000">1.490.000 đ</button></div>
         <p class="plan-hint" id="planPerMonth"></p>
         <p class="plan-error" data-error="price"></p></div>
+      <div class="plan-field" id="planAiField" hidden><span class="plan-label">Lượt AI mỗi ngày</span>
+        <div class="plan-inline"><label for="planTutorAi" class="plan-ai-label">Gia sư (AI chấm bài)</label><input id="planTutorAi" inputmode="numeric" autocomplete="off" placeholder="Ví dụ: 50"><label class="plan-ai-check"><input id="planTutorAiUnlimited" type="checkbox"> Không giới hạn</label></div>
+        <p class="plan-error" data-error="tutorDailyAiLimit"></p>
+        <div class="plan-inline"><label for="planLearnerAi" class="plan-ai-label">Mỗi học viên của gia sư</label><input id="planLearnerAi" inputmode="numeric" autocomplete="off" placeholder="Ví dụ: 20"><label class="plan-ai-check"><input id="planLearnerAiUnlimited" type="checkbox"> Không giới hạn</label></div>
+        <p class="plan-error" data-error="learnerDailyAiLimit"></p>
+        <p class="plan-hint">Nhập 0 nếu gói không có AI. Số mới áp dụng ngay từ lần dùng AI tiếp theo; lượt làm mới lúc 00:00 mỗi ngày.</p></div>
       <div class="plan-field"><span class="plan-label">Quyền lợi của gia sư</span>
         <ul id="planBenefitList" class="plan-benefits"></ul>
         <button id="addBenefit" type="button" class="link-button">+ Thêm quyền lợi</button>

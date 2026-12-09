@@ -1553,9 +1553,22 @@ API.exerciseAiReviews = {
       `/${encodeURIComponent(exerciseId)}/attempts/${encodeURIComponent(attemptId)}/ai-reviews`));
   },
 
-  /** Cho AI chấm lại các câu chưa chấm được */
+  /** FE-18: gia sư nhờ AI gợi ý chấm các câu tự gõ của lượt (trừ 1 lượt AI) */
+  request(spaceId, exerciseId, attemptId) {
+    return classroomRequest(exercisePath(spaceId,
+      `/${encodeURIComponent(exerciseId)}/attempts/${encodeURIComponent(attemptId)}/ai-reviews/request`), { method: 'POST' });
+  },
+
+  /** Cho AI chấm lại các câu chưa chấm được (trừ 1 lượt AI) */
   retry(spaceId, exerciseId, attemptId) {
     return classroomRequest(exercisePath(spaceId,
       `/${encodeURIComponent(exerciseId)}/attempts/${encodeURIComponent(attemptId)}/ai-reviews/retry`), { method: 'POST' });
+  }
+};
+
+/** FE-18: lượt AI hôm nay của người đang đăng nhập { planName, dailyLimit, usedToday, remaining, unlimited, resetAt, reason } */
+API.aiQuota = {
+  me() {
+    return authRequest('/ai-quota/me').then((res) => res.data);
   }
 };

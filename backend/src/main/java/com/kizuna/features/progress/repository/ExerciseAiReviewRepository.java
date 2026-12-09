@@ -46,7 +46,6 @@ public class ExerciseAiReviewRepository {
             JOIN exercise_questions q ON q.question_id = a.question_id
             JOIN online_exercises e ON e.exercise_id = t.exercise_id
             WHERE t.status = 'SUBMITTED'
-              AND t.submitted_at >= ?
               AND q.question_type IN ('WRITTEN', 'FILL_BLANK')
               AND a.tutor_score IS NULL
               AND NOT EXISTS (SELECT 1 FROM exercise_ai_reviews r
@@ -59,16 +58,36 @@ public class ExerciseAiReviewRepository {
         this.jdbc = jdbc;
     }
 
-    /** Câu chờ AI của mọi lượt nộp từ submittedAfter, cũ nhất trước. */
-    public List<Candidate> findCandidates(OffsetDateTime submittedAfter, int limit) {
-        return jdbc.query(CANDIDATES + " ORDER BY t.submitted_at, q.position LIMIT ?",
-                (rs, i) -> candidate(rs), ts(submittedAfter), limit);
+    /** Câu chờ AI (chưa giữ chỗ) của một lượt đã nộp. FE-18: không còn giới hạn 7 ngày. */
+    public List<Candidate> findCandidates(UUID attemptId) {
+        return jdbc.query(CANDIDATES + " AND a.attempt_id = ? ORDER BY q.position",
+                (rs, i) -> candidate(rs), attemptId);
     }
 
-    /** Câu chờ AI (chưa giữ chỗ) của một lượt. */
-    public List<Candidate> findCandidates(UUID attemptId, OffsetDateTime submittedAfter) {
-        return jdbc.query(CANDIDATES + " AND a.attempt_id = ? ORDER BY q.position",
-                (rs, i) -> candidate(rs), ts(submittedAfter), attemptId);
+    /**
+     * FE-18: khóa theo lượt trong giao dịch đang mở (hai lần bấm cùng lúc xếp hàng, không trừ lượt hai lần).
+     * Khóa 2 tham số nên không đụng khóa 1 tham số theo gia sư của booking.
+     */
+    public void lockAttempt(UUID attemptId) {
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtext('exercise-ai'), hashtext(?))", rs -> null,
+                attemptId.toString());
+    }
+
+    /** Câu vẫn đang chờ AI (chưa bị xóa để chấm lại, chưa có kết quả). */
+    public boolean isPending(UUID attemptId, UUID questionId) {
+        Integer n = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM exercise_ai_reviews
+                WHERE attempt_id = ? AND question_id = ? AND status = 'PENDING'
+                """, Integer.class, attemptId, questionId);
+        return n != null && n > 0;
+    }
+
+    /** Nhịp tim: làm mới updated_at của các câu còn đang chờ để không bị coi là treo. */
+    public void touchPending(UUID attemptId) {
+        jdbc.update("""
+                UPDATE exercise_ai_reviews SET updated_at = CURRENT_TIMESTAMP
+                WHERE attempt_id = ? AND status = 'PENDING'
+                """, attemptId);
     }
 
     /** Giữ chỗ câu: true nếu máy này chèn được dòng (máy khác chưa nhận). */

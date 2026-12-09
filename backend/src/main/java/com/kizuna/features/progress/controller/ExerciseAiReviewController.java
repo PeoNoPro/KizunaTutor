@@ -21,6 +21,7 @@ import java.util.UUID;
 
 /**
  * FE-15: gợi ý chấm của AI cho câu tự luận trong một lượt làm bài trực tiếp. Chỉ gia sư của lớp.
+ * FE-18: AI chỉ chấm khi gia sư bấm (POST /request hoặc /retry), mỗi lần trừ 1 lượt AI của gia sư.
  * Điểm chính thức vẫn lưu bằng PUT .../grade của FE-07.
  */
 @RestController
@@ -38,6 +39,15 @@ public class ExerciseAiReviewController extends ClassroomExceptionHandler {
         CurrentActor actor = currentUserResolver.resolve(auth);
         return ClassroomApiResponse.ok(ExerciseAiReviewServiceImpl.MSG_LIST,
                 service.list(actor, spaceId, exerciseId, attemptId));
+    }
+
+    @PostMapping("/request")
+    public ClassroomApiResponse<List<ExerciseAiReviewResponse>> request(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable UUID spaceId, @PathVariable UUID exerciseId, @PathVariable UUID attemptId) {
+        CurrentActor actor = currentUserResolver.resolve(auth);
+        return ClassroomApiResponse.ok(ExerciseAiReviewServiceImpl.MSG_REQUEST,
+                service.request(actor, spaceId, exerciseId, attemptId));
     }
 
     @PostMapping("/retry")

@@ -18,7 +18,18 @@ public final class MembershipViews {
 
     // ---------- Gia sư ----------
 
-    public record PlanView(UUID planId, String planName, int durationMonths, long price, List<String> benefits) {
+    public record PlanView(UUID planId, String planName, int durationMonths, long price, List<String> benefits,
+                           /* FE-18: lượt AI / ngày của gói; null = chưa đọc được (DB chưa chạy migration 043). */
+                           AiLimitsView aiLimits) {
+    }
+
+    /** FE-18: lượt AI / ngày của một gói. Trong đó null = không giới hạn, 0 = gói không có AI. */
+    public record AiLimitsView(Integer tutorDailyLimit, Integer learnerDailyLimit) {
+    }
+
+    /** FE-18: lượt AI hôm nay của người đang đăng nhập (GET /api/ai-quota/me). */
+    public record AiQuotaView(String planName, Integer dailyLimit, int usedToday, Integer remaining, boolean unlimited,
+                              OffsetDateTime resetAt, String reason) {
     }
 
     public record PaymentCreatedView(UUID transactionId, long amount, String planName, String paymentUrl,
@@ -51,7 +62,7 @@ public final class MembershipViews {
     // ---------- Quản lý vận hành ----------
 
     public record PlanManagerView(UUID planId, String planName, int durationMonths, long price, List<String> benefits,
-                                boolean active, String activeLabel, OffsetDateTime createdAt) {
+                                boolean active, String activeLabel, OffsetDateTime createdAt, AiLimitsView aiLimits) {
     }
 
     public record TutorMembershipRowView(UUID tutorId, String tutorName, String email, String planName,

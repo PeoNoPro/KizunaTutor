@@ -5,17 +5,21 @@
  */
 import { byId, text, notice, badge, actionButton, createOperationsPage } from '../../js/pages/operations.js';
 import { API } from '../../js/api.js';
+import { aiLimitLines, aiLimitSummary, parseAiLimit } from '../../js/membership-format.js';
 
 const plansApi = API.managerMembership;
-const state = { plans: [], plan: null, savingPlan: false };
+// aiReady: DB đã có thông số lượt AI của gói (FE-18, migration 043) → hiện cột và 2 ô lượt AI
+const state = { plans: [], plan: null, savingPlan: false, aiReady: false };
 const money = value => new Intl.NumberFormat('vi-VN').format(value) + ' đ';
 
 function renderPlans(plans) {
   state.plans = plans;
+  // Chưa có gói nào thì vẫn hiện 2 ô (DB chưa chạy migration thì backend tự bỏ qua) để gói đầu tiên không thành "không giới hạn" ngầm
+  state.aiReady = !plans.length || plans.some(plan => plan.aiLimits);
   const rows = byId('planRows'); rows.replaceChildren();
   if (!plans.length) {
     const row = text('tr'), cell = text('td', 'Chưa có gói nào. Bấm "Thêm gói" để tạo gói đầu tiên.', 'table-empty');
-    cell.colSpan = 5; row.append(cell); rows.append(row);
+    cell.colSpan = 6; row.append(cell); rows.append(row);
     return;
   }
   plans.forEach(plan => {
@@ -23,14 +27,17 @@ function renderPlans(plans) {
     box.append(actionButton('Sửa', () => openPlan(plan)), actionButton(plan.active ? 'Ngừng bán' : 'Mở bán', (event) => togglePlan(plan, event.currentTarget), plan.active ? 'danger' : 'primary'));
     actions.append(box);
     const name = text('td'); name.append(text('strong', plan.planName));
-    if (plan.benefits.length) {
+    // FE-18: 2 dòng lượt AI tự sinh từ thông số của gói, đứng đầu mô tả
+    const ai = aiLimitLines(plan.aiLimits);
+    const lines = [...(ai ? [ai.tutor, ai.learner] : []), ...plan.benefits];
+    if (lines.length) {
       const list = text('ul', '', 'plan-benefits');
-      plan.benefits.forEach(benefit => list.append(text('li', benefit)));
+      lines.forEach(line => list.append(text('li', line)));
       name.append(list);
     }
     const status = text('td'); status.append(badge(plan.active ? 'Đang bán' : 'Ngừng bán'));
     const row = text('tr');
-    row.append(name, text('td', plan.durationMonths + ' tháng'), text('td', money(plan.price)), status, actions);
+    row.append(name, text('td', plan.durationMonths + ' tháng'), text('td', money(plan.price)), text('td', aiLimitSummary(plan.aiLimits)), status, actions);
     rows.append(row);
   });
 }
@@ -70,6 +77,21 @@ function addBenefitRow(value = '') {
   row.append(input, remove); list.append(row);
 }
 
+// FE-18: ô lượt AI; chọn "Không giới hạn" thì làm mờ ô số.
+// Mở biểu mẫu không bao giờ tick sẵn "Không giới hạn": gói đang không giới hạn thì ô để trống và gợi ý giá trị hiện tại,
+// Quản lý phải nhập số hoặc tự tick lại khi lưu.
+function setAiLimit(inputId, value, placeholder) {
+  byId(inputId).value = value === undefined || value === null ? '' : planMoney(value);
+  byId(inputId).placeholder = value === null ? 'Hiện tại: không giới hạn' : placeholder;
+  byId(inputId + 'Unlimited').checked = false;
+  byId(inputId).disabled = false;
+}
+function readAiLimit(inputId, field) {
+  const result = parseAiLimit(byId(inputId).value, byId(inputId + 'Unlimited').checked);
+  if (result.error) planError(field, result.error);
+  return result;
+}
+
 function openPlan(plan = null) {
   state.plan = plan; byId('planForm').reset(); byId('planNotice').textContent = '';
   document.querySelectorAll('.plan-error').forEach(node => { node.textContent = ''; });
@@ -82,6 +104,9 @@ function openPlan(plan = null) {
   setPrice(plan?.price || '');
   byId('planBenefitList').replaceChildren();
   (plan?.benefits.length ? plan.benefits : ['']).forEach(value => addBenefitRow(value));
+  byId('planAiField').hidden = !state.aiReady;
+  setAiLimit('planTutorAi', plan?.aiLimits ? plan.aiLimits.tutorDailyLimit : undefined, 'Ví dụ: 50');
+  setAiLimit('planLearnerAi', plan?.aiLimits ? plan.aiLimits.learnerDailyLimit : undefined, 'Ví dụ: 20');
   byId('planDialog').showModal(); byId('planName').focus();
 }
 
@@ -95,8 +120,13 @@ async function savePlan(event) {
   if (!state.plan && (!Number.isInteger(months) || months < 1 || months > 36)) { planError('durationMonths', 'Chọn thời hạn từ 1 đến 36 tháng.'); ok = false; }
   if (price < 10000 || price > 100000000) { planError('price', 'Giá từ 10.000 đ đến 100.000.000 đ.'); ok = false; }
   if (benefits.some(line => line.length > 200)) { planError('benefits', 'Mỗi quyền lợi tối đa 200 ký tự.'); ok = false; }
-  if (!ok) return;
   const payload = { planName: name, price, benefits };
+  if (state.aiReady) {
+    const tutorAi = readAiLimit('planTutorAi', 'tutorDailyAiLimit'), learnerAi = readAiLimit('planLearnerAi', 'learnerDailyAiLimit');
+    if (tutorAi.error || learnerAi.error) ok = false;
+    payload.tutorDailyAiLimit = tutorAi.value; payload.learnerDailyAiLimit = learnerAi.value;
+  }
+  if (!ok) return;
   const editing = state.plan;
   state.savingPlan = true; byId('savePlan').disabled = true; byId('savePlan').classList.add('is-busy'); byId('planNotice').textContent = '';
   try {
@@ -134,4 +164,8 @@ byId('planPrice').addEventListener('focus', () => { const value = digits(byId('p
 byId('planPrice').addEventListener('blur', () => { const value = digits(byId('planPrice').value); byId('planPrice').value = value ? planMoney(value) : ''; });
 byId('addBenefit').addEventListener('click', () => { addBenefitRow(); byId('planBenefitList').lastElementChild.querySelector('input').focus(); });
 ['cancelPlan', 'closePlan'].forEach(id => byId(id).addEventListener('click', () => { if (!state.savingPlan) byId('planDialog').close(); }));
+['planTutorAi', 'planLearnerAi'].forEach(id => byId(id + 'Unlimited').addEventListener('change', event => {
+  byId(id).disabled = event.currentTarget.checked;
+  if (event.currentTarget.checked) byId(id).value = ''; else byId(id).focus();
+}));
 page.start();

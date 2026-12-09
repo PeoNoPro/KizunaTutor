@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { enrichFlashcardItem, extractKanaReadingsFromText } from '../js/apiClient.js';
+import { enrichFlashcardItem, extractKanaReadingsFromText, updateFlashcardFrontBack } from '../js/apiClient.js';
 
 test('extractKanaReadingsFromText trích xuất chuẩn xác các cụm Kana', () => {
   assert.deepEqual(extractKanaReadingsFromText('べんきょう, Học tập'), ['べんきょう']);
@@ -94,4 +94,34 @@ test('Tương thích Minigame Bắn chữ: Thẻ từ vựng và chữ Hán sau 
   assert.equal(kanjiCard.hanViet, 'THỦY');
   const kanjiKana = extractKanaReadingsFromText(kanjiCard.reading);
   assert.equal(kanjiKana[0], 'スイ');
+});
+
+test('updateFlashcardFrontBack cập nhật mặt trước/sau và giữ nguyên Hán-Việt, On, Kun, JLPT cũ', () => {
+  const existing = {
+    id: 'card-1',
+    char: '水',
+    front: '水',
+    hanViet: 'THỦY',
+    onyomi: 'スイ',
+    kunyomi: 'みず',
+    meaning: 'Nước',
+    jlpt: 'N5'
+  };
+  const updated = updateFlashcardFrontBack(existing, '  火  ', '  Lửa  ');
+  assert.equal(updated.id, 'card-1');
+  assert.equal(updated.char, '火');
+  assert.equal(updated.front, '火');
+  assert.equal(updated.meaning, 'Lửa');
+  assert.equal(updated.hanViet, 'THỦY');
+  assert.equal(updated.onyomi, 'スイ');
+  assert.equal(updated.kunyomi, 'みず');
+  assert.equal(updated.jlpt, 'N5');
+});
+
+test('updateFlashcardFrontBack trả null nếu mặt trước rỗng và đặt "—" nếu mặt sau rỗng', () => {
+  assert.equal(updateFlashcardFrontBack({ char: '水' }, '   ', 'Nước'), null);
+  const updated = updateFlashcardFrontBack({ char: '水', jlpt: 'N5' }, '山', '   ');
+  assert.equal(updated.char, '山');
+  assert.equal(updated.meaning, '—');
+  assert.equal(updated.jlpt, 'N5');
 });

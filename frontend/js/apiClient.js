@@ -131,6 +131,20 @@ export function enrichFlashcardItem(card = {}) {
   };
 }
 
+export function updateFlashcardFrontBack(existingCard = {}, front = '', back = '') {
+  const trimmedFront = String(front || '').trim();
+  if (!trimmedFront) return null;
+  const trimmedBack = String(back || '').trim();
+  const normalizedBack = trimmedBack || '—';
+
+  return {
+    ...(existingCard && typeof existingCard === 'object' ? existingCard : {}),
+    char: trimmedFront,
+    front: trimmedFront,
+    meaning: normalizedBack
+  };
+}
+
 // =========================================================================
 // 2. STORAGE FALLBACK HELPERS
 // =========================================================================

@@ -46,7 +46,10 @@ import {
   clearSessionAndGoToLogin,
   formatDeadline,
   deliveryProposalPhrase,
-  deliveryNeedsConsent
+  deliveryNeedsConsent,
+  ymdToVi,
+  firstNewSessionDate,
+  keptChangeLine
 } from '../../js/classroom-helpers.js';
 import {
   initTutorAssignments,
@@ -58,6 +61,7 @@ import {
 import { initAssignmentOverview, showAssignmentOverview, hideAssignmentOverview } from './assignment-overview.js';
 import { createFileList } from '../../js/file-picker.js';
 import { mountAddressPicker } from '../../js/address-picker.js';
+import { mapLink } from '../../js/address-helpers.js';
 import { prefillMeetingLink } from '../../js/tutor-default-meeting-link.js';
 import {
   normalizeTab,
@@ -97,6 +101,7 @@ const state = {
   editingMaterial: null,
   deletingMaterial: null,
   editingSchedule: null,
+  keptChanges: null, // {applyFrom, changes} khi buổi đang sửa có buổi sắp tới đã dời / hủy riêng
   deletingSchedule: null,
   tab: 'tong-quan',
   materialFilter: { kind: '', keyword: '' },
@@ -746,6 +751,10 @@ function renderDeliveryInfo() {
   $('deliverySummary').textContent = offline
     ? `Học trực tiếp · ${c.locationDetails || ''}`
     : `Học online${c.meetingLink ? ` · ${c.meetingLink}` : ''}`;
+  // Lớp học trực tiếp: link Google Maps theo địa chỉ (giống phía học viên)
+  const mapEl = $('deliveryMapLink');
+  mapEl.classList.toggle('hidden', !(offline && c.locationDetails));
+  if (offline && c.locationDetails) mapEl.href = mapLink(c.locationDetails);
   $('deliveryMissingNote').classList.toggle('hidden', offline || !!c.meetingLink || !c.canManage);
   $('openDeliveryBtn').classList.toggle('hidden', !c.canManage);
   const text = deliveryChangeText(c.deliveryChange, c.learningMode);
@@ -901,7 +910,7 @@ function renderSchedules() {
   const schedules = sortSchedules(c.schedules);
   $('openAddScheduleBtn').classList.toggle('hidden', !c.canManage);
   $('scheduleSubtitle').textContent = c.canManage
-    ? 'Các buổi học cố định mỗi tuần. Thêm, sửa hoặc xóa buổi áp dụng cho mọi tuần từ bây giờ (các buổi đã học vẫn được giữ); lớp luôn cần ít nhất một buổi. Muốn đổi riêng một tuần, hãy dùng Lịch giảng dạy.'
+    ? 'Các buổi học cố định mỗi tuần. Thêm, sửa hoặc xóa buổi áp dụng cho mọi tuần từ bây giờ (các buổi đã học vẫn được giữ; khi sửa, các buổi đã dời / hủy riêng cũng giữ nguyên và lịch mới áp dụng từ tuần sau đó); lớp luôn cần ít nhất một buổi. Muốn đổi riêng một tuần, hãy dùng Lịch giảng dạy.'
     : 'Các buổi học cố định mỗi tuần của lớp.';
   if (!schedules.length) {
     list.innerHTML = '';
@@ -919,6 +928,7 @@ function renderSchedules() {
           <p class="font-title-sm text-title-sm text-on-surface">${escapeHtml(dayOfWeekLabel(s.dayOfWeek))}</p>
           <p class="text-on-surface whitespace-nowrap">${escapeHtml(shortTime(s.startTime))} – ${escapeHtml(shortTime(s.endTime))}</p>
           <p class="font-caption text-caption text-on-surface-variant">${escapeHtml(durationLabel(s.startTime, s.endTime))}</p>
+          ${s.startsFrom ? `<p class="font-caption text-caption text-amber-800">Áp dụng từ ${escapeHtml(ymdToVi(s.startsFrom))}</p>` : ''}
         </div>
         ${c.canManage ? `
           <div class="flex flex-col gap-1.5 shrink-0">
@@ -969,7 +979,23 @@ function openDeleteSchedule(schedule) {
   state.deletingSchedule = schedule;
   $('deleteScheduleName').textContent = `${dayOfWeekLabel(schedule.dayOfWeek)} ${shortTime(schedule.startTime)} – ${shortTime(schedule.endTime)}`;
   setFieldError('deleteScheduleError', '');
+  $('deleteScheduleKeptBox').classList.add('hidden');
   openModal('deleteScheduleModal');
+  loadKeptMovesForDelete(schedule);
+}
+
+/** Xóa buổi cố định: các buổi sắp tới đã dời sang ngày khác vẫn được giữ, cho gia sư biết trước. */
+async function loadKeptMovesForDelete(schedule) {
+  let moves = [];
+  try {
+    const kept = await API.classrooms.keptScheduleChanges(state.currentSpace.spaceId, schedule.scheduleId);
+    moves = (kept?.changes || []).filter((c) => !c.cancelled);
+  } catch {
+    moves = [];
+  }
+  if (state.deletingSchedule !== schedule) return;
+  $('deleteScheduleKeptList').innerHTML = moves.map((c) => `<li>${escapeHtml(keptChangeLine(c))}</li>`).join('');
+  $('deleteScheduleKeptBox').classList.toggle('hidden', !moves.length);
 }
 
 async function confirmDeleteSchedule() {
@@ -1001,8 +1027,33 @@ function openScheduleForm(schedule = null) {
   bindSessionTimeSelects($('scheduleStartInput'), $('scheduleEndInput'),
     isEdit ? { start: schedule.startTime, end: schedule.endTime } : {});
   setFieldError('scheduleFormError', '');
+  state.keptChanges = null;
+  renderKeptChanges();
   openModal('scheduleModal');
   $('scheduleDayInput').focus();
+  if (isEdit) loadKeptChanges(schedule);
+}
+
+/** Sửa buổi cố định: lấy các buổi sắp tới đã dời / hủy riêng (được giữ) để gia sư biết lịch mới áp dụng từ ngày nào. */
+async function loadKeptChanges(schedule) {
+  try {
+    const kept = await API.classrooms.keptScheduleChanges(state.currentSpace.spaceId, schedule.scheduleId);
+    if (state.editingSchedule !== schedule) return;
+    state.keptChanges = kept?.applyFrom ? kept : null;
+  } catch {
+    state.keptChanges = null; // Không lấy được thì vẫn cho lưu; máy chủ vẫn giữ các buổi này
+  }
+  renderKeptChanges();
+}
+
+function renderKeptChanges() {
+  const kept = state.keptChanges;
+  $('scheduleKeptBox').classList.toggle('hidden', !kept);
+  if (!kept) return;
+  $('scheduleKeptList').innerHTML = (kept.changes || []).map((c) => `<li>${escapeHtml(keptChangeLine(c))}</li>`).join('');
+  const day = Number($('scheduleDayInput').value) || state.editingSchedule?.dayOfWeek;
+  const first = firstNewSessionDate(kept.applyFrom, day);
+  $('scheduleKeptApply').textContent = `Lịch mới áp dụng từ buổi ${dayOfWeekLabel(day)} ${ymdToVi(first)}. Học viên sẽ được thông báo.`;
 }
 
 async function submitSchedule(event) {
@@ -1023,9 +1074,13 @@ async function submitSchedule(event) {
     const spaceId = state.currentSpace.spaceId;
     if (isEdit) await API.classrooms.updateSchedule(spaceId, state.editingSchedule.scheduleId, slot);
     else await API.classrooms.addSchedule(spaceId, slot);
+    const kept = isEdit ? state.keptChanges : null;
     closeModal('scheduleModal');
     state.editingSchedule = null;
-    showToast(isEdit ? 'Cập nhật lịch học thành công.' : 'Thêm buổi học thành công.');
+    state.keptChanges = null;
+    showToast(!isEdit ? 'Thêm buổi học thành công.'
+      : kept ? `Cập nhật lịch học thành công. Lịch mới áp dụng từ ${ymdToVi(firstNewSessionDate(kept.applyFrom, slot.dayOfWeek))}.`
+        : 'Cập nhật lịch học thành công.');
     state.currentSpace = await API.classrooms.detail(spaceId);
     renderSchedules();
   } catch (err) {
@@ -1550,6 +1605,7 @@ function init() {
   $('addScheduleRowBtn').addEventListener('click', () => addScheduleRow());
   $('openAddScheduleBtn').addEventListener('click', () => openScheduleForm(null));
   $('scheduleForm').addEventListener('submit', submitSchedule);
+  $('scheduleDayInput').addEventListener('change', renderKeptChanges);
   $('openRenameBtn').addEventListener('click', openRename);
   $('openCourseBtn').addEventListener('click', openCourseModal);
   $('courseForm').addEventListener('submit', submitCourse);

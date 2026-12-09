@@ -1189,7 +1189,15 @@ API.classrooms = {
     return classroomRequest(`/${encodeURIComponent(spaceId)}/schedules/${encodeURIComponent(scheduleId)}`, { method: 'DELETE' });
   },
 
-  /** Gia sư sửa thứ/giờ của một buổi học */
+  /**
+   * Trước khi gia sư đổi lịch cố định: các buổi sắp tới của khung này đã dời / hủy riêng (được giữ nguyên) và
+   * tuần lịch mới bắt đầu áp dụng. {applyFrom: "yyyy-MM-dd" (Thứ Hai) | null, changes: [{originalDate, newDate, startTime, endTime, cancelled}]}
+   */
+  keptScheduleChanges(spaceId, scheduleId) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/schedules/${encodeURIComponent(scheduleId)}/kept-changes`);
+  },
+
+  /** Gia sư sửa thứ/giờ của một buổi học (buổi đã dời / hủy riêng được giữ, xem keptScheduleChanges) */
   updateSchedule(spaceId, scheduleId, slot) {
     return classroomRequest(`/${encodeURIComponent(spaceId)}/schedules/${encodeURIComponent(scheduleId)}`,
       { method: 'PUT', body: slot });

@@ -382,3 +382,20 @@ test('so sánh lịch: buổi bị bỏ / mới thêm được đánh dấu, bu�
   assert.deepEqual(col.actual.map((x) => x.changed), [false, true]);
   assert.deepEqual(connectionChangeColumns(null), { field: '', requested: [], actual: [] });
 });
+
+import { ymdToVi, firstNewSessionDate, keptChangeLine } from '../js/classroom-helpers.js';
+
+test('đổi lịch cố định: buổi đã dời / hủy được giữ, lịch mới áp dụng từ tuần sau', () => {
+  assert.equal(ymdToVi('2026-12-14'), '14/12/2026');
+  assert.equal(ymdToVi(''), '');
+  // Tuần bắt đầu Thứ Hai 28/12/2026: Thứ Tư = 30/12, Chủ nhật = 03/01/2027
+  assert.equal(firstNewSessionDate('2026-12-28', 3), '2026-12-30');
+  assert.equal(firstNewSessionDate('2026-12-28', 7), '2027-01-03');
+  assert.equal(firstNewSessionDate(null, 3), '');
+  assert.equal(keptChangeLine({ originalDate: '2026-12-14', newDate: '2026-12-19', startTime: '19:00', endTime: '20:30', cancelled: false }),
+    'Thứ Hai 14/12/2026: đã dời sang Thứ Bảy 19/12/2026, 19:00 – 20:30');
+  assert.equal(keptChangeLine({ originalDate: '2026-12-21', cancelled: true }), 'Thứ Hai 21/12/2026: đã hủy');
+  // Buổi hằng tuần chưa áp dụng ngay thì ghi rõ từ ngày nào
+  assert.deepEqual(scheduleLines([{ dayOfWeek: 3, startTime: '19:00', endTime: '20:30', startsFrom: '2026-12-30' }]),
+    ['Thứ Tư · 19:00 – 20:30 · từ 30/12/2026']);
+});

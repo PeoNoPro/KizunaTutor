@@ -72,10 +72,25 @@ Body `{ "dayOfWeek": 3, "startTime": "18:00", "endTime": "19:30" }` → 201, mes
 
 ## PUT /classrooms/{spaceId}/schedules/{scheduleId}  *(gia sư của lớp)*
 Body như POST → 200, message "Cập nhật lịch học thành công.". 404 nếu buổi học không thuộc lớp; 403 nếu không phải gia sư của lớp; 409 trùng lịch / lớp chỉ xem.
+- Các buổi đã diễn ra giữ nguyên (lịch cũ có `activeUntil`).
+- Các buổi **sắp tới** của khung này đã được dời / hủy riêng (`class_session_changes`) **được giữ nguyên, không xóa**: lịch cũ chạy tiếp đến hết tuần có buổi dời / hủy cuối cùng, lịch mới áp dụng từ Thứ Hai tuần sau đó (`data.startsFrom` = buổi đầu tiên theo lịch mới). Không có buổi nào như vậy thì lịch mới áp dụng ngay (`startsFrom = null`).
+- Thông báo cho học viên ghi rõ "áp dụng từ buổi dd/MM/yyyy" và các buổi đã dời / hủy riêng vẫn giữ nguyên.
+- Các tuần còn lại của lịch cũ vẫn dời / hủy riêng được, và vẫn chặn trùng giờ khi lớp khác của gia sư / học viên thêm / sửa lịch.
+
+## GET /classrooms/{spaceId}/schedules/{scheduleId}/kept-changes  *(gia sư của lớp)*
+Xem trước khi sửa buổi cố định → 200, `data = { "applyFrom": "2026-12-28" | null, "changes": [{ "originalDate": "2026-12-14", "newDate": "2026-12-19", "startTime": "19:00", "endTime": "20:30", "cancelled": false }, { "originalDate": "2026-12-21", "newDate": null, "startTime": null, "endTime": null, "cancelled": true }] }`. `applyFrom` = Thứ Hai lịch mới bắt đầu áp dụng (null = áp dụng ngay). 403 nếu không phải gia sư của lớp; 404 nếu buổi không thuộc lớp.
+
+`ClassSchedule` (trong `schedules` của ClassroomSummary và kết quả POST/PUT) có thêm `startsFrom: "yyyy-MM-dd" | null` — ngày buổi đầu tiên khi lịch phải đợi qua các buổi dời / hủy riêng của lịch cũ.
 
 ## DELETE /classrooms/{spaceId}/schedules/{scheduleId}  *(gia sư của lớp)*
 Xóa một buổi học → 200, message "Xóa buổi học thành công.". 409 (`fieldErrors.schedules`) nếu đó là buổi cuối cùng của lớp (lớp luôn cần ít nhất 1 buổi/tuần); 404 nếu buổi học không thuộc lớp; 403/409 như PUT.
+- Buổi sắp tới đã **dời** sang ngày khác của khung này được giữ: chuyển thành buổi học thêm (`class_extra_sessions`) cùng ngày giờ; buổi đã hủy riêng thì bỏ cùng khung. Thông báo học viên ghi "Buổi đã dời … vẫn giữ nguyên." Hộp xác nhận xóa lấy danh sách qua `GET …/kept-changes` (các mục `cancelled = false`).
 Lưu trữ: bảng `class_schedules` — migration `database/migrations/012_fe06_class_schedules.sql`.
+
+## PUT /classrooms/{spaceId}/course  *(gia sư của lớp)*
+Body `{ "startDate": "yyyy-MM-dd", "totalSessions": 12 }`. Ngoài các quy tắc cũ (không đổi ngày bắt đầu khi đã có buổi diễn ra, tổng số buổi ≥ số buổi đã học và ≥ số buổi mỗi tuần):
+- Buổi sắp tới đã dời hoặc buổi học thêm (học viên đã được báo) phải còn nằm trong khóa sau thay đổi. Nếu không → 400 `fieldErrors.totalSessions` ("Buổi học thêm Thứ Bảy 05/12 09:00–10:00 sẽ nằm ngoài khóa học sau thay đổi này. Hãy giữ tổng số buổi từ 6 buổi trở lên, hoặc hủy / dời buổi đó trước.") hoặc `fieldErrors.startDate` ("… Hãy chọn ngày bắt đầu không muộn hơn 30/11/2026, hoặc hủy / dời buổi đó trước.").
+- Đổi ngày bắt đầu: lịch hằng tuần bắt đầu cùng khóa dời theo; lịch đã đổi và đang đợi qua các buổi dời / hủy riêng của lịch cũ giữ ngày áp dụng của nó (trừ khi ngày bắt đầu mới còn muộn hơn).
 
 ## GET /classrooms/{spaceId}
 

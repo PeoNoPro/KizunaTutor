@@ -158,17 +158,26 @@ public class ClassScheduleRules {
                 throw scheduleConflict(otherSpace, tutorId, currentSpaceId, describe(candidate), FIELD);
             }
         }
-        // Các buổi đã dời / thêm riêng sắp tới cũng chiếm khung giờ của ngày đó
+        // Các buổi đã dời / thêm riêng sắp tới cũng chiếm khung giờ của ngày đó; tương tự các buổi còn lại của lịch cũ
+        // ở lớp khác vừa đổi lịch cố định nhưng còn chạy đến hết tuần có buổi dời / hủy riêng cuối cùng.
         LocalDate today = now.toLocalDate();
+        Set<UUID> retiring = new HashSet<>();
+        for (ClassSessionCalendar.SpaceData d : all) {
+            if (Objects.equals(d.space().getSpaceId(), currentSpaceId)) continue;
+            for (ClassSchedule slot : d.slots()) {
+                if (slot.getActiveUntil() != null && slot.getActiveUntil().isAfter(nowTs)) retiring.add(slot.getScheduleId());
+            }
+        }
         List<ClassSessionCalendar.Session> upcoming = ClassSessionCalendar.sessionsIn(all, today, today.plusWeeks(LOOKAHEAD_WEEKS));
         for (ClassScheduleRequest candidate : candidates) {
             for (ClassSessionCalendar.Session s : upcoming) {
-                if (!(s.moved() || s.extra()) || !s.start().isAfter(now)) continue;
+                boolean retiringSlot = s.scheduleId() != null && retiring.contains(s.scheduleId());
+                if (!(s.moved() || s.extra() || retiringSlot) || !s.start().isAfter(now)) continue;
                 if (s.scheduleId() != null && s.scheduleId().equals(excludeScheduleId)) continue;
                 if (!overlaps(candidate.dayOfWeek(), candidate.startTime(), candidate.endTime(),
                         s.date().getDayOfWeek().getValue(), s.startTime(), s.endTime())) continue;
                 throw ClassroomException.fieldConflict(FIELD, "Khung giờ " + describe(candidate)
-                        + " trùng với một buổi học " + (s.extra() ? "thêm" : "đã dời") + " vào ngày " + s.date().format(DD_MM_YYYY)
+                        + " trùng với một buổi học " + (s.extra() ? "thêm" : s.moved() ? "đã dời" : "theo lịch cũ") + " vào ngày " + s.date().format(DD_MM_YYYY)
                         + " (" + s.startTime().format(HH_MM) + "–" + s.endTime().format(HH_MM) + ").");
             }
         }

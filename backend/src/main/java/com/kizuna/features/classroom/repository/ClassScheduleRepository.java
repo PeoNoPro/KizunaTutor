@@ -30,6 +30,18 @@ public interface ClassScheduleRepository extends JpaRepository<ClassSchedule, UU
     @Query("SELECT s FROM ClassSchedule s WHERE s.scheduleId = :scheduleId AND s.space.spaceId = :spaceId AND s.activeUntil IS NULL")
     Optional<ClassSchedule> findByScheduleIdAndSpace_SpaceId(@Param("scheduleId") UUID scheduleId, @Param("spaceId") UUID spaceId);
 
+    /**
+     * Buổi hằng tuần của lớp còn sinh buổi học từ :now trở đi: đang hiệu lực, hoặc lịch cũ vừa đổi nhưng còn chạy đến
+     * hết tuần có buổi dời / hủy riêng cuối cùng (activeUntil ở tương lai). Dùng khi dời / hủy / khôi phục MỘT buổi.
+     */
+    @Query("""
+            SELECT s FROM ClassSchedule s
+            WHERE s.scheduleId = :scheduleId AND s.space.spaceId = :spaceId
+              AND (s.activeUntil IS NULL OR s.activeUntil > :now)
+            """)
+    Optional<ClassSchedule> findRunningSchedule(@Param("scheduleId") UUID scheduleId, @Param("spaceId") UUID spaceId,
+                                                @Param("now") java.time.OffsetDateTime now);
+
     /** Số buổi hằng tuần ĐANG hiệu lực của lớp. */
     @Query("SELECT COUNT(s) FROM ClassSchedule s WHERE s.space.spaceId = :spaceId AND s.activeUntil IS NULL")
     long countBySpace_SpaceId(@Param("spaceId") UUID spaceId);

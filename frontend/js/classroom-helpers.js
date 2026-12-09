@@ -567,7 +567,39 @@ export function deliveryNeedsConsent(current, next) {
  */
 export function scheduleLines(list, { withDuration = false } = {}) {
   return sortSchedules(list).map((s) => `${dayOfWeekLabel(s.dayOfWeek)} · ${shortTime(s.startTime)} – ${shortTime(s.endTime)}`
-    + (withDuration ? ` (${durationLabel(s.startTime, s.endTime)})` : ''));
+    + (withDuration ? ` (${durationLabel(s.startTime, s.endTime)})` : '')
+    + (s.startsFrom ? ` · từ ${ymdToVi(s.startsFrom)}` : ''));
+}
+
+/** "2026-12-14" → "14/12/2026" (không qua Date nên không lệch múi giờ); chuỗi không hợp lệ → ''. */
+export function ymdToVi(ymd) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+}
+
+/** Thứ của ngày "yyyy-mm-dd" theo quy ước 1 = Thứ Hai … 7 = Chủ nhật. */
+function isoDayOf(ymd) {
+  const [y, mo, d] = String(ymd).split('-').map(Number);
+  const day = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
+/** Buổi đầu tiên theo lịch mới: ngày đúng thứ dayOfWeek trong tuần bắt đầu từ applyFrom (Thứ Hai) → "yyyy-mm-dd". */
+export function firstNewSessionDate(applyFrom, dayOfWeek) {
+  if (!applyFrom || !dayOfWeek) return '';
+  const [y, mo, d] = String(applyFrom).split('-').map(Number);
+  const date = new Date(Date.UTC(y, mo - 1, d + (Number(dayOfWeek) - isoDayOf(applyFrom) + 7) % 7));
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * Một buổi đã dời / hủy riêng của khung đang sửa (được giữ nguyên khi đổi lịch cố định):
+ * "Thứ Hai 14/12/2026: đã dời sang Thứ Bảy 19/12/2026, 19:00 – 20:30" hoặc "Thứ Hai 21/12/2026: đã hủy".
+ */
+export function keptChangeLine(c) {
+  const head = `${dayOfWeekLabel(isoDayOf(c.originalDate))} ${ymdToVi(c.originalDate)}`;
+  if (c.cancelled) return `${head}: đã hủy`;
+  return `${head}: đã dời sang ${dayOfWeekLabel(isoDayOf(c.newDate))} ${ymdToVi(c.newDate)}, ${shortTime(c.startTime)} – ${shortTime(c.endTime)}`;
 }
 
 /**

@@ -276,6 +276,15 @@ public class ClassroomController extends ClassroomExceptionHandler {
                 "Thêm buổi học thành công.", scheduleService.add(actor, spaceId, request)));
     }
 
+    /** Xem trước khi đổi lịch cố định: các buổi đã dời / hủy riêng được giữ và tuần lịch mới bắt đầu áp dụng. */
+    @GetMapping("/{spaceId}/schedules/{scheduleId}/kept-changes")
+    public ClassroomApiResponse<com.kizuna.features.classroom.dto.KeptSessionChangesResponse> keptScheduleChanges(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable UUID spaceId, @PathVariable UUID scheduleId) {
+        CurrentActor actor = currentUserResolver.resolve(auth);
+        return ClassroomApiResponse.ok("OK", scheduleService.keptChanges(actor, spaceId, scheduleId));
+    }
+
     @PutMapping("/{spaceId}/schedules/{scheduleId}")
     public ClassroomApiResponse<ClassScheduleResponse> updateSchedule(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,

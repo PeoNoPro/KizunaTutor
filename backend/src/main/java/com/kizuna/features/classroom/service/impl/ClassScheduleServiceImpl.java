@@ -3,11 +3,15 @@ package com.kizuna.features.classroom.service.impl;
 import com.kizuna.features.classroom.dto.ClassScheduleRequest;
 import com.kizuna.core.entity.User;
 import com.kizuna.features.classroom.dto.ClassScheduleResponse;
+import com.kizuna.features.classroom.dto.KeptSessionChangesResponse;
 import com.kizuna.features.classroom.dto.TimetableEntryResponse;
+import com.kizuna.features.classroom.entity.ClassExtraSession;
 import com.kizuna.features.classroom.entity.ClassSchedule;
+import com.kizuna.features.classroom.entity.ClassSessionChange;
 import com.kizuna.features.classroom.entity.LearningSpace;
 import com.kizuna.features.classroom.entity.LearningSpaceStatus;
 import com.kizuna.features.classroom.exception.ClassroomException;
+import com.kizuna.features.classroom.repository.ClassExtraSessionRepository;
 import com.kizuna.features.classroom.repository.ClassScheduleRepository;
 import com.kizuna.features.classroom.repository.ClassSessionChangeRepository;
 import com.kizuna.features.classroom.repository.LearningSpaceRepository;
@@ -20,8 +24,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -35,6 +41,7 @@ public class ClassScheduleServiceImpl implements ClassScheduleService {
     private final ClassScheduleRules rules;
     private final LearningSpaceRepository spaceRepository;
     private final ClassSessionChangeRepository changeRepository;
+    private final ClassExtraSessionRepository extraRepository;
 
     /** Thông báo cho học viên (FE-12). Không bắt buộc, nên test dựng service bằng tay vẫn chạy. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -101,6 +108,19 @@ public class ClassScheduleServiceImpl implements ClassScheduleService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public KeptSessionChangesResponse keptChanges(CurrentActor actor, UUID spaceId, UUID scheduleId) {
+        LearningSpace space = classroomService.loadAccessibleSpace(actor, spaceId);
+        if (!actor.isTutor() || !Objects.equals(actor.tutor().getTutorId(), space.getTutor().getTutorId())) {
+            throw ClassroomException.forbidden("Chỉ gia sư của lớp mới được thay đổi lịch học.");
+        }
+        ClassSchedule schedule = scheduleRepository.findByScheduleIdAndSpace_SpaceId(scheduleId, space.getSpaceId())
+                .orElseThrow(() -> ClassroomException.notFound("Không tìm thấy buổi học trong lớp này."));
+        List<ClassSessionChange> kept = upcomingChanges(schedule);
+        return new KeptSessionChangesResponse(applyFromAfter(kept), kept.stream().map(KeptSessionChangesResponse.Item::of).toList());
+    }
+
+    @Override
     @Transactional
     public ClassScheduleResponse update(CurrentActor actor, UUID spaceId, UUID scheduleId, ClassScheduleRequest request) {
         LearningSpace space = loadEditableSpace(actor, spaceId);
@@ -110,8 +130,12 @@ public class ClassScheduleServiceImpl implements ClassScheduleService {
         // Giờ lẻ của buổi cũ giữ nguyên thì vẫn nhận; giờ mới phải theo nấc 30 phút
         ClassScheduleRules.requireStep(ClassScheduleRules.FIELD, request.startTime(), request.endTime(),
                 schedule.getStartTime(), schedule.getEndTime());
+        // Các buổi sắp tới đã dời / hủy riêng được giữ nguyên (đã báo học viên): lịch mới chỉ áp dụng từ tuần sau buổi cuối cùng
+        LocalDate applyFrom = applyFromAfter(upcomingChanges(schedule));
+        LocalDate checkFrom = effectiveFrom(space);
+        if (applyFrom != null && applyFrom.isAfter(checkFrom)) checkFrom = applyFrom;
         rules.ensureNoConflict(space.getTutor().getTutorId(), space.getLearner().getLearnerId(),
-                space.getSpaceId(), schedule.getScheduleId(), effectiveFrom(space), List.of(request));
+                space.getSpaceId(), schedule.getScheduleId(), checkFrom, List.of(request));
         boolean slotChanged = !request.dayOfWeek().equals(schedule.getDayOfWeek())
                 || !request.startTime().equals(schedule.getStartTime())
                 || !request.endTime().equals(schedule.getEndTime());
@@ -119,12 +143,9 @@ public class ClassScheduleServiceImpl implements ClassScheduleService {
         int oldDay = schedule.getDayOfWeek();
         java.time.LocalTime oldStart = schedule.getStartTime(), oldEnd = schedule.getEndTime();
 
-        // Đổi lịch cố định chỉ áp dụng từ bây giờ: các lần dời / hủy riêng của những buổi chưa tới không còn khớp nên bỏ đi.
-        changeRepository.deleteBySchedule_ScheduleIdAndOriginalDateGreaterThanEqual(schedule.getScheduleId(),
-                LocalDate.now(ClassScheduleRules.VN_ZONE));
         OffsetDateTime now = now();
-        if (schedule.getActiveFrom() != null && schedule.getActiveFrom().isAfter(now)) {
-            // Chưa có buổi nào diễn ra theo lịch này → sửa trực tiếp
+        if (applyFrom == null && schedule.getActiveFrom() != null && schedule.getActiveFrom().isAfter(now)) {
+            // Chưa có buổi nào diễn ra theo lịch này và không có buổi dời / hủy riêng → sửa trực tiếp
             schedule.setDayOfWeek(request.dayOfWeek());
             schedule.setStartTime(request.startTime());
             schedule.setEndTime(request.endTime());
@@ -133,19 +154,41 @@ public class ClassScheduleServiceImpl implements ClassScheduleService {
                     request.dayOfWeek(), request.startTime(), request.endTime());
             return ClassScheduleResponse.of(edited);
         }
-        // Đã có buổi diễn ra → giữ lịch cũ cho các buổi đã qua, lịch mới có hiệu lực từ bây giờ
-        schedule.setActiveUntil(now);
+        // Lịch cũ giữ cho các buổi đã qua (và các tuần còn buổi dời / hủy riêng); lịch mới có hiệu lực từ lúc chuyển
+        OffsetDateTime switchAt = applyFrom == null ? now : applyFrom.atStartOfDay(ClassScheduleRules.VN_ZONE).toOffsetDateTime();
+        OffsetDateTime newFrom = ClassSessionCalendar.activeFromFor(space, now);
+        if (switchAt.isAfter(newFrom)) newFrom = switchAt;
+        schedule.setActiveUntil(switchAt);
         scheduleRepository.save(schedule);
         ClassSchedule replacement = scheduleRepository.save(ClassSchedule.builder()
                 .space(space)
                 .dayOfWeek(request.dayOfWeek())
                 .startTime(request.startTime())
                 .endTime(request.endTime())
-                .activeFrom(ClassSessionCalendar.activeFromFor(space, now))
+                .activeFrom(newFrom)
                 .build());
+        LocalDate firstNewDate = applyFrom == null ? null : applyFrom.plusDays(request.dayOfWeek() - 1L);
         if (notifier != null) notifier.scheduleChanged(space, schedule.getScheduleId(), oldDay, oldStart, oldEnd,
-                request.dayOfWeek(), request.startTime(), request.endTime());
+                request.dayOfWeek(), request.startTime(), request.endTime(), firstNewDate);
         return ClassScheduleResponse.of(replacement);
+    }
+
+    /** Các lần dời / hủy riêng chưa tới của buổi hằng tuần này. */
+    private List<ClassSessionChange> upcomingChanges(ClassSchedule schedule) {
+        List<ClassSessionChange> list = changeRepository.findUpcomingOfSchedule(schedule.getScheduleId(),
+                LocalDate.now(ClassScheduleRules.VN_ZONE));
+        return list == null ? List.of() : list;
+    }
+
+    /** Thứ Hai của tuần ngay sau tuần có buổi dời / hủy riêng cuối cùng; null khi không có buổi nào. */
+    public static LocalDate applyFromAfter(List<ClassSessionChange> kept) {
+        LocalDate last = null;
+        for (ClassSessionChange c : kept) {
+            for (LocalDate d : new LocalDate[]{c.getOriginalDate(), c.getNewDate()}) {
+                if (d != null && (last == null || d.isAfter(last))) last = d;
+            }
+        }
+        return last == null ? null : last.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).plusWeeks(1);
     }
 
     @Override
@@ -160,9 +203,19 @@ public class ClassScheduleServiceImpl implements ClassScheduleService {
         }
         // Xóa buổi hằng tuần ở mọi tuần từ bây giờ trở đi; các buổi đã diễn ra vẫn được giữ và tính vào khóa.
         // Tổng số buổi của khóa giữ nguyên nên lịch tự kéo dài thêm tuần để bù cho đủ.
+        // Buổi sắp tới đã DỜI sang ngày khác (học viên đã được báo) được giữ: chuyển thành buổi học thêm cùng ngày giờ.
+        // Buổi đã hủy riêng thì bỏ luôn (khung này không còn buổi nào nữa).
+        OffsetDateTime now = now();
+        List<ClassSessionChange> keptMoves = upcomingChanges(schedule).stream()
+                .filter(c -> !c.isCancelled() && c.getNewDate() != null
+                        && c.getNewDate().atTime(c.getEndTime()).atZone(ClassScheduleRules.VN_ZONE).toOffsetDateTime().isAfter(now))
+                .toList();
+        for (ClassSessionChange c : keptMoves) {
+            extraRepository.save(ClassExtraSession.builder().space(space)
+                    .sessionDate(c.getNewDate()).startTime(c.getStartTime()).endTime(c.getEndTime()).build());
+        }
         changeRepository.deleteBySchedule_ScheduleIdAndOriginalDateGreaterThanEqual(schedule.getScheduleId(),
                 LocalDate.now(ClassScheduleRules.VN_ZONE));
-        OffsetDateTime now = now();
         if (schedule.getActiveFrom() != null && schedule.getActiveFrom().isAfter(now)) {
             scheduleRepository.delete(schedule);
         } else {
@@ -170,7 +223,9 @@ public class ClassScheduleServiceImpl implements ClassScheduleService {
             scheduleRepository.save(schedule);
         }
         if (notifier != null) notifier.scheduleRemoved(space, schedule.getScheduleId(), schedule.getDayOfWeek(),
-                schedule.getStartTime(), schedule.getEndTime());
+                schedule.getStartTime(), schedule.getEndTime(),
+                keptMoves.stream().map(c -> new java.time.LocalDateTime[]{c.getNewDate().atTime(c.getStartTime()),
+                        c.getNewDate().atTime(c.getEndTime())}).toList());
     }
 
     /** Ca thêm / sửa có hiệu lực từ ngày bắt đầu khóa học, hoặc từ hôm nay nếu khóa đã bắt đầu. */

@@ -31,6 +31,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -567,16 +568,83 @@ public class ClassroomServiceImpl implements ClassroomService {
                 throw ClassroomException.field("startDate", "Khóa học đã có buổi diễn ra nên không thể đổi ngày bắt đầu.");
             }
             validateStartDate(newStart, now.toLocalDate());
+            OffsetDateTime oldStartAt = currentStart.atStartOfDay(ClassScheduleRules.VN_ZONE).toOffsetDateTime();
             space.setCourseStartDate(newStart);
             OffsetDateTime activeFrom = ClassSessionCalendar.activeFromFor(space, OffsetDateTime.now(clock));
-            scheduleRepository.findBySpace_SpaceIdOrderByDayOfWeekAscStartTimeAsc(space.getSpaceId())
-                    .forEach(slot -> slot.setActiveFrom(activeFrom));
+            // Lịch bắt đầu cùng khóa dời theo ngày bắt đầu mới; lịch đổi sau (đợi qua buổi dời / hủy riêng của lịch cũ)
+            // giữ ngày áp dụng của nó, trừ khi ngày bắt đầu mới còn muộn hơn.
+            OffsetDateTime nowTs = OffsetDateTime.now(clock);
+            scheduleRepository.findBySpace_SpaceIdIn(List.of(space.getSpaceId())).stream()
+                    .filter(slot -> slot.getActiveUntil() == null || slot.getActiveUntil().isAfter(nowTs))
+                    .forEach(slot -> {
+                        OffsetDateTime own = slot.getActiveFrom();
+                        boolean laterSlot = own != null && own.isAfter(oldStartAt) && own.isAfter(activeFrom);
+                        if (!laterSlot) slot.setActiveFrom(activeFrom);
+                    });
         }
         Integer oldTotal = space.getTotalSessions();
         space.setTotalSessions(total);
+        ensureKeptSessionsStayInCourse(space, newStart != null && !newStart.equals(currentStart), now);
         LearningSpace savedCourse = spaceRepository.save(space);
         if (notifier != null) notifier.courseChanged(savedCourse, currentStart, oldTotal, ClassSessionCalendar.startDateOf(savedCourse), savedCourse.getTotalSessions());
         return toSummary(savedCourse, actor);
+    }
+
+    /**
+     * Sau khi đổi ngày bắt đầu / tổng số buổi: các buổi sắp tới đã dời hoặc buổi học thêm (học viên đã được báo)
+     * phải còn nằm trong khóa, không được lặng lẽ biến mất. Nếu không thì báo gia sư buổi nào và cần làm gì.
+     */
+    private void ensureKeptSessionsStayInCourse(LearningSpace space, boolean startChanged, LocalDateTime now) {
+        ClassSessionCalendar.SpaceData data = calendar.load(space);
+        if (data == null) return;
+        record Kept(UUID scheduleId, LocalDate originalDate, UUID extraId, LocalDate date, LocalTime start, LocalTime end,
+                    boolean extra) {
+            boolean matches(ClassSessionCalendar.Session s) {
+                return extra ? Objects.equals(s.extraId(), extraId) : s.moved() && s.isOccurrence(scheduleId, originalDate);
+            }
+        }
+        List<Kept> kept = new ArrayList<>();
+        for (var e : data.extras()) {
+            if (e.getSessionDate().atTime(e.getStartTime()).isAfter(now)) {
+                kept.add(new Kept(null, null, e.getExtraId(), e.getSessionDate(), e.getStartTime(), e.getEndTime(), true));
+            }
+        }
+        for (var c : data.changes()) {
+            if (!c.isCancelled() && c.getNewDate() != null && c.getNewDate().atTime(c.getStartTime()).isAfter(now)) {
+                kept.add(new Kept(c.getSchedule().getScheduleId(), c.getOriginalDate(), null, c.getNewDate(),
+                        c.getStartTime(), c.getEndTime(), false));
+            }
+        }
+        if (kept.isEmpty()) return;
+        LocalDate last = kept.stream().map(Kept::date).max(Comparator.naturalOrder()).orElseThrow();
+        List<ClassSessionCalendar.Session> sessions = ClassSessionCalendar.generate(data, last);
+        LocalDate start = ClassSessionCalendar.startDateOf(space);
+        for (Kept k : kept.stream().sorted(Comparator.comparing(Kept::date)).toList()) {
+            if (sessions.stream().anyMatch(k::matches)) continue;
+            String what = (k.extra() ? "Buổi học thêm " : "Buổi đã dời sang ")
+                    + ClassScheduleRules.describe(k.date(), k.start(), k.end());
+            boolean beforeStart = k.date().isBefore(start) || (!k.extra() && k.originalDate().isBefore(start));
+            String fix;
+            if (beforeStart) {
+                fix = "Hãy chọn ngày bắt đầu không muộn hơn " + (k.extra() ? k.date() : earlier(k.date(), k.originalDate()))
+                        .format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ", hoặc hủy / dời buổi đó trước.";
+            } else {
+                // Cần ít nhất bao nhiêu buổi để giữ được buổi này
+                Integer total = space.getTotalSessions();
+                space.setTotalSessions(null);
+                int need = ClassSessionCalendar.generate(data, last).stream().filter(k::matches)
+                        .mapToInt(ClassSessionCalendar.Session::number).findFirst().orElse(0);
+                space.setTotalSessions(total);
+                fix = (need > 0 ? "Hãy giữ tổng số buổi từ " + need + " buổi trở lên, hoặc hủy / dời buổi đó trước."
+                        : "Hãy hủy / dời buổi đó trước.");
+            }
+            throw ClassroomException.field(startChanged ? "startDate" : "totalSessions",
+                    what + " sẽ nằm ngoài khóa học sau thay đổi này. " + fix);
+        }
+    }
+
+    private static LocalDate earlier(LocalDate a, LocalDate b) {
+        return b != null && b.isBefore(a) ? b : a;
     }
 
     @Override

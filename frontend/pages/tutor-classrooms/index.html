@@ -211,6 +211,7 @@
                 <div class="min-w-0">
                   <p class="font-label-md text-label-md text-on-surface">Hình thức học</p>
                   <p id="deliverySummary" class="font-body-sm text-body-sm text-on-surface-variant [overflow-wrap:anywhere]"></p>
+                  <a id="deliveryMapLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden inline-flex items-center gap-1 font-label-md text-label-md text-primary hover:underline mt-1">Mở bản đồ<span class="material-symbols-outlined text-[16px]" aria-hidden="true">open_in_new</span></a>
                   <p id="deliveryMissingNote" class="hidden mt-1 font-body-sm text-body-sm font-semibold text-error">Lớp học online chưa có link phòng học. Hãy thêm link để học viên vào học.</p>
                   <div id="deliveryChangeNote" class="hidden mt-1 flex flex-wrap items-center gap-2">
                     <p id="deliveryChangeText" class="font-body-sm text-body-sm text-on-surface [overflow-wrap:anywhere]"></p>
@@ -473,6 +474,12 @@
         </div>
       </div>
       <p class="font-caption text-caption text-on-surface-variant">Mỗi buổi dài từ 60 phút đến 120 phút và không trùng với lịch các lớp khác của bạn hoặc của học viên.</p>
+      <!-- Chỉ hiện khi sửa buổi có buổi sắp tới đã dời / hủy riêng: các buổi đó giữ nguyên, lịch mới áp dụng từ tuần sau -->
+      <div id="scheduleKeptBox" class="hidden rounded-xl border border-amber-200 bg-amber-50 text-amber-900 p-3 space-y-1.5">
+        <p class="font-label-md text-label-md">Các buổi đã dời / hủy riêng được giữ nguyên:</p>
+        <ul id="scheduleKeptList" class="list-disc pl-5 font-caption text-caption space-y-0.5"></ul>
+        <p id="scheduleKeptApply" class="font-caption text-caption"></p>
+      </div>
       <p id="scheduleFormError" class="field-error hidden"></p>
       <div class="flex justify-end gap-3 pt-1">
         <button type="button" class="kz-btn" data-close-modal="scheduleModal">Hủy</button>
@@ -520,6 +527,11 @@
     <div class="kz-card shadow-xl w-full max-w-[440px] p-6 space-y-4">
       <h2 id="deleteScheduleTitle" class="font-title-md text-title-md text-on-surface">Xóa buổi học</h2>
       <p class="text-on-surface-variant">Bạn có chắc muốn xóa buổi <strong id="deleteScheduleName" class="text-on-surface"></strong> khỏi lịch học hằng tuần? Buổi này bị bỏ ở mọi tuần từ bây giờ (các buổi đã học vẫn được giữ). Khóa học tự kéo dài thêm tuần để đủ tổng số buổi.</p>
+      <!-- Chỉ hiện khi khung này có buổi sắp tới đã dời sang ngày khác: các buổi đó vẫn giữ (thành buổi học thêm) -->
+      <div id="deleteScheduleKeptBox" class="hidden rounded-xl border border-amber-200 bg-amber-50 text-amber-900 p-3 space-y-1.5">
+        <p class="font-label-md text-label-md">Các buổi đã dời vẫn giữ nguyên (thành buổi học thêm):</p>
+        <ul id="deleteScheduleKeptList" class="list-disc pl-5 font-caption text-caption space-y-0.5"></ul>
+      </div>
       <p id="deleteScheduleError" class="field-error hidden"></p>
       <div class="flex justify-end gap-3 pt-1">
         <button type="button" class="kz-btn" data-close-modal="deleteScheduleModal">Hủy</button>

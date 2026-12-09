@@ -597,7 +597,7 @@ function cardHtml(q, i) {
         <select data-field="type" class="${INPUT} w-auto py-1.5" ${dis()} aria-label="Dạng câu">
           ${QUESTION_TYPES.map((t) => `<option value="${t.value}" ${t.value === q.type ? 'selected' : ''}>${t.label}</option>`).join('')}
         </select>
-        <label class="flex items-center gap-1.5 font-caption text-caption text-on-surface-variant">Điểm
+        <label class="flex items-center gap-1.5 font-caption text-caption text-on-surface-variant">Điểm <span class="text-error" title="Bắt buộc">*</span>
           <input data-field="points" type="number" min="0.25" max="100" step="0.25" value="${escapeHtml(q.points)}" class="${INPUT} w-20 py-1.5">
         </label>
         <span class="flex-1"></span>
@@ -610,7 +610,7 @@ function cardHtml(q, i) {
       <p class="font-caption text-caption text-on-surface-variant">${escapeHtml(questionTypeHint(q.type))}</p>
       ${['FILL_BLANK', 'WORD_BANK'].includes(q.type) ? '' : `
         <div>
-          <label class="kz-label">Đề bài</label>
+          <label class="kz-label">Đề bài <span class="text-error" title="Bắt buộc">*</span></label>
           <textarea data-field="prompt" rows="2" maxlength="2000" class="${INPUT}" placeholder="Nhập câu hỏi...">${escapeHtml(q.prompt)}</textarea>
         </div>`}
       ${imageEditorHtml(q)}
@@ -633,7 +633,7 @@ function bodyHtml(q) {
       const correct = multi ? new Set(d.correct || []) : d.correct;
       const group = `c-${Math.random().toString(36).slice(2)}`;
       return `
-        <p class="kz-label">Các lựa chọn <span class="font-normal text-on-surface-variant">(${multi ? 'tích tất cả đáp án đúng' : 'chọn một đáp án đúng'})</span></p>
+        <p class="kz-label">Các lựa chọn <span class="text-error" title="Bắt buộc">*</span> <span class="font-normal text-on-surface-variant">(${multi ? 'tích tất cả đáp án đúng' : 'chọn một đáp án đúng'})</span></p>
         <div class="flex flex-col gap-2">
           ${(d.options || []).map((o, j) => `
             <div class="flex items-center gap-2">
@@ -648,7 +648,7 @@ function bodyHtml(q) {
     case 'TRUE_FALSE': {
       const group = `tf-${Math.random().toString(36).slice(2)}`;
       return `
-        <p class="kz-label">Đáp án đúng</p>
+        <p class="kz-label">Đáp án đúng <span class="text-error" title="Bắt buộc">*</span></p>
         <div class="flex gap-4">
           ${[[true, 'Đúng'], [false, 'Sai']].map(([v, l]) => `
             <label class="flex items-center gap-2"><input type="radio" name="${group}" data-tf="${v}" ${d.correct === v ? 'checked' : ''} class="w-5 h-5 accent-[#006194]">${l}</label>`).join('')}
@@ -659,11 +659,11 @@ function bodyHtml(q) {
       const group = `wb-${Math.random().toString(36).slice(2)}`;
       return `
         <div>
-          <label class="kz-label">Câu có chỗ trống <span class="font-normal text-on-surface-variant">(gõ ___ ở mỗi chỗ trống)</span></label>
+          <label class="kz-label">Câu có chỗ trống <span class="text-error" title="Bắt buộc">*</span> <span class="font-normal text-on-surface-variant">(gõ ___ ở mỗi chỗ trống)</span></label>
           <textarea data-field="text" rows="3" maxlength="2000" class="${INPUT}" placeholder="Ví dụ: 私は ___ 学校 ___ 日本語 ___ 勉強します。" ${dis()}>${escapeHtml(d.text || '')}</textarea>
         </div>
         <div>
-          <p class="kz-label">Các phương án <span class="font-normal text-on-surface-variant">(chọn một phương án đúng)</span></p>
+          <p class="kz-label">Các phương án <span class="text-error" title="Bắt buộc">*</span> <span class="font-normal text-on-surface-variant">(chọn một phương án đúng)</span></p>
           <p data-blanks class="font-caption text-caption text-on-surface-variant mb-2">${wordBankHint(n)}</p>
           <div class="flex flex-col gap-2">
             ${(d.options || []).map((o, j) => `
@@ -680,13 +680,13 @@ function bodyHtml(q) {
     case 'FILL_BLANK':
       return `
         <div>
-          <label class="kz-label">Câu có chỗ trống <span class="font-normal text-on-surface-variant">(gõ ___ ở mỗi chỗ trống)</span></label>
+          <label class="kz-label">Câu có chỗ trống <span class="text-error" title="Bắt buộc">*</span> <span class="font-normal text-on-surface-variant">(gõ ___ ở mỗi chỗ trống)</span></label>
           <textarea data-field="text" rows="3" maxlength="2000" class="${INPUT}" placeholder="Ví dụ: 私は 毎日 ___ を 食べます。" ${dis()}>${escapeHtml(d.text || '')}</textarea>
         </div>
         <div data-blanks>${blanksHtml(q)}</div>`;
     case 'MATCHING':
       return `
-        <p class="kz-label">Các cặp nối đúng <span class="font-normal text-on-surface-variant">(học viên sẽ thấy cột phải bị xáo trộn)</span></p>
+        <p class="kz-label">Các cặp nối đúng <span class="text-error" title="Bắt buộc">*</span> <span class="font-normal text-on-surface-variant">(học viên sẽ thấy cột phải bị xáo trộn)</span></p>
         <div class="flex flex-col gap-2">
           ${(d.pairs || []).map((p, j) => `
             <div class="grid grid-cols-[1fr_auto_1fr_auto] items-center gap-2">
@@ -699,7 +699,7 @@ function bodyHtml(q) {
         ${state.locked ? '' : `<button type="button" data-act="pair-add" class="${SMALL_BTN} mt-2" ${(d.pairs || []).length >= 20 ? 'disabled' : ''}>＋ Thêm cặp</button>`}`;
     case 'ORDERING':
       return `
-        <p class="kz-label">Các mục theo thứ tự đúng <span class="font-normal text-on-surface-variant">(học viên sẽ thấy bị xáo trộn)</span></p>
+        <p class="kz-label">Các mục theo thứ tự đúng <span class="text-error" title="Bắt buộc">*</span> <span class="font-normal text-on-surface-variant">(học viên sẽ thấy bị xáo trộn)</span></p>
         <div class="flex flex-col gap-2">
           ${(d.items || []).map((it, j) => `
             <div class="flex items-center gap-2">

@@ -11,7 +11,7 @@ import java.util.UUID;
 /** FE-06: lịch học hằng tuần của lớp. Gia sư thêm/sửa/xóa buổi học; lớp luôn còn ít nhất 1 buổi (không xóa được buổi cuối). */
 public interface ClassScheduleService {
 
-    /** Thời khóa biểu: lịch hằng tuần của mọi lớp đang mở (ACTIVE/PAUSED) của người đang đăng nhập. */
+    /** Thời khóa biểu: lịch hằng tuần của mọi lớp đang mở (ACTIVE) của người đang đăng nhập. */
     List<TimetableEntryResponse> timetable(CurrentActor actor);
 
     /** Gia sư hoặc học viên của lớp xem lịch học. */

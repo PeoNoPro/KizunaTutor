@@ -49,7 +49,7 @@ public class ClassScheduleServiceImpl implements ClassScheduleService {
             throw ClassroomException.forbidden("Chức năng này chỉ dành cho gia sư và học viên.");
         }
         return scheduleRepository.findTimetable(tutorId, learnerId,
-                        List.of(LearningSpaceStatus.ACTIVE, LearningSpaceStatus.PAUSED))
+                        List.of(LearningSpaceStatus.ACTIVE))
                 .stream()
                 .map(s -> {
                     LearningSpace sp = s.getSpace();

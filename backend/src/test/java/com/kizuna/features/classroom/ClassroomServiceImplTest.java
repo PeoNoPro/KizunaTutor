@@ -65,13 +65,14 @@ class ClassroomServiceImplTest {
             List.of(new ClassScheduleRequest(1, LocalTime.of(19, 0), LocalTime.of(20, 30)));
 
     private static final LocalDate TODAY = LocalDate.now(ClassScheduleRules.VN_ZONE);
+    private static final String LINK = "https://meet.google.com/abc-defg-hij";
 
     private static ClassroomCreateRequest req(UUID learnerId, String title) {
-        return new ClassroomCreateRequest(learnerId, title, SLOTS, TODAY, 24);
+        return new ClassroomCreateRequest(learnerId, title, SLOTS, TODAY, 24, null, LINK, null);
     }
 
     private static ClassroomCreateRequest reqWith(UUID learnerId, List<ClassScheduleRequest> slots) {
-        return new ClassroomCreateRequest(learnerId, "Lớp", slots, TODAY, 24);
+        return new ClassroomCreateRequest(learnerId, "Lớp", slots, TODAY, 24, null, LINK, null);
     }
 
     private static void assertStatus(Runnable call, HttpStatus status) {
@@ -234,7 +235,8 @@ class ClassroomServiceImplTest {
     void rejectsDuplicateOpenClassroom() {
         allowConnection();
         when(spaces.existsByTutor_TutorIdAndLearner_LearnerIdAndStatusIn(eq(tutor.getTutorId()), eq(learner.getLearnerId()),
-                argThat(st -> st.contains(LearningSpaceStatus.ACTIVE) && st.contains(LearningSpaceStatus.PAUSED))))
+                argThat(st -> st.contains(LearningSpaceStatus.ACTIVE) && st.contains(LearningSpaceStatus.PENDING_CONFIRM)
+                        && !st.contains(LearningSpaceStatus.PAUSED))))
                 .thenReturn(true);
 
         assertStatus(() -> service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp")),
@@ -325,22 +327,34 @@ class ClassroomServiceImplTest {
     // ----- Học viên xác nhận lớp (PENDING_CONFIRM) -----
 
     @Test
-    void createRejectsScheduleDifferentFromLearnerChosenSlots() {
+    void createAllowsScheduleDifferentFromLearnerChosenSlotsAndTellsLearner() {
         allowConnection();
-        // Học viên chọn Thứ Ba 18:00 khi kết nối (truy vấn trả thứ theo quy ước lớp học); gia sư xếp Thứ Hai 19:00 → không được
+        // Học viên chọn Thứ Ba 18:00 khi kết nối; gia sư xếp Thứ Hai 19:00 → được tạo, học viên thấy chỗ khác khi xác nhận
+        var events = mock(com.kizuna.features.notification.service.NotificationEvents.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "notificationEvents", events);
         when(spaces.findAcceptedConnectionSlots(eq(tutor.getTutorId()), any()))
-                .thenReturn(List.<Object[]>of(new Object[]{learner.getLearnerId(), 2, "18:00"}));
-        assertStatus(() -> service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp")), HttpStatus.BAD_REQUEST);
-        verify(spaces, never()).save(any());
+                .thenReturn(List.<Object[]>of(new Object[]{learner.getLearnerId(), 2, "18:00", "19:30"}));
+        when(schedules.findBySpace_SpaceIdOrderByDayOfWeekAscStartTimeAsc(any())).thenAnswer(inv -> List.of(
+                com.kizuna.features.classroom.entity.ClassSchedule.builder().dayOfWeek(1).startTime(LocalTime.of(19, 0)).endTime(LocalTime.of(20, 30)).build()));
+
+        var r = service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp"));
+
+        assertThat(r.status()).isEqualTo(LearningSpaceStatus.PENDING_CONFIRM);
+        assertThat(r.connectionChanges()).singleElement().asString()
+                .contains("Lịch học: bạn chọn Thứ Ba 18:00–19:30").contains("gia sư xếp Thứ Hai 19:00–20:30");
+        verify(events).publish(anyString(), eq("CONNECTION"), eq("Gia sư đã tạo lớp học, chờ bạn xác nhận"),
+                argThat(c -> c.contains("lớp khác với yêu cầu kết nối của bạn")), anyString(), anyList());
     }
 
     @Test
-    void createAcceptsScheduleMatchingLearnerChosenSlots() {
+    void classMatchingLearnerChoiceHasNoChanges() {
         allowConnection();
         when(spaces.findAcceptedConnectionSlots(eq(tutor.getTutorId()), any()))
                 .thenReturn(List.<Object[]>of(new Object[]{learner.getLearnerId(), 1, "19:00"}));
-        assertThat(service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp")).status())
-                .isEqualTo(LearningSpaceStatus.PENDING_CONFIRM);
+        when(schedules.findBySpace_SpaceIdOrderByDayOfWeekAscStartTimeAsc(any())).thenAnswer(inv -> List.of(
+                com.kizuna.features.classroom.entity.ClassSchedule.builder().dayOfWeek(1).startTime(LocalTime.of(19, 0)).endTime(LocalTime.of(20, 30)).build()));
+
+        assertThat(service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp")).connectionChanges()).isEmpty();
     }
 
     @Test
@@ -426,7 +440,7 @@ class ClassroomServiceImplTest {
         assertThat(s.getStatusNote()).contains("24 giờ");
     }
 
-    // ----- Hình thức học khi tạo lớp: khóa như lịch học -----
+    // ----- Hình thức học khi tạo lớp: điền sẵn theo kết nối, gia sư được đổi -----
 
     private static ClassroomCreateRequest reqMode(UUID learnerId, String mode, String location) {
         return new ClassroomCreateRequest(learnerId, "Lớp", SLOTS, TODAY, 24, mode, null, location);
@@ -437,22 +451,22 @@ class ClassroomServiceImplTest {
                 .thenReturn(List.<Object[]>of(new Object[]{mode, location}));
     }
 
-    private void tutorTeaches(String format) {
-        var posts = mock(com.kizuna.features.tutor_post.service.TutorPostService.class);
-        var post = new com.kizuna.features.tutor_post.entity.TutorPost();
-        post.setTeachingFormat(format);
-        when(posts.publishedPost(tutor.getTutorId())).thenReturn(Optional.of(post));
-        service.setTutorPostService(posts);
-    }
-
     @Test
-    void createRejectsModeDifferentFromLearnerChosenMode() {
+    void createAllowsModeDifferentFromLearnerChoiceAndListsIt() {
         allowConnection();
         learnerChose("ONLINE", null);
 
-        assertThatThrownBy(() -> service.create(asTutor(tutor), reqMode(learner.getLearnerId(), "OFFLINE", "12 Lê Lợi")))
-                .isInstanceOf(ClassroomException.class)
-                .hasMessageContaining("hình thức học viên đã chọn khi kết nối (học online)");
+        var r = service.create(asTutor(tutor), reqMode(learner.getLearnerId(), "OFFLINE", "12 Lê Lợi"));
+
+        assertThat(r.learningMode()).isEqualTo("OFFLINE");
+        assertThat(r.connectionChanges()).containsExactly("Hình thức học: bạn chọn học online; gia sư xếp học trực tiếp tại 12 Lê Lợi.");
+    }
+
+    @Test
+    void onlineClassNeedsMeetingLink() {
+        allowConnection();
+        assertThatThrownBy(() -> service.create(asTutor(tutor), new ClassroomCreateRequest(learner.getLearnerId(), "Lớp", SLOTS, TODAY, 24, "ONLINE", " ", null)))
+                .isInstanceOf(ClassroomException.class).hasMessageContaining("link phòng học");
         verify(spaces, never()).save(any());
     }
 
@@ -476,15 +490,12 @@ class ClassroomServiceImplTest {
     }
 
     @Test
-    void legacyConnectionFollowsTutorPostFormat() {
+    void legacyConnectionDefaultsToOnlineAndAllowsEither() {
         allowConnection();
-        tutorTeaches("ONLINE");
-
-        assertStatus(() -> service.create(asTutor(tutor), reqMode(learner.getLearnerId(), "OFFLINE", "Địa điểm A")),
-                HttpStatus.BAD_REQUEST);
-        verify(spaces, never()).save(any());
-        service.create(asTutor(tutor), reqMode(learner.getLearnerId(), null, null));
+        service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp"));
         verify(spaces).save(argThat(s -> "ONLINE".equals(s.getLearningMode())));
+        service.create(asTutor(tutor), reqMode(learner.getLearnerId(), "OFFLINE", "Địa điểm A"));
+        verify(spaces).save(argThat(s -> "OFFLINE".equals(s.getLearningMode())));
     }
 
     @Test
@@ -501,12 +512,13 @@ class ClassroomServiceImplTest {
         when(learners.findAllById(any())).thenReturn(List.of(learner, legacy));
         when(spaces.findAcceptedConnectionDeliveries(eq(tutor.getTutorId()), any()))
                 .thenReturn(List.<Object[]>of(new Object[]{learner.getLearnerId(), "OFFLINE", "Thanh Khê"}));
-        tutorTeaches("ONLINE");
 
         List<EligibleLearnerResponse> result = service.listEligibleLearners(asTutor(tutor));
         var byId = result.stream().collect(java.util.stream.Collectors.toMap(EligibleLearnerResponse::learnerId, r -> r));
-        assertThat(byId.get(learner.getLearnerId()).allowedModes()).containsExactly("OFFLINE");
-        assertThat(byId.get(legacy.getLearnerId()).allowedModes()).containsExactly("ONLINE");
+        // Không phụ thuộc bài đăng: luôn cả hai; hình thức học viên chọn chỉ để điền sẵn
+        assertThat(byId.get(learner.getLearnerId()).allowedModes()).containsExactly("ONLINE", "OFFLINE");
+        assertThat(byId.get(learner.getLearnerId()).learningMode()).isEqualTo("OFFLINE");
+        assertThat(byId.get(legacy.getLearnerId()).allowedModes()).containsExactly("ONLINE", "OFFLINE");
     }
 
     // ----- Quá hạn xác nhận: đóng ngay khi mở trang, báo cả hai bên -----

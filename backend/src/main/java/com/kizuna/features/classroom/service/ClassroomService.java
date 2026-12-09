@@ -79,6 +79,6 @@ public interface ClassroomService {
      */
     LearningSpace loadGradableSpace(CurrentActor actor, UUID spaceId);
 
-    /** true = không được chấm điểm trong lớp này (lớp đã đóng / tạm dừng, hoặc gia sư hết gói hội viên). */
+    /** true = không được chấm điểm trong lớp này (lớp không còn hoạt động, hoặc gia sư hết gói hội viên). */
     boolean isGradeLocked(LearningSpace space);
 }

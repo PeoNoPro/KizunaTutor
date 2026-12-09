@@ -14,7 +14,6 @@ export const MATERIAL_ACCEPT_ATTR = '.pdf,.doc,.docx,.png,.jpg,.jpeg,.mp3,applic
 
 const STATUS_LABELS = {
   ACTIVE: 'Đang hoạt động',
-  PAUSED: 'Tạm dừng',
   COMPLETED: 'Đã hoàn thành',
   CLOSED: 'Đã đóng',
   PENDING_CONFIRM: 'Chờ học viên xác nhận'
@@ -22,7 +21,6 @@ const STATUS_LABELS = {
 
 const STATUS_TONES = {
   ACTIVE: 'active',
-  PAUSED: 'paused',
   COMPLETED: 'done',
   CLOSED: 'done',
   PENDING_CONFIRM: 'paused'
@@ -522,29 +520,78 @@ export function notifyUnlessMembershipGate(err, show, { doc = globalThis.documen
 }
 
 /**
- * Hình thức học trong form tạo lớp (khóa như lịch học).
- * - Học viên đã chọn hình thức khi kết nối → chỉ đúng hình thức đó.
- * - Kết nối kiểu cũ → allowedModes theo bài đăng của gia sư (backend trả); thiếu thì cho cả hai.
+ * Hình thức học trong form tạo lớp: luôn cho cả hai hình thức (không phụ thuộc bài đăng), điền sẵn theo hình thức
+ * học viên chọn khi kết nối (kết nối kiểu cũ: online). Gia sư đổi thì học viên thấy rõ khi xác nhận lớp.
  * @returns {{modes: string[], mode: string, note: string}} note rỗng = không cần ghi chú
  */
 export function createModeOptions(learner) {
-  const valid = (m) => m === 'ONLINE' || m === 'OFFLINE';
-  const label = (m) => (m === 'OFFLINE' ? 'học trực tiếp' : 'học online');
-  const chosen = valid(learner?.learningMode) ? learner.learningMode : null;
-  if (chosen) {
-    return {
-      modes: [chosen],
-      mode: chosen,
-      note: `Theo yêu cầu kết nối: học viên chọn ${label(chosen)}. Hình thức học không đổi được khi tạo lớp; sau khi lớp hoạt động, bạn đổi trong mục Lớp học của tôi.`
-    };
-  }
-  const allowed = Array.isArray(learner?.allowedModes) ? learner.allowedModes.filter(valid) : [];
-  const modes = allowed.length ? [...new Set(allowed)] : ['ONLINE', 'OFFLINE'];
+  const chosen = learner?.learningMode === 'OFFLINE' || learner?.learningMode === 'ONLINE' ? learner.learningMode : null;
   return {
-    modes,
-    mode: modes[0],
-    note: modes.length === 1 ? `Bài đăng của bạn chỉ đăng ký dạy ${modes[0] === 'OFFLINE' ? 'trực tiếp' : 'online'} nên lớp sẽ ${label(modes[0])}.` : ''
+    modes: ['ONLINE', 'OFFLINE'],
+    mode: chosen || 'ONLINE',
+    note: chosen
+      ? `Học viên chọn ${chosen === 'OFFLINE' ? 'học trực tiếp' : 'học online'} khi kết nối. Bạn vẫn đổi được; học viên sẽ thấy rõ chỗ khác khi xác nhận lớp.`
+      : ''
   };
+}
+
+/**
+ * Đề nghị đổi hình thức học nói bằng lời (giống thông báo máy chủ gửi).
+ * @param {{learningMode:string, locationDetails?:string, meetingLink?:string}} r đề nghị
+ * @param {string} currentMode hình thức lớp đang học
+ */
+export function deliveryProposalPhrase(r, currentMode) {
+  if (!r) return '';
+  if (r.learningMode === 'OFFLINE') {
+    return currentMode === 'OFFLINE'
+      ? `đổi địa điểm học sang ${r.locationDetails || ''}`
+      : `chuyển sang học trực tiếp tại ${r.locationDetails || ''}`;
+  }
+  return `chuyển sang học online${r.meetingLink ? `, link phòng học: ${r.meetingLink}` : ''}`;
+}
+
+/**
+ * Gia sư sửa hình thức học: có phải gửi đề nghị chờ học viên đồng ý không.
+ * Đổi online ↔ trực tiếp hoặc đổi địa điểm → cần đồng ý; lớp online chỉ đổi link → áp dụng ngay.
+ */
+export function deliveryNeedsConsent(current, next) {
+  const wasOffline = current?.learningMode === 'OFFLINE';
+  const toOffline = next?.learningMode === 'OFFLINE';
+  if (wasOffline !== toOffline) return true;
+  return toOffline && (next.locationDetails || '').trim() !== (current.locationDetails || '').trim();
+}
+
+/**
+ * Lịch hằng tuần, mỗi buổi một dòng: "Thứ Ba · 19:30 – 21:00 (90 phút)".
+ * @returns {string[]}
+ */
+export function scheduleLines(list, { withDuration = false } = {}) {
+  return sortSchedules(list).map((s) => `${dayOfWeekLabel(s.dayOfWeek)} · ${shortTime(s.startTime)} – ${shortTime(s.endTime)}`
+    + (withDuration ? ` (${durationLabel(s.startTime, s.endTime)})` : ''));
+}
+
+/**
+ * Thông tin chi tiết lớp gia sư vừa tạo (chờ học viên xác nhận), mỗi mục một nhãn + các dòng, để hộp "Xem chi tiết lớp".
+ * @returns {{label:string, lines:string[]}[]}
+ */
+export function pendingCourseDetail(c) {
+  if (!c) return [];
+  const offline = c.learningMode === 'OFFLINE';
+  const rows = [
+    { label: 'Gia sư', lines: [c.tutorName || 'Gia sư'] },
+    { label: 'Ngày bắt đầu', lines: [c.courseStartDate ? formatDateVi(c.courseStartDate) : 'Chưa có'] }
+  ];
+  if (c.courseEndDate) rows.push({ label: 'Dự kiến kết thúc', lines: [formatDateVi(c.courseEndDate)] });
+  if (c.totalSessions) rows.push({ label: 'Tổng số buổi', lines: [`${c.totalSessions} buổi`] });
+  rows.push({ label: 'Lịch học hằng tuần', lines: c.schedules?.length ? scheduleLines(c.schedules, { withDuration: true }) : ['Chưa có lịch học'] });
+  rows.push({
+    label: 'Hình thức học',
+    lines: offline
+      ? ['Học trực tiếp', c.locationDetails ? `Địa điểm: ${c.locationDetails}` : 'Chưa có địa điểm']
+      : ['Học online', c.meetingLink ? `Link phòng học: ${c.meetingLink}` : 'Gia sư sẽ gửi link phòng học']
+  });
+  if (c.confirmDeadline) rows.push({ label: 'Hạn xác nhận', lines: [formatDeadline(c.confirmDeadline)] });
+  return rows;
 }
 
 /** Lớp chờ học viên xác nhận đã quá hạn (confirmDeadline đã qua) → không còn cho Đồng ý / Từ chối / Hủy. */

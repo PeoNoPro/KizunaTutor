@@ -35,7 +35,7 @@ public interface LearningSpaceRepository extends JpaRepository<LearningSpace, UU
     @Query("SELECT s.spaceId FROM LearningSpace s WHERE s.spaceId = :spaceId")
     Optional<UUID> lockById(@Param("spaceId") UUID spaceId);
 
-    /** Các lớp đang mở (ACTIVE / PAUSED) mà gia sư (tutorId) HOẶC học viên (learnerId) tham gia; tham số còn lại để null. */
+    /** Các lớp đang mở (theo danh sách trạng thái truyền vào) mà gia sư (tutorId) HOẶC học viên (learnerId) tham gia; tham số còn lại để null. */
     @Query("""
             SELECT sp FROM LearningSpace sp
             JOIN FETCH sp.tutor t JOIN FETCH t.user
@@ -55,7 +55,7 @@ public interface LearningSpaceRepository extends JpaRepository<LearningSpace, UU
 
     /**
      * Truy vấn CHỈ ĐỌC bảng connection_requests (thuộc tutor_search, không import entity của feature đó):
-     * học viên đã được gia sư chấp nhận kết nối và chưa có lớp đang hoạt động/tạm dừng với gia sư này.
+     * học viên đã được gia sư chấp nhận kết nối và chưa có lớp đang hoạt động / chờ xác nhận với gia sư này.
      */
     @Query(value = """
             SELECT DISTINCT cr.learner_id
@@ -66,7 +66,7 @@ public interface LearningSpaceRepository extends JpaRepository<LearningSpace, UU
                   SELECT 1 FROM learning_spaces ls
                   WHERE ls.tutor_id = cr.tutor_id
                     AND ls.learner_id = cr.learner_id
-                    AND ls.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM'))
+                    AND ls.status IN ('ACTIVE', 'PENDING_CONFIRM'))
             """, nativeQuery = true)
     List<UUID> findEligibleLearnerIds(@Param("tutorId") UUID tutorId);
 

@@ -239,12 +239,12 @@ function ensureDialog() {
       </div>
       <form id="adForm" class="px-6 py-5 space-y-6" novalidate>
         <fieldset class="space-y-2">
-          <legend class="flex items-center gap-2.5 font-title-sm text-title-sm"><span class="w-7 h-7 rounded-full bg-primary text-on-primary text-[14px] flex items-center justify-center">1</span>Giao cho lớp nào</legend>
+          <legend class="flex items-center gap-2.5 font-title-sm text-title-sm"><span class="w-7 h-7 rounded-full bg-primary text-on-primary text-[14px] flex items-center justify-center">1</span>Giao cho lớp nào <span class="text-error" title="Bắt buộc">*</span></legend>
           <select id="adClass" class="kz-input" aria-label="Lớp học"></select>
           <p class="font-caption text-caption text-on-surface-variant">Chỉ hiện lớp đang hoạt động mà bạn quản lý được.</p>
         </fieldset>
         <fieldset class="space-y-2">
-          <legend class="flex items-center gap-2.5 font-title-sm text-title-sm"><span class="w-7 h-7 rounded-full bg-primary text-on-primary text-[14px] flex items-center justify-center">2</span>Loại bài</legend>
+          <legend class="flex items-center gap-2.5 font-title-sm text-title-sm"><span class="w-7 h-7 rounded-full bg-primary text-on-primary text-[14px] flex items-center justify-center">2</span>Loại bài <span class="text-error" title="Bắt buộc">*</span></legend>
           <div class="grid gap-3 sm:grid-cols-2">
             <button type="button" data-ad-kind="file" class="text-left p-4 rounded-xl border flex gap-3">
               <span class="material-symbols-outlined text-[26px] text-secondary" aria-hidden="true">upload_file</span>
@@ -257,7 +257,7 @@ function ensureDialog() {
           </div>
         </fieldset>
         <fieldset id="adSourceBox" class="space-y-2">
-          <legend class="flex items-center gap-2.5 font-title-sm text-title-sm"><span class="w-7 h-7 rounded-full bg-primary text-on-primary text-[14px] flex items-center justify-center">3</span>Câu hỏi lấy từ đâu</legend>
+          <legend class="flex items-center gap-2.5 font-title-sm text-title-sm"><span class="w-7 h-7 rounded-full bg-primary text-on-primary text-[14px] flex items-center justify-center">3</span>Câu hỏi lấy từ đâu <span class="text-error" title="Bắt buộc">*</span></legend>
           <div class="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-surface-container-low">
             <button type="button" data-ad-source="new" class="h-10 px-4 rounded-lg font-label-md text-label-md">Tự soạn</button>
             <button type="button" data-ad-source="copy" class="h-10 px-4 rounded-lg font-label-md text-label-md">Từ bài đã có</button>

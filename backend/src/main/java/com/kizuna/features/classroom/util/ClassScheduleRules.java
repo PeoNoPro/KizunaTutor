@@ -39,8 +39,7 @@ public class ClassScheduleRules {
     static final Duration MIN_DURATION = Duration.ofMinutes(60);
     static final Duration MAX_DURATION = Duration.ofMinutes(120);
     // Lớp chờ học viên xác nhận cũng giữ ca và chặn mở thêm lớp với cùng học viên
-    static final List<LearningSpaceStatus> OPEN_STATUSES = List.of(LearningSpaceStatus.ACTIVE, LearningSpaceStatus.PAUSED,
-            LearningSpaceStatus.PENDING_CONFIRM);
+    static final List<LearningSpaceStatus> OPEN_STATUSES = List.of(LearningSpaceStatus.ACTIVE, LearningSpaceStatus.PENDING_CONFIRM);
     /** Hạn học viên xác nhận lớp: dùng chung hằng số của luồng xác nhận lớp (ClassroomServiceImpl), không khai báo lại. */
     static final int CONFIRM_HOURS = ClassroomServiceImpl.CONFIRM_HOURS;
     /** Khoảng thời gian tới để kiểm tra các buổi dời / thêm riêng khi đặt lịch hằng tuần. */

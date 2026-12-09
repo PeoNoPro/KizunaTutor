@@ -7,10 +7,9 @@ import java.util.UUID;
 /**
  * Học viên gia sư được phép mở lớp. learningMode / locationDetails: hình thức học và địa điểm học viên đã chọn
  * trong yêu cầu kết nối được nhận gần nhất (null nếu không có), để form tạo lớp điền sẵn.
- * slots: các ca hằng tuần học viên đã chọn trong yêu cầu đó; lớp tạo ra phải theo đúng các ca này
- * (gia sư chỉ chọn số buổi; ca có endTime thì thời lượng cố định theo môn). Rỗng = kết nối kiểu cũ, gia sư tự xếp lịch.
- * allowedModes: hình thức gia sư được chọn khi tạo lớp. Có learningMode thì chỉ đúng hình thức đó (khóa như lịch học);
- * kết nối kiểu cũ thì theo bài đăng của gia sư (ONLINE / OFFLINE / cả hai; chưa có bài đăng = cả hai).
+ * slots: các ca hằng tuần học viên đã chọn trong yêu cầu đó, để form tạo lớp điền sẵn; gia sư được đổi (học viên thấy chỗ
+ * khác khi xác nhận lớp). Rỗng = kết nối kiểu cũ, gia sư tự xếp lịch.
+ * allowedModes: hình thức gia sư được chọn khi tạo lớp: luôn cả hai (không phụ thuộc bài đăng).
  * lastUnconfirmedAt: lớp gần nhất với học viên này đã tự đóng vì quá hạn xác nhận lúc nào (null nếu không phải),
  * để form tạo lớp nhắc gia sư liên hệ học viên trước khi tạo lại.
  */

@@ -193,33 +193,6 @@ class ClassDeliveryRequestTest {
     }
 
     @Test
-    void switchingToOnlineOrNewLinkAppliesAtOnceAndDropsPendingProposal() {
-        proposeOffline("Địa điểm A");
-
-        ClassroomSummaryResponse r = service.updateDelivery(asTutor(tutor), space.getSpaceId(),
-                new ClassroomDeliveryRequest("ONLINE", "https://zoom.us/j/123", null));
-
-        assertThat(r.meetingLink()).isEqualTo("https://zoom.us/j/123");
-        assertThat(store.get(0).getStatus()).isEqualTo(ClassDeliveryRequest.WITHDRAWN);
-        verify(events).publish(argThat(k -> k.contains(":delivery:")), eq("CONNECTION"), eq("Lớp học cập nhật hình thức học"),
-                argThat(c -> c.contains("zoom.us") && c.contains("đã được gia sư rút lại")), anyString(), anyList());
-    }
-
-    @Test
-    void offlineClassSwitchingToOnlineNeedsNoConsent() {
-        space.setLearningMode("OFFLINE");
-        space.setMeetingLink(null);
-        space.setLocationDetails("Nhà học viên");
-
-        ClassroomSummaryResponse r = service.updateDelivery(asTutor(tutor), space.getSpaceId(),
-                new ClassroomDeliveryRequest("ONLINE", "https://meet.google.com/x", null));
-
-        assertThat(r.learningMode()).isEqualTo("ONLINE");
-        assertThat(r.locationDetails()).isNull();
-        assertThat(store).isEmpty();
-    }
-
-    @Test
     void unansweredProposalExpiresAfter24HoursAndTutorIsNotified() {
         proposeOffline("Địa điểm A");
         store.get(0).setExpiresAt(OffsetDateTime.now().minusMinutes(1));
@@ -247,42 +220,6 @@ class ClassDeliveryRequestTest {
         assertThat(store.get(0).getStatus()).isEqualTo(ClassDeliveryRequest.CANCELLED);
     }
 
-    private void tutorTeaches(String format) {
-        var posts = mock(com.kizuna.features.tutor_post.service.TutorPostService.class);
-        var post = new com.kizuna.features.tutor_post.entity.TutorPost();
-        post.setTeachingFormat(format);
-        when(posts.publishedPost(tutor.getTutorId())).thenReturn(Optional.of(post));
-        service.setTutorPostService(posts);
-    }
-
-    @Test
-    void onlineOnlyTutorCannotProposeOfflineButCanChangeLink() {
-        tutorTeaches("ONLINE");
-
-        assertStatus(() -> proposeOffline("Địa điểm A"), HttpStatus.BAD_REQUEST);
-        assertThat(store).isEmpty();
-        ClassroomSummaryResponse r = service.updateDelivery(asTutor(tutor), space.getSpaceId(),
-                new ClassroomDeliveryRequest("ONLINE", "https://zoom.us/j/9", null));
-        assertThat(r.meetingLink()).isEqualTo("https://zoom.us/j/9");
-    }
-
-    @Test
-    void offlineOnlyTutorCannotMoveClassOnlineAndBothAllowsEither() {
-        space.setLearningMode("OFFLINE");
-        space.setMeetingLink(null);
-        space.setLocationDetails("Nhà học viên");
-        tutorTeaches("OFFLINE");
-        assertStatus(() -> service.updateDelivery(asTutor(tutor), space.getSpaceId(),
-                new ClassroomDeliveryRequest("ONLINE", "https://meet.google.com/x", null)), HttpStatus.BAD_REQUEST);
-        proposeOffline("Thư viện");
-        assertThat(store).hasSize(1);
-
-        tutorTeaches("BOTH");
-        ClassroomSummaryResponse r = service.updateDelivery(asTutor(tutor), space.getSpaceId(),
-                new ClassroomDeliveryRequest("ONLINE", "https://meet.google.com/x", null));
-        assertThat(r.learningMode()).isEqualTo("ONLINE");
-    }
-
     @Test
     void resendingTheCurrentAddressChangesNothing() {
         space.setLearningMode("OFFLINE");
@@ -293,5 +230,71 @@ class ClassDeliveryRequestTest {
 
         assertThat(store).isEmpty();
         verifyNoInteractions(events);
+    }
+
+    @Test
+    void offlineToOnlineNeedsLearnerConsentAndCarriesLink() {
+        space.setLearningMode("OFFLINE");
+        space.setMeetingLink(null);
+        space.setLocationDetails("Nhà học viên");
+
+        ClassroomSummaryResponse r = service.updateDelivery(asTutor(tutor), space.getSpaceId(),
+                new ClassroomDeliveryRequest("ONLINE", "https://zoom.us/j/5", null));
+
+        assertThat(r.learningMode()).isEqualTo("OFFLINE");
+        assertThat(r.deliveryChange().learningMode()).isEqualTo("ONLINE");
+        assertThat(r.deliveryChange().meetingLink()).isEqualTo("https://zoom.us/j/5");
+        verify(events).publish(argThat(k -> k.endsWith(":sent")), eq("CONNECTION"), eq("Gia sư đề nghị đổi hình thức học"),
+                argThat(c -> c.contains("chuyển sang học online, link phòng học: https://zoom.us/j/5")), anyString(), anyList());
+
+        ClassroomSummaryResponse accepted = service.acceptDeliveryChange(asLearner(learner), space.getSpaceId());
+        assertThat(accepted.learningMode()).isEqualTo("ONLINE");
+        assertThat(accepted.meetingLink()).isEqualTo("https://zoom.us/j/5");
+        assertThat(accepted.locationDetails()).isNull();
+    }
+
+    @Test
+    void onlineClassMustKeepALink() {
+        assertStatus(() -> service.updateDelivery(asTutor(tutor), space.getSpaceId(),
+                new ClassroomDeliveryRequest("ONLINE", "  ", null)), HttpStatus.BAD_REQUEST);
+        assertThat(space.getMeetingLink()).isEqualTo("https://meet.google.com/abc-defg-hij");
+    }
+
+    @Test
+    void linkChangeKeepsPendingOfflineProposal() {
+        proposeOffline("Địa điểm A");
+
+        service.updateDelivery(asTutor(tutor), space.getSpaceId(), new ClassroomDeliveryRequest("ONLINE", "https://zoom.us/j/7", null));
+
+        assertThat(space.getMeetingLink()).isEqualTo("https://zoom.us/j/7");
+        assertThat(store.get(0).getStatus()).isEqualTo(ClassDeliveryRequest.PENDING);
+    }
+
+    @Test
+    void togglingLinkBackAndForthNotifiesEveryTimeAndOpensLearnerClasses() {
+        for (String link : List.of("https://zoom.us/j/1", "https://zoom.us/j/2", "https://zoom.us/j/1", "https://zoom.us/j/2")) {
+            service.updateDelivery(asTutor(tutor), space.getSpaceId(), new ClassroomDeliveryRequest("ONLINE", link, null));
+        }
+
+        var keys = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(events, org.mockito.Mockito.times(4)).publish(keys.capture(), eq("CONNECTION"), eq("Lớp học đổi link phòng học"),
+                anyString(), eq("/pages/my-courses/"), anyList());
+        assertThat(keys.getAllValues()).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void notificationSaysExactlyWhatChanged() {
+        space.setTitle("N4");
+        // Cùng online, chỉ đổi link: không được ghi "chuyển sang học online"
+        assertThat(ClassroomServiceImpl.deliveryMessage(space, false))
+                .containsExactly("Lớp học đổi link phòng học", "Lớp \"N4\" đổi link phòng học mới: https://meet.google.com/abc-defg-hij.");
+        space.setMeetingLink(null);
+        assertThat(ClassroomServiceImpl.deliveryMessage(space, false)[0]).isEqualTo("Lớp học gỡ link phòng học");
+        assertThat(ClassroomServiceImpl.deliveryMessage(space, true))
+                .containsExactly("Lớp học chuyển sang học online", "Lớp \"N4\" chuyển sang học online, gia sư sẽ gửi link phòng học sau.");
+        space.setLearningMode("OFFLINE");
+        space.setLocationDetails("Thư viện");
+        assertThat(ClassroomServiceImpl.deliveryMessage(space, true)[0]).isEqualTo("Lớp học chuyển sang học trực tiếp");
+        assertThat(ClassroomServiceImpl.deliveryMessage(space, false)[0]).isEqualTo("Lớp học đổi địa điểm học");
     }
 }

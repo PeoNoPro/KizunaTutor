@@ -19,7 +19,7 @@ import {
 
 test('nhãn trạng thái lớp bằng tiếng Việt, không lộ enum', () => {
   assert.equal(classroomStatusLabel('ACTIVE'), 'Đang hoạt động');
-  assert.equal(classroomStatusLabel('PAUSED'), 'Tạm dừng');
+  assert.equal(classroomStatusLabel('PAUSED'), 'Không xác định'); // nghiệp vụ không có lớp tạm dừng
   assert.equal(classroomStatusLabel('COMPLETED'), 'Đã hoàn thành');
   assert.equal(classroomStatusLabel('CLOSED'), 'Đã đóng');
   assert.equal(classroomStatusLabel('WHATEVER'), 'Không xác định');
@@ -262,27 +262,45 @@ test('lỗi thường hiện thông báo ngay; lỗi gói hội viên chỉ hi�
 
 import { createModeOptions } from '../js/classroom-helpers.js';
 
-test('tạo lớp: học viên đã chọn hình thức khi kết nối → chỉ đúng hình thức đó, không đổi được', () => {
-  const online = createModeOptions({ learningMode: 'ONLINE', allowedModes: ['ONLINE'] });
-  assert.deepEqual(online.modes, ['ONLINE']);
+test('tạo lớp: luôn cho cả hai hình thức, điền sẵn theo hình thức học viên chọn khi kết nối', () => {
+  const offline = createModeOptions({ learningMode: 'OFFLINE', allowedModes: ['OFFLINE'] });
+  assert.deepEqual(offline.modes, ['ONLINE', 'OFFLINE']);
+  assert.equal(offline.mode, 'OFFLINE');
+  assert.match(offline.note, /Học viên chọn học trực tiếp khi kết nối\. Bạn vẫn đổi được/);
+  const online = createModeOptions({ learningMode: 'ONLINE' });
   assert.equal(online.mode, 'ONLINE');
-  assert.match(online.note, /học viên chọn học online/);
-  const offline = createModeOptions({ learningMode: 'OFFLINE', allowedModes: ['ONLINE', 'OFFLINE'] });
-  assert.deepEqual(offline.modes, ['OFFLINE']);
-  assert.match(offline.note, /học trực tiếp/);
+  assert.match(online.note, /học online/);
 });
 
-test('tạo lớp: kết nối kiểu cũ → theo bài đăng của gia sư', () => {
-  const onlyOffline = createModeOptions({ learningMode: null, allowedModes: ['OFFLINE'] });
-  assert.deepEqual(onlyOffline.modes, ['OFFLINE']);
-  assert.equal(onlyOffline.mode, 'OFFLINE');
-  assert.match(onlyOffline.note, /chỉ đăng ký dạy trực tiếp/);
-  const both = createModeOptions({ allowedModes: ['ONLINE', 'OFFLINE'] });
-  assert.deepEqual(both.modes, ['ONLINE', 'OFFLINE']);
-  assert.equal(both.note, '');
-  // Thiếu dữ liệu (backend cũ) → cho cả hai như trước
-  assert.deepEqual(createModeOptions({}).modes, ['ONLINE', 'OFFLINE']);
-  assert.deepEqual(createModeOptions({ allowedModes: ['XYZ'] }).modes, ['ONLINE', 'OFFLINE']);
+test('tạo lớp: kết nối kiểu cũ → mặc định online, không ghi chú, không phụ thuộc bài đăng', () => {
+  const legacy = createModeOptions({ learningMode: null, allowedModes: ['OFFLINE'] });
+  assert.deepEqual(legacy.modes, ['ONLINE', 'OFFLINE']);
+  assert.equal(legacy.mode, 'ONLINE');
+  assert.equal(legacy.note, '');
+  assert.equal(createModeOptions({}).mode, 'ONLINE');
+  assert.equal(createModeOptions({ learningMode: 'XYZ' }).mode, 'ONLINE');
+});
+
+import { deliveryProposalPhrase, deliveryNeedsConsent } from '../js/classroom-helpers.js';
+
+test('đề nghị đổi hình thức học nói đúng việc: sang online kèm link, sang trực tiếp, đổi địa điểm', () => {
+  assert.equal(deliveryProposalPhrase({ learningMode: 'ONLINE', meetingLink: 'https://zoom.us/j/1' }, 'OFFLINE'),
+    'chuyển sang học online, link phòng học: https://zoom.us/j/1');
+  assert.equal(deliveryProposalPhrase({ learningMode: 'OFFLINE', locationDetails: 'Thư viện' }, 'ONLINE'),
+    'chuyển sang học trực tiếp tại Thư viện');
+  assert.equal(deliveryProposalPhrase({ learningMode: 'OFFLINE', locationDetails: 'Thư viện' }, 'OFFLINE'),
+    'đổi địa điểm học sang Thư viện');
+  assert.equal(deliveryProposalPhrase(null, 'ONLINE'), '');
+});
+
+test('sửa hình thức học: đổi online ↔ trực tiếp hoặc đổi địa điểm cần học viên đồng ý, chỉ đổi link thì không', () => {
+  const online = { learningMode: 'ONLINE', meetingLink: 'https://a' };
+  const offline = { learningMode: 'OFFLINE', locationDetails: 'Nhà học viên' };
+  assert.equal(deliveryNeedsConsent(online, { learningMode: 'ONLINE' }), false);
+  assert.equal(deliveryNeedsConsent(online, { learningMode: 'OFFLINE', locationDetails: 'X' }), true);
+  assert.equal(deliveryNeedsConsent(offline, { learningMode: 'ONLINE' }), true);
+  assert.equal(deliveryNeedsConsent(offline, { learningMode: 'OFFLINE', locationDetails: ' Nhà học viên ' }), false);
+  assert.equal(deliveryNeedsConsent(offline, { learningMode: 'OFFLINE', locationDetails: 'Thư viện' }), true);
 });
 
 import { isConfirmExpired, msUntilNextConfirmDeadline, unconfirmedHintText } from '../js/classroom-helpers.js';
@@ -320,4 +338,33 @@ test('lớp bị từ chối kiểu "không muốn học nữa": nhận ra và t
   assert.equal(stoppedReason('Học viên không muốn tiếp tục học. Lý do: Em đã tìm được lớp khác'), 'Em đã tìm được lớp khác');
   assert.equal(stoppedReason('Muốn mỗi buổi 60 phút'), null);
   assert.equal(stoppedReason(null), null);
+});
+
+import { scheduleLines, pendingCourseDetail } from '../js/classroom-helpers.js';
+
+test('lịch hằng tuần: mỗi buổi một dòng, sắp theo thứ, có thể kèm thời lượng', () => {
+  const list = [
+    { dayOfWeek: 6, startTime: '15:00', endTime: '16:30' },
+    { dayOfWeek: 2, startTime: '19:30', endTime: '21:00' }
+  ];
+  assert.deepEqual(scheduleLines(list), ['Thứ Ba · 19:30 – 21:00', 'Thứ Bảy · 15:00 – 16:30']);
+  assert.match(scheduleLines(list, { withDuration: true })[0], /^Thứ Ba · 19:30 – 21:00 \(.+\)$/);
+});
+
+test('chi tiết lớp chờ xác nhận: đủ thông tin để học viên quyết định', () => {
+  const rows = pendingCourseDetail({
+    tutorName: 'Lê Hoàng Long', courseStartDate: '2026-12-09', courseEndDate: '2027-02-02', totalSessions: 24,
+    schedules: [{ dayOfWeek: 2, startTime: '19:30', endTime: '21:00' }],
+    learningMode: 'ONLINE', meetingLink: 'https://meet.google.com/x', confirmDeadline: '2026-12-10T16:39:00Z'
+  });
+  const byLabel = Object.fromEntries(rows.map((r) => [r.label, r.lines]));
+  assert.deepEqual(byLabel['Gia sư'], ['Lê Hoàng Long']);
+  assert.deepEqual(byLabel['Tổng số buổi'], ['24 buổi']);
+  assert.equal(byLabel['Lịch học hằng tuần'].length, 1);
+  assert.deepEqual(byLabel['Hình thức học'], ['Học online', 'Link phòng học: https://meet.google.com/x']);
+  assert.ok(byLabel['Hạn xác nhận']);
+  assert.ok(!('Tài liệu' in byLabel), 'không hiện tài liệu / tiến độ cho lớp chưa bắt đầu');
+  const offline = Object.fromEntries(pendingCourseDetail({ learningMode: 'OFFLINE', locationDetails: '12 Lê Lợi' }).map((r) => [r.label, r.lines]));
+  assert.deepEqual(offline['Hình thức học'], ['Học trực tiếp', 'Địa điểm: 12 Lê Lợi']);
+  assert.deepEqual(pendingCourseDetail(null), []);
 });

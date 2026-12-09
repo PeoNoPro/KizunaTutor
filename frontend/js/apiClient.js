@@ -132,17 +132,20 @@ export function enrichFlashcardItem(card = {}) {
 }
 
 export function updateFlashcardFrontBack(existingCard = {}, front = '', back = '') {
-  const trimmedFront = String(front || '').trim();
+  const trimmedFront = String(front ?? '').trim();
   if (!trimmedFront) return null;
-  const trimmedBack = String(back || '').trim();
+  const trimmedBack = String(back ?? '').trim();
   const normalizedBack = trimmedBack || '—';
-
-  return {
-    ...(existingCard && typeof existingCard === 'object' ? existingCard : {}),
+  const base = existingCard && typeof existingCard === 'object' ? existingCard : {};
+  const hasIndependentFurigana = Boolean(base.furigana && String(base.furigana).trim() && base.furigana !== '—');
+  const nextCard = {
+    ...base,
     char: trimmedFront,
     front: trimmedFront,
-    meaning: normalizedBack
+    meaning: normalizedBack,
+    ...(hasIndependentFurigana ? {} : { reading: '' })
   };
+  return enrichFlashcardItem(nextCard);
 }
 
 // =========================================================================

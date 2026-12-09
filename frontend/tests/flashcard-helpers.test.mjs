@@ -125,3 +125,15 @@ test('updateFlashcardFrontBack trả null nếu mặt trước rỗng và đặt
   assert.equal(updated.meaning, '—');
   assert.equal(updated.jlpt, 'N5');
 });
+
+test('updateFlashcardFrontBack đồng bộ lại reading cho thẻ Kana thuần hoặc 2 cột và không mutate object gốc', () => {
+  const kanaCard = { id: 'k1', char: 'こんにちは', front: 'こんにちは', reading: 'こんにちは', meaning: 'Xin chào', jlpt: 'N5' };
+  const updatedKana = updateFlashcardFrontBack(kanaCard, 'おはよう', 'Chào buổi sáng');
+  assert.equal(updatedKana.reading, 'おはよう');
+  assert.equal(kanaCard.char, 'こんにちは');
+
+  const vocabCard = { id: 'v1', char: '勉強', front: '勉強', reading: 'べんきょう', meaning: 'べんきょう, Học tập', jlpt: 'N4' };
+  const updatedVocab = updateFlashcardFrontBack(vocabCard, '練習', 'れんしゅう, Luyện tập');
+  assert.equal(updatedVocab.reading, 'れんしゅう');
+  assert.equal(updatedVocab.jlpt, 'N4');
+});

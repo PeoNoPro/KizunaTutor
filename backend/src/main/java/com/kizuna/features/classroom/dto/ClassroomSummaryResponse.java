@@ -44,5 +44,5 @@ public record ClassroomSummaryResponse(
         /** Đề nghị đổi sang học trực tiếp / đổi địa điểm đang chờ học viên (hoặc kết quả từ chối / hết hạn gần đây, chỉ gia sư thấy). */
         ClassDeliveryChangeResponse deliveryChange,
         /** Lớp chờ xác nhận: chỗ khác với yêu cầu kết nối của học viên (lịch học / hình thức / địa điểm), rỗng nếu giống. */
-        List<String> connectionChanges) {
+        List<ConnectionChange> connectionChanges) {
 }

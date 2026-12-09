@@ -646,11 +646,11 @@ public class ClassroomServiceImpl implements ClassroomService {
      * Lớp chờ xác nhận khác yêu cầu kết nối (được nhận gần nhất) ở đâu: lịch học, hình thức học, địa điểm. Rỗng nếu giống
      * hoặc kết nối kiểu cũ không có dữ liệu. slots: [thứ (1 = Thứ Hai), giây bắt đầu, giây kết thúc].
      */
-    private List<String> connectionChanges(LearningSpace space, List<int[]> slots) {
+    private List<com.kizuna.features.classroom.dto.ConnectionChange> connectionChanges(LearningSpace space, List<int[]> slots) {
         if (space.getTutor() == null || space.getLearner() == null) return List.of();
         UUID tutorId = space.getTutor().getTutorId();
         UUID learnerId = space.getLearner().getLearnerId();
-        List<String> changes = new java.util.ArrayList<>();
+        List<com.kizuna.features.classroom.dto.ConnectionChange> changes = new java.util.ArrayList<>();
         java.util.TreeMap<String, String> chosen = new java.util.TreeMap<>();
         java.util.TreeMap<String, String> chosenText = new java.util.TreeMap<>();
         for (Object[] row : spaceRepository.findAcceptedConnectionSlots(tutorId, List.of(learnerId))) {
@@ -673,8 +673,8 @@ public class ClassroomServiceImpl implements ClassroomService {
             boolean same = chosen.keySet().equals(actual.keySet())
                     && chosen.entrySet().stream().allMatch(e -> e.getValue().isEmpty() || e.getValue().equals(actual.get(e.getKey())));
             if (!same) {
-                changes.add("Lịch học: bạn chọn " + String.join(", ", chosenText.values())
-                        + "; gia sư xếp " + String.join(", ", actualText.values()) + ".");
+                changes.add(new com.kizuna.features.classroom.dto.ConnectionChange("Lịch học",
+                        List.copyOf(chosenText.values()), List.copyOf(actualText.values())));
             }
         }
         Object[] accepted = spaceRepository.findAcceptedConnectionDelivery(tutorId, learnerId).stream().findFirst().orElse(null);
@@ -682,18 +682,25 @@ public class ClassroomServiceImpl implements ClassroomService {
                 : ((String) accepted[0]).strip().toUpperCase(java.util.Locale.ROOT);
         String mode = "OFFLINE".equals(space.getLearningMode()) ? "OFFLINE" : "ONLINE";
         if (chosenMode != null && !chosenMode.equals(mode)) {
-            changes.add("Hình thức học: bạn chọn " + modeLabel(chosenMode) + "; gia sư xếp " + modeLabel(mode)
-                    + (mode.equals("OFFLINE") ? " tại " + space.getLocationDetails() : "") + ".");
+            changes.add(new com.kizuna.features.classroom.dto.ConnectionChange("Hình thức học",
+                    List.of(capitalized(modeLabel(chosenMode))),
+                    List.of(capitalized(modeLabel(mode)) + (mode.equals("OFFLINE") ? " tại " + space.getLocationDetails() : ""))));
         } else if ("OFFLINE".equals(chosenMode) && accepted[1] != null && !((String) accepted[1]).isBlank()
                 && !((String) accepted[1]).strip().equals(space.getLocationDetails())) {
-            changes.add("Địa điểm học: bạn ghi " + ((String) accepted[1]).strip() + "; gia sư xếp " + space.getLocationDetails() + ".");
+            changes.add(new com.kizuna.features.classroom.dto.ConnectionChange("Địa điểm học",
+                    List.of(((String) accepted[1]).strip()), List.of(space.getLocationDetails())));
         }
         return changes;
     }
 
     /** Câu thêm vào thông báo tạo lớp khi lớp khác yêu cầu kết nối; "" nếu giống. */
-    private static String changesSentence(List<String> changes) {
-        return changes.isEmpty() ? "" : "Lưu ý, lớp khác với yêu cầu kết nối của bạn: " + String.join(" ", changes) + " ";
+    private static String changesSentence(List<com.kizuna.features.classroom.dto.ConnectionChange> changes) {
+        return changes.isEmpty() ? "" : "Lưu ý, lớp khác với yêu cầu kết nối của bạn: "
+                + String.join(" ", changes.stream().map(com.kizuna.features.classroom.dto.ConnectionChange::sentence).toList()) + " ";
+    }
+
+    private static String capitalized(String text) {
+        return text.isEmpty() ? text : Character.toUpperCase(text.charAt(0)) + text.substring(1);
     }
 
     /**

@@ -120,8 +120,9 @@ ClassroomSummary có thêm `deliveryChange` (null nếu không có):
 `{ "requestId", "learningMode": "ONLINE|OFFLINE", "locationDetails", "status": "PENDING|DECLINED|EXPIRED", "declineReason", "expiresAt", "respondedAt", "createdAt", "meetingLink" }`.
 PENDING: cả hai bên thấy. DECLINED / EXPIRED trong 7 ngày gần đây: chỉ gia sư thấy. Lớp không ACTIVE: luôn null.
 
-ClassroomSummary có thêm `connectionChanges`: lớp `PENDING_CONFIRM` khác yêu cầu kết nối ở đâu, mỗi phần tử một câu
-(vd. "Lịch học: bạn chọn Thứ Ba 18:00–19:30; gia sư xếp Thứ Hai 19:00–20:30."), rỗng nếu giống hoặc lớp không chờ xác nhận.
+ClassroomSummary có thêm `connectionChanges`: lớp `PENDING_CONFIRM` khác yêu cầu kết nối ở đâu, rỗng nếu giống hoặc lớp không chờ xác nhận.
+Mỗi phần tử `{ "field": "Lịch học|Hình thức học|Địa điểm học", "requested": ["Thứ Ba 18:00–19:30"], "actual": ["Thứ Hai 19:00–20:30"] }`
+(`requested` = học viên chọn khi kết nối, `actual` = gia sư xếp; lịch mỗi buổi một phần tử, cùng cách viết để so từng buổi).
 
 ## POST /classrooms/{spaceId}/delivery-request/accept  *(học viên của lớp)*
 Không body → 200, message "Đã đồng ý đổi hình thức học. Áp dụng từ buổi học tiếp theo.", `data` = ClassroomSummary (đã đổi hình thức / địa điểm). Báo gia sư.

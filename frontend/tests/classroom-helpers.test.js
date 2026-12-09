@@ -368,3 +368,17 @@ test('chi tiết lớp chờ xác nhận: đủ thông tin để học viên quy
   assert.deepEqual(offline['Hình thức học'], ['Học trực tiếp', 'Địa điểm: 12 Lê Lợi']);
   assert.deepEqual(pendingCourseDetail(null), []);
 });
+
+import { connectionChangeColumns } from '../js/classroom-helpers.js';
+
+test('so sánh lịch: buổi bị bỏ / mới thêm được đánh dấu, buổi giữ nguyên thì không', () => {
+  const col = connectionChangeColumns({
+    field: 'Lịch học',
+    requested: ['Thứ Ba 19:30–21:00', 'Thứ Sáu 10:30–12:00', 'Thứ Bảy 15:00–16:30'],
+    actual: ['Thứ Sáu 10:30–12:00', 'Thứ Bảy 13:30–15:00']
+  });
+  assert.equal(col.field, 'Lịch học');
+  assert.deepEqual(col.requested.map((x) => x.changed), [true, false, true]);
+  assert.deepEqual(col.actual.map((x) => x.changed), [false, true]);
+  assert.deepEqual(connectionChangeColumns(null), { field: '', requested: [], actual: [] });
+});

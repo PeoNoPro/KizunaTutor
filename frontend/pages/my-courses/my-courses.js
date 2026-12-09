@@ -17,6 +17,7 @@ import {
   durationLabel,
   scheduleLines,
   pendingCourseDetail,
+  connectionChangeColumns,
   friendlyErrorMessage,
   escapeHtml,
   ROLE_LEARNER,
@@ -284,6 +285,23 @@ const COURSE_DIALOG_TONES = {
  * Hộp "Xem chi tiết lớp" cho lớp gia sư vừa tạo: đủ thông tin để học viên quyết định (lịch từng buổi, thời lượng, số buổi,
  * hình thức, chỗ khác yêu cầu kết nối). Nút Đồng ý / Từ chối trong hộp dùng đúng nút trên thẻ lớp.
  */
+/** Một mục khác yêu cầu kết nối: hai cột "Bạn chọn" / "Gia sư xếp", mỗi buổi một dòng. */
+function changeCompareHtml(col) {
+  const cell = (items, side) => items.map((it) => {
+    const cls = !it.changed ? 'text-on-surface'
+      : side === 'requested' ? 'text-on-surface-variant line-through' : 'font-semibold text-amber-950';
+    return `<li class="${cls}">${escapeHtml(it.text)}</li>`;
+  }).join('');
+  return `
+    <div class="rounded-lg bg-white/80 border border-amber-200 overflow-hidden">
+      <p class="px-3 py-1.5 bg-amber-100/70 font-body-sm text-body-sm font-semibold text-amber-950">${escapeHtml(col.field)}</p>
+      <div class="grid grid-cols-2 divide-x divide-amber-200 font-body-sm text-body-sm [overflow-wrap:anywhere]">
+        <div class="p-3"><p class="font-caption text-caption text-on-surface-variant mb-1">Bạn chọn</p><ul class="space-y-0.5">${cell(col.requested, 'requested')}</ul></div>
+        <div class="p-3"><p class="font-caption text-caption text-on-surface-variant mb-1">Gia sư xếp</p><ul class="space-y-0.5">${cell(col.actual, 'actual')}</ul></div>
+      </div>
+    </div>`;
+}
+
 function showPendingCourseDetail(c, grid) {
   if (!c) return;
   if (!$('courseDetailModal')) {
@@ -313,10 +331,11 @@ function showPendingCourseDetail(c, grid) {
       <dd class="font-body-sm text-body-sm text-on-surface font-semibold flex flex-col gap-0.5 min-w-0 [overflow-wrap:anywhere]">${r.lines.map((t) => `<span>${escapeHtml(t)}</span>`).join('')}</dd>
     </div>`).join('');
   const changes = c.connectionChanges?.length ? `
-    <div class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900">
-      <p class="flex items-center gap-1.5 font-body-sm text-body-sm font-semibold"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">info</span>Khác với yêu cầu kết nối của bạn</p>
-      <ul class="mt-1 list-disc pl-5 font-body-sm text-body-sm space-y-0.5 [overflow-wrap:anywhere]">${c.connectionChanges.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>
-    </div>` : '';
+    <section class="rounded-xl border border-amber-300 bg-amber-50/70 p-4 space-y-3">
+      <p class="flex items-center gap-1.5 font-body-sm text-body-sm font-semibold text-amber-900"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">info</span>Khác với yêu cầu kết nối của bạn</p>
+      ${c.connectionChanges.map((ch) => changeCompareHtml(connectionChangeColumns(ch))).join('')}
+      <p class="font-caption text-caption text-amber-900/80">Gạch ngang: gia sư đã bỏ · Tô đậm: gia sư thay đổi / thêm mới. Không đồng ý thì bấm "Từ chối" và chọn "Muốn điều chỉnh lớp".</p>
+    </section>` : '';
   $('courseDetailBody').innerHTML = `${changes}<dl class="space-y-3">${rows}</dl>`;
   const close = () => {
     modal.classList.add('hidden');

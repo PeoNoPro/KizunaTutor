@@ -340,8 +340,8 @@ class ClassroomServiceImplTest {
         var r = service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp"));
 
         assertThat(r.status()).isEqualTo(LearningSpaceStatus.PENDING_CONFIRM);
-        assertThat(r.connectionChanges()).singleElement().asString()
-                .contains("Lịch học: bạn chọn Thứ Ba 18:00–19:30").contains("gia sư xếp Thứ Hai 19:00–20:30");
+        assertThat(r.connectionChanges()).containsExactly(new com.kizuna.features.classroom.dto.ConnectionChange("Lịch học",
+                List.of("Thứ Ba 18:00–19:30"), List.of("Thứ Hai 19:00–20:30")));
         verify(events).publish(anyString(), eq("CONNECTION"), eq("Gia sư đã tạo lớp học, chờ bạn xác nhận"),
                 argThat(c -> c.contains("lớp khác với yêu cầu kết nối của bạn")), anyString(), anyList());
     }
@@ -459,7 +459,8 @@ class ClassroomServiceImplTest {
         var r = service.create(asTutor(tutor), reqMode(learner.getLearnerId(), "OFFLINE", "12 Lê Lợi"));
 
         assertThat(r.learningMode()).isEqualTo("OFFLINE");
-        assertThat(r.connectionChanges()).containsExactly("Hình thức học: bạn chọn học online; gia sư xếp học trực tiếp tại 12 Lê Lợi.");
+        assertThat(r.connectionChanges()).containsExactly(new com.kizuna.features.classroom.dto.ConnectionChange("Hình thức học",
+                List.of("Học online"), List.of("Học trực tiếp tại 12 Lê Lợi")));
     }
 
     @Test

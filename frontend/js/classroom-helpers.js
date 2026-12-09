@@ -594,6 +594,21 @@ export function pendingCourseDetail(c) {
   return rows;
 }
 
+/**
+ * Một chỗ khác yêu cầu kết nối, chuẩn bị để so sánh hai cột: dòng nào chỉ có ở một bên thì changed = true
+ * (bên học viên chọn: bị bỏ; bên gia sư xếp: mới thêm). Dòng có ở cả hai bên là giữ nguyên.
+ * @param {{field:string, requested:string[], actual:string[]}} change
+ */
+export function connectionChangeColumns(change) {
+  const requested = Array.isArray(change?.requested) ? change.requested : [];
+  const actual = Array.isArray(change?.actual) ? change.actual : [];
+  return {
+    field: change?.field || '',
+    requested: requested.map((text) => ({ text, changed: !actual.includes(text) })),
+    actual: actual.map((text) => ({ text, changed: !requested.includes(text) }))
+  };
+}
+
 /** Lớp chờ học viên xác nhận đã quá hạn (confirmDeadline đã qua) → không còn cho Đồng ý / Từ chối / Hủy. */
 export function isConfirmExpired(c, now = Date.now()) {
   if (!c || c.status !== 'PENDING_CONFIRM' || !c.confirmDeadline) return false;

@@ -8,7 +8,7 @@
 import { API, ApiError } from '/js/api.js';
 import { mountTutorLayout, setTutorIdentity } from '/components/tutor-layout/tutor-layout.js';
 import { renderPagination } from '/components/pagination/pagination.js';
-import { escapeHtml, formatMoney, formatDate, formatDateTime, statusBadge, toast } from '/js/membership-format.js';
+import { escapeHtml, formatMoney, formatDate, formatDateTime, statusBadge, toast, aiLimitLines } from '/js/membership-format.js';
 
 
 const $ = (id) => document.getElementById(id);
@@ -45,12 +45,17 @@ function renderPlans() {
   $('plansTitle').textContent = hasValid ? 'Nâng cấp gói' : 'Chọn gói';
   grid.innerHTML = state.plans.map((plan) => {
     const locked = lockReason(plan);
+    // FE-18: lượt AI / ngày tự sinh từ thông số của gói, đứng đầu danh sách mô tả (luôn khớp số Quản lý đã đặt)
+    const ai = aiLimitLines(plan.aiLimits);
+    const aiItems = ai ? [['auto_awesome', ai.tutor], ['group', ai.learner]] : [];
     return `
     <article class="tv-card p-6 flex flex-col ${locked ? 'opacity-50 grayscale' : ''}" ${locked ? 'aria-disabled="true"' : ''}>
       <h3 class="text-title-md font-semibold">${escapeHtml(plan.planName)}</h3>
       <p class="text-body-sm text-on-surface-variant mt-1">${plan.durationMonths} tháng</p>
       <p class="text-headline-sm text-primary mt-3">${formatMoney(plan.price)}</p>
       <ul class="mt-4 flex flex-col gap-2 flex-1">
+        ${aiItems.map(([icon, line]) => `
+          <li class="flex items-start gap-2 text-body-sm font-semibold"><span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">${icon}</span><span>${escapeHtml(line)}</span></li>`).join('')}
         ${(plan.benefits || []).map((b) => `
           <li class="flex items-start gap-2 text-body-sm"><span class="material-symbols-outlined text-[18px] text-primary">check_circle</span><span>${escapeHtml(b)}</span></li>`).join('')
         || '<li class="text-body-sm text-on-surface-variant">Chưa có mô tả quyền lợi.</li>'}

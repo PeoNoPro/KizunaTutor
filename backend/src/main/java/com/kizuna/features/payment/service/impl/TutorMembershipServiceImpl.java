@@ -110,7 +110,7 @@ public class TutorMembershipServiceImpl implements TutorMembershipService {
 
     @Override
     public List<MembershipViews.PlanView> listPlans() {
-        return planRepository.findByIsActiveTrueOrderByDurationMonthsAscPriceAsc().stream().map(mapper::plan).toList();
+        return mapper.plans(planRepository.findByIsActiveTrueOrderByDurationMonthsAscPriceAsc());
     }
 
     /** Hạng gói theo thời hạn: gói dài hơn là gói cao hơn; cùng thời hạn là cùng hạng. */

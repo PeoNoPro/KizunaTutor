@@ -58,6 +58,13 @@ public class ExerciseAiClient {
         this.http = new RestTemplate(factory);
     }
 
+    /** FE-18: đã cấu hình AI hợp lệ chưa — kiểm tra trước khi trừ lượt của gia sư. */
+    public boolean isConfigured() {
+        SystemSettingService.AiChoice ai = settings.aiChoice();
+        return ai != null && ai.apiKey() != null && !ai.apiKey().isBlank()
+                && ai.model() != null && ai.model().strip().matches("[A-Za-z0-9._:/-]{1,80}");
+    }
+
     public Reply complete(String prompt) {
         SystemSettingService.AiChoice ai = settings.aiChoice();
         if (ai == null || ai.apiKey() == null || ai.apiKey().isBlank()) {

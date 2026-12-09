@@ -2,6 +2,7 @@ package com.kizuna.features.learning_support.service.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.kizuna.core.entity.User;
 import com.kizuna.core.exception.ServiceUnavailableException;
 import com.kizuna.features.admin.service.SystemSettingService;
 import com.kizuna.features.learning_support.dto.AiWritingCheckRequest;
@@ -9,17 +10,18 @@ import com.kizuna.features.learning_support.dto.AiWritingCheckResponse;
 import com.kizuna.features.learning_support.dto.AiWritingErrorItemDto;
 import com.kizuna.features.learning_support.security.AiInputSecurityGuard;
 import com.kizuna.features.learning_support.service.AiWritingService;
-import lombok.RequiredArgsConstructor;
+import com.kizuna.features.payment.service.AiQuotaService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.LocalDate;
 import java.util.*;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AiWritingServiceImpl implements AiWritingService {
 
     private static final String AI_NOT_CONFIGURED_MESSAGE =
@@ -30,9 +32,21 @@ public class AiWritingServiceImpl implements AiWritingService {
     private final ObjectMapper objectMapper;
     /** Admin chọn nhà cung cấp, model và API key ở trang Cấu hình hệ thống (FE-11). */
     private final SystemSettingService settings;
+    private final AiQuotaService aiQuotaService;
+
+    public AiWritingServiceImpl(ObjectMapper objectMapper, SystemSettingService settings) {
+        this(objectMapper, settings, null);
+    }
+
+    @Autowired
+    public AiWritingServiceImpl(ObjectMapper objectMapper, SystemSettingService settings, AiQuotaService aiQuotaService) {
+        this.objectMapper = objectMapper;
+        this.settings = settings;
+        this.aiQuotaService = aiQuotaService;
+    }
 
     @Override
-    public AiWritingCheckResponse checkWriting(AiWritingCheckRequest request) {
+    public AiWritingCheckResponse checkWriting(AiWritingCheckRequest request, User user) {
         String originalText = request.getText() != null ? request.getText().trim() : "";
         String jlpt = (request.getJlptLevel() != null && !request.getJlptLevel().isBlank()) ? request.getJlptLevel() : "N5";
         String formality = (request.getFormality() != null && !request.getFormality().isBlank()) ? request.getFormality() : "POLITE";
@@ -83,6 +97,8 @@ public class AiWritingServiceImpl implements AiWritingService {
             throw new ServiceUnavailableException(AI_NOT_CONFIGURED_MESSAGE);
         }
 
+        LocalDate chargedDate = (aiQuotaService != null && user != null) ? aiQuotaService.consumeOne(user) : null;
+
         try {
             String prompt = buildPrompt(originalText, jlpt, formality, targetPattern);
             String jsonText = "GEMINI".equals(ai.provider())
@@ -127,16 +143,25 @@ public class AiWritingServiceImpl implements AiWritingService {
 
             return result;
         } catch (ServiceUnavailableException ex) {
+            refundIfCharged(user, chargedDate);
             throw ex;
         } catch (org.springframework.web.client.HttpStatusCodeException ex) {
+            refundIfCharged(user, chargedDate);
             String detail = SystemSettingService.providerError(ex.getResponseBodyAsString(), ai.apiKey());
             log.warn("Lỗi máy chủ AI {} model {} (mã {}): {}",
                     ai.provider(), ai.model(), ex.getStatusCode().value(), detail.isBlank() ? ex.getMessage() : detail);
             throw new ServiceUnavailableException(AI_UNAVAILABLE_MESSAGE, ex);
         } catch (Exception ex) {
+            refundIfCharged(user, chargedDate);
             log.warn("Không thể gọi AI {} cho chữa câu AI ({}): {}",
                     ai.provider(), ex.getClass().getSimpleName(), ex.getMessage());
             throw new ServiceUnavailableException(AI_UNAVAILABLE_MESSAGE, ex);
+        }
+    }
+
+    private void refundIfCharged(User user, LocalDate chargedDate) {
+        if (aiQuotaService != null && user != null && chargedDate != null) {
+            aiQuotaService.refundOne(user.getUserId(), chargedDate);
         }
     }
 

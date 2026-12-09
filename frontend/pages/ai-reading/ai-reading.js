@@ -14,6 +14,7 @@ import {
   findBestMatchingSentence,
 } from '/js/reading-translation-helpers.js';
 import { validateJapaneseInput } from '/js/japanese-input-validation.js';
+import { syncAiQuotaUi } from '/js/ai-quota-banner.js';
 
 // 1. Khởi tạo Layout Học viên Dùng Chung
 initLearnerShell({
@@ -90,6 +91,7 @@ function refreshReadingDomReferences() {
   btnClearEl = document.getElementById('btnClearInput');
   btnAnalyzeEl = document.getElementById('btnAnalyzeReading');
   loadingStateEl = document.getElementById('readingLoadingState');
+  refreshReadingQuotaBanner();
 
   badgeEstimatedLevelEl = document.getElementById('badgeEstimatedLevel');
   btnToggleFuriganaEl = document.getElementById('btnToggleFurigana');
@@ -441,7 +443,16 @@ async function executeReadingAnalysis() {
       btnAnalyzeEl.disabled = false;
       btnAnalyzeEl.classList.remove('opacity-70', 'cursor-not-allowed');
     }
+    await refreshReadingQuotaBanner();
   }
+}
+
+function refreshReadingQuotaBanner() {
+  return syncAiQuotaUi({
+    bannerEl: document.getElementById('aiQuotaBanner'),
+    textEl: document.getElementById('aiQuotaText'),
+    submitBtn: btnAnalyzeEl || document.getElementById('btnAnalyzeReading'),
+  });
 }
 
 // =========================================================================

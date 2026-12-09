@@ -122,6 +122,12 @@
                           class="w-full p-3.5 text-sm sm:text-base leading-relaxed rounded-xl border border-[#CBD5E1] bg-white text-[#0F172A] focus:outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15 transition resize-y font-japanese"></textarea>
               </div>
 
+              <!-- Thông báo hạn mức lượt AI -->
+              <div id="aiQuotaBanner" class="hidden rounded-lg border px-3 py-2 text-xs font-medium flex items-center gap-2">
+                <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">bolt</span>
+                <span id="aiQuotaText"></span>
+              </div>
+
               <!-- Thanh Công Cụ Chân Thẻ -->
               <div class="flex items-center justify-between pt-2.5 border-t border-[#E2E8F0] gap-2 flex-wrap">
                 <button type="button" id="btnClearInput" title="Làm sạch nội dung đang nhập"

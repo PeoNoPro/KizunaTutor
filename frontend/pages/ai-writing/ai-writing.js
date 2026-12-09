@@ -9,6 +9,7 @@ import { apiClient } from '/js/apiClient.js';
 import { KizunaDialog } from '/js/common/dialog.js';
 import { AgentMemoryService } from '/js/api/agentMemory.js';
 import { initLearnerShell } from '/components/learner-layout/learner-layout.js';
+import { syncAiQuotaUi } from '/js/ai-quota-banner.js';
 
 // =========================================================================
 // 1. TRẠNG THÁI TOÀN CỤC CỦA TRANG
@@ -39,7 +40,16 @@ document.addEventListener('DOMContentLoaded', () => {
   initEventListeners();
   checkForTransferredGrammar();
   renderHistory();
+  refreshWritingQuotaBanner();
 });
+
+function refreshWritingQuotaBanner() {
+  return syncAiQuotaUi({
+    bannerEl: document.getElementById('aiQuotaBanner'),
+    textEl: document.getElementById('aiQuotaText'),
+    submitBtn: document.getElementById('btnSubmitCheck'),
+  });
+}
 
 // =========================================================================
 // 3. KIỂM TRA THÔNG TIN NGỮ PHÁP ĐƯỢC CHUYỂN TỪ /grammar SANG
@@ -364,10 +374,12 @@ async function handleCheckWriting() {
     );
     emptyState?.classList.remove('hidden');
     loadingState?.classList.add('hidden');
+    await refreshWritingQuotaBanner();
     return;
   }
 
   if (data) {
+    await refreshWritingQuotaBanner();
     lastCheckResult = data;
     renderEvaluationResult(data);
 

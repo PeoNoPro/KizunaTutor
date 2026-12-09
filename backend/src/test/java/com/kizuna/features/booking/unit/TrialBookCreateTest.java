@@ -158,6 +158,16 @@ class TrialBookCreateTest extends TrialUnitTestBase {
         assertTrue(service.trialBlockReason(LEARNER_EMAIL, tutor.getTutorId()).startsWith("Bạn đã học thử với gia sư này rồi"));
     }
 
+    @Test @DisplayName("UTCID07e: Đã học thử và đã kết nối -> nói rõ là đã học thử (không phải \"đã kết nối\")")
+    void utcid07e_trialedAndConnectedSaysTrialed() {
+        asLearner();
+        when(bookings.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(learner.getLearnerId(), tutor.getTutorId(),
+                List.of(TrialBookingStatus.COMPLETED))).thenReturn(true);
+        when(connections.existsByLearnerLearnerIdAndTutorTutorIdAndStatus(learner.getLearnerId(), tutor.getTutorId(),
+                ConnectionRequestStatus.ACCEPTED)).thenReturn(true);
+        assertTrue(service.trialBlockReason(LEARNER_EMAIL, tutor.getTutorId()).startsWith("Bạn đã học thử với gia sư này rồi"));
+    }
+
     @Test @DisplayName("Lịch học viên - Test 3: ca đã được gia sư khác đồng ý (chưa mở lớp) cùng giờ -> chặn học thử 409")
     void learnerHeldSlotBlocksTrial() {
         ready();
@@ -353,6 +363,15 @@ class TrialBookCreateTest extends TrialUnitTestBase {
                 ConnectionRequestStatus.ACCEPTED)).thenReturn(true);
         var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
         assertTrue(ex.getMessage().startsWith("Bạn đã kết nối với gia sư này"));
+        assertNothingSaved();
+    }
+
+    @Test @DisplayName("UTCID23b: Kết nối đã hủy nhưng từng học lớp chính thức với gia sư -> 409")
+    void utcid23b_alreadyStudied() {
+        ready();
+        when(connections.hasStudiedWith(learner.getLearnerId(), tutor.getTutorId())).thenReturn(true);
+        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+        assertTrue(ex.getMessage().startsWith("Bạn đã học với gia sư này"));
         assertNothingSaved();
     }
 

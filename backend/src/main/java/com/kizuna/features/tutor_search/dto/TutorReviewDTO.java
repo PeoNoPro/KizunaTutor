@@ -23,6 +23,5 @@ public class TutorReviewDTO {
     private BigDecimal rating;
     private String comment;
     private String createdAt;
-    private String tag;
 }
 

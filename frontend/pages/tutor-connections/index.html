@@ -25,14 +25,16 @@
       <div class="px-4 md:px-8 py-6 max-w-6xl">
 
         <!-- Tiêu đề trang -->
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-          <div>
-            <div class="flex items-center gap-2 mb-1">
-              <span class="px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-caption font-semibold">Học thử & Kết nối</span>
-              <span class="text-caption text-on-surface-variant">• Buổi học 1-1 (0đ)</span>
+        <div class="w-full bg-surface-container-lowest rounded-2xl p-6 sm:p-8 shadow-sm relative overflow-hidden mb-6">
+          <div class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-primary/5 pointer-events-none"></div>
+          <div class="flex items-center gap-4 relative z-10">
+            <div class="w-14 h-14 rounded-2xl bg-primary-fixed flex items-center justify-center text-primary shrink-0">
+              <span class="material-symbols-outlined text-[28px]">handshake</span>
             </div>
-            <h1 class="text-headline-md font-bold text-on-surface tracking-tight">Yêu cầu kết nối</h1>
-            <p class="text-body-sm text-on-surface-variant mt-1">Duyệt các yêu cầu kết nối trực tiếp theo ca hằng tuần và các yêu cầu học thử do học viên tự chọn thời gian.</p>
+            <div>
+              <h1 class="text-headline-md text-on-surface tracking-tight">Yêu cầu kết nối</h1>
+              <p class="text-body-sm text-on-surface-variant mt-0.5">Duyệt các yêu cầu kết nối trực tiếp theo ca hằng tuần và các yêu cầu học thử do học viên tự chọn thời gian.</p>
+            </div>
           </div>
         </div>
 
@@ -52,24 +54,22 @@
 
         <!-- ===== KẾT NỐI TRỰC TIẾP (học viên chọn ca hằng tuần, không cần học thử) ===== -->
         <section id="directPanel" class="hidden space-y-4">
-          <!-- Tabs chuyển trạng thái (cùng kiểu với tab Học thử) -->
-          <div id="directTabs" class="flex items-center gap-2 overflow-x-auto pb-2 border-b border-outline-variant/50 text-label-md font-semibold">
-            <button type="button" class="direct-tab-btn px-4 py-2 rounded-xl bg-primary text-on-primary shadow-xs transition-all flex items-center gap-1.5" data-status="ALL">
-              <span>Tất cả</span>
-              <span id="directCountAll" class="px-1.5 py-0.2 rounded-full text-caption bg-white/20">0</span>
-            </button>
-            <button type="button" class="direct-tab-btn px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all flex items-center gap-1.5" data-status="PENDING">
-              <span>Chờ phản hồi</span>
-              <span id="directCountPending" class="px-1.5 py-0.2 rounded-full text-caption bg-amber-100 text-amber-800">0</span>
-            </button>
-            <button type="button" class="direct-tab-btn px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all flex items-center gap-1.5" data-status="ACCEPTED">
-              <span>Đã kết nối</span>
-              <span id="directCountAccepted" class="px-1.5 py-0.2 rounded-full text-caption bg-surface-container text-primary">0</span>
-            </button>
-            <button type="button" class="direct-tab-btn px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all flex items-center gap-1.5" data-status="HISTORY">
-              <span>Lịch sử</span>
-              <span id="directCountHistory" class="px-1.5 py-0.2 rounded-full text-caption bg-surface-container text-on-surface-variant">0</span>
-            </button>
+          <!-- Thanh tìm kiếm + lọc (thay cho các tab trạng thái) -->
+          <div id="directToolbar" class="flex flex-wrap items-center gap-3 p-3 rounded-2xl bg-surface-container-lowest border border-outline-variant/40 shadow-sm">
+            <label class="relative flex-1 min-w-[220px]">
+              <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px] pointer-events-none">search</span>
+              <input id="directSearch" type="search" placeholder="Tìm học viên..." aria-label="Tìm học viên theo tên" class="w-full h-11 pl-10 pr-3 rounded-xl border border-outline-variant bg-white text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary">
+            </label>
+            <select id="directStatus" aria-label="Lọc theo trạng thái" class="h-11 min-w-[200px] px-3 rounded-xl border border-outline-variant bg-white text-body-md text-on-surface focus:outline-none focus:border-primary cursor-pointer">
+              <option value="ALL" data-label="Tất cả trạng thái">Tất cả trạng thái</option>
+              <option value="PENDING" data-label="Chờ phản hồi">Chờ phản hồi</option>
+              <option value="ACCEPTED" data-label="Đã kết nối">Đã kết nối</option>
+              <option value="COMPLETED" data-label="Đã kết thúc">Đã kết thúc</option>
+              <option value="CANCELLED" data-label="Đã hủy">Đã hủy</option>
+            </select>
+            <select id="directSubject" aria-label="Lọc theo môn học" class="h-11 min-w-[180px] px-3 rounded-xl border border-outline-variant bg-white text-body-md text-on-surface focus:outline-none focus:border-primary cursor-pointer">
+              <option value="">Tất cả môn học</option>
+            </select>
           </div>
           <div id="directList" class="space-y-4">
             <!-- Render động từ tutor-connections.js -->
@@ -80,57 +80,21 @@
         <!-- ===== HỌC THỬ ===== -->
         <section id="trialPanel">
 
-        <!-- Thống kê nhanh 3 thẻ -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-          <div class="bg-surface-container-lowest rounded-2xl p-4 shadow-sm border border-outline-variant/40 flex items-center justify-between">
-            <div>
-              <p class="text-caption text-on-surface-variant font-medium">Học thử chờ phản hồi</p>
-              <h3 id="statPending" class="text-headline-sm font-bold text-amber-700 mt-1">0</h3>
-            </div>
-            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
-              <span class="material-symbols-outlined text-[22px]">hourglass_top</span>
-            </div>
-          </div>
-
-          <div class="bg-surface-container-lowest rounded-2xl p-4 shadow-sm border border-outline-variant/40 flex items-center justify-between">
-            <div>
-              <p class="text-caption text-on-surface-variant font-medium">Học thử sắp diễn ra</p>
-              <h3 id="statConfirmed" class="text-headline-sm font-bold text-primary mt-1">0</h3>
-            </div>
-            <div class="w-10 h-10 rounded-xl bg-primary-fixed text-primary flex items-center justify-center">
-              <span class="material-symbols-outlined text-[22px]">check_circle</span>
-            </div>
-          </div>
-
-          <div class="bg-surface-container-lowest rounded-2xl p-4 shadow-sm border border-outline-variant/40 flex items-center justify-between">
-            <div>
-              <p class="text-caption text-on-surface-variant font-medium">Tổng yêu cầu học thử</p>
-              <h3 id="statTotal" class="text-headline-sm font-bold text-on-surface mt-1">0</h3>
-            </div>
-            <div class="w-10 h-10 rounded-xl bg-surface-container text-on-surface flex items-center justify-center">
-              <span class="material-symbols-outlined text-[22px]">list_alt</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Tabs chuyển trạng thái -->
-        <div class="flex items-center gap-2 overflow-x-auto pb-2 border-b border-outline-variant/50 text-label-md font-semibold mb-6" id="statusTabs">
-          <button type="button" class="tab-btn px-4 py-2 rounded-xl bg-primary text-on-primary shadow-xs transition-all flex items-center gap-1.5" data-status="ALL">
-            <span>Tất cả</span>
-            <span id="tabCountAll" class="px-1.5 py-0.2 rounded-full text-caption bg-white/20">0</span>
-          </button>
-          <button type="button" class="tab-btn px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all flex items-center gap-1.5" data-status="PENDING">
-            <span>Chờ phản hồi</span>
-            <span id="tabCountPending" class="px-1.5 py-0.2 rounded-full text-caption bg-amber-100 text-amber-800">0</span>
-          </button>
-          <button type="button" class="tab-btn px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all flex items-center gap-1.5" data-status="CONFIRMED">
-            <span>Đã xác nhận</span>
-            <span id="tabCountConfirmed" class="px-1.5 py-0.2 rounded-full text-caption bg-surface-container text-primary">0</span>
-          </button>
-          <button type="button" class="tab-btn px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all flex items-center gap-1.5" data-status="HISTORY">
-            <span>Lịch sử</span>
-            <span id="tabCountHistory" class="px-1.5 py-0.2 rounded-full text-caption bg-surface-container text-on-surface-variant">0</span>
-          </button>
+        <!-- Thanh tìm kiếm + lọc (thay cho các tab trạng thái) -->
+        <div id="trialToolbar" class="flex flex-wrap items-center gap-3 p-3 rounded-2xl bg-surface-container-lowest border border-outline-variant/40 shadow-sm mb-6">
+          <label class="relative flex-1 min-w-[220px]">
+            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px] pointer-events-none">search</span>
+            <input id="trialSearch" type="search" placeholder="Tìm học viên..." aria-label="Tìm học viên theo tên" class="w-full h-11 pl-10 pr-3 rounded-xl border border-outline-variant bg-white text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary">
+          </label>
+          <select id="trialStatus" aria-label="Lọc theo trạng thái" class="h-11 min-w-[200px] px-3 rounded-xl border border-outline-variant bg-white text-body-md text-on-surface focus:outline-none focus:border-primary cursor-pointer">
+            <option value="ALL" data-label="Tất cả trạng thái">Tất cả trạng thái</option>
+            <option value="PENDING" data-label="Chờ phản hồi">Chờ phản hồi</option>
+            <option value="CONFIRMED" data-label="Đã xác nhận">Đã xác nhận</option>
+            <option value="CANCELLED" data-label="Đã hủy">Đã hủy</option>
+          </select>
+          <select id="trialSubject" aria-label="Lọc theo mục tiêu học" class="h-11 min-w-[180px] px-3 rounded-xl border border-outline-variant bg-white text-body-md text-on-surface focus:outline-none focus:border-primary cursor-pointer">
+            <option value="">Tất cả mục tiêu</option>
+          </select>
         </div>
 
         <!-- Khu vực hiển thị: Đang tải -->
@@ -155,7 +119,7 @@
           <div class="w-16 h-16 rounded-2xl bg-surface-container-low text-primary mx-auto flex items-center justify-center">
             <span class="material-symbols-outlined text-[36px]">event_available</span>
           </div>
-          <h3 class="text-title-md font-bold text-on-surface">Không có yêu cầu kết nối nào</h3>
+          <h2 class="text-title-md font-bold text-on-surface">Không có yêu cầu kết nối nào</h2>
           <p id="emptyMessage" class="text-body-sm text-on-surface-variant max-w-md mx-auto">Hiện tại bạn chưa có yêu cầu học thử nào trong mục này. Khi học viên gửi yêu cầu học thử, thông tin sẽ hiển thị tại đây.</p>
         </div>
 
@@ -169,15 +133,6 @@
       </div>
     </main>
 
-    <!-- Footer đồng bộ hệ thống -->
-    <footer class="w-full bg-[#131D2E] text-outline-variant py-6 mt-8">
-      <div class="px-4 md:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-caption">
-        <div class="flex items-center gap-2">
-          <span class="text-headline-sm text-white">Kizuna</span><span class="text-headline-sm text-[#38BDF8]">Tutor</span>
-        </div>
-        <p>© 2026 KizunaTutor. Nền tảng gắn kết học viên Việt Nam và gia sư tiếng Nhật.</p>
-      </div>
-    </footer>
   </div>
 
   <!-- ===== MODAL CHẤP NHẬN YÊU CẦU HỌC THỬ ===== -->

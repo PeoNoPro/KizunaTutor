@@ -94,7 +94,9 @@ class CourseCompletionTest {
         assertThat(list).extracting(ClassroomSummaryResponse::spaceId)
                 .containsExactly(ongoing.getSpaceId(), done.getSpaceId());
         assertThat(list.get(1).readOnly()).isTrue();
-        verify(spaces).saveAll(List.of(done));
+        verify(spaces).saveAllAndFlush(List.of(done));
+        // Khóa học xong → kết nối của khóa chuyển "Đã kết thúc" (không tạo lớp mới từ kết nối cũ)
+        verify(spaces).completeConnectionsOf(List.of(done.getSpaceId()));
     }
 
     @Test

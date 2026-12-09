@@ -94,6 +94,11 @@ button[aria-busy="true"] {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  /* Vòng quay "đang tải" vẫn quay (chậm) để người dùng biết trang chưa treo */
+  .animate-spin {
+    animation-duration: 1.5s !important;
+    animation-iteration-count: infinite !important;
+  }
 }
 
 a {

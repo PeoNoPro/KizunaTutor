@@ -74,7 +74,7 @@ public class ClassroomController extends ClassroomExceptionHandler {
         return ClassroomApiResponse.ok("Đã xác nhận lớp học.", classroomService.confirm(actor, spaceId));
     }
 
-    /** Học viên từ chối lớp gia sư vừa tạo, body: {"reason": "..."} (bắt buộc). */
+    /** Học viên từ chối lớp gia sư vừa tạo, body: {"reason": "..." (bắt buộc), "endConnection": true nếu không học nữa}. */
     @PutMapping("/{spaceId}/decline")
     public ClassroomApiResponse<ClassroomSummaryResponse> decline(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
@@ -82,7 +82,19 @@ public class ClassroomController extends ClassroomExceptionHandler {
             @RequestBody(required = false) java.util.Map<String, String> body) {
         CurrentActor actor = currentUserResolver.resolve(auth);
         return ClassroomApiResponse.ok("Đã từ chối lớp học.",
-                classroomService.decline(actor, spaceId, body == null ? null : body.get("reason")));
+                classroomService.decline(actor, spaceId, body == null ? null : body.get("reason"),
+                        body != null && Boolean.parseBoolean(body.get("endConnection"))));
+    }
+
+    /** Học viên đánh giá gia sư sau khi khóa học kết thúc. */
+    @PostMapping("/{spaceId}/review")
+    public ClassroomApiResponse<Void> review(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable UUID spaceId,
+            @RequestBody ClassroomReviewRequest request) {
+        CurrentActor actor = currentUserResolver.resolve(auth);
+        classroomService.review(actor, spaceId, request.rating(), request.comment());
+        return ClassroomApiResponse.ok("Cảm ơn bạn đã đánh giá gia sư.", null);
     }
 
     /** Gia sư hủy lớp vừa tạo khi học viên chưa xác nhận. */

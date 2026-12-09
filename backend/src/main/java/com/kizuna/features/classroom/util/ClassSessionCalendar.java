@@ -124,7 +124,10 @@ public class ClassSessionCalendar {
                 done.add(space);
             }
         }
-        if (!done.isEmpty()) spaceRepository.saveAll(done);
+        if (!done.isEmpty()) {
+            spaceRepository.saveAllAndFlush(done); // flush trước: câu dưới đọc trạng thái lớp trong DB
+            spaceRepository.completeConnectionsOf(done.stream().map(LearningSpace::getSpaceId).toList());
+        }
         return done.size();
     }
 

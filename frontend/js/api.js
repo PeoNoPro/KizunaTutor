@@ -1133,9 +1133,14 @@ API.classrooms = {
     return classroomRequest(`/${encodeURIComponent(spaceId)}/confirm`, { method: 'PUT' });
   },
 
-  /** Học viên từ chối lớp gia sư vừa tạo, kèm lý do (bắt buộc) */
-  decline(spaceId, reason) {
-    return classroomRequest(`/${encodeURIComponent(spaceId)}/decline`, { method: 'PUT', body: { reason } });
+  /** Học viên từ chối lớp gia sư vừa tạo, kèm lý do (bắt buộc); endConnection = true: không học nữa, hủy luôn kết nối */
+  decline(spaceId, reason, endConnection = false) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/decline`, { method: 'PUT', body: { reason, endConnection } });
+  },
+
+  /** Học viên đánh giá gia sư (1–5 sao, nhận xét không bắt buộc) sau khi khóa học kết thúc */
+  review(spaceId, rating, comment) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/review`, { method: 'POST', body: { rating, comment } });
   },
 
   /** Gia sư hủy lớp vừa tạo khi học viên chưa xác nhận (Chờ học viên xác nhận → Đã đóng) */

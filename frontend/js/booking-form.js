@@ -4,8 +4,23 @@
  */
 import { API } from './api.js';
 import { escapeHtml } from './profile-utils.js';
+import { getCurrentRole, ROLE_LEARNER, ROLE_TUTOR } from './classroom-helpers.js';
 
 export const isLoggedIn = () => !!(localStorage.getItem('kizuna_token') || localStorage.getItem('token'));
+
+/**
+ * Đã đăng nhập nhưng không phải học viên (gia sư, quản trị...): trả câu báo lỗi để chặn ngay khi bấm
+ * đặt lịch học thử / kết nối; null nếu được phép (học viên hoặc chưa đăng nhập). Backend vẫn chặn khi gửi.
+ */
+export function nonLearnerBookingMessage() {
+  if (!isLoggedIn()) return null;
+  const raw = String(getCurrentRole() || '').toUpperCase();
+  const role = raw && !raw.startsWith('ROLE_') ? `ROLE_${raw}` : raw;
+  if (!role || role === ROLE_LEARNER) return null;
+  return role === ROLE_TUTOR
+    ? 'Tài khoản gia sư không thể đặt lịch học thử hay kết nối với gia sư. Vui lòng dùng tài khoản học viên.'
+    : 'Chỉ tài khoản học viên mới đặt lịch học thử và kết nối với gia sư.';
+}
 
 export function friendlyError(err, fallback) {
   if (err && (err.status === 401)) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';

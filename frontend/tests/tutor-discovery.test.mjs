@@ -84,7 +84,7 @@ test('buildMetricTriplet chỉ dùng dữ liệu thật từ DB (đánh giá, s�
     lessonCount: 0
   });
   assert.deepEqual(minimalMetrics, [
-    { value: 'Mới', label: 'Chưa có đánh giá' },
+    { value: 'Mới', label: 'Đánh giá' },
     { value: '0', label: 'Học viên' },
     { value: '0', label: 'Buổi học' }
   ]);

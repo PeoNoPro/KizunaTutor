@@ -8,7 +8,7 @@
 
 import { initLearnerShell } from '/components/learner-layout/learner-layout.js';
 import { API, ApiError } from '/js/api.js';
-import { contactHtml } from '/js/contact-card.js';
+import { contactHtml, avatarHtml } from '/js/contact-card.js';
 import { createBookingPickers, connectSubjects } from '/js/booking-pickers.js';
 import { buildBookingQuery } from '/js/booking-form.js';
 // Sắp xếp theo từng nhóm: chờ phản hồi (buổi học gần nhất) → đã chấp nhận (buổi gần nhất) → lịch sử (mới nhất)
@@ -21,6 +21,12 @@ initLearnerShell({
 });
 
 const $ = (id) => document.getElementById(id);
+
+// Một nút "Tìm gia sư" dùng chung cho mọi thẻ (hoàn thành / từ chối / hết hạn / kết nối trực tiếp)
+const FIND_TUTOR_BTN = `
+  <a href="/pages/tutor-discovery/" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold inline-flex items-center gap-1.5 transition-all no-underline shrink-0">
+    <span class="material-symbols-outlined text-[18px]">search</span><span>Tìm gia sư</span>
+  </a>`;
 
 let bookingsList = [];
 let currentFilter = 'ALL';
@@ -36,8 +42,8 @@ function setVisible(el, visible) {
   el.classList.toggle('hidden', !visible);
 }
 
-// ---------------------------------------------------------------- Phân trang (7 mục mỗi trang)
-const PAGE_SIZE = 7;
+// ---------------------------------------------------------------- Phân trang (10 mục mỗi trang)
+const PAGE_SIZE = 10;
 let bookingsPage = 0;
 let directPage = 0;
 
@@ -228,7 +234,6 @@ function renderBookings() {
     const isCompleted = item.bookingStatus === 'COMPLETED';
     const isExpired = item.bookingStatus === 'EXPIRED';
 
-    const avatarSrc = item.partnerAvatarUrl || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80';
     const partnerName = escapeHtml(item.partnerName || 'Gia sư Kizuna');
     const timeFormatted = formatBookingTime(item.scheduledStartTime, item.durationMinutes);
     const isOnline = item.learningMode === 'ONLINE';
@@ -236,19 +241,19 @@ function renderBookings() {
     // Badge trạng thái
     let badgeHtml = '';
     if (isPending) {
-      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">hourglass_top</span>Chờ gia sư xác nhận</span>`;
+      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">hourglass_top</span>Chờ gia sư xác nhận</span>`;
     } else if (isRescheduled) {
-      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-800 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">update</span>Đã dời lịch</span>`;
+      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">update</span>Đã dời lịch</span>`;
     } else if (isConfirmed) {
-      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">check_circle</span>Đã xác nhận</span>`;
+      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">check_circle</span>Đã xác nhận</span>`;
     } else if (isRejected) {
-      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">cancel</span>Gia sư từ chối</span>`;
+      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">cancel</span>Gia sư từ chối</span>`;
     } else if (isCancelled) {
-      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">close</span>Đã hủy</span>`;
+      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">close</span>Đã hủy</span>`;
     } else if (isCompleted) {
-      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">task_alt</span>Đã hoàn thành</span>`;
+      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">task_alt</span>Đã hoàn thành</span>`;
     } else if (isExpired) {
-      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">timer_off</span>Đã hết hạn</span>`;
+      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">timer_off</span>Đã hết hạn</span>`;
     }
 
     // Các nút hành động
@@ -261,11 +266,11 @@ function renderBookings() {
             <span>Yêu cầu đang chờ gia sư phản hồi. Bạn có thể đổi lịch hoặc hủy nếu đổi ý.</span>
           </div>
           <div class="flex items-center gap-2">
-            <button type="button" class="btn-open-reschedule px-3.5 py-1.5 rounded-xl bg-white border border-[#006194] text-[#006194] hover:bg-[#006194]/5 text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer" data-id="${item.bookingId}">
+            <button type="button" class="btn-open-reschedule px-3.5 py-2 rounded-xl bg-white border border-[#006194] text-[#006194] hover:bg-[#006194]/5 text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer" data-id="${item.bookingId}">
               <span class="material-symbols-outlined text-[16px]">edit_calendar</span>
               <span>Đổi lịch</span>
             </button>
-            <button type="button" class="btn-open-cancel px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer" data-id="${item.bookingId}">
+            <button type="button" class="btn-open-cancel px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer" data-id="${item.bookingId}">
               <span class="material-symbols-outlined text-[16px]">close</span>
               <span>Hủy yêu cầu</span>
             </button>
@@ -282,7 +287,7 @@ function renderBookings() {
       const endTimeStr = eTime ? `${padNum(eTime.getHours())}:${padNum(eTime.getMinutes())}` : '';
 
       actionsHtml = `
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 bg-emerald-50/60 p-3 rounded-xl border border-emerald-200">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-emerald-50/50 p-3 rounded-xl">
           ${item.meetingLink ? `
             <div class="flex items-center gap-2 min-w-0">
               <span class="material-symbols-outlined text-emerald-700 text-[20px] shrink-0">video_camera_front</span>
@@ -294,39 +299,39 @@ function renderBookings() {
               </div>
             </div>
           ` : `
-            <div class="flex items-center gap-2 text-xs text-emerald-800 font-medium">
-              <span class="material-symbols-outlined text-[18px] text-emerald-600">verified</span>
+            <div class="flex items-center gap-2 text-[13px] text-emerald-900 font-medium">
+              <span class="material-symbols-outlined text-[20px] text-emerald-700 shrink-0">verified</span>
               <span>Buổi học đã được gia sư xác nhận. Vui lòng tham gia đúng giờ hẹn.</span>
             </div>
           `}
           <div class="flex items-center gap-2 shrink-0">
             ${item.meetingLink ? `
-              <button type="button" class="btn-copy-link px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold inline-flex items-center gap-1 transition-all cursor-pointer" data-link="${escapeHtml(item.meetingLink)}">
-                <span class="material-symbols-outlined text-[15px]">content_copy</span>
+              <button type="button" class="btn-copy-link px-3 py-2 rounded-xl bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 text-sm font-semibold inline-flex items-center gap-1 transition-all cursor-pointer" data-link="${escapeHtml(item.meetingLink)}">
+                <span class="material-symbols-outlined text-[18px]">content_copy</span>
                 <span>Sao chép</span>
               </button>
-              <a href="${item.meetingLink}" target="_blank" rel="noopener noreferrer" class="px-4 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1 shadow-xs transition-all no-underline">
-                <span class="material-symbols-outlined text-[15px]">open_in_new</span>
+              <a href="${item.meetingLink}" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold inline-flex items-center gap-1 shadow-xs transition-all no-underline">
+                <span class="material-symbols-outlined text-[18px]">open_in_new</span>
                 <span>Vào lớp học ngay</span>
               </a>
             ` : ''}
             ${isEnded ? `
-              <button type="button" class="btn-complete-booking px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1 shadow-xs transition-all cursor-pointer" data-id="${item.bookingId}" data-ended="true" title="Xác nhận buổi học đã hoàn thành">
-                <span class="material-symbols-outlined text-[15px]">task_alt</span>
+              <button type="button" class="btn-complete-booking px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold inline-flex items-center gap-1 shadow-xs transition-all cursor-pointer" data-id="${item.bookingId}" data-ended="true" title="Xác nhận buổi học đã hoàn thành">
+                <span class="material-symbols-outlined text-[18px]">task_alt</span>
                 <span>Hoàn thành</span>
               </button>
             ` : `
-              <button type="button" class="btn-complete-booking px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-400 text-xs font-semibold inline-flex items-center gap-1 transition-all cursor-not-allowed opacity-80" data-id="${item.bookingId}" data-ended="false" data-endtime="${endTimeStr}" title="Chỉ có thể xác nhận sau khi kết thúc buổi học lúc ${endTimeStr}">
-                <span class="material-symbols-outlined text-[15px]">schedule</span>
+              <button type="button" class="btn-complete-booking px-3 py-2 rounded-xl bg-slate-100 border border-slate-300 text-slate-400 text-sm font-semibold inline-flex items-center gap-1 transition-all cursor-not-allowed opacity-80" data-id="${item.bookingId}" data-ended="false" data-endtime="${endTimeStr}" title="Chỉ có thể xác nhận sau khi kết thúc buổi học lúc ${endTimeStr}">
+                <span class="material-symbols-outlined text-[18px]">schedule</span>
                 <span>Chưa kết thúc (${endTimeStr})</span>
               </button>
             `}
-            <button type="button" class="btn-open-reschedule px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition-all cursor-pointer" data-id="${item.bookingId}" title="Đổi sang lịch khác trước ít nhất 24 giờ">
-              <span class="material-symbols-outlined text-[15px]">edit_calendar</span>
+            <button type="button" class="btn-open-reschedule px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold inline-flex items-center gap-1 transition-all cursor-pointer" data-id="${item.bookingId}" title="Đổi sang lịch khác trước ít nhất 24 giờ">
+              <span class="material-symbols-outlined text-[18px]">edit_calendar</span>
               <span>Đổi lịch</span>
             </button>
-            <button type="button" class="btn-open-cancel px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition-all cursor-pointer" data-id="${item.bookingId}">
-              <span class="material-symbols-outlined text-[15px]">close</span>
+            <button type="button" class="btn-open-cancel px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-sm font-semibold inline-flex items-center gap-1 transition-all cursor-pointer" data-id="${item.bookingId}">
+              <span class="material-symbols-outlined text-[18px]">close</span>
               <span>Hủy</span>
             </button>
           </div>
@@ -335,76 +340,65 @@ function renderBookings() {
     } else if (isCompleted) {
       // Học thử xong: học viên quyết định học tiếp (gửi yêu cầu kết nối, gia sư duyệt) hoặc không
       actionsHtml = item.awaitingDecision ? `
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 bg-sky-50/60 p-3.5 rounded-xl border border-sky-200">
-          <div class="flex items-center gap-2 text-xs text-sky-800 font-medium">
-            <span class="material-symbols-outlined text-[18px] text-sky-600">verified</span>
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-sky-50/50 p-3 rounded-xl">
+          <div class="flex items-center gap-2 text-[13px] text-sky-900 font-medium">
+            <span class="material-symbols-outlined text-[20px] text-sky-700 shrink-0">verified</span>
             <span>Buổi học thử đã hoàn tất! Bạn có muốn học tiếp với gia sư này không? Chọn lịch học hằng tuần để gửi yêu cầu kết nối.</span>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <button type="button" class="btn-open-connect px-4 py-1.5 rounded-lg bg-[#006194] hover:bg-[#004b73] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer" data-tutor-id="${escapeHtml(item.tutorId || '')}">
-              <span class="material-symbols-outlined text-[15px]">handshake</span>
+            <button type="button" class="btn-open-connect px-4 py-2 rounded-xl bg-[#006194] hover:bg-[#004b73] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer" data-tutor-id="${escapeHtml(item.tutorId || '')}">
+              <span class="material-symbols-outlined text-[18px]">handshake</span>
               <span>Học tiếp với gia sư này</span>
             </button>
-            <button type="button" class="btn-decline-continue px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer" data-id="${item.bookingId}">
-              <span class="material-symbols-outlined text-[15px]">close</span>
+            <button type="button" class="btn-decline-continue px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer" data-id="${item.bookingId}">
+              <span class="material-symbols-outlined text-[18px]">close</span>
               <span>Không học tiếp</span>
             </button>
           </div>
         </div>
       ` : `
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 bg-sky-50/60 p-3.5 rounded-xl border border-sky-200">
-          <div class="flex items-center gap-2 text-xs text-sky-800 font-medium">
-            <span class="material-symbols-outlined text-[18px] text-sky-600">verified</span>
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-sky-50/50 p-3 rounded-xl">
+          <div class="flex items-center gap-2 text-[13px] text-sky-900 font-medium">
+            <span class="material-symbols-outlined text-[20px] text-sky-700 shrink-0">verified</span>
             <span>Buổi học thử 1-1 đã hoàn tất.</span>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <a href="/pages/tutor-discovery/" class="px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-all no-underline">
-              <span class="material-symbols-outlined text-[15px]">person_search</span>
-              <span>Tìm gia sư khác</span>
-            </a>
-          </div>
+          ${FIND_TUTOR_BTN}
         </div>
       `;
     } else if (isRejected) {
       actionsHtml = `
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 bg-rose-50/60 p-3 rounded-xl border border-rose-200">
-          <div class="flex items-center gap-2 text-xs text-rose-700 font-medium">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-rose-50/50 p-3 rounded-xl">
+          <div class="flex items-center gap-2 text-[13px] text-rose-900 font-medium">
             <span class="material-symbols-outlined text-[18px]">info</span>
             <span>Gia sư không thể nhận lịch này. Bạn có thể tìm kiếm gia sư khác.</span>
           </div>
-          <a href="/pages/tutor-discovery/" class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1 shadow-xs transition-all no-underline">
-            <span class="material-symbols-outlined text-[15px]">search</span>
-            <span>Tìm gia sư khác</span>
-          </a>
+          ${FIND_TUTOR_BTN}
         </div>
       `;
     } else if (isExpired) {
       actionsHtml = `
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 bg-slate-50 p-3 rounded-xl border border-slate-200">
-          <div class="flex items-center gap-2 text-xs text-slate-600 font-medium">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50/80 p-3 rounded-xl">
+          <div class="flex items-center gap-2 text-[13px] text-[#3F4850] font-medium">
             <span class="material-symbols-outlined text-[18px]">info</span>
             <span>Gia sư chưa phản hồi kịp nên yêu cầu đã hết hạn. Bạn có thể gửi lại yêu cầu mới hoặc chọn gia sư khác.</span>
           </div>
-          <a href="/pages/tutor-discovery/" class="px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition-all no-underline">
-            <span class="material-symbols-outlined text-[15px]">search</span>
-            <span>Tìm gia sư</span>
-          </a>
+          ${FIND_TUTOR_BTN}
         </div>
       `;
     }
 
     return `
-      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-xs border border-[#E2E8F0] hover:border-[#006194]/40 transition-all space-y-4">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-[#BFC7D2]/40 hover:border-[#006194]/40 transition-all space-y-4">
         <!-- Hàng đầu: Thông tin gia sư + Trạng thái -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex items-center gap-3">
-            <img src="${avatarSrc}" alt="${partnerName}" class="w-12 h-12 rounded-2xl object-cover ring-2 ring-slate-100 shrink-0">
+            ${avatarHtml(item.partnerAvatarUrl, item.partnerName)}
             <div>
               <div class="flex items-center gap-2">
-                <h3 class="text-base font-bold text-[#0F172A]">${partnerName}</h3>
-                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-[#FFE5EC] text-[#831843]">Gia sư Kizuna</span>
+                <h3 class="text-lg font-bold text-[#131B2E]">${partnerName}</h3>
+                <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#FFE5EC] text-[#831843]">Gia sư Kizuna</span>
               </div>
-              <p class="text-xs text-[#64748B] mt-0.5">${item.durationMinutes || 50} phút • Học thử miễn phí 0đ</p>
+              <p class="text-[11px] text-[#3F4850] mt-0.5">${item.durationMinutes || 50} phút • Học thử miễn phí 0đ</p>
             </div>
           </div>
           <div class="self-start sm:self-center">
@@ -413,26 +407,26 @@ function renderBookings() {
         </div>
 
         <!-- Khối chi tiết lịch hẹn -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs">
-          <div class="flex items-center gap-2 text-[#0F172A] font-medium">
-            <span class="material-symbols-outlined text-[18px] text-[#006194] shrink-0">calendar_today</span>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl bg-[#F2F3FF] text-[13px]">
+          <div class="flex items-center gap-2 text-[#131B2E] font-medium">
+            <span class="material-symbols-outlined text-[20px] text-[#006194] shrink-0">calendar_today</span>
             <span>${timeFormatted}</span>
           </div>
-          <div class="flex items-center gap-2 text-[#64748B]">
-            <span class="material-symbols-outlined text-[18px] text-[#006194] shrink-0">${isOnline ? 'laptop_chromebook' : 'pin_drop'}</span>
+          <div class="flex items-center gap-2 text-[#3F4850]">
+            <span class="material-symbols-outlined text-[20px] text-[#006194] shrink-0">${isOnline ? 'laptop_chromebook' : 'pin_drop'}</span>
             <span>${isOnline ? 'Trực tuyến (Google Meet)' : `Trực tiếp tại ${escapeHtml(item.locationDetails || 'địa chỉ hẹn')}`}</span>
           </div>
 
           ${item.currentLevel ? `
-            <div class="flex items-center gap-2 text-[#64748B]">
-              <span class="material-symbols-outlined text-[18px] text-amber-600 shrink-0">school</span>
+            <div class="flex items-center gap-2 text-[#3F4850]">
+              <span class="material-symbols-outlined text-[20px] text-amber-700 shrink-0">school</span>
               <span>Trình độ đã chọn: <strong class="text-[#0F172A] font-semibold">${escapeHtml(item.currentLevel)}</strong></span>
             </div>
           ` : ''}
 
           ${item.learningGoals ? `
-            <div class="flex items-center gap-2 text-[#64748B]">
-              <span class="material-symbols-outlined text-[18px] text-[#006194] shrink-0">flag</span>
+            <div class="flex items-center gap-2 text-[#3F4850]">
+              <span class="material-symbols-outlined text-[20px] text-[#006194] shrink-0">flag</span>
               <span>Mục tiêu: <span class="text-[#0F172A] font-medium">${escapeHtml(item.learningGoals)}</span></span>
             </div>
           ` : ''}
@@ -440,7 +434,7 @@ function renderBookings() {
 
         <!-- Lời nhắn ban đầu gửi cho gia sư -->
         ${(item.initialMessage && item.initialMessage.trim()) ? `
-          <div class="text-xs text-[#64748B] bg-[#F8FAFC] p-3 rounded-xl border border-[#E2E8F0] italic">
+          <div class="text-[13px] text-[#3F4850] border-l-2 border-[#006194]/40 pl-3 italic">
             "Lời nhắn: ${escapeHtml(item.initialMessage)}"
           </div>
         ` : ''}
@@ -636,7 +630,6 @@ function initEvents() {
   });
 
   // Nút làm mới & thử lại
-  $('btnRefresh')?.addEventListener('click', loadBookings);
   $('btnRetry')?.addEventListener('click', loadBookings);
 
   // Đóng modal
@@ -757,7 +750,7 @@ function initEvents() {
 // ====================================================================
 let directRequests = [];
 let directFilter = 'ALL';
-const DIRECT_HISTORY = ['DECLINED', 'CANCELLED', 'EXPIRED', 'RESCHEDULE_REQUESTED'];
+const DIRECT_HISTORY = ['DECLINED', 'CANCELLED', 'EXPIRED', 'RESCHEDULE_REQUESTED', 'COMPLETED'];
 
 function directMatches(r) {
   if (directFilter === 'ALL') return true;
@@ -809,7 +802,6 @@ function renderDirect() {
 
   listEl.innerHTML = paged.items.map(r => {
     const tutorName = escapeHtml(r.partnerName || 'Gia sư');
-    const avatarSrc = r.partnerAvatarUrl || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80';
     // Badge cùng kiểu với card học thử: màu + icon theo trạng thái
     const badge = {
       PENDING: ['bg-amber-100 text-amber-800', 'hourglass_top'],
@@ -817,25 +809,23 @@ function renderDirect() {
       DECLINED: ['bg-rose-100 text-rose-800', 'cancel'],
       RESCHEDULE_REQUESTED: ['bg-amber-100 text-amber-800', 'edit_calendar'],
       CANCELLED: ['bg-slate-100 text-slate-600', 'close'],
+      COMPLETED: ['bg-blue-100 text-blue-800', 'task_alt'],
       EXPIRED: ['bg-slate-100 text-slate-600', 'timer_off']
     }[r.status] || ['bg-slate-100 text-slate-600', 'info'];
-    const badgeHtml = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${badge[0]} flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">${badge[1]}</span>${escapeHtml(r.statusLabel || '')}</span>`;
+    const badgeHtml = `<span class="px-2.5 py-1 rounded-full text-xs font-bold ${badge[0]} flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">${badge[1]}</span>${escapeHtml(r.statusLabel || '')}</span>`;
     const slotsText = (r.slots || []).map(s => `${s.dayName} ${s.startTime}${s.endTime ? `–${s.endTime}` : ''}`).join(', ');
     const isOffline = r.learningMode === 'OFFLINE';
     // Khung hành động cùng kiểu với card học thử: icon + nội dung bên trái, nút bên phải
     const box = (tone, icon, text, buttons = '') => `
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 ${tone} p-3.5 rounded-xl border">
-          <div class="flex items-center gap-2 text-xs font-medium min-w-0">
-            <span class="material-symbols-outlined text-[18px] shrink-0">${icon}</span>
+        <div class="flex flex-wrap items-center justify-between gap-3 ${tone} p-3 rounded-xl">
+          <div class="flex items-center gap-2 text-[13px] font-medium min-w-0">
+            <span class="material-symbols-outlined text-[20px] shrink-0">${icon}</span>
             <span class="[overflow-wrap:anywhere]">${text}</span>
           </div>
           ${buttons ? `<div class="flex items-center gap-2 shrink-0">${buttons}</div>` : ''}
         </div>`;
     const reason = r.responseMessage ? ` Lý do: "${escapeHtml(r.responseMessage)}".` : '';
-    const findTutorBtn = `
-            <a href="/pages/tutor-discovery/" class="px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-all no-underline">
-              <span class="material-symbols-outlined text-[15px]">person_search</span><span>Tìm gia sư khác</span>
-            </a>`;
+    const findTutorBtn = FIND_TUTOR_BTN;
 
     let footer = '';
     if (r.status === 'PENDING') {
@@ -845,25 +835,25 @@ function renderDirect() {
             <span class="material-symbols-outlined text-[16px] text-amber-600">info</span>
             <span>Yêu cầu đang chờ gia sư phản hồi. Bạn có thể hủy nếu đổi ý.</span>
           </div>
-          <button type="button" class="btn-cancel-direct px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer" data-id="${r.requestId}">
+          <button type="button" class="btn-cancel-direct px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer" data-id="${r.requestId}">
             <span class="material-symbols-outlined text-[16px]">close</span><span>Hủy yêu cầu</span>
           </button>
         </div>`;
     } else if (r.status === 'ACCEPTED') {
       footer = box('bg-emerald-50/60 border-emerald-200 text-emerald-800', 'handshake',
         `Gia sư đã đồng ý kết nối. Khi gia sư tạo lớp (trong 24 giờ, nếu không kết nối sẽ tự hủy), bạn xác nhận hoặc từ chối lớp trong mục Lớp học của tôi.${r.responseMessage ? ` Lời nhắn: "${escapeHtml(r.responseMessage)}".` : ''}`, `
-            <a href="/pages/my-courses/" class="px-4 py-1.5 rounded-lg bg-[#006194] hover:bg-[#004b73] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-all no-underline">
-              <span class="material-symbols-outlined text-[15px]">school</span><span>Lớp học của tôi</span>
+            <a href="/pages/my-courses/" class="px-4 py-2 rounded-xl bg-[#006194] hover:bg-[#004b73] text-white text-sm font-semibold inline-flex items-center gap-1.5 shadow-xs transition-all no-underline">
+              <span class="material-symbols-outlined text-[18px]">school</span><span>Lớp học của tôi</span>
             </a>`);
     } else if (r.status === 'RESCHEDULE_REQUESTED') {
       // Gia sư đề nghị đổi giờ: học viên chọn giờ khác (gửi lại, không bị thời gian chờ) hoặc không đổi (đóng yêu cầu)
       footer = box('bg-sky-50/60 border-sky-200 text-sky-800', 'edit_calendar',
         `Gia sư đề nghị đổi giờ: "${escapeHtml(r.responseMessage || '')}". Bạn có muốn chọn giờ khác không?`, `
-            <button type="button" class="btn-open-connect px-4 py-1.5 rounded-lg bg-[#006194] hover:bg-[#004b73] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer" data-tutor-id="${escapeHtml(r.tutorId || '')}" data-request-id="${escapeHtml(r.requestId || '')}">
-              <span class="material-symbols-outlined text-[15px]">edit_calendar</span><span>Chọn giờ khác</span>
+            <button type="button" class="btn-open-connect px-4 py-2 rounded-xl bg-[#006194] hover:bg-[#004b73] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer" data-tutor-id="${escapeHtml(r.tutorId || '')}" data-request-id="${escapeHtml(r.requestId || '')}">
+              <span class="material-symbols-outlined text-[18px]">edit_calendar</span><span>Chọn giờ khác</span>
             </button>
-            <button type="button" class="btn-cancel-direct px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer" data-id="${escapeHtml(r.requestId || '')}" data-reschedule="1">
-              <span class="material-symbols-outlined text-[15px]">close</span><span>Không đổi giờ</span>
+            <button type="button" class="btn-cancel-direct px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer" data-id="${escapeHtml(r.requestId || '')}" data-reschedule="1">
+              <span class="material-symbols-outlined text-[18px]">close</span><span>Không đổi giờ</span>
             </button>`);
     } else if (r.status === 'DECLINED') {
       footer = box('bg-rose-50/60 border-rose-200 text-rose-700', 'info',
@@ -871,22 +861,29 @@ function renderDirect() {
     } else if (r.status === 'EXPIRED') {
       footer = box('bg-slate-50 border-slate-200 text-slate-600', 'info',
         `Yêu cầu đã hết hạn.${reason}`, findTutorBtn);
+    } else if (r.status === 'COMPLETED') {
+      // Khóa học xong: kết nối đóng; học tiếp = gửi yêu cầu kết nối mới (gia sư duyệt lại)
+      footer = box('bg-blue-50/50 border-blue-200 text-blue-900', 'task_alt',
+        'Khóa học với gia sư này đã kết thúc. Muốn học tiếp, hãy gửi yêu cầu kết nối mới với lịch phù hợp.', `
+            <button type="button" class="btn-open-connect px-4 py-2 rounded-xl bg-[#006194] hover:bg-[#004b73] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer" data-tutor-id="${escapeHtml(r.tutorId || '')}">
+              <span class="material-symbols-outlined text-[18px]">handshake</span><span>Học tiếp với gia sư này</span>
+            </button>`);
     } else if (r.status === 'CANCELLED') {
       footer = box('bg-slate-50 border-slate-200 text-slate-600', 'info', `Yêu cầu đã đóng.${reason}`);
     }
 
     return `
-      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-xs border border-[#E2E8F0] hover:border-[#006194]/40 transition-all space-y-4">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-[#BFC7D2]/40 hover:border-[#006194]/40 transition-all space-y-4">
         <!-- Hàng đầu: Thông tin gia sư + Trạng thái -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex items-center gap-3">
-            <img src="${avatarSrc}" alt="${tutorName}" class="w-12 h-12 rounded-2xl object-cover ring-2 ring-slate-100 shrink-0">
+            ${avatarHtml(r.partnerAvatarUrl, r.partnerName)}
             <div>
               <div class="flex items-center gap-2">
-                <h3 class="text-base font-bold text-[#0F172A]">${tutorName}</h3>
-                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-[#006194]">Kết nối trực tiếp</span>
+                <h3 class="text-lg font-bold text-[#131B2E]">${tutorName}</h3>
+                <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#CCE5FF] text-[#006194]">Kết nối trực tiếp</span>
               </div>
-              <p class="text-xs text-[#64748B] mt-0.5">${(r.slots || []).length} ca mỗi tuần${courseRangeText(r)} • Học chính thức</p>
+              <p class="text-[11px] text-[#3F4850] mt-0.5">${(r.slots || []).length} ca mỗi tuần${courseRangeText(r)} • Học chính thức</p>
             </div>
           </div>
           <div class="self-start sm:self-center">
@@ -895,30 +892,30 @@ function renderDirect() {
         </div>
 
         <!-- Khối chi tiết lịch học -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs">
-          <div class="flex items-center gap-2 text-[#0F172A] font-medium">
-            <span class="material-symbols-outlined text-[18px] text-[#006194] shrink-0">event_repeat</span>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl bg-[#F2F3FF] text-[13px]">
+          <div class="flex items-center gap-2 text-[#131B2E] font-medium">
+            <span class="material-symbols-outlined text-[20px] text-[#006194] shrink-0">event_repeat</span>
             <span>${escapeHtml(slotsText || 'Chưa có ca học')} • hằng tuần</span>
           </div>
-          <div class="flex items-center gap-2 text-[#64748B]">
-            <span class="material-symbols-outlined text-[18px] text-[#006194] shrink-0">${isOffline ? 'pin_drop' : 'laptop_chromebook'}</span>
+          <div class="flex items-center gap-2 text-[#3F4850]">
+            <span class="material-symbols-outlined text-[20px] text-[#006194] shrink-0">${isOffline ? 'pin_drop' : 'laptop_chromebook'}</span>
             <span>${isOffline ? `Trực tiếp tại ${escapeHtml(r.locationDetails || 'địa điểm thỏa thuận')}` : 'Trực tuyến (Google Meet)'}</span>
           </div>
           ${r.currentLevel ? `
-            <div class="flex items-center gap-2 text-[#64748B]">
-              <span class="material-symbols-outlined text-[18px] text-amber-600 shrink-0">school</span>
+            <div class="flex items-center gap-2 text-[#3F4850]">
+              <span class="material-symbols-outlined text-[20px] text-amber-700 shrink-0">school</span>
               <span>Trình độ đã chọn: <strong class="text-[#0F172A] font-semibold">${escapeHtml(r.currentLevel)}</strong></span>
             </div>` : ''}
           ${r.learningGoals ? `
-            <div class="flex items-center gap-2 text-[#64748B]">
-              <span class="material-symbols-outlined text-[18px] text-[#006194] shrink-0">flag</span>
+            <div class="flex items-center gap-2 text-[#3F4850]">
+              <span class="material-symbols-outlined text-[20px] text-[#006194] shrink-0">flag</span>
               <span>Môn học: <span class="text-[#0F172A] font-medium">${escapeHtml(r.learningGoals)}</span></span>
             </div>` : ''}
         </div>
 
         <!-- Lời nhắn ban đầu gửi cho gia sư -->
         ${(r.initialMessage && r.initialMessage.trim()) ? `
-          <div class="text-xs text-[#64748B] bg-[#F8FAFC] p-3 rounded-xl border border-[#E2E8F0] italic">
+          <div class="text-[13px] text-[#3F4850] border-l-2 border-[#006194]/40 pl-3 italic">
             "Lời nhắn: ${escapeHtml(r.initialMessage)}"
           </div>` : ''}
 
@@ -1036,7 +1033,6 @@ document.addEventListener('click', (e) => {
 document.addEventListener('DOMContentLoaded', () => {
   initEvents();
   initDirectEvents();
-  $('btnRefresh')?.addEventListener('click', loadDirect);
   const tab = new URLSearchParams(window.location.search).get('tab');
   switchType(tab === 'direct' ? 'direct' : 'trial');
   loadDirect();

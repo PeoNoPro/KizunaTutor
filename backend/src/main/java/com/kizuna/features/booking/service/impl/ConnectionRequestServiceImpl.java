@@ -1170,6 +1170,7 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
             case CANCELLED -> "Đã hủy";
             case EXPIRED -> "Đã hết hạn";
             case RESCHEDULE_REQUESTED -> viewerIsLearner ? "Gia sư đề nghị đổi giờ" : "Đã đề nghị đổi giờ";
+            case COMPLETED -> "Đã kết thúc";
         };
         // Liên hệ: gia sư xem của học viên (trừ khi đã từ chối / hủy / hết hạn); học viên xem của gia sư khi gia sư đã đồng ý
         var contact = com.kizuna.features.booking.service.ContactShare.Contact.NONE;
@@ -1177,7 +1178,7 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
                 || cr.getStatus() == ConnectionRequestStatus.EXPIRED;
         if (!closed && !viewerIsLearner) {
             contact = com.kizuna.features.booking.service.ContactShare.learnerContact(cr, cr.getLearner().getUser());
-        } else if (!closed && cr.getStatus() == ConnectionRequestStatus.ACCEPTED) {
+        } else if (!closed && (cr.getStatus() == ConnectionRequestStatus.ACCEPTED || cr.getStatus() == ConnectionRequestStatus.COMPLETED)) {
             contact = com.kizuna.features.booking.service.ContactShare.tutorContact(cr.getTutor());
         }
 

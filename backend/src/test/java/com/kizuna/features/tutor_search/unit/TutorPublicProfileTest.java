@@ -47,7 +47,7 @@ class TutorPublicProfileTest extends TutorSearchUnitTestBase {
     void utcid04_notFound() {
         UUID random = UUID.randomUUID();
         when(repo.findById(random)).thenReturn(Optional.empty());
-        var ex = assertThrows(IllegalArgumentException.class, () -> service.getTutorDetail(random));
+        var ex = assertThrows(com.kizuna.core.exception.ResourceNotFoundException.class, () -> service.getTutorDetail(random));
         assertEquals("Không tìm thấy thông tin gia sư với mã yêu cầu", ex.getMessage());
     }
 }

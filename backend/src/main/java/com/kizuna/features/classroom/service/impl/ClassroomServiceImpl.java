@@ -362,7 +362,7 @@ public class ClassroomServiceImpl implements ClassroomService {
 
     @Override
     @Transactional
-    public ClassroomSummaryResponse decline(CurrentActor actor, UUID spaceId, String rawReason) {
+    public ClassroomSummaryResponse decline(CurrentActor actor, UUID spaceId, String rawReason, boolean endConnection) {
         String reason = rawReason == null ? "" : rawReason.strip();
         if (reason.isEmpty()) {
             throw ClassroomException.field("reason", "Vui lòng nhập lý do từ chối để gia sư điều chỉnh lớp học.");
@@ -374,10 +374,36 @@ public class ClassroomServiceImpl implements ClassroomService {
         space.setStatus(LearningSpaceStatus.CLOSED);
         space.setStatusNote(reason);
         LearningSpace saved = spaceRepository.save(space);
+        boolean ended = endConnection && spaceRepository.cancelLatestAcceptedConnection(
+                saved.getTutor().getTutorId(), saved.getLearner().getLearnerId(), reason) > 0;
         notifyTutor(saved, "declined", "Học viên từ chối lớp học",
                 learnerName(saved) + " từ chối lớp \"" + saved.getTitle() + "\". Lý do: " + reason
-                        + " Bạn có thể tạo lại lớp với thời lượng, số buổi phù hợp.");
+                        + (ended ? " Học viên không học nữa nên kết nối đã hủy."
+                                : " Bạn có thể tạo lại lớp với thời lượng, số buổi phù hợp."));
         return toSummary(saved, actor);
+    }
+
+    @Override
+    @Transactional
+    public void review(CurrentActor actor, UUID spaceId, Integer rating, String rawComment) {
+        if (rating == null || rating < 1 || rating > 5) {
+            throw ClassroomException.field("rating", "Vui lòng chọn số sao từ 1 đến 5.");
+        }
+        String comment = rawComment == null || rawComment.isBlank() ? null : rawComment.strip();
+        if (comment != null && comment.length() > 1000) {
+            throw ClassroomException.field("comment", "Nhận xét tối đa 1000 ký tự.");
+        }
+        LearningSpace space = loadAccessibleSpace(actor, spaceId);
+        if (!isLearnerOf(actor, space)) {
+            throw ClassroomException.forbidden("Chỉ học viên của lớp mới được đánh giá gia sư.");
+        }
+        if (space.getStatus() != LearningSpaceStatus.COMPLETED) {
+            throw ClassroomException.conflict("Bạn chỉ có thể đánh giá gia sư sau khi khóa học kết thúc.");
+        }
+        // Mỗi học viên 1 đánh giá / gia sư: đánh giá lại (từ lớp nào cũng vậy) thì sửa đánh giá cũ
+        UUID tutorId = space.getTutor().getTutorId();
+        spaceRepository.upsertReview(space.getLearner().getLearnerId(), tutorId, spaceId, rating, comment);
+        spaceRepository.refreshTutorRating(tutorId);
     }
 
     @Override
@@ -882,6 +908,9 @@ public class ClassroomServiceImpl implements ClassroomService {
                 .confirmDeadline(space.getStatus() == LearningSpaceStatus.PENDING_CONFIRM && space.getCreatedAt() != null
                         ? space.getCreatedAt().plusHours(CONFIRM_HOURS) : null)
                 .deliveryChange(deliveryChangeView(space, actor, latestDeliveryRequest))
+                .reviewed(space.getReviewRating() != null)
+                .reviewRating(space.getReviewRating() == null ? null : space.getReviewRating().intValue())
+                .reviewComment(space.getReviewComment())
                 .build();
     }
 

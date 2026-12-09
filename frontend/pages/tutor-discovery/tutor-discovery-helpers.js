@@ -138,7 +138,7 @@ export function buildMetricTriplet(tutor) {
         }
       : {
           value: 'Mới',
-          label: 'Chưa có đánh giá'
+          label: 'Đánh giá'
         },
     {
       value: String(studentCount),
@@ -249,8 +249,8 @@ export function buildTutorCardHtml(tutor, options = {}) {
   }
 
   const cardHighlightClass = isSelected
-    ? 'tutor-card-selected border-[#006194] shadow-[0_10px_28px_rgba(0,97,148,0.12)] ring-1 ring-[#006194]/20'
-    : 'border-[#E5EAF0] hover:border-[#006194] hover:shadow-[0_10px_28px_rgba(0,97,148,0.08)]';
+    ? 'tutor-card-selected border-[#0F172A] shadow-[0_10px_28px_rgba(15,23,42,0.12)] ring-1 ring-[#0F172A]'
+    : 'border-[#D5DCE5] hover:border-[#0F172A]';
 
   return `
     <article
@@ -267,7 +267,7 @@ export function buildTutorCardHtml(tutor, options = {}) {
             ${renderAvatarBlock(tutor, 'w-24 h-24 sm:w-32 sm:h-32 md:w-36 md:h-36')}
           </a>
           <div class="md:hidden text-right">
-            <div class="text-[20px] font-bold text-[#0F2545] leading-tight">${escapeHtml(priceInfo.primary)}</div>
+            <div class="text-[20px] font-bold text-[#0F172A] leading-tight">${escapeHtml(priceInfo.primary)}</div>
             <div class="text-[12px] text-[#475569]">${escapeHtml(priceInfo.unit)}</div>
           </div>
         </div>
@@ -277,10 +277,10 @@ export function buildTutorCardHtml(tutor, options = {}) {
           <div class="space-y-2">
             <!-- Tên -->
             <div class="flex flex-wrap items-center gap-2">
-              <h3 class="text-[19px] font-bold text-[#0F2545] leading-snug group-hover:text-[#006194] transition-colors">
+              <h3 class="text-[19px] font-bold text-[#0F2545] leading-snug">
                 <a href="${profileUrl}">${escapeHtml(tutor.fullName)}</a>
               </h3>
-              ${relation ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-[11px] font-bold text-[#006194]"><span class="material-symbols-outlined text-[14px]">${relation.icon}</span>${relation.tag}</span>` : ''}
+              ${relation ? `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#D3E4FD] text-xs font-bold text-[#0F172A]"><span class="material-symbols-outlined text-[14px]">${relation.icon}</span>${relation.tag}</span>` : ''}
             </div>
 
             <!-- Dòng metadata thực tế từ DB -->
@@ -297,7 +297,7 @@ export function buildTutorCardHtml(tutor, options = {}) {
 
             <!-- Mô tả ngắn có thể mở rộng -->
             <div class="pt-0.5 space-y-1">
-              <p class="tutor-bio-text text-[13px] text-[#64748B] leading-relaxed line-clamp-2" data-bio-text>
+              <p class="tutor-bio-text text-[13px] text-[#0F172A] leading-relaxed line-clamp-2" data-bio-text>
                 ${escapeHtml(rawBio)}
               </p>
               ${isLongBio ? `
@@ -314,7 +314,7 @@ export function buildTutorCardHtml(tutor, options = {}) {
           </div>
 
           <!-- Tín hiệu lịch trống / uy tín thực tế -->
-          <div class="flex items-center gap-1.5 pt-1 text-[12px] text-[#64748B] font-medium">
+          <div class="flex items-center gap-1.5 pt-1 text-[12px] text-[#0F172A] font-medium">
             <span class="material-symbols-outlined text-[16px] text-[#006194]">${activityIcon}</span>
             <span>${escapeHtml(activityNote)}</span>
           </div>
@@ -324,7 +324,7 @@ export function buildTutorCardHtml(tutor, options = {}) {
         <div class="md:w-56 shrink-0 flex flex-col justify-between gap-3 md:border-l md:border-[#E5EAF0] md:pl-5 pt-3 md:pt-0 border-t md:border-t-0 border-[#E5EAF0]">
           <!-- Học phí -->
           <div class="hidden md:block">
-            <div class="text-[22px] font-bold text-[#1F2937] leading-none tracking-tight">${escapeHtml(priceInfo.primary)}</div>
+            <div class="text-[22px] font-bold text-[#0F172A] leading-none tracking-tight">${escapeHtml(priceInfo.primary)}</div>
             <div class="text-[12px] text-[#64748B] mt-1">${escapeHtml(priceInfo.unit)}</div>
           </div>
 
@@ -333,7 +333,7 @@ export function buildTutorCardHtml(tutor, options = {}) {
             ${metrics.map(m => `
               <div class="px-0.5">
                 <div class="text-[14px] font-bold text-[#1F2937] leading-tight truncate">${escapeHtml(m.value)}</div>
-                <div class="text-[11px] text-[#64748B] leading-tight mt-0.5 truncate">${escapeHtml(m.label)}</div>
+                <div class="text-xs text-[#475569] leading-tight mt-0.5 truncate">${escapeHtml(m.label)}</div>
               </div>
             `).join('')}
           </div>
@@ -354,12 +354,14 @@ export function buildTutorCardHtml(tutor, options = {}) {
             >
               <span>Đặt lịch học thử</span>
             </button>
-            <a
-              href="${profileUrl}"
-              class="w-full py-2 px-3 rounded-[8px] bg-white hover:bg-[#F6F9FB] text-[#1F2937] border border-[#E5EAF0] hover:border-[#006194] hover:text-[#006194] font-semibold text-[13px] transition-all flex items-center justify-center gap-1.5"
+            <button
+              type="button"
+              data-action="connect-direct"
+              data-tutor-id="${escapeHtml(tutor.id)}"
+              class="w-full py-2 px-3 rounded-[8px] bg-white hover:bg-[#F6F9FB] text-[#1F2937] border border-[#E5EAF0] hover:border-[#006194] hover:text-[#006194] font-semibold text-[13px] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <span>Kết nối với gia sư</span>
-            </a>
+            </button>
           </div>`}
         </div>
       </div>

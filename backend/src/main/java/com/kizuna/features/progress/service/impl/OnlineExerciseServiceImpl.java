@@ -3,6 +3,7 @@ package com.kizuna.features.progress.service.impl;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.kizuna.core.entity.User;
 import com.kizuna.features.classroom.entity.LearningSpace;
+import com.kizuna.features.classroom.entity.LearningSpaceStatus;
 import com.kizuna.features.classroom.exception.ClassroomException;
 import com.kizuna.features.classroom.repository.LearningSpaceRepository;
 import com.kizuna.features.classroom.service.ClassroomService;
@@ -142,7 +143,7 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
             List<ExerciseQuestion> eq = sorted(qs.getOrDefault(e.getExerciseId(), List.of()));
             List<ExerciseAttempt> ea = as.getOrDefault(e.getExerciseId(), List.of());
             ea.forEach(a -> finalizeIfDue(a, e, eq, now));
-            return toSummary(e, eq, ea, tutor, readOnly, now);
+            return toSummary(e, eq, ea, tutor, readOnly && (tutor || !openAfterCourse(space, e)), now);
         }).toList();
     }
 
@@ -160,7 +161,8 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         List<ExerciseQuestion> eq = questions.findByExercise_ExerciseIdOrderByPositionAsc(exerciseId);
         List<ExerciseAttempt> ea = attempts.findByExercise_ExerciseIdOrderByAttemptNumberAsc(exerciseId);
         ea.forEach(a -> finalizeIfDue(a, e, eq, now));
-        ExerciseSummary summary = toSummary(e, eq, ea, tutor, classroomService.isReadOnly(space), now);
+        ExerciseSummary summary = toSummary(e, eq, ea, tutor,
+                classroomService.isReadOnly(space) && (tutor || !openAfterCourse(space, e)), now);
         List<QuestionDetail> details = tutor ? eq.stream().map(q -> new QuestionDetail(q.getQuestionId(), q.getPosition(),
                 q.getType(), q.getPrompt(), q.getPoints(), withoutAudio(engine.read(q.getData())), audioOf(q),
                 listeningOf(q), imageOf(q))).toList() : null;
@@ -260,8 +262,10 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
                 .filter(a -> a.getStatus() == ExerciseAttempt.Status.IN_PROGRESS).findFirst();
         if (inProgress.isPresent()) return toView(inProgress.get(), e, eq, false, now);
 
-        if (classroomService.isReadOnly(space)) {
-            throw ClassroomException.conflict("Lớp học đang ở chế độ chỉ xem nên không thể làm bài.");
+        if (classroomService.isReadOnly(space) && !openAfterCourse(space, e)) {
+            throw ClassroomException.conflict(space.getStatus() == LearningSpaceStatus.COMPLETED
+                    ? "Khóa học đã kết thúc nên đề không đặt giờ đóng này không còn nhận bài."
+                    : "Lớp học đang ở chế độ chỉ xem nên không thể làm bài.");
         }
         if (e.getClosesAt() != null && !now.isBefore(e.getClosesAt())) {
             throw ClassroomException.conflict("Đề đã đóng nên không thể bắt đầu làm bài.");
@@ -485,6 +489,14 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         a.setAutoScore(auto.setScale(2, RoundingMode.HALF_UP));
         a.setStatus(pending ? ExerciseAttempt.Status.SUBMITTED : ExerciseAttempt.Status.GRADED);
         a.setFinalScore(pending ? null : total.setScale(2, RoundingMode.HALF_UP));
+    }
+
+    /**
+     * Lớp đã hoàn thành: đề có giờ đóng vẫn làm được tới giờ đóng (giờ đóng đã qua thì "Đề đã đóng" như thường);
+     * đề không đặt giờ đóng thì đóng luôn khi khóa kết thúc. Gia sư không sửa / giao đề mới ở lớp đã hoàn thành.
+     */
+    private static boolean openAfterCourse(LearningSpace space, OnlineExercise e) {
+        return space.getStatus() == LearningSpaceStatus.COMPLETED && e.getClosesAt() != null;
     }
 
     // ================================================================== dựng dữ liệu trả về

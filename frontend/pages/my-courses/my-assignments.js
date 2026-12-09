@@ -359,7 +359,11 @@ function lockedReason(a, submission) {
     return submission ? 'Đã hết hạn nộp. Bài tập này không nhận nộp muộn nên không thể chỉnh sửa bài nộp.'
       : 'Đã hết hạn nộp. Bài tập này không nhận nộp muộn.';
   }
-  if (!a.canSubmit && !a.canEditSubmission) return 'Lớp học đang ở chế độ chỉ xem nên không thể nộp hoặc sửa bài.';
+  if (!a.canSubmit && !a.canEditSubmission) {
+    // Lớp đã kết thúc: bài quá hạn (hoặc không đặt hạn) không nhận nộp nữa, kể cả bài cho nộp muộn
+    if (ctx.space?.status === 'COMPLETED') return 'Khóa học đã kết thúc và bài tập này đã hết hạn nộp nên không thể nộp hoặc sửa bài.';
+    return 'Lớp học đang ở chế độ chỉ xem nên không thể nộp hoặc sửa bài.';
+  }
   return '';
 }
 

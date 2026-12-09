@@ -528,7 +528,7 @@ async function loadCourse(spaceId) {
     $('myCourseReadOnlyNote').classList.toggle('hidden', !currentSpace.readOnly);
     $('myCourseTutorPausedNote')?.classList.toggle('hidden', !currentSpace.tutorInactive || currentSpace.readOnly);
     $('myCourseReadOnlyNote').textContent = currentSpace.status === 'COMPLETED'
-      ? 'Khóa học đã kết thúc. Bạn vẫn xem lại được tài liệu, bài tập và điểm của lớp này.'
+      ? 'Khóa học đã kết thúc. Bạn vẫn xem lại được tài liệu, bài tập và điểm của lớp này; bài tập và đề còn hạn vẫn nộp được đến hết hạn.'
       : 'Lớp học đang ở chế độ chỉ xem. Bạn vẫn có thể xem lại các tài liệu đã được chia sẻ.';
     const progress = courseCardLines(currentSpace).progress;
     $('myCourseProgress').innerHTML = progress

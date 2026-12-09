@@ -37,6 +37,8 @@ Còn hạn, hoặc quá hạn nhưng chưa nộp lần nào (nộp muộn 1 lầ
 Chỉ khi còn hạn (bài không có hạn: tới khi được chấm) và chưa được chấm. Sau khi sửa vẫn phải còn nội dung hoặc ≥ 1 tệp; tổng ≤ 5 tệp.
 Lỗi: 400 dữ liệu/tệp; 403 không phải bài nộp hiện tại của mình; 404 tệp cần gỡ không thuộc bài nộp; 409 quá hạn / đã chấm / lớp chỉ xem.
 
+**Lớp đã hoàn thành (COMPLETED):** học viên vẫn nộp / sửa bài và làm đề online đã giao cho đến hết hạn của từng bài: bài tập nộp được tới `dueDate` (không nhận nộp muộn nữa dù `allowLate = true`; bài không đặt hạn thì đóng); đề online làm được tới `closesAt` (đề không đặt giờ đóng thì đóng). Ngoài hạn → 409 "Khóa học đã kết thúc và bài tập này đã hết hạn nộp…". Gia sư không giao / sửa bài và đề ở lớp đã hoàn thành; chấm và sửa điểm như cũ. Lớp CLOSED vẫn chỉ xem hoàn toàn.
+
 ## GET /{assignmentId}/submissions/{submissionId}/files/{fileId}
 Gia sư/học viên của lớp → nội dung tệp bài làm (`inline`), lỗi trả JSON. Lưu ở bảng `submission_files`.
 

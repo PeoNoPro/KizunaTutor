@@ -459,6 +459,8 @@ async function executeReadingAnalysis() {
 function refreshReadingQuotaBanner() {
   return syncAiQuotaUi({
     bannerEl: document.getElementById('aiQuotaBanner'),
+    bubbleEl: document.getElementById('aiQuotaBubble'),
+    stickerEl: document.getElementById('aiQuotaSticker'),
     textEl: document.getElementById('aiQuotaText'),
     submitBtn: btnAnalyzeEl || document.getElementById('btnAnalyzeReading'),
   });

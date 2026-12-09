@@ -46,6 +46,8 @@ document.addEventListener('DOMContentLoaded', () => {
 function refreshWritingQuotaBanner() {
   return syncAiQuotaUi({
     bannerEl: document.getElementById('aiQuotaBanner'),
+    bubbleEl: document.getElementById('aiQuotaBubble'),
+    stickerEl: document.getElementById('aiQuotaSticker'),
     textEl: document.getElementById('aiQuotaText'),
     submitBtn: document.getElementById('btnSubmitCheck'),
   });

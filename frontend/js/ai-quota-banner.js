@@ -85,7 +85,17 @@ const TONE_CLASSES = {
 
 const ALL_TONE_CLASSES = Object.values(TONE_CLASSES).flat();
 
-export async function syncAiQuotaUi({ bannerEl, textEl, submitBtn } = {}) {
+const STICKER_BY_TONE = {
+  warning: encodeURI('/assets/stickers/Capybara Samurai Bị Sốc.png'),
+  info: encodeURI('/assets/stickers/Lính Capybara Samurai Kawaii Giơ Ngón Cái.png'),
+  unlimited: encodeURI('/assets/stickers/Lính Capybara Samurai Kawaii Giơ Ngón Cái.png'),
+};
+
+export function getAiQuotaStickerSrc(tone) {
+  return STICKER_BY_TONE[tone] || STICKER_BY_TONE.info;
+}
+
+export async function syncAiQuotaUi({ bannerEl, bubbleEl, stickerEl, textEl, submitBtn } = {}) {
   const quotaData = await fetchMyAiQuota();
   const state = formatAiQuotaBannerState(quotaData);
   if (!state) return null;
@@ -93,9 +103,16 @@ export async function syncAiQuotaUi({ bannerEl, textEl, submitBtn } = {}) {
   if (textEl) {
     textEl.textContent = state.text;
   }
+  if (stickerEl) {
+    stickerEl.src = getAiQuotaStickerSrc(state.tone);
+  }
+  const toneTarget = bubbleEl || bannerEl;
+  if (toneTarget) {
+    toneTarget.classList.remove(...ALL_TONE_CLASSES);
+    toneTarget.classList.add(...(TONE_CLASSES[state.tone] || TONE_CLASSES.info));
+  }
   if (bannerEl) {
-    bannerEl.classList.remove('hidden', ...ALL_TONE_CLASSES);
-    bannerEl.classList.add(...(TONE_CLASSES[state.tone] || TONE_CLASSES.info));
+    bannerEl.classList.remove('hidden');
   }
   if (submitBtn) {
     submitBtn.dataset.quotaBlocked = state.blocked ? 'true' : 'false';

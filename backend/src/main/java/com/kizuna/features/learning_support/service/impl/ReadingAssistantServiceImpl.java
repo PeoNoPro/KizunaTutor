@@ -100,6 +100,10 @@ public class ReadingAssistantServiceImpl implements ReadingAssistantService {
             throw new BadRequestException("Vui lòng nhập văn bản có chứa chữ tiếng Nhật (Hiragana, Katakana hoặc Kanji) để phân tích đọc hiểu.");
         }
 
+        if (AiInputSecurityGuard.isGibberishOrNonsense(originalText)) {
+            throw new BadRequestException("Nội dung bạn nhập chưa phải đoạn văn tiếng Nhật có nghĩa. Vui lòng nhập văn bản tiếng Nhật hợp lệ để phân tích đọc hiểu.");
+        }
+
         // Kiểm tra bộ nhớ đệm (Cache HIT - chỉ chứa kết quả AI thật)
         String cacheKey = computeCacheKey(originalText, targetJlpt);
         ReadingAnalysisResponse cached = analysisCache.get(cacheKey);

@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatAiQuotaBannerState, formatResetHourVn } from '../js/ai-quota-banner.js';
+import {
+  fetchMyAiQuota,
+  formatAiQuotaBannerState,
+  formatResetHourVn,
+  syncAiQuotaUi,
+} from '../js/ai-quota-banner.js';
 
 test('formatResetHourVn formats ISO offset timestamp in Vietnam time', () => {
   assert.equal(formatResetHourVn('2026-12-10T00:00:00+07:00'), '00:00');
@@ -63,4 +68,58 @@ test('formatAiQuotaBannerState blocks with reason when learner has no eligible p
       text: reason,
     }
   );
+});
+
+test('fetchMyAiQuota unwraps data payload and returns null on non-OK', async () => {
+  const origFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => ({
+      ok: true,
+      json: async () => ({ data: { remaining: 5, unlimited: false } }),
+    });
+    assert.deepEqual(await fetchMyAiQuota(), { remaining: 5, unlimited: false });
+
+    globalThis.fetch = async () => ({ ok: false, status: 401 });
+    assert.equal(await fetchMyAiQuota(), null);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('syncAiQuotaUi updates DOM text, banner classes, and disables button when exhausted', async () => {
+  const origFetch = globalThis.fetch;
+  const classSet = new Set(['hidden']);
+  const bannerEl = {
+    classList: {
+      remove: (...cls) => cls.forEach((c) => classSet.delete(c)),
+      add: (...cls) => cls.forEach((c) => classSet.add(c)),
+    },
+  };
+  const textEl = { textContent: '' };
+  const btnClasses = new Set();
+  const submitBtn = {
+    disabled: false,
+    dataset: {},
+    classList: {
+      toggle: (c, on) => (on ? btnClasses.add(c) : btnClasses.delete(c)),
+    },
+  };
+
+  try {
+    globalThis.fetch = async () => ({
+      ok: true,
+      json: async () => ({
+        data: { unlimited: false, dailyLimit: 10, remaining: 0, resetAt: '2026-12-10T00:00:00+07:00' },
+      }),
+    });
+    const state = await syncAiQuotaUi({ bannerEl, textEl, submitBtn });
+    assert.equal(state.blocked, true);
+    assert.equal(textEl.textContent, 'Đã hết hạn mức sử dụng. Số lần sử dụng sẽ được làm mới vào lúc 00:00.');
+    assert.equal(submitBtn.disabled, true);
+    assert.equal(submitBtn.dataset.quotaBlocked, 'true');
+    assert.equal(classSet.has('hidden'), false);
+    assert.equal(btnClasses.has('cursor-not-allowed'), true);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });

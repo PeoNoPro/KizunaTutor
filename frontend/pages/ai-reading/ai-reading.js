@@ -372,6 +372,10 @@ function syncFuriganaUI() {
 // =========================================================================
 async function executeReadingAnalysis() {
   if (!inputEl) return;
+  if (btnAnalyzeEl?.dataset.quotaBlocked === 'true') {
+    await refreshReadingQuotaBanner();
+    return;
+  }
   const validation = validateJapaneseInput(inputEl.value || '', { maxLength: 3000 });
   if (!validation.valid) {
     showToast(validation.message, 'warning');
@@ -439,11 +443,16 @@ async function executeReadingAnalysis() {
     switchScreen('input');
   } finally {
     clearTimeout(timeoutId);
+    const quotaState = await refreshReadingQuotaBanner();
     if (btnAnalyzeEl) {
-      btnAnalyzeEl.disabled = false;
-      btnAnalyzeEl.classList.remove('opacity-70', 'cursor-not-allowed');
+      btnAnalyzeEl.classList.remove('opacity-70');
+      if (!quotaState) {
+        const keepBlocked = btnAnalyzeEl.dataset.quotaBlocked === 'true';
+        btnAnalyzeEl.disabled = keepBlocked;
+        btnAnalyzeEl.classList.toggle('opacity-60', keepBlocked);
+        btnAnalyzeEl.classList.toggle('cursor-not-allowed', keepBlocked);
+      }
     }
-    await refreshReadingQuotaBanner();
   }
 }
 

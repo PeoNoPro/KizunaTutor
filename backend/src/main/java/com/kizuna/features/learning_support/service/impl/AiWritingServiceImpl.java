@@ -311,45 +311,7 @@ public class AiWritingServiceImpl implements AiWritingService {
     }
 
     public static boolean isGibberishOrNonsense(String text) {
-        if (text == null || text.isBlank()) return true;
-        String trimmed = text.trim();
-
-        // 1. Chỉ chứa số hoặc ký tự đặc biệt / dấu câu, không có chữ cái hay kana/kanji nào
-        if (trimmed.matches("^[\\d\\s.,!?_\\-+/*=~@#$%^&()\\[\\]{}|<>:;'\"`~・…！？。、]+$")) {
-            return true;
-        }
-
-        // Bỏ dấu tiếng Việt / diacritics để nhận diện chuỗi gõ phím ngẫu nhiên (keyboard smash như ádasdasd)
-        String stripped = java.text.Normalizer.normalize(trimmed, java.text.Normalizer.Form.NFD)
-                .replaceAll("\\p{M}", "");
-
-        // 2. Ký tự lặp lại vô nghĩa 4 lần trở lên (ví dụ: aaaa, 1111, ああああ, .....)
-        if (trimmed.matches("^(.)\\1{3,}$") || stripped.matches("^(.)\\1{3,}$")) {
-            return true;
-        }
-
-        // 3. Chuỗi ký tự ngẫu nhiên lặp lại ngắn (ví dụ: asdasdasd, ádasdasd, abcabcabc)
-        if (trimmed.matches("^(.{2,4})\\1{2,}$") || stripped.matches("^(.{2,4})\\1{2,}$")) {
-            return true;
-        }
-
-        // 4. Chuỗi Latin gõ phím ngẫu nhiên (keyboard smash không nguyên âm hoặc chuỗi phụ âm dày đặc)
-        if (trimmed.matches("(?i)^[b-df-hj-np-tv-z]{5,}$") || stripped.matches("(?i)^[b-df-hj-np-tv-z]{5,}$")) {
-            return true;
-        }
-
-        // 5. Các chuỗi gõ phím bừa theo hàng phím phổ biến
-        String lower = stripped.toLowerCase();
-        if (lower.matches(".*(asdfgh|qwerty|zxcvbn|qazwsx|123456|poiuyt|lkjhgf).*")) {
-            return true;
-        }
-
-        // 6. Gõ lặp hàng phím Hiragana cơ bản liên tiếp không có nghĩa ngữ pháp
-        if (trimmed.matches("^(あいうえお|かきくけこ|さしすせそ|たちつてと|なにぬねの|はひふへほ|まみむめも|らりるれろ|アイウエオ)+$")) {
-            return true;
-        }
-
-        return false;
+        return AiInputSecurityGuard.isGibberishOrNonsense(text);
     }
 
     private static AiWritingCheckResponse buildGibberishWarningResponse(String text) {

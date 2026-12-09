@@ -20,7 +20,7 @@ export function formatResetHourVn(resetAt) {
 }
 
 export function formatAiQuotaBannerState(quotaData) {
-  if (!quotaData || typeof quotaData !== 'object') return null;
+  if (!quotaData || typeof quotaData !== 'object' || Array.isArray(quotaData)) return null;
 
   if (quotaData.unlimited) {
     return {
@@ -39,7 +39,7 @@ export function formatAiQuotaBannerState(quotaData) {
   }
 
   const remaining = Number(quotaData.remaining ?? 0);
-  if (remaining <= 0) {
+  if (!Number.isFinite(remaining) || remaining <= 0) {
     const resetHour = formatResetHourVn(quotaData.resetAt);
     return {
       blocked: true,
@@ -95,8 +95,14 @@ export function getAiQuotaStickerSrc(tone) {
   return STICKER_BY_TONE[tone] || STICKER_BY_TONE.info;
 }
 
+let latestSyncSeq = 0;
+
 export async function syncAiQuotaUi({ bannerEl, bubbleEl, stickerEl, textEl, submitBtn } = {}) {
+  const seq = ++latestSyncSeq;
   const quotaData = await fetchMyAiQuota();
+  if (seq !== latestSyncSeq) return null;
+  if (bannerEl && bannerEl.isConnected === false) return null;
+
   const state = formatAiQuotaBannerState(quotaData);
   if (!state) return null;
 

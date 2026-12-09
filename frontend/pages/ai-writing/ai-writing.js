@@ -31,6 +31,8 @@ const GRAMMAR_TRANSFER_KEY = 'kizuna_selected_grammar_for_writing';
 // 2. KHỞI TẠO GIAO DIỆN & NẠP DỮ LIỆU TỪ /grammar
 // =========================================================================
 document.addEventListener('DOMContentLoaded', () => {
+  if (!document.getElementById('btnSubmitCheck')) return;
+
   initLearnerShell({
     activeMenu: 'ai-writing',
     pageTitle: 'Luyện viết & Chữa câu AI',
@@ -319,6 +321,11 @@ function toggleCompanionGrammarDetails() {
 // 6. GỬI BÀI VIẾT ĐẾN AI SERVICE ĐỂ THẨM ĐỊNH & SỬA LỖI
 // =========================================================================
 async function handleCheckWriting() {
+  const submitBtn = document.getElementById('btnSubmitCheck');
+  if (submitBtn?.dataset.quotaBlocked === 'true' || submitBtn?.disabled) {
+    return;
+  }
+
   const inputEl = document.getElementById('writingInput');
   const text = inputEl ? inputEl.value.trim() : '';
 
@@ -326,6 +333,11 @@ async function handleCheckWriting() {
     showToast('Vui lòng nhập câu tiếng Nhật của bạn trước khi nhờ AI thẩm định.', 'error');
     inputEl?.focus();
     return;
+  }
+
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.classList.add('opacity-60', 'cursor-not-allowed');
   }
 
   const emptyState = document.getElementById('aiEmptyState');
@@ -376,12 +388,17 @@ async function handleCheckWriting() {
     );
     emptyState?.classList.remove('hidden');
     loadingState?.classList.add('hidden');
-    await refreshWritingQuotaBanner();
+    const quotaState = await refreshWritingQuotaBanner();
+    if (submitBtn && !quotaState) {
+      const keepBlocked = submitBtn.dataset.quotaBlocked === 'true';
+      submitBtn.disabled = keepBlocked;
+      submitBtn.classList.toggle('opacity-60', keepBlocked);
+      submitBtn.classList.toggle('cursor-not-allowed', keepBlocked);
+    }
     return;
   }
 
   if (data) {
-    await refreshWritingQuotaBanner();
     lastCheckResult = data;
     renderEvaluationResult(data);
 
@@ -405,6 +422,13 @@ async function handleCheckWriting() {
     emptyState?.classList.remove('hidden');
   }
   loadingState?.classList.add('hidden');
+  const quotaState = await refreshWritingQuotaBanner();
+  if (submitBtn && !quotaState) {
+    const keepBlocked = submitBtn.dataset.quotaBlocked === 'true';
+    submitBtn.disabled = keepBlocked;
+    submitBtn.classList.toggle('opacity-60', keepBlocked);
+    submitBtn.classList.toggle('cursor-not-allowed', keepBlocked);
+  }
 }
 
 // =========================================================================

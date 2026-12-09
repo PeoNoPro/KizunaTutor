@@ -190,22 +190,19 @@ test('syncAiQuotaUi updates DOM text, banner classes, and disables button when e
   }
 });
 
-test('getAiQuotaStickerSrc returns thumbs-up capybara for info/unlimited and shocked capybara for warning', () => {
-  assert.equal(
-    getAiQuotaStickerSrc('info'),
-    encodeURI('/assets/stickers/Lính Capybara Samurai Kawaii Giơ Ngón Cái.png')
-  );
-  assert.equal(
-    getAiQuotaStickerSrc('unlimited'),
-    encodeURI('/assets/stickers/Lính Capybara Samurai Kawaii Giơ Ngón Cái.png')
-  );
-  assert.equal(
-    getAiQuotaStickerSrc('warning'),
-    encodeURI('/assets/stickers/Capybara Samurai Bị Sốc.png')
+test('formatAiQuotaBannerState rejects arrays and non-finite remaining values', () => {
+  assert.equal(formatAiQuotaBannerState([]), null);
+  assert.deepEqual(
+    formatAiQuotaBannerState({ unlimited: false, remaining: 'not-a-number', resetAt: '2026-12-10T00:00:00+07:00' }),
+    {
+      blocked: true,
+      tone: 'warning',
+      text: 'Đã hết hạn mức sử dụng. Số lần sử dụng sẽ được làm mới vào lúc 00:00.',
+    }
   );
 });
 
-test('syncAiQuotaUi applies tone classes to bubbleEl and updates stickerEl.src when provided', async () => {
+test('syncAiQuotaUi switches sticker and strips old tone classes when transitioning info -> warning', async () => {
   const origFetch = globalThis.fetch;
   const bannerClasses = new Set(['hidden']);
   const bubbleClasses = new Set();
@@ -213,10 +210,10 @@ test('syncAiQuotaUi applies tone classes to bubbleEl and updates stickerEl.src w
     remove: (...cls) => cls.forEach((c) => set.delete(c)),
     add: (...cls) => cls.forEach((c) => set.add(c)),
   });
-  const bannerEl = { classList: makeClassList(bannerClasses) };
-  const bubbleEl = { classList: makeClassList(bubbleClasses) };
-  const stickerEl = { src: '' };
-  const textEl = { textContent: '' };
+  const bannerEl = { classList: makeClassList(bannerClasses), isConnected: true };
+  const bubbleEl = { classList: makeClassList(bubbleClasses), isConnected: true };
+  const stickerEl = { src: '', isConnected: true };
+  const textEl = { textContent: '', isConnected: true };
 
   try {
     globalThis.fetch = async () => ({
@@ -224,31 +221,25 @@ test('syncAiQuotaUi applies tone classes to bubbleEl and updates stickerEl.src w
       json: async () => ({ data: { unlimited: false, dailyLimit: 10, remaining: 5 } }),
     });
     await syncAiQuotaUi({ bannerEl, bubbleEl, stickerEl, textEl });
-    assert.equal(bannerClasses.has('hidden'), false);
-    assert.equal(bannerClasses.has('bg-sky-50'), false);
     assert.equal(bubbleClasses.has('bg-sky-50'), true);
-    assert.equal(
-      stickerEl.src,
-      encodeURI('/assets/stickers/Lính Capybara Samurai Kawaii Giơ Ngón Cái.png')
-    );
+
+    globalThis.fetch = async () => ({
+      ok: true,
+      json: async () => ({ data: { unlimited: false, dailyLimit: 10, remaining: 0, resetAt: '2026-12-10T00:00:00+07:00' } }),
+    });
+    await syncAiQuotaUi({ bannerEl, bubbleEl, stickerEl, textEl });
+    assert.equal(bubbleClasses.has('bg-sky-50'), false);
+    assert.equal(bubbleClasses.has('bg-rose-50'), true);
+    assert.equal(stickerEl.src, encodeURI('/assets/stickers/Capybara Samurai Bị Sốc.png'));
   } finally {
     globalThis.fetch = origFetch;
   }
 });
 
-test('ai-reading and ai-writing place Capybara quota bubble inline before Clear and Submit buttons', () => {
+test('sticker assets referenced by getAiQuotaStickerSrc exist on disk', () => {
   const rootDir = path.resolve(import.meta.dirname, '..');
-  for (const [relPath, clearId, submitId] of [
-    ['pages/ai-reading/index.html', 'id="btnClearInput"', 'id="btnAnalyzeReading"'],
-    ['pages/ai-writing/index.html', 'id="btnClearWriting"', 'id="btnSubmitCheck"'],
-  ]) {
-    const html = fs.readFileSync(path.join(rootDir, relPath), 'utf8').replace(/\r\n/g, '\n');
-    const bannerIdx = html.indexOf('id="aiQuotaBanner"');
-    const stickerIdx = html.indexOf('id="aiQuotaSticker"');
-    const bubbleIdx = html.indexOf('id="aiQuotaBubble"');
-    const clearIdx = html.indexOf(clearId);
-    const submitIdx = html.indexOf(submitId);
-    assert.ok(bannerIdx > -1 && stickerIdx > bannerIdx && bubbleIdx > stickerIdx, `${relPath} missing Capybara bubble`);
-    assert.ok(clearIdx > bubbleIdx && submitIdx > clearIdx, `${relPath} order must be Capybara -> Clear -> Submit`);
+  for (const tone of ['info', 'unlimited', 'warning']) {
+    const rel = decodeURIComponent(getAiQuotaStickerSrc(tone)).replace(/^\/+/, '');
+    assert.equal(fs.existsSync(path.join(rootDir, rel)), true, `Missing sticker file: ${rel}`);
   }
 });

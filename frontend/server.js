@@ -283,6 +283,11 @@ const server = http.createServer((req, res) => {
     res.end('Bad Request');
     return;
   }
+  if (decodedUrl.includes('\0')) {
+    res.writeHead(400);
+    res.end('Bad Request');
+    return;
+  }
   let filePath = path.join(__dirname, decodedUrl);
   // Không cho đọc file ngoài thư mục frontend (vd. /../ hoặc %2e%2e)
   if (filePath !== __dirname && !filePath.startsWith(__dirname + path.sep)) {

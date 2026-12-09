@@ -242,19 +242,6 @@ const server = http.createServer((req, res) => {
 
   let cleanUrl = req.url.split('?')[0];
   const queryString = req.url.slice(cleanUrl.length);
-
-  // Hỗ trợ route hồ sơ gia sư dạng rút gọn /gs/:tutorCode và các file tĩnh gọi từ trang này
-  if (cleanUrl.startsWith('/gs/')) {
-    if (cleanUrl.endsWith('.js')) {
-      const scriptName = path.basename(cleanUrl);
-      cleanUrl = `/pages/tutor-profile/${scriptName}`;
-    } else if (cleanUrl.endsWith('.css')) {
-      const cssName = path.basename(cleanUrl);
-      cleanUrl = `/pages/tutor-profile/${cssName}`;
-    } else if (/^\/gs\/\d+$/.test(cleanUrl) || cleanUrl === '/gs' || cleanUrl === '/gs/') {
-      cleanUrl = '/pages/tutor-profile/index.html';
-    }
-  }
   const supportRoute = cleanUrl.match(/^\/(learner|tutor|cs|manager)\/support\/tickets(?:\/([0-9a-fA-F-]{36}))?\/?$/);
   if (supportRoute) {
     const params = new URLSearchParams(queryString);

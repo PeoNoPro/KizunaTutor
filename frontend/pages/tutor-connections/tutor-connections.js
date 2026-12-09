@@ -5,7 +5,7 @@
 
 import { API, ApiError } from '/js/api.js';
 import { prefillMeetingLink } from '/js/tutor-default-meeting-link.js';
-import { contactHtml } from '/js/contact-card.js';
+import { contactHtml, avatarHtml } from '/js/contact-card.js';
 import { mountTutorLayout, setTutorIdentity } from '/components/tutor-layout/tutor-layout.js';
 // Sắp xếp theo từng nhóm: chờ phản hồi (hạn phản hồi gần nhất) → đã xác nhận (buổi gần nhất) → lịch sử (mới nhất)
 import { sortTrials, sortDirect, trialDeadline, directDeadline, classCreateDeadline, responseDeadlineHtml, CLASS_CREATE_HOURS } from '/js/request-sorting.js';
@@ -18,6 +18,8 @@ let activeBooking = null;
 let activeCompleteBooking = null;
 // Lớp đang học (ACTIVE/PAUSED) của gia sư theo học viên — từ FE-06 GET /api/classrooms — để biết đã tạo lớp chưa
 let openClassByLearner = new Map();
+// Mọi lớp (kể cả đã đóng): kết nối đã từng có lớp thì backend không tự hủy, hạn 24h tạo lớp không còn áp dụng
+let allClassrooms = [];
 
 function setVisible(el, visible) {
   if (!el) return;
@@ -145,27 +147,66 @@ function showToast(message, type = 'success') {
  */
 // Trạng thái từ backend: từ chối = DECLINED (giữ REJECTED cho dữ liệu cũ), dời lịch = RESCHEDULED, quá hạn = EXPIRED
 const CONFIRMED_STATUSES = ['CONFIRMED', 'RESCHEDULED'];
-const HISTORY_STATUSES = ['COMPLETED', 'REJECTED', 'DECLINED', 'CANCELLED', 'EXPIRED'];
 
 function updateCounts() {
   const total = bookingsList.length;
   const pending = bookingsList.filter(b => b.bookingStatus === 'PENDING').length;
   const confirmed = bookingsList.filter(b => CONFIRMED_STATUSES.includes(b.bookingStatus)).length;
-  const history = bookingsList.filter(b => HISTORY_STATUSES.includes(b.bookingStatus)).length;
+  const cancelled = bookingsList.filter(b => b.bookingStatus === 'CANCELLED').length;
 
   if ($('typeCountTrial')) {
     $('typeCountTrial').textContent = pending;
     $('typeCountTrial').title = `${pending} yêu cầu học thử đang chờ bạn phản hồi`;
     $('typeCountTrial').classList.toggle('hidden', pending === 0);
   }
-  if ($('statPending')) $('statPending').textContent = pending;
-  if ($('statConfirmed')) $('statConfirmed').textContent = confirmed;
-  if ($('statTotal')) $('statTotal').textContent = total;
 
-  if ($('tabCountAll')) $('tabCountAll').textContent = total;
-  if ($('tabCountPending')) $('tabCountPending').textContent = pending;
-  if ($('tabCountConfirmed')) $('tabCountConfirmed').textContent = confirmed;
-  if ($('tabCountHistory')) $('tabCountHistory').textContent = history;
+  syncToolbar('trial', { ALL: total, PENDING: pending, CONFIRMED: confirmed, CANCELLED: cancelled }, bookingsList);
+}
+
+// ---------------------------------------------------------------- Thanh tìm kiếm + lọc (tên học viên, trạng thái, môn học)
+// Bỏ dấu để gõ "huong" vẫn tìm ra "Hương"
+const normalizeText = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
+
+function hasSearchFilter(prefix) {
+  return Boolean(normalizeText($(prefix + 'Search')?.value) || $(prefix + 'Subject')?.value);
+}
+
+function matchesSearch(item, prefix) {
+  const q = normalizeText($(prefix + 'Search')?.value);
+  const subject = $(prefix + 'Subject')?.value || '';
+  return (!q || normalizeText(item.partnerName).includes(q)) && (!subject || item.learningGoals === subject);
+}
+
+/** Ghi số đếm vào từng lựa chọn trạng thái và nạp danh sách môn học (giữ môn đang chọn nếu còn). */
+// Tất cả môn của hệ thống (tên như trang hồ sơ, backend PriceLevel), thứ tự như ô Mục tiêu học ở trang tìm gia sư
+const SUBJECT_LABELS = ['Giao tiếp (Kaiwa)', 'JLPT N5', 'JLPT N4', 'JLPT N3', 'JLPT N2', 'JLPT N1',
+  'Tiếng Nhật thương mại', 'Luyện thi EJU'];
+
+/**
+ * Ghi số đếm vào từng lựa chọn trạng thái và nạp ô lọc thứ hai (giữ lựa chọn đang chọn nếu còn).
+ * Kết nối trực tiếp: luôn đủ mọi môn của hệ thống. Học thử: mục tiêu học viên tự ghi.
+ */
+function syncToolbar(prefix, counts, items) {
+  $(prefix + 'Status')?.querySelectorAll('option').forEach(o => {
+    o.textContent = `${o.dataset.label} (${counts[o.value] ?? 0})`;
+  });
+  const subjectEl = $(prefix + 'Subject');
+  if (!subjectEl) return;
+  const present = new Set(items.map(i => i.learningGoals).filter(Boolean));
+  const subjects = prefix === 'direct'
+    ? SUBJECT_LABELS
+    : [...present].sort((a, b) => a.localeCompare(b, 'vi'));
+  const current = subjectEl.value;
+  subjectEl.innerHTML = `<option value="">${prefix === 'direct' ? 'Tất cả môn học' : 'Tất cả mục tiêu'}</option>`
+    + subjects.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+  subjectEl.value = subjects.includes(current) ? current : '';
+}
+
+function bindToolbar(prefix, onChange) {
+  $(prefix + 'Status')?.addEventListener('change', (e) => onChange(e.target.value));
+  $(prefix + 'Subject')?.addEventListener('change', () => onChange());
+  $(prefix + 'Search')?.addEventListener('input', () => onChange());
 }
 
 /**
@@ -181,9 +222,10 @@ function renderBookings() {
     filtered = bookingsList.filter(b => b.bookingStatus === 'PENDING');
   } else if (currentFilter === 'CONFIRMED') {
     filtered = bookingsList.filter(b => CONFIRMED_STATUSES.includes(b.bookingStatus));
-  } else if (currentFilter === 'HISTORY') {
-    filtered = bookingsList.filter(b => HISTORY_STATUSES.includes(b.bookingStatus));
+  } else if (currentFilter === 'CANCELLED') {
+    filtered = bookingsList.filter(b => b.bookingStatus === 'CANCELLED');
   }
+  filtered = filtered.filter(b => matchesSearch(b, 'trial'));
 
   if (filtered.length === 0) {
     setVisible(listEl, false);
@@ -191,7 +233,9 @@ function renderBookings() {
     renderPager('bookingsPager', 0, 0, () => {});
     const msgEl = $('emptyMessage');
     if (msgEl) {
-      if (currentFilter === 'PENDING') {
+      if (hasSearchFilter('trial')) {
+        msgEl.textContent = 'Không có học viên nào khớp với tìm kiếm.';
+      } else if (currentFilter === 'PENDING') {
         msgEl.textContent = 'Bạn không có yêu cầu học thử nào đang chờ phản hồi.';
       } else if (currentFilter === 'CONFIRMED') {
         msgEl.textContent = 'Chưa có buổi học thử nào được xác nhận.';
@@ -222,7 +266,6 @@ function renderBookings() {
     const isCompleted = item.bookingStatus === 'COMPLETED';
     const isExpired = item.bookingStatus === 'EXPIRED';
 
-    const avatarSrc = item.partnerAvatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80';
     const partnerName = escapeHtml(item.partnerName || 'Học viên');
     const timeFormatted = formatBookingTime(item.scheduledStartTime, item.durationMinutes);
     const isOnline = item.learningMode === 'ONLINE';
@@ -230,23 +273,23 @@ function renderBookings() {
     // Badge trạng thái
     let badgeHtml = '';
     if (isPending) {
-      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-caption font-bold bg-amber-100 text-amber-800 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">hourglass_top</span>Chờ phản hồi</span>`;
+      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">hourglass_top</span>Chờ phản hồi</span>`;
     } else if (isRescheduled) {
-      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-caption font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">event_repeat</span>Đã dời lịch</span>`;
+      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">event_repeat</span>Đã dời lịch</span>`;
     } else if (isConfirmed) {
-      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-caption font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">check_circle</span>Đã xác nhận</span>`;
+      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">check_circle</span>Đã xác nhận</span>`;
     } else if (isRejected) {
-      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-caption font-bold bg-error-container text-error flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">cancel</span>Đã từ chối</span>`;
+      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-error-container text-error flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">cancel</span>Đã từ chối</span>`;
     } else if (isCancelled) {
-      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-caption font-bold bg-surface-container text-on-surface-variant flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">close</span>Đã hủy</span>`;
+      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-surface-container text-on-surface-variant flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">close</span>Đã hủy</span>`;
     } else if (isExpired) {
-      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-caption font-bold bg-surface-container text-on-surface-variant flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">timer_off</span>Đã quá hạn</span>`;
+      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-surface-container text-on-surface-variant flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">timer_off</span>Đã quá hạn</span>`;
     } else if (isCompleted) {
-      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-caption font-bold bg-primary-fixed text-primary flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">task_alt</span>Đã hoàn thành</span>`;
+      badgeHtml = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-primary-fixed text-primary flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">task_alt</span>Đã hoàn thành</span>`;
     }
     // Học viên đề xuất giờ ngoài lịch rảnh của gia sư
     if (item.offSchedule) {
-      badgeHtml = `<span class="flex flex-wrap items-center gap-1.5">${badgeHtml}<span class="px-2.5 py-1 rounded-full text-caption font-bold bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1" title="Giờ này nằm ngoài lịch rảnh bạn đã khai báo"><span class="material-symbols-outlined text-[14px]">edit_calendar</span>Ngoài lịch rảnh</span></span>`;
+      badgeHtml = `<span class="flex flex-wrap items-center gap-1.5">${badgeHtml}<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1" title="Giờ này nằm ngoài lịch rảnh bạn đã khai báo"><span class="material-symbols-outlined text-[14px]">edit_calendar</span>Ngoài lịch rảnh</span></span>`;
     }
 
     // Các nút hành động
@@ -275,7 +318,7 @@ function renderBookings() {
       const endTimeStr = eTime ? `${padNum(eTime.getHours())}:${padNum(eTime.getMinutes())}` : '';
 
       actionsHtml = `
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-outline-variant/40 bg-emerald-50/50 p-3 rounded-xl border border-emerald-200/60">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-emerald-50/50 p-3 rounded-xl">
           ${item.meetingLink ? `
             <div class="flex items-center gap-2 min-w-0">
               <span class="material-symbols-outlined text-emerald-700 text-[20px] shrink-0">video_camera_front</span>
@@ -321,7 +364,7 @@ function renderBookings() {
       const createClassUrl = `/tutor/classrooms?taoLop=1&learnerId=${encodeURIComponent(item.learnerId || '')}`;
       const openClass = item.officialArrangementAgreed ? openClassByLearner.get(String(item.learnerId)) : null;
       actionsHtml = openClass ? `
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-outline-variant/40 bg-emerald-50/50 p-3 rounded-xl border border-emerald-200/60">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-emerald-50/50 p-3 rounded-xl">
           <div class="flex items-center gap-2 text-body-sm text-emerald-900 font-medium min-w-0">
             <span class="material-symbols-outlined text-emerald-700 text-[20px] shrink-0">school</span>
             <span class="min-w-0 [overflow-wrap:anywhere]">Đã tạo lớp học <strong>${escapeHtml(openClass.title || '')}</strong> với học viên này.</span>
@@ -334,7 +377,7 @@ function renderBookings() {
           </div>
         </div>
       ` : item.officialArrangementAgreed ? `
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-outline-variant/40 bg-emerald-50/50 p-3 rounded-xl border border-emerald-200/60">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-emerald-50/50 p-3 rounded-xl">
           <div class="flex items-center gap-2 text-body-sm text-emerald-900 font-medium">
             <span class="material-symbols-outlined text-emerald-700 text-[20px] shrink-0">handshake</span>
             <span>Bạn đã đồng ý kết nối với học viên này. Hãy tạo lớp học và xếp lịch học hằng tuần.</span>
@@ -348,7 +391,7 @@ function renderBookings() {
           <p class="w-full text-caption text-on-surface-variant">Đang thỏa thuận lịch học chính thức với học viên? Hãy tạm tắt khung giờ đó trong <a href="/tutor/schedule" class="text-primary font-semibold hover:underline">Lịch rảnh</a> để người khác không đặt mất trước khi bạn tạo lớp.</p>
         </div>
       ` : `
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-outline-variant/40 bg-sky-50/50 p-3 rounded-xl border border-sky-200/60">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-sky-50/50 p-3 rounded-xl">
           <div class="flex items-center gap-2 text-body-sm text-sky-900 font-medium">
             <span class="material-symbols-outlined text-sky-700 text-[20px] shrink-0">task_alt</span>
             <span>Buổi học thử đã hoàn thành. Nếu học viên muốn học tiếp, bạn sẽ nhận được yêu cầu kết nối ở tab Kết nối trực tiếp.</span>
@@ -376,10 +419,10 @@ function renderBookings() {
         <!-- Hàng đầu: Thông tin học viên + Trạng thái -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex items-center gap-3">
-            <img src="${avatarSrc}" alt="${partnerName}" class="w-12 h-12 rounded-2xl object-cover ring-2 ring-surface-container shrink-0">
+            ${avatarHtml(item.partnerAvatarUrl, item.partnerName)}
             <div>
               <div class="flex items-center gap-2">
-                <h3 class="text-title-md font-bold text-on-surface">${partnerName}</h3>
+                <h2 class="text-title-md font-bold text-on-surface">${partnerName}</h2>
                 <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-primary-fixed text-primary">Học viên</span>
               </div>
               <p class="text-caption text-on-surface-variant mt-0.5">${item.durationMinutes || 50} phút • Học thử miễn phí 0đ</p>
@@ -391,7 +434,7 @@ function renderBookings() {
         </div>
 
         <!-- Khối chi tiết lịch hẹn -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/30 text-body-sm">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl bg-surface-container-low text-body-sm">
           <div class="flex items-center gap-2 text-on-surface font-medium">
             <span class="material-symbols-outlined text-[20px] text-primary shrink-0">calendar_today</span>
             <span>${timeFormatted}</span>
@@ -418,7 +461,7 @@ function renderBookings() {
 
         <!-- Lời nhắn ban đầu của học viên -->
         ${(item.initialMessage && item.initialMessage.trim()) ? `
-          <div class="text-body-sm text-on-surface-variant bg-surface-container-low/60 p-3 rounded-xl border border-outline-variant/30 italic">
+          <div class="text-body-sm text-on-surface-variant border-l-2 border-primary/40 pl-3 italic">
             "${escapeHtml(item.initialMessage)}"
           </div>
         ` : ''}
@@ -559,7 +602,6 @@ let activeDirect = null;
 let directAction = null; // 'ACCEPT' | 'RESCHEDULE' | 'DECLINE'
 let directLoaded = false;
 
-const DIRECT_HISTORY = ['DECLINED', 'CANCELLED', 'EXPIRED', 'RESCHEDULE_REQUESTED'];
 
 function slotText(s) {
   // Yêu cầu chưa có độ dài ca: gia sư chốt khi tạo lớp học
@@ -579,15 +621,19 @@ function renderDirect() {
     badge.title = `${pending} yêu cầu kết nối đang chờ bạn phản hồi`;
     badge.classList.toggle('hidden', pending === 0);
   }
-  // Số đếm từng tab (cùng kiểu với tab Học thử)
+  // Số đếm từng trạng thái trong ô lọc (cùng kiểu với Học thử)
   const countOf = (pred) => directRequests.filter(pred).length;
-  if ($('directCountAll')) $('directCountAll').textContent = directRequests.length;
-  if ($('directCountPending')) $('directCountPending').textContent = pending;
-  if ($('directCountAccepted')) $('directCountAccepted').textContent = countOf(r => r.status === 'ACCEPTED');
-  if ($('directCountHistory')) $('directCountHistory').textContent = countOf(r => DIRECT_HISTORY.includes(r.status));
+  syncToolbar('direct', {
+    ALL: directRequests.length,
+    PENDING: pending,
+    ACCEPTED: countOf(r => r.status === 'ACCEPTED'),
+    COMPLETED: countOf(r => r.status === 'COMPLETED'),
+    CANCELLED: countOf(r => r.status === 'CANCELLED')
+  }, directRequests);
 
   const filtered = directRequests.filter(r =>
-    directFilter === 'ALL' || (directFilter === 'HISTORY' ? DIRECT_HISTORY.includes(r.status) : r.status === directFilter));
+    (directFilter === 'ALL' || r.status === directFilter)
+    && matchesSearch(r, 'direct'));
   const paged = pageSlice(filtered, directPage);
   directPage = paged.page;
   renderPager('directPager', filtered.length, directPage, (p) => {
@@ -597,7 +643,8 @@ function renderDirect() {
   });
 
   if (!filtered.length) {
-    const emptyText = directFilter === 'PENDING'
+    const emptyText = hasSearchFilter('direct') ? 'Không có học viên nào khớp với tìm kiếm.'
+      : directFilter === 'PENDING'
       ? 'Chưa có yêu cầu kết nối nào đang chờ bạn phản hồi.'
       : directFilter === 'ACCEPTED' ? 'Bạn chưa đồng ý kết nối trực tiếp với học viên nào.'
       : directFilter === 'ALL' ? 'Chưa có yêu cầu kết nối nào.' : 'Chưa có yêu cầu nào trong mục này.';
@@ -610,7 +657,6 @@ function renderDirect() {
 
   listEl.innerHTML = paged.items.map(r => {
     const name = escapeHtml(r.partnerName || 'Học viên');
-    const avatarSrc = r.partnerAvatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80';
     // Badge cùng kiểu với card học thử: màu + icon theo trạng thái
     const badge = {
       PENDING: ['bg-amber-100 text-amber-800', 'hourglass_top'],
@@ -618,9 +664,10 @@ function renderDirect() {
       DECLINED: ['bg-error-container text-error', 'cancel'],
       RESCHEDULE_REQUESTED: ['bg-amber-100 text-amber-800', 'edit_calendar'],
       CANCELLED: ['bg-surface-container text-on-surface-variant', 'close'],
+      COMPLETED: ['bg-surface-container text-on-surface-variant', 'task_alt'],
       EXPIRED: ['bg-surface-container text-on-surface-variant', 'timer_off']
     }[r.status] || ['bg-surface-container text-on-surface-variant', 'info'];
-    const badgeHtml = `<span class="px-2.5 py-1 rounded-full text-caption font-bold ${badge[0]} flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">${badge[1]}</span>${escapeHtml(r.statusLabel || '')}</span>`;
+    const badgeHtml = `<span class="px-2.5 py-1 rounded-full text-xs font-bold ${badge[0]} flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">${badge[1]}</span>${escapeHtml(r.statusLabel || '')}</span>`;
     const slotsText = (r.slots || []).map(slotText).join(', ');
     const isOffline = r.learningMode === 'OFFLINE';
     const reason = r.responseMessage ? ` Lý do: "${escapeHtml(r.responseMessage)}".` : '';
@@ -654,16 +701,30 @@ function renderDirect() {
         </div>`;
     } else if (r.status === 'ACCEPTED') {
       const openClass = openClassByLearner.get(String(r.learnerId));
+      // Cùng điều kiện với backend findAcceptedDirectWithoutClassBefore: có lớp tạo sau lúc đồng ý → không còn hạn tạo lớp
+      const acceptedAt = Date.parse(r.respondedAt || r.createdAt || '');
+      // Lớp gần nhất đã đóng / kết thúc của kết nối này (backend trả lớp mới nhất trước hay không cũng được: sắp lại)
+      const lastClass = openClass ? null : allClassrooms
+        .filter(c => String(c.learnerId) === String(r.learnerId) && Date.parse(c.createdAt || '') >= acceptedAt)
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+      const hadClass = !!lastClass;
+      const lastTitle = lastClass ? `<strong>${escapeHtml(lastClass.title || '')}</strong>` : '';
+      const lastClassText = !lastClass ? ''
+        : lastClass.status === 'COMPLETED'
+          ? `Khóa học ${lastTitle} đã kết thúc. Bạn có thể tạo lớp học mới khi hai bên thống nhất.`
+          : `Lớp ${lastTitle} đã đóng${lastClass.statusNote ? `. Lý do: "${escapeHtml(lastClass.statusNote)}"` : ''}. Học viên vẫn giữ kết nối để học tiếp, hãy liên hệ và tạo lại lớp phù hợp.`;
       actionsHtml = `
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-outline-variant/40 bg-emerald-50/50 p-3 rounded-xl border border-emerald-200/60">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-emerald-50/50 p-3 rounded-xl">
           <div class="flex items-center gap-2 text-body-sm text-emerald-900 font-medium min-w-0">
             <span class="material-symbols-outlined text-emerald-700 text-[20px] shrink-0">${openClass ? 'school' : 'handshake'}</span>
             <span class="min-w-0 [overflow-wrap:anywhere]">${openClass
               ? `Đã tạo lớp học <strong>${escapeHtml(openClass.title || '')}</strong> với học viên này${openClass.status === 'PENDING_CONFIRM' ? ', đang chờ học viên xác nhận' : ''}.`
-              : `Đã kết nối. Hãy tạo lớp học và chốt số buổi theo các ca học viên đã chọn trong ${CLASS_CREATE_HOURS} giờ, quá hạn kết nối sẽ tự hủy và các ca được trả lại.`}</span>
+              : hadClass
+                ? lastClassText
+                : `Đã kết nối. Hãy tạo lớp học và chốt số buổi theo các ca học viên đã chọn trong ${CLASS_CREATE_HOURS} giờ, quá hạn kết nối sẽ tự hủy và các ca được trả lại.`}</span>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            ${openClass ? '' : responseDeadlineHtml(classCreateDeadline(r), Date.now(), 'tạo lớp')}
+            ${openClass || hadClass ? '' : responseDeadlineHtml(classCreateDeadline(r), Date.now(), 'tạo lớp')}
             <a href="${openClass ? `/tutor/classrooms?space=${encodeURIComponent(openClass.spaceId)}` : `/tutor/classrooms?taoLop=1&learnerId=${encodeURIComponent(r.learnerId || '')}`}" class="px-4 py-2 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-label-md font-semibold inline-flex items-center gap-1.5 shadow-sm transition-all no-underline">
               <span class="material-symbols-outlined text-[18px]">${openClass ? 'arrow_forward' : 'add_circle'}</span>
               <span>${openClass ? 'Vào lớp học' : 'Tạo lớp học'}</span>
@@ -676,6 +737,8 @@ function renderDirect() {
       actionsHtml = closedLine('text-error', `Yêu cầu kết nối này đã được từ chối.${reason}`);
     } else if (r.status === 'EXPIRED') {
       actionsHtml = closedLine('text-on-surface-variant', `Yêu cầu kết nối này đã quá hạn.${reason}`);
+    } else if (r.status === 'COMPLETED') {
+      actionsHtml = closedLine('text-on-surface-variant', 'Khóa học với học viên này đã kết thúc. Nếu học viên muốn học tiếp, bạn sẽ nhận được yêu cầu kết nối mới.');
     } else if (r.status === 'CANCELLED') {
       actionsHtml = closedLine('text-on-surface-variant', `Yêu cầu kết nối này đã đóng.${reason}`);
     }
@@ -685,10 +748,10 @@ function renderDirect() {
         <!-- Hàng đầu: Thông tin học viên + Trạng thái -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex items-center gap-3">
-            <img src="${avatarSrc}" alt="${name}" class="w-12 h-12 rounded-2xl object-cover ring-2 ring-surface-container shrink-0">
+            ${avatarHtml(r.partnerAvatarUrl, r.partnerName)}
             <div>
               <div class="flex items-center gap-2">
-                <h3 class="text-title-md font-bold text-on-surface">${name}</h3>
+                <h2 class="text-title-md font-bold text-on-surface">${name}</h2>
                 <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-primary-fixed text-primary">Kết nối trực tiếp</span>
               </div>
               <p class="text-caption text-on-surface-variant mt-0.5">${(r.slots || []).length} ca mỗi tuần${courseRangeText(r)} • Học chính thức</p>
@@ -700,7 +763,7 @@ function renderDirect() {
         </div>
 
         <!-- Khối chi tiết lịch học -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/30 text-body-sm">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl bg-surface-container-low text-body-sm">
           <div class="flex items-center gap-2 text-on-surface font-medium">
             <span class="material-symbols-outlined text-[20px] text-primary shrink-0">event_repeat</span>
             <span>${escapeHtml(slotsText || 'Chưa có ca học')} • hằng tuần</span>
@@ -723,7 +786,7 @@ function renderDirect() {
 
         <!-- Lời nhắn ban đầu của học viên -->
         ${(r.initialMessage && r.initialMessage.trim()) ? `
-          <div class="text-body-sm text-on-surface-variant bg-surface-container-low/60 p-3 rounded-xl border border-outline-variant/30 italic">
+          <div class="text-body-sm text-on-surface-variant border-l-2 border-primary/40 pl-3 italic">
             "${escapeHtml(r.initialMessage)}"
           </div>` : ''}
         ${r.slotWarning ? `<div class="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-body-sm text-amber-900"><span class="material-symbols-outlined text-[18px] text-amber-600 shrink-0">warning</span><span>${escapeHtml(r.slotWarning)}</span></div>` : ''}
@@ -865,17 +928,10 @@ async function loadDirect() {
 }
 
 function initDirectEvents() {
-  const tabBtns = document.querySelectorAll('#directTabs .direct-tab-btn');
-  tabBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      tabBtns.forEach(b => {
-        b.className = 'direct-tab-btn px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all flex items-center gap-1.5';
-      });
-      btn.className = 'direct-tab-btn px-4 py-2 rounded-xl bg-primary text-on-primary shadow-xs transition-all flex items-center gap-1.5';
-      directFilter = btn.dataset.status;
-      directPage = 0;
-      renderDirect();
-    });
+  bindToolbar('direct', (status) => {
+    if (status) directFilter = status;
+    directPage = 0;
+    renderDirect();
   });
   $('btnSubmitDirectRespond')?.addEventListener('click', submitDirectRespond);
 }
@@ -895,7 +951,8 @@ async function loadBookings() {
       API.classrooms.list().catch(() => [])
     ]);
     bookingsList = sortTrials(res?.items || res?.content || res?.data?.items || res?.data?.content || (Array.isArray(res) ? res : []), 'tutor');
-    openClassByLearner = new Map((Array.isArray(classrooms) ? classrooms : [])
+    allClassrooms = Array.isArray(classrooms) ? classrooms : [];
+    openClassByLearner = new Map(allClassrooms
       .filter(c => c.status === 'ACTIVE' || c.status === 'PAUSED' || c.status === 'PENDING_CONFIRM')
       .map(c => [String(c.learnerId), c]));
 
@@ -915,19 +972,11 @@ async function loadBookings() {
  * Khởi tạo sự kiện chung trên trang
  */
 function initEvents() {
-  // Tabs lọc trạng thái
-  const tabBtns = document.querySelectorAll('#statusTabs .tab-btn');
-  tabBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      tabBtns.forEach(b => {
-        b.className = 'tab-btn px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all flex items-center gap-1.5';
-      });
-      btn.className = 'tab-btn px-4 py-2 rounded-xl bg-primary text-on-primary shadow-xs transition-all flex items-center gap-1.5';
-
-      currentFilter = btn.dataset.status;
-      bookingsPage = 0;
-      renderBookings();
-    });
+  // Thanh tìm kiếm + lọc trạng thái / môn học
+  bindToolbar('trial', (status) => {
+    if (status) currentFilter = status;
+    bookingsPage = 0;
+    renderBookings();
   });
 
   // Nút làm mới & thử lại

@@ -21,7 +21,7 @@ export function brandLogoHtml({ href = '/home', subtitle = 'Kết nối song ng�
       <img src="${BRAND_LOGO_SRC}" alt="Kizuna Logo" class="h-10 w-10 object-contain rounded-full shadow-sm border border-[#E5DECB] bg-white shrink-0">
       <span class="flex flex-col min-w-0">
         <span class="font-bold text-xl leading-none tracking-tight text-[#0F2545]">Kizuna<span class="text-[#006194]">Tutor</span></span>
-        <span class="text-[10px] leading-[14px] text-[#68737D] font-medium tracking-wider mt-1 truncate">${escapeHtml(subtitle)}</span>
+        <span class="text-xs leading-4 text-[#5B6670] font-medium tracking-wider mt-1 truncate">${escapeHtml(subtitle)}</span>
       </span>
     </a>`;
 }

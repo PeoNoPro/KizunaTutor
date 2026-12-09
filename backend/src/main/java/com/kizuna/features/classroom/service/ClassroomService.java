@@ -21,8 +21,14 @@ public interface ClassroomService {
     /** Học viên đồng ý lớp gia sư vừa tạo (PENDING_CONFIRM → ACTIVE). */
     ClassroomSummaryResponse confirm(CurrentActor actor, UUID spaceId);
 
-    /** Học viên từ chối lớp gia sư vừa tạo, kèm lý do (PENDING_CONFIRM → CLOSED). */
-    ClassroomSummaryResponse decline(CurrentActor actor, UUID spaceId, String reason);
+    /**
+     * Học viên từ chối lớp gia sư vừa tạo, kèm lý do (PENDING_CONFIRM → CLOSED).
+     * endConnection = true: không học nữa, kết nối chuyển sang CANCELLED; false: giữ kết nối để gia sư tạo lại lớp.
+     */
+    ClassroomSummaryResponse decline(CurrentActor actor, UUID spaceId, String reason, boolean endConnection);
+
+    /** Học viên đánh giá gia sư (1–5 sao, nhận xét không bắt buộc) khi lớp đã hoàn thành; mỗi lớp một lần. */
+    void review(CurrentActor actor, UUID spaceId, Integer rating, String comment);
 
     /** Gia sư hủy lớp mình vừa tạo khi học viên chưa xác nhận (PENDING_CONFIRM → CLOSED), để tạo lại lớp khác. */
     ClassroomSummaryResponse withdraw(CurrentActor actor, UUID spaceId);

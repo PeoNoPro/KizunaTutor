@@ -50,3 +50,18 @@ test('parseBookingParams kết nối: môn thiếu hoặc sai định dạng →
   assert.equal(parseBookingParams('?type=connect&tutorId=t1&slots=2-18:00', NOW).subject, null);
   assert.equal(parseBookingParams('?type=connect&tutorId=t1&subject=<x>&slots=2-18:00', NOW).subject, null);
 });
+
+test('chỉ học viên (hoặc khách) được đặt lịch: gia sư / quản trị bị chặn kèm lời báo', async () => {
+  const store = {};
+  globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
+  const { nonLearnerBookingMessage } = await import('../js/booking-form.js');
+  assert.equal(nonLearnerBookingMessage(), null); // khách: để trang đăng nhập xử lý
+  store.kizuna_token = 'x';
+  store.kizuna_user = JSON.stringify({ role: 'ROLE_LEARNER' });
+  assert.equal(nonLearnerBookingMessage(), null);
+  store.kizuna_user = JSON.stringify({ role: 'TUTOR' });
+  assert.match(nonLearnerBookingMessage(), /gia sư/);
+  store.kizuna_user = JSON.stringify({ role: 'ROLE_ADMIN' });
+  assert.match(nonLearnerBookingMessage(), /học viên/);
+  delete globalThis.localStorage;
+});

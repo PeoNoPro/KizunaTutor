@@ -197,7 +197,14 @@ async function loadCourses() {
             <button type="button" class="kz-btn" data-decline-course="${escapeHtml(c.spaceId)}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>Từ chối</button>
           </div>
         </div>` : `
-        <button type="button" class="kz-btn ${active ? 'kz-btn-primary' : ''} mt-auto h-11" data-open-course="${escapeHtml(c.spaceId)}">${active ? 'Vào lớp học<span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>' : 'Xem lớp học'}</button>`}
+        <button type="button" class="kz-btn ${active ? 'kz-btn-primary' : ''} mt-auto h-11" data-open-course="${escapeHtml(c.spaceId)}">${active ? 'Vào lớp học<span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>' : 'Xem lớp học'}</button>
+        ${c.status !== 'COMPLETED' ? '' : c.reviewed
+          ? `<div class="h-11 flex items-center justify-center gap-2 font-body-sm text-body-sm text-on-surface-variant">
+              <span class="text-amber-500 tracking-tight" aria-label="${Number(c.reviewRating) || 0} sao">${'★'.repeat(Number(c.reviewRating) || 0)}<span class="text-slate-300">${'★'.repeat(5 - (Number(c.reviewRating) || 0))}</span></span>
+              <span>Bạn đã đánh giá gia sư</span>
+              <button type="button" class="font-semibold text-primary hover:underline cursor-pointer" data-review-course="${escapeHtml(c.spaceId)}">Sửa đánh giá</button>
+            </div>`
+          : `<button type="button" class="kz-btn kz-btn-primary h-11" data-review-course="${escapeHtml(c.spaceId)}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">star</span>Đánh giá gia sư</button>`}`}
       </article>`;
     }).join('') + closedCoursesHtml(closedCourses);
     grid.querySelectorAll('[data-open-course]').forEach((btn) => {
@@ -220,6 +227,25 @@ async function loadCourses() {
         });
       });
     });
+    grid.querySelectorAll('[data-review-course]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const c = courseOf(btn.dataset.reviewCourse);
+        confirmCourseDialog({
+          tone: 'primary',
+          icon: 'star',
+          title: c?.reviewed ? 'Sửa đánh giá gia sư' : 'Đánh giá gia sư',
+          text: `Bạn thấy gia sư ${c?.tutorName || ''} dạy lớp "${c?.title || ''}" thế nào?`,
+          noteTitle: 'Đánh giá được hiển thị công khai',
+          noteText: 'Tên của bạn, tên lớp, số sao và nhận xét hiện ở trang hồ sơ gia sư. Mỗi gia sư bạn chỉ có một đánh giá; bạn có thể sửa lại bất cứ lúc nào.',
+          okText: c?.reviewed ? 'Lưu đánh giá' : 'Gửi đánh giá',
+          withRating: true,
+          initialRating: c?.reviewed ? Number(c.reviewRating) || 0 : 0,
+          initialText: c?.reviewed ? c.reviewComment || '' : '',
+          reasonPlaceholder: 'Ví dụ: Gia sư dạy dễ hiểu, sửa phát âm kỹ.',
+          action: (comment, _end, rating) => API.classrooms.review(btn.dataset.reviewCourse, rating, comment)
+        });
+      });
+    });
     grid.querySelectorAll('[data-decline-course]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const c = courseOf(btn.dataset.declineCourse);
@@ -228,11 +254,12 @@ async function loadCourses() {
           icon: 'warning',
           title: 'Từ chối lớp học',
           text: `Lớp "${c?.title || ''}" sẽ đóng và gia sư nhận được lý do bạn gửi.`,
-          noteTitle: 'Chỉ muốn đổi thời lượng hoặc số buổi?',
-          noteText: 'Hãy ghi rõ mong muốn trong lý do, gia sư có thể tạo lại lớp phù hợp với bạn.',
+          noteTitle: 'Bạn có muốn học tiếp với gia sư này không?',
+          noteText: 'Nếu chỉ muốn đổi lịch hoặc số buổi, hãy ghi rõ trong lý do để gia sư tạo lại lớp.',
           okText: 'Từ chối',
           withReason: true,
-          action: (reason) => API.classrooms.decline(btn.dataset.declineCourse, reason)
+          withEndChoice: true,
+          action: (reason, endConnection) => API.classrooms.decline(btn.dataset.declineCourse, reason, endConnection)
         });
       });
     });
@@ -268,8 +295,30 @@ function ensureCourseDialog() {
           <p id="courseConfirmNoteText" class="text-body-sm text-on-surface-variant"></p>
         </div>
       </div>
+      <fieldset id="courseConfirmEndWrap" class="hidden space-y-2">
+        <legend class="text-body-sm font-semibold text-on-surface mb-1.5">Lựa chọn của bạn</legend>
+        <label class="flex items-start gap-2 text-body-sm text-on-surface cursor-pointer">
+          <input type="radio" name="courseConfirmEnd" id="courseConfirmKeep" class="mt-1 shrink-0" checked>
+          <span>Muốn đổi lịch hoặc số buổi (vẫn giữ kết nối)</span>
+        </label>
+        <label class="flex items-start gap-2 text-body-sm text-on-surface cursor-pointer">
+          <input type="radio" name="courseConfirmEnd" id="courseConfirmEnd" class="mt-1 shrink-0">
+          <span>Không học nữa (hủy kết nối với gia sư này)</span>
+        </label>
+      </fieldset>
+      <style>
+        .kz-star { color: #cbd5e1; }
+        .kz-star:has(:checked), .kz-star:has(~ .kz-star :checked) { color: #f59e0b; }
+        .kz-star:has(:focus-visible) { outline: 2px solid currentColor; border-radius: 8px; }
+      </style>
+      <fieldset id="courseConfirmRatingWrap" class="hidden">
+        <legend class="text-body-sm font-semibold text-on-surface">Số sao (bắt buộc)</legend>
+        <div class="flex gap-1">${[1, 2, 3, 4, 5].map((n) => `
+          <label class="kz-star relative text-4xl leading-none px-1 cursor-pointer"><input type="radio" name="courseConfirmRating" value="${n}" class="sr-only" aria-label="${n} sao"><span aria-hidden="true">★</span></label>`).join('')}
+        </div>
+      </fieldset>
       <div id="courseConfirmReasonWrap" class="hidden">
-        <label for="courseConfirmReason" class="text-body-sm font-semibold text-on-surface">Lý do (bắt buộc)</label>
+        <label id="courseConfirmReasonLabel" for="courseConfirmReason" class="text-body-sm font-semibold text-on-surface">Lý do (bắt buộc)</label>
         <textarea id="courseConfirmReason" rows="3" maxlength="1000" class="kz-input mt-1.5 w-full" placeholder="Ví dụ: Em muốn mỗi buổi 60 phút và học 8 buổi."></textarea>
       </div>
       <p id="courseConfirmError" class="hidden text-body-sm text-error"></p>
@@ -281,8 +330,8 @@ function ensureCourseDialog() {
   </div>`);
 }
 
-/** Mở hộp xác nhận; bấm nút hành động thì chạy action(reason), xong thì đóng hộp và tải lại danh sách lớp. */
-function confirmCourseDialog({ tone, icon, title, text, noteTitle, noteText, okText, withReason = false, reasonPlaceholder = '', action, after = loadCourses }) {
+/** Mở hộp xác nhận; bấm nút hành động thì chạy action(reason, endConnection, rating), xong thì đóng hộp và tải lại danh sách lớp. */
+function confirmCourseDialog({ tone, icon, title, text, noteTitle, noteText, okText, withReason = false, withEndChoice = false, withRating = false, initialRating = 0, initialText = '', reasonPlaceholder = '', action, after = loadCourses }) {
   ensureCourseDialog();
   const modal = $('courseConfirmModal');
   const t = COURSE_DIALOG_TONES[tone];
@@ -295,15 +344,21 @@ function confirmCourseDialog({ tone, icon, title, text, noteTitle, noteText, okT
   $('courseConfirmText').textContent = text;
   $('courseConfirmNoteTitle').textContent = noteTitle;
   $('courseConfirmNoteText').textContent = noteText;
-  $('courseConfirmReasonWrap').classList.toggle('hidden', !withReason);
-  reasonEl.value = '';
+  $('courseConfirmReasonWrap').classList.toggle('hidden', !withReason && !withRating);
+  $('courseConfirmReasonLabel').textContent = withRating ? 'Nhận xét (không bắt buộc)' : 'Lý do (bắt buộc)';
+  $('courseConfirmRatingWrap').classList.toggle('hidden', !withRating);
+  const stars = [...modal.querySelectorAll('[name="courseConfirmRating"]')];
+  stars.forEach((s) => { s.checked = Number(s.value) === Number(initialRating); });
+  $('courseConfirmEndWrap').classList.toggle('hidden', !withEndChoice);
+  $('courseConfirmKeep').checked = true;
+  reasonEl.value = initialText || '';
   reasonEl.placeholder = reasonPlaceholder || 'Ví dụ: Em muốn mỗi buổi 60 phút và học 8 buổi.';
   errorEl.classList.add('hidden');
   okBtn.className = `py-3 rounded-2xl text-white text-label-md font-semibold shadow-md cursor-pointer disabled:opacity-60 ${t.ok}`;
   okBtn.textContent = okText;
   okBtn.disabled = false;
   modal.classList.remove('hidden');
-  (withReason ? reasonEl : okBtn).focus();
+  (withRating ? stars[0] : withReason ? reasonEl : okBtn).focus();
 
   const close = () => {
     modal.classList.add('hidden');
@@ -324,10 +379,17 @@ function confirmCourseDialog({ tone, icon, title, text, noteTitle, noteText, okT
       reasonEl.focus();
       return;
     }
+    const rating = Number(stars.find((s) => s.checked)?.value) || 0;
+    if (withRating && !rating) {
+      errorEl.textContent = 'Vui lòng chọn số sao.';
+      errorEl.classList.remove('hidden');
+      stars[0].focus();
+      return;
+    }
     okBtn.disabled = true;
     okBtn.textContent = 'Đang xử lý...';
     try {
-      await action(reason);
+      await action(reason, withEndChoice && $('courseConfirmEnd').checked, rating);
       close();
       await after();
     } catch (err) {

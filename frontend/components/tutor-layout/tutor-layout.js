@@ -210,7 +210,7 @@ export function mountTutorLayout(activeKey) {
           <button id="tutorMenuButton" type="button" class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container" aria-label="Mở menu">
             <span class="material-symbols-outlined">menu</span>
           </button>
-          <div class="flex-1"><span class="text-headline-sm text-brand-navy">Kizuna</span><span class="text-headline-sm text-primary">Tutor</span></div>
+          <div class="flex-1"></div>
           <button type="button" data-notification-bell class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" aria-label="Thông báo"><span class="material-symbols-outlined text-[22px]">notifications</span></button>
         </div>
       </header>`;

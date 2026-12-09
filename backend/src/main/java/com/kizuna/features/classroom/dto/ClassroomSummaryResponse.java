@@ -42,5 +42,10 @@ public record ClassroomSummaryResponse(
         /** Lớp đang chờ học viên xác nhận: hạn xác nhận (tạo lớp + 24 giờ); null nếu không chờ. */
         OffsetDateTime confirmDeadline,
         /** Đề nghị đổi sang học trực tiếp / đổi địa điểm đang chờ học viên (hoặc kết quả từ chối / hết hạn gần đây, chỉ gia sư thấy). */
-        ClassDeliveryChangeResponse deliveryChange) {
+        ClassDeliveryChangeResponse deliveryChange,
+        /** Học viên đã đánh giá gia sư của lớp này (ở lớp này hoặc lớp khác với cùng gia sư). */
+        boolean reviewed,
+        /** Số sao / nhận xét của đánh giá đó, để hiện và điền sẵn khi sửa; null nếu chưa đánh giá. */
+        Integer reviewRating,
+        String reviewComment) {
 }

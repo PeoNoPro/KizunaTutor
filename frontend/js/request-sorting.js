@@ -147,7 +147,7 @@ export function responseDeadlineHtml(deadline, now = Date.now(), action = 'phả
   const cls = urgent
     ? 'bg-rose-50 text-rose-700 border-rose-200'
     : 'bg-amber-50 text-amber-800 border-amber-200';
-  return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold ${cls}"
+  return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-bold ${cls}"
     title="Quá hạn này yêu cầu sẽ tự hết hạn"><span class="material-symbols-outlined text-[14px]">timer</span>${text}</span>`;
 }
 

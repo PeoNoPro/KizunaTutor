@@ -75,4 +75,12 @@ public class LearningSpace extends BaseEntity {
     /** Địa điểm học (lớp trực tiếp). */
     @Column(name = "location_details", columnDefinition = "TEXT")
     private String locationDetails;
+
+    /** Số sao học viên của lớp đã chấm gia sư của lớp (1 đánh giá / học viên / gia sư, migration 044); null = chưa đánh giá. */
+    @org.hibernate.annotations.Formula("(SELECT tr.rating FROM tutor_reviews tr WHERE tr.learner_id = learner_id AND tr.tutor_id = tutor_id)")
+    private java.math.BigDecimal reviewRating;
+
+    /** Nhận xét của đánh giá trên (để điền sẵn khi học viên sửa). */
+    @org.hibernate.annotations.Formula("(SELECT tr.comment FROM tutor_reviews tr WHERE tr.learner_id = learner_id AND tr.tutor_id = tutor_id)")
+    private String reviewComment;
 }

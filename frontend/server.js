@@ -331,10 +331,15 @@ const server = http.createServer((req, res) => {
       return;
     }
     const etag = `W/"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
+    const cacheControl = LONG_CACHE.has(servedExt)
+      ? 'public, max-age=604800'
+      : (servedExt === '.js' || servedExt === '.mjs' || servedExt === '.css')
+        ? 'public, max-age=300, stale-while-revalidate=86400'
+        : 'no-cache';
     const headers = {
       'Content-Type': contentType,
       'ETag': etag,
-      'Cache-Control': LONG_CACHE.has(servedExt) ? 'public, max-age=86400' : 'no-cache'
+      'Cache-Control': cacheControl
     };
     // File chưa đổi kể từ lần trước: trả 304, trình duyệt dùng bản đã có
     if (req.headers['if-none-match'] === etag) {

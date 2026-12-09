@@ -43,6 +43,10 @@ form tạo lớp nhắc gia sư liên hệ học viên trước khi tạo lại.
 Tạo lớp = chọn học viên đã kết nối + tên lớp + lịch học hằng tuần. Chấp nhận kết nối KHÔNG tự tạo lớp.
 Body `{ "learnerId": "uuid", "title": "string 1–150", "schedules": [ { "dayOfWeek": 1, "startTime": "19:00", "endTime": "20:30" } ] }` → 201, message "Tạo lớp học thành công.", `data` = ClassroomSummary.
 Quy tắc lịch: 1–14 buổi/tuần; mỗi buổi 60 – 120 phút, giờ bắt đầu < giờ kết thúc; không trùng giờ nhau, không trùng lịch các lớp `ACTIVE` / `PENDING_CONFIRM` (chưa quá hạn xác nhận) của gia sư hoặc của học viên (không lộ tên lớp của gia sư khác); không trùng buổi học thử `CONFIRMED`/`RESCHEDULED` chưa diễn ra của gia sư hoặc học viên (đọc `trial_bookings`, giờ Việt Nam).
+Không trùng ca của **kết nối đã đồng ý đang chờ tạo lớp** của gia sư (với học viên khác) hoặc của học viên (với gia sư khác):
+`connection_requests` DIRECT `ACCEPTED`, đồng ý trong 24 giờ qua và chưa có lớp nào tạo sau lúc đồng ý (đọc chỉ đọc
+`connection_request_slots`). Kết nối quá hạn tạo lớp, hoặc đã có lớp (kể cả lớp học viên từ chối vì không muốn học nữa) không giữ ca.
+Bỏ qua kết nối của chính cặp đang tạo lớp. Lỗi 409 `fieldErrors.schedules` không lộ tên người khác. Áp dụng cả khi sửa / thêm lịch, dời / thêm buổi.
 Lịch học, hình thức học (body thêm `learningMode`, `meetingLink`, `locationDetails`): **không khóa**. Form điền sẵn theo yêu cầu kết nối,
 gia sư được đổi; học viên vẫn phải xác nhận lớp nên đó là bước đồng ý. Chỗ khác yêu cầu kết nối ghi trong `connectionChanges` và trong
 thông báo tạo lớp. `learningMode` để trống = theo kết nối (không có = `ONLINE`); lớp trực tiếp để trống `locationDetails` = địa điểm học viên ghi khi kết nối.

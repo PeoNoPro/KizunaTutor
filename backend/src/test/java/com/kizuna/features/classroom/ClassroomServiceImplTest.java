@@ -670,4 +670,44 @@ class ClassroomServiceImplTest {
         assertThat(service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp")).status())
                 .isEqualTo(LearningSpaceStatus.PENDING_CONFIRM);
     }
+
+    // ----- Ca của kết nối đã đồng ý, đang chờ tạo lớp (của người khác) cũng giữ giờ -----
+
+    @Test
+    void createRejectedWhenSlotHeldByTutorsOtherAcceptedConnection() {
+        allowConnection();
+        // SLOTS = Thứ Hai 19:00–20:30; gia sư đã nhận kết nối của học viên khác Thứ Hai 20:00–21:00, chưa tạo lớp
+        when(schedules.findHeldConnectionSlots(eq(tutor.getTutorId()), eq(learner.getLearnerId()), any()))
+                .thenReturn(List.<Object[]>of(new Object[]{tutor.getTutorId(), 1, "20:00", "21:00"}));
+
+        assertThatThrownBy(() -> service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp")))
+                .isInstanceOf(ClassroomException.class)
+                .hasMessageContaining("trùng với ca bạn đã nhận kết nối của học viên khác (Thứ Hai 20:00–21:00)");
+        verify(spaces, never()).save(any());
+    }
+
+    @Test
+    void createRejectedWhenLearnerHeldByAnotherTutorWithoutRevealingName() {
+        allowConnection();
+        when(schedules.findHeldConnectionSlots(eq(tutor.getTutorId()), eq(learner.getLearnerId()), any()))
+                .thenReturn(List.<Object[]>of(new Object[]{UUID.randomUUID(), 1, "18:30", null}));
+
+        assertThatThrownBy(() -> service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp")))
+                .isInstanceOf(ClassroomException.class)
+                .hasMessageContaining("trùng với ca học viên đã được gia sư khác nhận kết nối (Thứ Hai 18:30–19:30)");
+    }
+
+    @Test
+    void heldConnectionOnOtherTimeDoesNotBlockAndOnlyLast24HoursCount() {
+        allowConnection();
+        when(schedules.findHeldConnectionSlots(any(), any(), any()))
+                .thenReturn(List.<Object[]>of(new Object[]{tutor.getTutorId(), 1, "20:30", "21:30"}));
+
+        assertThat(service.create(asTutor(tutor), req(learner.getLearnerId(), "Lớp")).status())
+                .isEqualTo(LearningSpaceStatus.PENDING_CONFIRM);
+        // Kết nối đồng ý quá 24 giờ mà chưa tạo lớp (quá hạn) không còn giữ ca: truy vấn chỉ lấy kết nối đồng ý sau mốc này
+        var since = org.mockito.ArgumentCaptor.forClass(OffsetDateTime.class);
+        verify(schedules).findHeldConnectionSlots(eq(tutor.getTutorId()), eq(learner.getLearnerId()), since.capture());
+        assertThat(since.getValue()).isBetween(OffsetDateTime.now().minusHours(24).minusMinutes(1), OffsetDateTime.now().minusHours(24).plusMinutes(1));
+    }
 }

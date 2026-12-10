@@ -49,7 +49,8 @@ import {
   deliveryNeedsConsent,
   ymdToVi,
   firstNewSessionDate,
-  keptChangeLine
+  keptChangeLine,
+  isOpenedClass
 } from '../../js/classroom-helpers.js';
 import {
   initTutorAssignments,
@@ -1156,7 +1157,8 @@ async function loadMaterialsHub() {
   stateBox.classList.add('hidden');
   list.innerHTML = '<p class="text-on-surface-variant">Đang tải tài liệu...</p>';
   try {
-    const classes = await API.classrooms.list() || [];
+    // Chỉ lớp đã mở: lớp chờ xác nhận / đã đóng chưa từng có tài liệu
+    const classes = (await API.classrooms.list() || []).filter(isOpenedClass);
     // Tải tài liệu các lớp song song; lớp nào lỗi thì bỏ qua lớp đó, vẫn hiện các lớp còn lại
     const results = await Promise.all(classes.map((c) => API.classrooms.materials(c.spaceId)
       .then((ms) => (ms || []).map((m) => ({ ...m, __spaceId: c.spaceId })))

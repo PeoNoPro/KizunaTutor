@@ -8,7 +8,7 @@
  */
 
 import { API } from '../../js/api.js';
-import { escapeHtml, friendlyErrorMessage } from '../../js/classroom-helpers.js';
+import { escapeHtml, friendlyErrorMessage, isOpenedClass } from '../../js/classroom-helpers.js';
 import { formatDateTime, toLocalInput, fromLocalInput } from '../../js/exercise-helpers.js';
 import {
   BUCKETS,
@@ -86,7 +86,8 @@ export async function showAssignmentOverview() {
 async function load() {
   ov.loading = true;
   try {
-    const classes = (await API.classrooms.list()) || [];
+    // Chỉ lớp đã mở (đang hoạt động / đã hoàn thành): lớp bị từ chối, hủy, quá hạn xác nhận chưa từng có bài tập
+    const classes = ((await API.classrooms.list()) || []).filter(isOpenedClass);
     ov.classes = classes;
     const data = await Promise.all(classes.map(async (cls) => {
       const [files, exercises] = await Promise.all([
@@ -111,6 +112,8 @@ async function load() {
     if (!countBuckets(ov.rows).review && countBuckets(ov.rows).waiting) ov.bucket = 'waiting';
     $('ovClass').innerHTML = '<option value="">Tất cả lớp</option>'
       + classes.map((c) => `<option value="${escapeHtml(c.spaceId)}">${escapeHtml(c.title)} · ${escapeHtml(c.learnerName || 'Học viên')}</option>`).join('');
+    // Tải xong trước khi vẽ: renderTable bỏ qua khi đang tải mà chưa có bài nào (nếu không, lớp chưa có bài sẽ kẹt "Đang tải")
+    ov.loading = false;
     renderTabs();
     renderTable();
     renderCards();
@@ -203,6 +206,22 @@ function renderTable() {
     </table>`;
 }
 
+/** Ô số liệu tổng quan: số lớp và số bài tập (cần chấm / quá hạn đã có ở các tab phía trên nên không lặp lại). */
+function summaryTiles(total) {
+  const tile = (icon, value, label) => `
+    <div class="flex items-center gap-3 rounded-xl px-3 py-2.5 bg-surface-container-low">
+      <span class="material-symbols-outlined text-[22px] shrink-0 text-on-surface-variant" aria-hidden="true">${icon}</span>
+      <div class="min-w-0">
+        <p class="text-[20px] font-bold leading-tight">${value}</p>
+        <p class="font-caption text-caption text-on-surface-variant">${label}</p>
+      </div>
+    </div>`;
+  return `<div class="grid grid-cols-2 gap-2">
+    ${tile('school', ov.classes.length, 'Lớp học')}
+    ${tile('assignment', total, 'Bài tập')}
+  </div>`;
+}
+
 function renderCards() {
   const upcoming = sortRows(ov.rows.filter((r) => r.bucket === 'waiting' && r.sortTime < Number.MAX_SAFE_INTEGER
     && r.sortTime > Date.now()), 'waiting')[0];
@@ -216,8 +235,7 @@ function renderCards() {
       ? `<p class="font-semibold [overflow-wrap:anywhere]">${escapeHtml(upcoming.title)}</p><p class="text-on-surface-variant">${escapeHtml(upcoming.classTitle)} · ${escapeHtml(upcoming.dateLabel)}</p>`
       : '<p class="text-on-surface-variant">Không có bài nào sắp tới hạn.</p>'),
     card(`Bài nháp (${ov.drafts.length})`, draftsHtml || '<p class="text-on-surface-variant">Không có bài nháp.</p>'),
-    card('Tổng quan', `<p><b class="text-[18px]">${ov.classes.length}</b> lớp · <b class="text-[18px]">${total}</b> bài tập</p>
-      <p class="text-on-surface-variant">${countBuckets(ov.rows).review} bài cần chấm · ${countBuckets(ov.rows).overdue} bài quá hạn</p>`)
+    card('Tổng quan', summaryTiles(total))
   ].join('');
 }
 

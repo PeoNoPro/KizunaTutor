@@ -399,3 +399,14 @@ test('đổi lịch cố định: buổi đã dời / hủy được giữ, lị
   assert.deepEqual(scheduleLines([{ dayOfWeek: 3, startTime: '19:00', endTime: '20:30', startsFrom: '2026-12-30' }]),
     ['Thứ Tư · 19:00 – 20:30 · từ 30/12/2026']);
 });
+
+import { isOpenedClass } from '../js/classroom-helpers.js';
+
+test('trang tổng hợp chỉ tính lớp đã mở (đang hoạt động / đã hoàn thành)', () => {
+  assert.equal(isOpenedClass({ status: 'ACTIVE' }), true);
+  assert.equal(isOpenedClass({ status: 'COMPLETED' }), true);
+  // Học viên từ chối, gia sư hủy, quá hạn xác nhận, đang chờ xác nhận: chưa từng hoạt động
+  assert.equal(isOpenedClass({ status: 'CLOSED' }), false);
+  assert.equal(isOpenedClass({ status: 'PENDING_CONFIRM' }), false);
+  assert.equal(isOpenedClass(null), false);
+});

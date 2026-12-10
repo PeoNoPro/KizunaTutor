@@ -6,7 +6,7 @@
  */
 
 import { API } from '../../js/api.js';
-import { escapeHtml, formatDateVi, friendlyErrorMessage } from '../../js/classroom-helpers.js';
+import { escapeHtml, formatDateVi, friendlyErrorMessage, isOpenedClass } from '../../js/classroom-helpers.js';
 import { formatDateTime, formatScore } from '../../js/exercise-helpers.js';
 import { submissionStateLabel, formatDueDate, formatPoints } from '../../js/assignment-helpers.js';
 import {
@@ -73,7 +73,8 @@ async function load() {
   $('myHubState').classList.add('hidden');
   list.innerHTML = '<p class="text-on-surface-variant">Đang tải...</p>';
   try {
-    const classes = await API.classrooms.list() || [];
+    // Chỉ lớp đã mở: lớp chờ xác nhận / đã đóng chưa từng có tài liệu, bài tập
+    const classes = (await API.classrooms.list() || []).filter(isOpenedClass);
     const perClass = await Promise.all(classes.map((c) => (hub.view === 'materials'
       ? API.classrooms.materials(c.spaceId).then((ms) => (ms || []).map((m) => ({ kind: 'material', spaceId: c.spaceId, at: m.createdAt, m })))
       : Promise.all([API.assignments.list(c.spaceId), API.exercises.list(c.spaceId).catch(() => [])]).then(([as, es]) => [

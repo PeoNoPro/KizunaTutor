@@ -571,6 +571,14 @@ export function scheduleLines(list, { withDuration = false } = {}) {
     + (s.startsFrom ? ` · từ ${ymdToVi(s.startsFrom)}` : ''));
 }
 
+/**
+ * Lớp đã thật sự mở (đang hoạt động hoặc đã hoàn thành). Lớp chờ xác nhận / đã đóng (học viên từ chối, gia sư hủy,
+ * quá hạn xác nhận) chưa từng hoạt động nên không có bài tập, tài liệu — không tính vào các trang tổng hợp.
+ */
+export function isOpenedClass(c) {
+  return c?.status === 'ACTIVE' || c?.status === 'COMPLETED';
+}
+
 /** "2026-12-14" → "14/12/2026" (không qua Date nên không lệch múi giờ); chuỗi không hợp lệ → ''. */
 export function ymdToVi(ymd) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || ''));

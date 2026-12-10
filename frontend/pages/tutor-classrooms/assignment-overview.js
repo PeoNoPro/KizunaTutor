@@ -8,6 +8,7 @@
  */
 
 import { API } from '../../js/api.js';
+import { renderPagination, PAGE_SIZE_OPTIONS } from '../../components/pagination/pagination.js';
 import { escapeHtml, friendlyErrorMessage, isOpenedClass } from '../../js/classroom-helpers.js';
 import { formatDateTime, toLocalInput, fromLocalInput } from '../../js/exercise-helpers.js';
 import {
@@ -32,6 +33,9 @@ const ov = {
   exercises: [],
   bucket: 'review',
   filters: { spaceId: '', kind: '', keyword: '' },
+  // Phân trang bảng bài tập: về trang đầu mỗi khi đổi nhóm / bộ lọc / từ khóa
+  page: 0,
+  pageSize: PAGE_SIZE_OPTIONS[0],
   loading: false,
   dialog: { spaceId: '', kind: 'online', source: 'new', copyFrom: '', deadline: 'next', custom: '' },
   sessions: null
@@ -61,6 +65,8 @@ export async function showAssignmentOverview() {
       </div>
       <button type="button" id="ovAssignBtn" class="kz-btn kz-btn-primary h-11 px-5 text-[15px]"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>Giao bài tập</button>
     </section>
+    <!-- Thẻ hạn sắp tới / bài nháp / tổng quan đặt trên bảng để không phải cuộn qua cả bảng mới thấy -->
+    <section id="ovCards" class="grid gap-4 md:grid-cols-3"></section>
     <section class="kz-card p-4 md:p-5 space-y-4">
       <div id="ovTabs" role="tablist" aria-label="Nhóm bài tập" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
       <div class="flex flex-wrap gap-2.5">
@@ -74,12 +80,12 @@ export async function showAssignmentOverview() {
         </select>
       </div>
       <div id="ovTable" class="overflow-x-auto"><p class="kz-item text-center text-on-surface-variant py-8">Đang tải bài tập của các lớp…</p></div>
-    </section>
-    <section id="ovCards" class="grid gap-4 md:grid-cols-3"></section>`;
+      <div id="ovPager" class="hidden"></div>
+    </section>`;
   $('ovAssignBtn').addEventListener('click', () => openDialog());
-  $('ovSearch').addEventListener('input', (e) => { ov.filters.keyword = e.target.value; renderTable(); });
-  $('ovClass').addEventListener('change', (e) => { ov.filters.spaceId = e.target.value; renderTabs(); renderTable(); });
-  $('ovKind').addEventListener('change', (e) => { ov.filters.kind = e.target.value; renderTabs(); renderTable(); });
+  $('ovSearch').addEventListener('input', (e) => { ov.filters.keyword = e.target.value; ov.page = 0; renderTable(); });
+  $('ovClass').addEventListener('change', (e) => { ov.filters.spaceId = e.target.value; ov.page = 0; renderTabs(); renderTable(); });
+  $('ovKind').addEventListener('change', (e) => { ov.filters.kind = e.target.value; ov.page = 0; renderTabs(); renderTable(); });
   await load();
 }
 
@@ -143,6 +149,7 @@ function renderTabs() {
   }).join('');
   $('ovTabs').querySelectorAll('[data-bucket]').forEach((btn) => btn.addEventListener('click', () => {
     ov.bucket = btn.dataset.bucket;
+    ov.page = 0;
     renderTabs();
     renderTable();
   }));
@@ -150,8 +157,20 @@ function renderTabs() {
 
 function renderTable() {
   const box = $('ovTable');
+  const pager = $('ovPager');
   if (ov.loading && !ov.rows.length) return;
-  const rows = sortRows(filterRows(ov.rows, { bucket: ov.bucket, ...ov.filters }), ov.bucket);
+  const all = sortRows(filterRows(ov.rows, { bucket: ov.bucket, ...ov.filters }), ov.bucket);
+  // Phân trang: chỉ vẽ các dòng của trang đang xem; thanh phân trang chỉ hiện khi nhiều hơn một trang
+  const totalPages = Math.max(1, Math.ceil(all.length / ov.pageSize));
+  ov.page = Math.min(ov.page, totalPages - 1);
+  const rows = all.slice(ov.page * ov.pageSize, (ov.page + 1) * ov.pageSize);
+  pager.classList.toggle('hidden', all.length <= PAGE_SIZE_OPTIONS[0]);
+  if (all.length > PAGE_SIZE_OPTIONS[0]) {
+    renderPagination(pager, { page: ov.page, size: ov.pageSize, totalPages, total: all.length }, {
+      onPage: (p) => { ov.page = p; renderTable(); $('ovTabs').scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+      onSize: (size) => { ov.pageSize = size; ov.page = 0; renderTable(); }
+    });
+  }
   if (!ov.classes.length) {
     box.innerHTML = '<p class="kz-item text-center text-on-surface-variant py-8">Bạn chưa có lớp học nào. Tạo lớp ở mục "Học viên của tôi" trước khi giao bài tập.</p>';
     return;

@@ -8,7 +8,7 @@
  */
 
 import { API } from '../../js/api.js';
-import { renderPagination, PAGE_SIZE_OPTIONS } from '../../components/pagination/pagination.js';
+import { renderPagination } from '../../components/pagination/pagination.js';
 import { escapeHtml, friendlyErrorMessage, isOpenedClass } from '../../js/classroom-helpers.js';
 import { formatDateTime, toLocalInput, fromLocalInput } from '../../js/exercise-helpers.js';
 import {
@@ -33,9 +33,9 @@ const ov = {
   exercises: [],
   bucket: 'review',
   filters: { spaceId: '', kind: '', keyword: '' },
-  // Phân trang bảng bài tập: về trang đầu mỗi khi đổi nhóm / bộ lọc / từ khóa
+  // Phân trang bảng bài tập (10 bài / trang): về trang đầu mỗi khi đổi nhóm / bộ lọc / từ khóa
   page: 0,
-  pageSize: PAGE_SIZE_OPTIONS[0],
+  pageSize: 10,
   loading: false,
   dialog: { spaceId: '', kind: 'online', source: 'new', copyFrom: '', deadline: 'next', custom: '' },
   sessions: null
@@ -164,12 +164,14 @@ function renderTable() {
   const totalPages = Math.max(1, Math.ceil(all.length / ov.pageSize));
   ov.page = Math.min(ov.page, totalPages - 1);
   const rows = all.slice(ov.page * ov.pageSize, (ov.page + 1) * ov.pageSize);
-  pager.classList.toggle('hidden', all.length <= PAGE_SIZE_OPTIONS[0]);
-  if (all.length > PAGE_SIZE_OPTIONS[0]) {
+  pager.classList.toggle('hidden', totalPages <= 1);
+  if (totalPages > 1) {
     renderPagination(pager, { page: ov.page, size: ov.pageSize, totalPages, total: all.length }, {
-      onPage: (p) => { ov.page = p; renderTable(); $('ovTabs').scrollIntoView({ behavior: 'smooth', block: 'start' }); },
-      onSize: (size) => { ov.pageSize = size; ov.page = 0; renderTable(); }
+      onPage: (p) => { ov.page = p; renderTable(); $('ovTabs').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     });
+    // Bỏ dòng "Hiển thị a - b" của thanh phân trang chung: mỗi dòng trong bảng đã có số thứ tự; chỉ giữ nút trang, căn phải
+    pager.querySelector('nav')?.parentElement?.firstElementChild?.remove();
+    pager.firstElementChild?.classList.add('sm:justify-end');
   }
   if (!ov.classes.length) {
     box.innerHTML = '<p class="kz-item text-center text-on-surface-variant py-8">Bạn chưa có lớp học nào. Tạo lớp ở mục "Học viên của tôi" trước khi giao bài tập.</p>';
@@ -188,7 +190,8 @@ function renderTable() {
     <table class="w-full min-w-[820px] text-left border-separate border-spacing-0">
       <thead>
         <tr class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wide">
-          <th class="px-4 py-2.5 bg-surface-container-low rounded-l-xl">Học viên · Lớp</th>
+          <th class="pl-4 pr-1 py-2.5 bg-surface-container-low rounded-l-xl w-12 text-right">STT</th>
+          <th class="px-4 py-2.5 bg-surface-container-low">Học viên · Lớp</th>
           <th class="px-4 py-2.5 bg-surface-container-low">Bài tập</th>
           <th class="px-4 py-2.5 bg-surface-container-low">Hạn</th>
           <th class="px-4 py-2.5 bg-surface-container-low">Tình trạng</th>
@@ -196,10 +199,11 @@ function renderTable() {
         </tr>
       </thead>
       <tbody>
-        ${rows.map((r) => {
+        ${rows.map((r, i) => {
           const initials = r.learnerName.split(/\s+/).slice(-2).map((w) => w.charAt(0)).join('').toUpperCase();
           return `
           <tr class="align-middle">
+            <td class="pl-4 pr-1 py-3.5 border-b border-surface-container-high text-right text-on-surface-variant tabular-nums">${ov.page * ov.pageSize + i + 1}</td>
             <td class="px-4 py-3.5 border-b border-surface-container-high">
               <div class="flex items-center gap-2.5">
                 <div class="w-9 h-9 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center font-semibold text-[13px] shrink-0">${escapeHtml(initials || 'HV')}</div>

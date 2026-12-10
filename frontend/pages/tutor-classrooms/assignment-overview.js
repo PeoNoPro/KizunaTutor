@@ -2,7 +2,7 @@
  * KizunaTutor - FE-07 Trang "Quản lý bài tập" chung của gia sư: /tutor/classrooms?view=assignments
  * - Gom bài nộp tệp + bài làm trực tiếp của mọi lớp (dùng API sẵn có của từng lớp, không cần API mới).
  * - 4 nhóm: Cần chấm · Đang chờ · Quá hạn · Đã chấm; lọc theo lớp, loại bài, từ khóa.
- * - Thẻ: hạn sắp tới, bài nháp, tổng quan.
+ * - Thẻ: bài nháp, tổng quan (bài sắp tới hạn xem ở tab "Đang chờ", xếp hạn gần nhất trước).
  * - Hộp thoại "Giao bài tập": chọn lớp → loại bài → (làm trực tiếp) nguồn câu hỏi → hạn nộp nhanh
  *   (trước buổi học tới / +3 ngày / +1 tuần / chọn ngày / không hạn) → mở form giao bài nộp tệp hoặc trình soạn.
  */
@@ -65,8 +65,8 @@ export async function showAssignmentOverview() {
       </div>
       <button type="button" id="ovAssignBtn" class="kz-btn kz-btn-primary h-11 px-5 text-[15px]"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>Giao bài tập</button>
     </section>
-    <!-- Thẻ hạn sắp tới / bài nháp / tổng quan đặt trên bảng để không phải cuộn qua cả bảng mới thấy -->
-    <section id="ovCards" class="grid gap-4 md:grid-cols-3"></section>
+    <!-- Thẻ bài nháp / tổng quan đặt trên bảng để không phải cuộn qua cả bảng mới thấy -->
+    <section id="ovCards" class="grid gap-4 md:grid-cols-2"></section>
     <section class="kz-card p-4 md:p-5 space-y-4">
       <div id="ovTabs" role="tablist" aria-label="Nhóm bài tập" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
       <div class="flex flex-wrap gap-2.5">
@@ -249,8 +249,6 @@ function summaryTiles(total) {
 }
 
 function renderCards() {
-  const upcoming = sortRows(ov.rows.filter((r) => r.bucket === 'waiting' && r.sortTime < Number.MAX_SAFE_INTEGER
-    && r.sortTime > Date.now()), 'waiting')[0];
   const total = ov.rows.length;
   const card = (label, body) => `<div class="kz-card p-5"><p class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wide">${label}</p><div class="mt-2 space-y-1">${body}</div></div>`;
   // Thẻ bài nháp chỉ hiện số lượng + nút mở danh sách (không liệt kê từng bài để thẻ gọn, không dài ra)
@@ -263,9 +261,6 @@ function renderCards() {
       </div>`
     : '<p class="text-on-surface-variant">Không có bài nháp.</p>';
   $('ovCards').innerHTML = [
-    card('Hạn sắp tới', upcoming
-      ? `<p class="font-semibold [overflow-wrap:anywhere]">${escapeHtml(upcoming.title)}</p><p class="text-on-surface-variant">${escapeHtml(upcoming.classTitle)} · ${escapeHtml(upcoming.dateLabel)}</p>`
-      : '<p class="text-on-surface-variant">Không có bài nào sắp tới hạn.</p>'),
     card('Bài nháp', draftsBody),
     card('Tổng quan', summaryTiles(total))
   ].join('');

@@ -97,10 +97,21 @@ export function filterRows(rows, { bucket = null, spaceId = '', kind = '', keywo
     && (!k || norm(`${r.title} ${r.learnerName} ${r.classTitle}`).includes(k)));
 }
 
-/** Sắp xếp: cần chấm / đang chờ theo hạn gần nhất trước; quá hạn / đã chấm theo hạn mới nhất trước. */
+/**
+ * Sắp xếp bảng:
+ * - Cần chấm / Đang chờ: hạn gần nhất lên đầu (việc gấp trước).
+ * - Quá hạn / Đã chấm: hạn mới nhất lên đầu (vừa xảy ra trước).
+ * - Bài không đặt hạn luôn ở cuối. Cùng hạn thì xếp theo tên lớp, rồi tên bài (A → Z).
+ */
 export function sortRows(rows, bucket) {
   const asc = bucket === 'review' || bucket === 'waiting';
-  return [...rows].sort((a, b) => (asc ? a.sortTime - b.sortTime : b.sortTime - a.sortTime));
+  const NONE = Number.MAX_SAFE_INTEGER;
+  const byText = (x, y) => String(x || '').localeCompare(String(y || ''), 'vi', { numeric: true });
+  return [...rows].sort((a, b) => {
+    if ((a.sortTime === NONE) !== (b.sortTime === NONE)) return a.sortTime === NONE ? 1 : -1;
+    const byTime = asc ? a.sortTime - b.sortTime : b.sortTime - a.sortTime;
+    return byTime || byText(a.classTitle, b.classTitle) || byText(a.title, b.title);
+  });
 }
 
 /**

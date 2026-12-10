@@ -19,7 +19,7 @@ import {
 
 test('nhãn trạng thái lớp bằng tiếng Việt, không lộ enum', () => {
   assert.equal(classroomStatusLabel('ACTIVE'), 'Đang hoạt động');
-  assert.equal(classroomStatusLabel('PAUSED'), 'Tạm dừng');
+  assert.equal(classroomStatusLabel('PAUSED'), 'Không xác định'); // nghiệp vụ không có lớp tạm dừng
   assert.equal(classroomStatusLabel('COMPLETED'), 'Đã hoàn thành');
   assert.equal(classroomStatusLabel('CLOSED'), 'Đã đóng');
   assert.equal(classroomStatusLabel('WHATEVER'), 'Không xác định');
@@ -258,4 +258,144 @@ test('lỗi thường hiện thông báo ngay; lỗi gói hội viên chỉ hi�
   notifyUnlessMembershipGate(MEMBERSHIP_403, () => shown++, { doc: fakeDoc(false), waitMs: 5 });
   await wait(20);
   assert.equal(shown, 2, 'không có thẻ khóa thì vẫn báo cho gia sư');
+});
+
+import { createModeOptions } from '../js/classroom-helpers.js';
+
+test('tạo lớp: luôn cho cả hai hình thức, điền sẵn theo hình thức học viên chọn khi kết nối', () => {
+  const offline = createModeOptions({ learningMode: 'OFFLINE', allowedModes: ['OFFLINE'] });
+  assert.deepEqual(offline.modes, ['ONLINE', 'OFFLINE']);
+  assert.equal(offline.mode, 'OFFLINE');
+  assert.match(offline.note, /Học viên chọn học trực tiếp khi kết nối\. Bạn vẫn đổi được/);
+  const online = createModeOptions({ learningMode: 'ONLINE' });
+  assert.equal(online.mode, 'ONLINE');
+  assert.match(online.note, /học online/);
+});
+
+test('tạo lớp: kết nối kiểu cũ → mặc định online, không ghi chú, không phụ thuộc bài đăng', () => {
+  const legacy = createModeOptions({ learningMode: null, allowedModes: ['OFFLINE'] });
+  assert.deepEqual(legacy.modes, ['ONLINE', 'OFFLINE']);
+  assert.equal(legacy.mode, 'ONLINE');
+  assert.equal(legacy.note, '');
+  assert.equal(createModeOptions({}).mode, 'ONLINE');
+  assert.equal(createModeOptions({ learningMode: 'XYZ' }).mode, 'ONLINE');
+});
+
+import { deliveryProposalPhrase, deliveryNeedsConsent } from '../js/classroom-helpers.js';
+
+test('đề nghị đổi hình thức học nói đúng việc: sang online kèm link, sang trực tiếp, đổi địa điểm', () => {
+  assert.equal(deliveryProposalPhrase({ learningMode: 'ONLINE', meetingLink: 'https://zoom.us/j/1' }, 'OFFLINE'),
+    'chuyển sang học online, link phòng học: https://zoom.us/j/1');
+  assert.equal(deliveryProposalPhrase({ learningMode: 'OFFLINE', locationDetails: 'Thư viện' }, 'ONLINE'),
+    'chuyển sang học trực tiếp tại Thư viện');
+  assert.equal(deliveryProposalPhrase({ learningMode: 'OFFLINE', locationDetails: 'Thư viện' }, 'OFFLINE'),
+    'đổi địa điểm học sang Thư viện');
+  assert.equal(deliveryProposalPhrase(null, 'ONLINE'), '');
+});
+
+test('sửa hình thức học: đổi online ↔ trực tiếp hoặc đổi địa điểm cần học viên đồng ý, chỉ đổi link thì không', () => {
+  const online = { learningMode: 'ONLINE', meetingLink: 'https://a' };
+  const offline = { learningMode: 'OFFLINE', locationDetails: 'Nhà học viên' };
+  assert.equal(deliveryNeedsConsent(online, { learningMode: 'ONLINE' }), false);
+  assert.equal(deliveryNeedsConsent(online, { learningMode: 'OFFLINE', locationDetails: 'X' }), true);
+  assert.equal(deliveryNeedsConsent(offline, { learningMode: 'ONLINE' }), true);
+  assert.equal(deliveryNeedsConsent(offline, { learningMode: 'OFFLINE', locationDetails: ' Nhà học viên ' }), false);
+  assert.equal(deliveryNeedsConsent(offline, { learningMode: 'OFFLINE', locationDetails: 'Thư viện' }), true);
+});
+
+import { isConfirmExpired, msUntilNextConfirmDeadline, unconfirmedHintText } from '../js/classroom-helpers.js';
+
+test('lớp chờ xác nhận quá hạn → coi là hết hạn, ẩn Đồng ý / Từ chối', () => {
+  const now = Date.parse('2026-12-09T10:00:00Z');
+  assert.equal(isConfirmExpired({ status: 'PENDING_CONFIRM', confirmDeadline: '2026-12-09T09:59:00Z' }, now), true);
+  assert.equal(isConfirmExpired({ status: 'PENDING_CONFIRM', confirmDeadline: '2026-12-09T10:30:00Z' }, now), false);
+  assert.equal(isConfirmExpired({ status: 'ACTIVE', confirmDeadline: '2026-12-09T09:00:00Z' }, now), false);
+  assert.equal(isConfirmExpired({ status: 'PENDING_CONFIRM' }, now), false);
+});
+
+test('hẹn tải lại đúng hạn xác nhận gần nhất còn chưa qua', () => {
+  const now = Date.parse('2026-12-09T10:00:00Z');
+  const list = [
+    { status: 'PENDING_CONFIRM', confirmDeadline: '2026-12-09T09:00:00Z' },
+    { status: 'PENDING_CONFIRM', confirmDeadline: '2026-12-09T10:05:00Z' },
+    { status: 'PENDING_CONFIRM', confirmDeadline: '2026-12-09T11:00:00Z' },
+    { status: 'ACTIVE', confirmDeadline: '2026-12-09T10:01:00Z' }
+  ];
+  assert.equal(msUntilNextConfirmDeadline(list, now), 5 * 60 * 1000);
+  assert.equal(msUntilNextConfirmDeadline([], now), null);
+});
+
+test('form tạo lớp nhắc khi lớp trước đã đóng do quá hạn xác nhận', () => {
+  assert.equal(unconfirmedHintText({}), '');
+  assert.match(unconfirmedHintText({ lastUnconfirmedAt: '2026-12-09T03:00:00Z' }), /đã đóng do quá hạn xác nhận \(09\/12\)/);
+});
+
+import { stoppedReason, STOPPED_NOTE } from '../js/classroom-helpers.js';
+
+test('lớp bị từ chối kiểu "không muốn học nữa": nhận ra và tách lý do', () => {
+  assert.equal(STOPPED_NOTE, 'Học viên không muốn tiếp tục học');
+  assert.equal(stoppedReason('Học viên không muốn tiếp tục học'), '');
+  assert.equal(stoppedReason('Học viên không muốn tiếp tục học. Lý do: Em đã tìm được lớp khác'), 'Em đã tìm được lớp khác');
+  assert.equal(stoppedReason('Muốn mỗi buổi 60 phút'), null);
+  assert.equal(stoppedReason(null), null);
+});
+
+import { scheduleLines, pendingCourseDetail } from '../js/classroom-helpers.js';
+
+test('lịch hằng tuần: mỗi buổi một dòng, sắp theo thứ, có thể kèm thời lượng', () => {
+  const list = [
+    { dayOfWeek: 6, startTime: '15:00', endTime: '16:30' },
+    { dayOfWeek: 2, startTime: '19:30', endTime: '21:00' }
+  ];
+  assert.deepEqual(scheduleLines(list), ['Thứ Ba · 19:30 – 21:00', 'Thứ Bảy · 15:00 – 16:30']);
+  assert.match(scheduleLines(list, { withDuration: true })[0], /^Thứ Ba · 19:30 – 21:00 \(.+\)$/);
+});
+
+test('chi tiết lớp chờ xác nhận: đủ thông tin để học viên quyết định', () => {
+  const rows = pendingCourseDetail({
+    tutorName: 'Lê Hoàng Long', courseStartDate: '2026-12-09', courseEndDate: '2027-02-02', totalSessions: 24,
+    schedules: [{ dayOfWeek: 2, startTime: '19:30', endTime: '21:00' }],
+    learningMode: 'ONLINE', meetingLink: 'https://meet.google.com/x', confirmDeadline: '2026-12-10T16:39:00Z'
+  });
+  const byLabel = Object.fromEntries(rows.map((r) => [r.label, r.lines]));
+  assert.deepEqual(byLabel['Gia sư'], ['Lê Hoàng Long']);
+  assert.deepEqual(byLabel['Tổng số buổi'], ['24 buổi']);
+  assert.equal(byLabel['Lịch học hằng tuần'].length, 1);
+  assert.deepEqual(byLabel['Hình thức học'], ['Học online', 'Link phòng học: https://meet.google.com/x']);
+  assert.ok(byLabel['Hạn xác nhận']);
+  assert.ok(!('Tài liệu' in byLabel), 'không hiện tài liệu / tiến độ cho lớp chưa bắt đầu');
+  const offline = Object.fromEntries(pendingCourseDetail({ learningMode: 'OFFLINE', locationDetails: '12 Lê Lợi' }).map((r) => [r.label, r.lines]));
+  assert.deepEqual(offline['Hình thức học'], ['Học trực tiếp', 'Địa điểm: 12 Lê Lợi']);
+  assert.deepEqual(pendingCourseDetail(null), []);
+});
+
+import { connectionChangeColumns } from '../js/classroom-helpers.js';
+
+test('so sánh lịch: buổi bị bỏ / mới thêm được đánh dấu, buổi giữ nguyên thì không', () => {
+  const col = connectionChangeColumns({
+    field: 'Lịch học',
+    requested: ['Thứ Ba 19:30–21:00', 'Thứ Sáu 10:30–12:00', 'Thứ Bảy 15:00–16:30'],
+    actual: ['Thứ Sáu 10:30–12:00', 'Thứ Bảy 13:30–15:00']
+  });
+  assert.equal(col.field, 'Lịch học');
+  assert.deepEqual(col.requested.map((x) => x.changed), [true, false, true]);
+  assert.deepEqual(col.actual.map((x) => x.changed), [false, true]);
+  assert.deepEqual(connectionChangeColumns(null), { field: '', requested: [], actual: [] });
+});
+
+import { ymdToVi, firstNewSessionDate, keptChangeLine } from '../js/classroom-helpers.js';
+
+test('đổi lịch cố định: buổi đã dời / hủy được giữ, lịch mới áp dụng từ tuần sau', () => {
+  assert.equal(ymdToVi('2026-12-14'), '14/12/2026');
+  assert.equal(ymdToVi(''), '');
+  // Tuần bắt đầu Thứ Hai 28/12/2026: Thứ Tư = 30/12, Chủ nhật = 03/01/2027
+  assert.equal(firstNewSessionDate('2026-12-28', 3), '2026-12-30');
+  assert.equal(firstNewSessionDate('2026-12-28', 7), '2027-01-03');
+  assert.equal(firstNewSessionDate(null, 3), '');
+  assert.equal(keptChangeLine({ originalDate: '2026-12-14', newDate: '2026-12-19', startTime: '19:00', endTime: '20:30', cancelled: false }),
+    'Thứ Hai 14/12/2026: đã dời sang Thứ Bảy 19/12/2026, 19:00 – 20:30');
+  assert.equal(keptChangeLine({ originalDate: '2026-12-21', cancelled: true }), 'Thứ Hai 21/12/2026: đã hủy');
+  // Buổi hằng tuần chưa áp dụng ngay thì ghi rõ từ ngày nào
+  assert.deepEqual(scheduleLines([{ dayOfWeek: 3, startTime: '19:00', endTime: '20:30', startsFrom: '2026-12-30' }]),
+    ['Thứ Tư · 19:00 – 20:30 · từ 30/12/2026']);
 });

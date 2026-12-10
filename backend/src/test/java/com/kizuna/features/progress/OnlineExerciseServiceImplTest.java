@@ -243,6 +243,24 @@ class OnlineExerciseServiceImplTest {
     }
 
     @Test
+    void completedClassKeepsExerciseWithClosingTimeOpenUntilItCloses() {
+        UUID withClose = publishAuto(null, 2, true); // đóng sau 3 ngày
+        UUID noClose = service.create(tutorActor, space.getSpaceId(), new ExerciseRequest("Ôn tập", null, null, null,
+                null, 2, "AUTO", true, true, autoQuestions())).summary().exerciseId();
+        // Khóa học vừa kết thúc
+        space.setStatus(com.kizuna.features.classroom.entity.LearningSpaceStatus.COMPLETED);
+        when(classrooms.isReadOnly(space)).thenReturn(true);
+
+        assertThat(service.list(learnerActor, space.getSpaceId())).filteredOn(e -> e.exerciseId().equals(withClose))
+                .singleElement().satisfies(e -> assertThat(e.canStart()).isTrue());
+        assertThat(service.start(learnerActor, space.getSpaceId(), withClose).attemptId()).isNotNull();
+        // Đề không đặt giờ đóng thì đóng luôn khi khóa kết thúc
+        assertThatThrownBy(() -> service.start(learnerActor, space.getSpaceId(), noClose)).hasMessageContaining("Khóa học đã kết thúc");
+        // Gia sư không sửa đề ở lớp đã hoàn thành
+        assertThat(service.list(tutorActor, space.getSpaceId())).allSatisfy(e -> assertThat(e.canManage()).isFalse());
+    }
+
+    @Test
     void fillBlankMatchingAnswerIsGradedAtOnceOtherAnswersWaitForReview() {
         UUID ex = service.create(tutorActor, space.getSpaceId(), request("AUTO", null, 2, true, true, List.of(
                 q(ExerciseQuestionType.FILL_BLANK, null, "2", "{'text':'毎朝 ___ を飲みます。','answers':[['牛乳']]}")))).summary().exerciseId();

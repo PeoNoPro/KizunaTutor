@@ -36,7 +36,7 @@ public interface LearningSpaceRepository extends JpaRepository<LearningSpace, UU
     @Query("SELECT s.spaceId FROM LearningSpace s WHERE s.spaceId = :spaceId")
     Optional<UUID> lockById(@Param("spaceId") UUID spaceId);
 
-    /** Các lớp đang mở (ACTIVE / PAUSED) mà gia sư (tutorId) HOẶC học viên (learnerId) tham gia; tham số còn lại để null. */
+    /** Các lớp đang mở (theo danh sách trạng thái truyền vào) mà gia sư (tutorId) HOẶC học viên (learnerId) tham gia; tham số còn lại để null. */
     @Query("""
             SELECT sp FROM LearningSpace sp
             JOIN FETCH sp.tutor t JOIN FETCH t.user
@@ -56,7 +56,7 @@ public interface LearningSpaceRepository extends JpaRepository<LearningSpace, UU
 
     /**
      * Truy vấn CHỈ ĐỌC bảng connection_requests (thuộc tutor_search, không import entity của feature đó):
-     * học viên đã được gia sư chấp nhận kết nối và chưa có lớp đang hoạt động/tạm dừng với gia sư này.
+     * học viên đã được gia sư chấp nhận kết nối và chưa có lớp đang hoạt động / chờ xác nhận với gia sư này.
      */
     @Query(value = """
             SELECT DISTINCT cr.learner_id
@@ -67,7 +67,7 @@ public interface LearningSpaceRepository extends JpaRepository<LearningSpace, UU
                   SELECT 1 FROM learning_spaces ls
                   WHERE ls.tutor_id = cr.tutor_id
                     AND ls.learner_id = cr.learner_id
-                    AND ls.status IN ('ACTIVE', 'PAUSED', 'PENDING_CONFIRM'))
+                    AND ls.status IN ('ACTIVE', 'PENDING_CONFIRM'))
             """, nativeQuery = true)
     List<UUID> findEligibleLearnerIds(@Param("tutorId") UUID tutorId);
 
@@ -175,6 +175,18 @@ public interface LearningSpaceRepository extends JpaRepository<LearningSpace, UU
             ORDER BY latest.learner_id, s.day_of_week, s.start_time
             """, nativeQuery = true)
     List<Object[]> findAcceptedConnectionSlots(@Param("tutorId") UUID tutorId, @Param("learnerIds") Collection<UUID> learnerIds);
+
+    /**
+     * Truy vấn CHỈ ĐỌC: lần gần nhất gia sư chấp nhận kết nối của từng học viên: [learner_id, thời điểm].
+     * Dùng để biết học viên đã báo "không muốn học nữa" có gửi lại yêu cầu kết nối mới sau đó chưa.
+     */
+    @Query(value = """
+            SELECT cr.learner_id, MAX(COALESCE(cr.responded_at, cr.created_at))
+            FROM connection_requests cr
+            WHERE cr.tutor_id = :tutorId AND cr.learner_id IN (:learnerIds) AND cr.status = 'ACCEPTED'
+            GROUP BY cr.learner_id
+            """, nativeQuery = true)
+    List<Object[]> findLatestAcceptedAt(@Param("tutorId") UUID tutorId, @Param("learnerIds") Collection<UUID> learnerIds);
 
     /** Lớp ở trạng thái cho trước được tạo trước mốc thời gian (lớp chờ học viên xác nhận đã quá hạn). */
     List<LearningSpace> findByStatusAndCreatedAtBefore(LearningSpaceStatus status, java.time.OffsetDateTime before);

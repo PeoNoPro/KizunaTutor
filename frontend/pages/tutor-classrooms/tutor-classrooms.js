@@ -35,11 +35,21 @@ import {
   friendlyErrorMessage,
   escapeHtml,
   MATERIAL_ACCEPT_ATTR,
+  createModeOptions,
+  isConfirmExpired,
+  stoppedReason,
+  msUntilNextConfirmDeadline,
+  unconfirmedHintText,
   ROLE_TUTOR,
   getCurrentRole,
   roleDeniedHtml,
   clearSessionAndGoToLogin,
-  formatDeadline
+  formatDeadline,
+  deliveryProposalPhrase,
+  deliveryNeedsConsent,
+  ymdToVi,
+  firstNewSessionDate,
+  keptChangeLine
 } from '../../js/classroom-helpers.js';
 import {
   initTutorAssignments,
@@ -51,6 +61,7 @@ import {
 import { initAssignmentOverview, showAssignmentOverview, hideAssignmentOverview } from './assignment-overview.js';
 import { createFileList } from '../../js/file-picker.js';
 import { mountAddressPicker } from '../../js/address-picker.js';
+import { mapLink } from '../../js/address-helpers.js';
 import { prefillMeetingLink } from '../../js/tutor-default-meeting-link.js';
 import {
   normalizeTab,
@@ -90,6 +101,7 @@ const state = {
   editingMaterial: null,
   deletingMaterial: null,
   editingSchedule: null,
+  keptChanges: null, // {applyFrom, changes} khi buổi đang sửa có buổi sắp tới đã dời / hủy riêng
   deletingSchedule: null,
   tab: 'tong-quan',
   materialFilter: { kind: '', keyword: '' },
@@ -232,6 +244,9 @@ function setBusy(button, busy, busyText) {
 // ----------------------------------------------------------------------------
 // Danh sách lớp (UC-93 bước 1–2)
 // ----------------------------------------------------------------------------
+/** Hẹn tải lại danh sách đúng lúc lớp chờ xác nhận hết hạn (backend đóng lớp khi tải). */
+let confirmDeadlineTimer = null;
+
 async function loadClassrooms() {
   const grid = $('classroomGrid');
   const stateBox = $('classroomListState');
@@ -273,17 +288,23 @@ function renderClassrooms() {
         <div>Lịch học: ${c.schedules?.length ? escapeHtml(summarizeSchedules(c.schedules)) : '<span class="text-tertiary">Chưa có lịch học</span>'}</div>
         <div>Tài liệu: ${Number(c.materialCount) || 0}</div>
       </dl>
-      ${c.status === 'PENDING_CONFIRM'
+      ${isConfirmExpired(c)
+        ? '<p class="font-caption text-caption text-on-surface-variant">Đã quá hạn xác nhận: học viên chưa xác nhận trong 24 giờ nên lớp tự đóng.</p>'
+        : c.status === 'PENDING_CONFIRM'
         ? `<p class="font-caption text-caption text-tertiary">Đang chờ học viên xác nhận lịch, thời lượng và số buổi${c.confirmDeadline ? ` (hạn ${escapeHtml(formatDeadline(c.confirmDeadline))})` : ''}.</p>`
         : c.readOnly ? '<p class="font-caption text-caption text-tertiary">Chế độ chỉ xem</p>' : ''}
       <div class="mt-auto flex flex-wrap gap-2">
         <button type="button" class="kz-btn kz-btn-primary flex-1" data-open-space="${escapeHtml(c.spaceId)}">Vào lớp học</button>
-        ${c.status === 'PENDING_CONFIRM'
+        ${c.status === 'PENDING_CONFIRM' && !isConfirmExpired(c)
           ? `<button type="button" class="kz-btn kz-btn-danger" data-withdraw-space="${escapeHtml(c.spaceId)}">Hủy lớp</button>`
           : ''}
       </div>
     </article>`;
   }).join('') + closedClassesHtml(closedClasses);
+  // Trang đang mở lúc hết hạn xác nhận: tải lại để lớp chuyển sang "Lớp đã đóng"
+  clearTimeout(confirmDeadlineTimer);
+  const wait = msUntilNextConfirmDeadline(state.classrooms);
+  if (wait !== null && wait < 2 ** 31 - 1) confirmDeadlineTimer = setTimeout(loadClassrooms, wait + 1000);
   grid.querySelectorAll('[data-open-space]').forEach((btn) => {
     btn.addEventListener('click', () => navigateToSpace(btn.dataset.openSpace));
   });
@@ -300,6 +321,10 @@ function closedClassReason(note) {
   const text = String(note || '').trim();
   if (!text) return { icon: 'block', html: 'Lớp đã đóng.' };
   if (text.startsWith('Gia sư đã hủy lớp')) return { icon: 'block', html: 'Bạn đã hủy lớp trước khi học viên xác nhận.' };
+  const why = stoppedReason(text);
+  if (why !== null) {
+    return { icon: 'person_off', html: `Học viên không muốn tiếp tục học${why ? `. Lý do: <em>${escapeHtml(why)}</em>` : '.'} Học viên cần gửi yêu cầu kết nối mới thì bạn mới tạo lớp được.` };
+  }
   if (text.startsWith('Học viên chưa xác nhận trong')) {
     const hours = text.match(/\d+/)?.[0] || '24';
     return { icon: 'schedule', html: `Học viên chưa xác nhận trong ${hours} giờ nên lớp tự đóng.` };
@@ -378,7 +403,7 @@ function scheduleRowHtml() {
 function refreshScheduleRows() {
   const rows = $('scheduleRows').querySelectorAll('[data-schedule-row]');
   rows.forEach((row) => {
-    row.querySelector('[data-remove-row]').classList.toggle('invisible', rows.length <= 1 || row.dataset.fixed === '1');
+    row.querySelector('[data-remove-row]').classList.toggle('invisible', rows.length <= 1);
   });
   $('addScheduleRowBtn').disabled = rows.length >= MAX_SCHEDULE_SLOTS;
 }
@@ -395,14 +420,8 @@ function addScheduleRow(fixed = null) {
   const startEl = row.querySelector('[data-field="startTime"]');
   const endEl = row.querySelector('[data-field="endTime"]');
   bindSessionTimeSelects(startEl, endEl, fixed ? { start: fixed.startTime, end: fixed.endTime || '' } : {});
-  if (fixed) {
-    const dayEl = row.querySelector('[data-field="dayOfWeek"]');
-    dayEl.value = String(fixed.dayOfWeek);
-    dayEl.disabled = true;
-    startEl.disabled = true;
-    if (fixed.endTime) endEl.disabled = true;
-    row.dataset.fixed = '1';
-  }
+  // Ca học viên chọn khi kết nối: chỉ điền sẵn, gia sư vẫn sửa / bỏ / thêm được (học viên xác nhận lại)
+  if (fixed) row.querySelector('[data-field="dayOfWeek"]').value = String(fixed.dayOfWeek);
   row.querySelector('[data-remove-row]').addEventListener('click', () => {
     row.remove();
     refreshScheduleRows();
@@ -410,14 +429,13 @@ function addScheduleRow(fixed = null) {
   refreshScheduleRows();
 }
 
-/** Lịch theo ca học viên đã chọn (nếu có): không thêm / bỏ buổi được; không có thì gia sư tự xếp như cũ. */
+/** Lịch điền sẵn theo ca học viên đã chọn khi kết nối (nếu có); gia sư vẫn sửa được, học viên thấy chỗ khác khi xác nhận. */
 function prefillScheduleRows(slots) {
-  const fixed = Array.isArray(slots) && slots.length > 0;
+  const chosen = Array.isArray(slots) && slots.length > 0;
   $('scheduleRows').innerHTML = '';
-  if (fixed) slots.forEach((s) => addScheduleRow(s));
+  if (chosen) slots.forEach((s) => addScheduleRow(s));
   else addScheduleRow();
-  $('addScheduleRowBtn').classList.toggle('hidden', fixed);
-  if (fixed) $('scheduleRows').querySelectorAll('[data-remove-row]').forEach((b) => b.classList.add('invisible'));
+  $('scheduleFromConnectionNote').classList.toggle('hidden', !chosen);
 }
 
 function collectScheduleRows() {
@@ -429,7 +447,7 @@ function collectScheduleRows() {
 }
 
 // ----------------------------------------------------------------------------
-// Hình thức học khi tạo lớp: online (link, không bắt buộc) hoặc trực tiếp (tỉnh → phường → địa chỉ cụ thể)
+// Hình thức học khi tạo lớp: online (bắt buộc link) hoặc trực tiếp (tỉnh → phường → địa chỉ cụ thể)
 // ----------------------------------------------------------------------------
 function checkedMode(name) {
   return document.querySelector(`input[name="${name}"]:checked`)?.value || 'ONLINE';
@@ -446,24 +464,36 @@ function syncCreateMode() {
   $('createAddressBox').classList.toggle('hidden', !offline);
 }
 
-/** Chọn học viên → điền sẵn hình thức học + địa điểm theo yêu cầu kết nối học viên đã gửi. */
+/** Chỉ hiện các ô hình thức được phép (modes) của nhóm radio name; một ô thì giãn hết chiều ngang. */
+function showModes(name, groupId, modes) {
+  document.querySelectorAll(`input[name="${name}"]`).forEach((r) => {
+    r.closest('label').classList.toggle('hidden', !modes.includes(r.value));
+  });
+  $(groupId).classList.toggle('grid-cols-2', modes.length > 1);
+}
+const showCreateModes = (modes) => showModes('createMode', 'createModeGroup', modes);
+
+/**
+ * Chọn học viên → hình thức học khóa theo yêu cầu kết nối (như lịch học), kết nối kiểu cũ thì theo bài đăng;
+ * gia sư chỉ nhập link (online) hoặc địa điểm (trực tiếp, điền sẵn theo học viên ghi).
+ */
 function prefillCreateMode() {
   const learner = eligibleLearners.find((l) => String(l.learnerId) === $('learnerSelect').value);
   prefillScheduleRows(learner?.slots);
   const note = $('createModeNote');
-  const mode = learner?.learningMode === 'OFFLINE' ? 'OFFLINE' : 'ONLINE';
+  const { modes, mode, note: noteText } = learner ? createModeOptions(learner) : { modes: ['ONLINE', 'OFFLINE'], mode: 'ONLINE', note: '' };
+  showCreateModes(modes);
   setMode('createMode', mode);
   $('createLinkInput').value = '';
   prefillMeetingLink($('createLinkInput')); // FE-02: điền sẵn link phòng học mặc định của gia sư
   setFieldError('createLinkError', '');
-  createAddress.setValue(mode === 'OFFLINE' ? (learner?.locationDetails || '') : '',
+  createAddress.setValue(mode === 'OFFLINE' && learner?.learningMode === 'OFFLINE' ? (learner?.locationDetails || '') : '',
     { sourceNote: 'Học viên ghi khi gửi yêu cầu kết nối' });
-  if (learner?.learningMode) {
-    note.querySelector('[data-text]').textContent = `Điền sẵn theo yêu cầu kết nối: học viên chọn ${mode === 'OFFLINE' ? 'học trực tiếp' : 'học online'}. Bạn vẫn đổi được.`;
-    note.classList.remove('hidden');
-  } else {
-    note.classList.add('hidden');
-  }
+  note.querySelector('[data-text]').textContent = noteText;
+  note.classList.toggle('hidden', !noteText);
+  const hint = unconfirmedHintText(learner);
+  $('learnerExpiredNote').textContent = hint;
+  $('learnerExpiredNote').classList.toggle('hidden', !hint);
   syncCreateMode();
 }
 
@@ -477,10 +507,16 @@ function readCreateDelivery() {
     return Object.keys(errors).length ? { ok: false } : { ok: true, payload: { learningMode, locationDetails: value } };
   }
   const link = $('createLinkInput').value.trim();
-  const linkError = link && !/^https?:\/\/\S+$/i.test(link) ? 'Link phòng học phải bắt đầu bằng http:// hoặc https://' : '';
+  const linkError = meetingLinkError(link);
   setFieldError('createLinkError', linkError);
   createAddress.showErrors({});
-  return linkError ? { ok: false } : { ok: true, payload: { learningMode, meetingLink: link || null } };
+  return linkError ? { ok: false } : { ok: true, payload: { learningMode, meetingLink: link } };
+}
+
+/** Lớp online bắt buộc có link phòng học hợp lệ. */
+function meetingLinkError(link) {
+  if (!link) return 'Vui lòng nhập link phòng học cho lớp học online.';
+  return /^https?:\/\/\S+$/i.test(link) ? '' : 'Link phòng học phải bắt đầu bằng http:// hoặc https://';
 }
 
 /** @param {string|null} preselectLearnerId học viên chọn sẵn (khi mở từ trang Yêu cầu kết nối / Lịch giảng dạy) */
@@ -501,11 +537,13 @@ async function openAddLearner(preselectLearnerId = null) {
   setFieldError('courseTotalError', '');
   prefillScheduleRows(null);
   eligibleLearners = [];
+  showCreateModes(['ONLINE', 'OFFLINE']);
   setMode('createMode', 'ONLINE');
   $('createLinkInput').value = '';
   prefillMeetingLink($('createLinkInput')); // FE-02: điền sẵn link phòng học mặc định của gia sư
   setFieldError('createLinkError', '');
   $('createModeNote').classList.add('hidden');
+  $('learnerExpiredNote').classList.add('hidden');
   createAddress.setValue('');
   syncCreateMode();
   select.innerHTML = '';
@@ -534,7 +572,7 @@ async function openAddLearner(preselectLearnerId = null) {
         prefillCreateMode();
         $('classroomTitleInput').focus();
       } else {
-        setFieldError('learnerSelectError', 'Học viên bạn chọn chưa đủ điều kiện tạo lớp (chưa đồng ý kết nối hoặc đã có lớp đang hoạt động với bạn).');
+        setFieldError('learnerSelectError', 'Học viên này hiện chưa tạo lớp được: chưa được bạn chấp nhận kết nối, đang có lớp chờ xác nhận hoặc đang học với bạn, hoặc đã báo không muốn tiếp tục học.');
       }
     }
   } catch (err) {
@@ -713,21 +751,25 @@ function renderDeliveryInfo() {
   $('deliverySummary').textContent = offline
     ? `Học trực tiếp · ${c.locationDetails || ''}`
     : `Học online${c.meetingLink ? ` · ${c.meetingLink}` : ''}`;
+  // Lớp học trực tiếp: link Google Maps theo địa chỉ (giống phía học viên)
+  const mapEl = $('deliveryMapLink');
+  mapEl.classList.toggle('hidden', !(offline && c.locationDetails));
+  if (offline && c.locationDetails) mapEl.href = mapLink(c.locationDetails);
   $('deliveryMissingNote').classList.toggle('hidden', offline || !!c.meetingLink || !c.canManage);
   $('openDeliveryBtn').classList.toggle('hidden', !c.canManage);
-  const text = deliveryChangeText(c.deliveryChange);
+  const text = deliveryChangeText(c.deliveryChange, c.learningMode);
   $('deliveryChangeNote').classList.toggle('hidden', !text);
   $('deliveryChangeText').textContent = text;
   $('withdrawDeliveryBtn').classList.toggle('hidden', !(c.canManage && c.deliveryChange?.status === 'PENDING'));
 }
 
-/** Dòng trạng thái đề nghị chuyển sang học trực tiếp / đổi địa điểm (đang chờ, bị từ chối, hết hạn). */
-function deliveryChangeText(r) {
+/** Dòng trạng thái đề nghị đổi hình thức học / địa điểm (đang chờ, bị từ chối, hết hạn). */
+function deliveryChangeText(r, currentMode) {
   if (!r) return '';
-  const place = r.locationDetails || '';
-  if (r.status === 'PENDING') return `Đang chờ học viên đồng ý chuyển sang học trực tiếp tại ${place} (hạn ${formatDeadline(r.expiresAt)}).`;
-  if (r.status === 'DECLINED') return `Học viên đã từ chối học trực tiếp tại ${place}. Lý do: ${r.declineReason || ''}`;
-  if (r.status === 'EXPIRED') return `Học viên chưa trả lời đề nghị học trực tiếp tại ${place} trong 24 giờ nên đề nghị đã hủy.`;
+  const what = deliveryProposalPhrase(r, currentMode);
+  if (r.status === 'PENDING') return `Đang chờ học viên đồng ý ${what} (hạn ${formatDeadline(r.expiresAt)}).`;
+  if (r.status === 'DECLINED') return `Học viên đã từ chối đề nghị ${what}. Lý do: ${r.declineReason || ''}`;
+  if (r.status === 'EXPIRED') return `Học viên chưa trả lời đề nghị ${what} trong 24 giờ nên đề nghị đã hủy.`;
   return '';
 }
 
@@ -771,8 +813,7 @@ async function submitDelivery(event) {
   const address = learningMode === 'OFFLINE' ? deliveryAddress.read() : { value: '', errors: {} };
   deliveryAddress.showErrors(address.errors);
   const locationDetails = address.value;
-  const linkError = learningMode === 'ONLINE' && meetingLink && !/^https?:\/\/\S+$/i.test(meetingLink)
-    ? 'Link phòng học phải bắt đầu bằng http:// hoặc https://' : '';
+  const linkError = learningMode === 'ONLINE' ? meetingLinkError(meetingLink) : '';
   const locationError = Object.keys(address.errors).length > 0;
   setFieldError('deliveryLinkError', linkError);
   setFieldError('deliveryLocationError', '');
@@ -781,15 +822,14 @@ async function submitDelivery(event) {
 
   const submit = $('deliverySubmit');
   setBusy(submit, true, 'Đang lưu...');
+  const proposed = deliveryNeedsConsent(state.currentSpace, { learningMode, locationDetails });
   try {
     state.currentSpace = await API.classrooms.updateDelivery(state.currentSpace.spaceId, {
       learningMode,
-      meetingLink: learningMode === 'ONLINE' ? (meetingLink || null) : null,
+      meetingLink: learningMode === 'ONLINE' ? meetingLink : null,
       locationDetails: learningMode === 'OFFLINE' ? locationDetails : null
     });
     closeModal('deliveryModal');
-    const proposed = state.currentSpace.deliveryChange?.status === 'PENDING' && learningMode === 'OFFLINE'
-      && state.currentSpace.locationDetails !== locationDetails;
     showToast(proposed
       ? 'Đã gửi đề nghị cho học viên. Lớp giữ hình thức học hiện tại tới khi học viên đồng ý.'
       : 'Cập nhật hình thức học thành công.');
@@ -870,7 +910,7 @@ function renderSchedules() {
   const schedules = sortSchedules(c.schedules);
   $('openAddScheduleBtn').classList.toggle('hidden', !c.canManage);
   $('scheduleSubtitle').textContent = c.canManage
-    ? 'Các buổi học cố định mỗi tuần. Thêm, sửa hoặc xóa buổi áp dụng cho mọi tuần từ bây giờ (các buổi đã học vẫn được giữ); lớp luôn cần ít nhất một buổi. Muốn đổi riêng một tuần, hãy dùng Lịch giảng dạy.'
+    ? 'Các buổi học cố định mỗi tuần. Thêm, sửa hoặc xóa buổi áp dụng cho mọi tuần từ bây giờ (các buổi đã học vẫn được giữ; khi sửa, các buổi đã dời / hủy riêng cũng giữ nguyên và lịch mới áp dụng từ tuần sau đó); lớp luôn cần ít nhất một buổi. Muốn đổi riêng một tuần, hãy dùng Lịch giảng dạy.'
     : 'Các buổi học cố định mỗi tuần của lớp.';
   if (!schedules.length) {
     list.innerHTML = '';
@@ -888,6 +928,7 @@ function renderSchedules() {
           <p class="font-title-sm text-title-sm text-on-surface">${escapeHtml(dayOfWeekLabel(s.dayOfWeek))}</p>
           <p class="text-on-surface whitespace-nowrap">${escapeHtml(shortTime(s.startTime))} – ${escapeHtml(shortTime(s.endTime))}</p>
           <p class="font-caption text-caption text-on-surface-variant">${escapeHtml(durationLabel(s.startTime, s.endTime))}</p>
+          ${s.startsFrom ? `<p class="font-caption text-caption text-amber-800">Áp dụng từ ${escapeHtml(ymdToVi(s.startsFrom))}</p>` : ''}
         </div>
         ${c.canManage ? `
           <div class="flex flex-col gap-1.5 shrink-0">
@@ -938,7 +979,23 @@ function openDeleteSchedule(schedule) {
   state.deletingSchedule = schedule;
   $('deleteScheduleName').textContent = `${dayOfWeekLabel(schedule.dayOfWeek)} ${shortTime(schedule.startTime)} – ${shortTime(schedule.endTime)}`;
   setFieldError('deleteScheduleError', '');
+  $('deleteScheduleKeptBox').classList.add('hidden');
   openModal('deleteScheduleModal');
+  loadKeptMovesForDelete(schedule);
+}
+
+/** Xóa buổi cố định: các buổi sắp tới đã dời sang ngày khác vẫn được giữ, cho gia sư biết trước. */
+async function loadKeptMovesForDelete(schedule) {
+  let moves = [];
+  try {
+    const kept = await API.classrooms.keptScheduleChanges(state.currentSpace.spaceId, schedule.scheduleId);
+    moves = (kept?.changes || []).filter((c) => !c.cancelled);
+  } catch {
+    moves = [];
+  }
+  if (state.deletingSchedule !== schedule) return;
+  $('deleteScheduleKeptList').innerHTML = moves.map((c) => `<li>${escapeHtml(keptChangeLine(c))}</li>`).join('');
+  $('deleteScheduleKeptBox').classList.toggle('hidden', !moves.length);
 }
 
 async function confirmDeleteSchedule() {
@@ -970,8 +1027,33 @@ function openScheduleForm(schedule = null) {
   bindSessionTimeSelects($('scheduleStartInput'), $('scheduleEndInput'),
     isEdit ? { start: schedule.startTime, end: schedule.endTime } : {});
   setFieldError('scheduleFormError', '');
+  state.keptChanges = null;
+  renderKeptChanges();
   openModal('scheduleModal');
   $('scheduleDayInput').focus();
+  if (isEdit) loadKeptChanges(schedule);
+}
+
+/** Sửa buổi cố định: lấy các buổi sắp tới đã dời / hủy riêng (được giữ) để gia sư biết lịch mới áp dụng từ ngày nào. */
+async function loadKeptChanges(schedule) {
+  try {
+    const kept = await API.classrooms.keptScheduleChanges(state.currentSpace.spaceId, schedule.scheduleId);
+    if (state.editingSchedule !== schedule) return;
+    state.keptChanges = kept?.applyFrom ? kept : null;
+  } catch {
+    state.keptChanges = null; // Không lấy được thì vẫn cho lưu; máy chủ vẫn giữ các buổi này
+  }
+  renderKeptChanges();
+}
+
+function renderKeptChanges() {
+  const kept = state.keptChanges;
+  $('scheduleKeptBox').classList.toggle('hidden', !kept);
+  if (!kept) return;
+  $('scheduleKeptList').innerHTML = (kept.changes || []).map((c) => `<li>${escapeHtml(keptChangeLine(c))}</li>`).join('');
+  const day = Number($('scheduleDayInput').value) || state.editingSchedule?.dayOfWeek;
+  const first = firstNewSessionDate(kept.applyFrom, day);
+  $('scheduleKeptApply').textContent = `Lịch mới áp dụng từ buổi ${dayOfWeekLabel(day)} ${ymdToVi(first)}. Học viên sẽ được thông báo.`;
 }
 
 async function submitSchedule(event) {
@@ -992,9 +1074,13 @@ async function submitSchedule(event) {
     const spaceId = state.currentSpace.spaceId;
     if (isEdit) await API.classrooms.updateSchedule(spaceId, state.editingSchedule.scheduleId, slot);
     else await API.classrooms.addSchedule(spaceId, slot);
+    const kept = isEdit ? state.keptChanges : null;
     closeModal('scheduleModal');
     state.editingSchedule = null;
-    showToast(isEdit ? 'Cập nhật lịch học thành công.' : 'Thêm buổi học thành công.');
+    state.keptChanges = null;
+    showToast(!isEdit ? 'Thêm buổi học thành công.'
+      : kept ? `Cập nhật lịch học thành công. Lịch mới áp dụng từ ${ymdToVi(firstNewSessionDate(kept.applyFrom, slot.dayOfWeek))}.`
+        : 'Cập nhật lịch học thành công.');
     state.currentSpace = await API.classrooms.detail(spaceId);
     renderSchedules();
   } catch (err) {
@@ -1054,8 +1140,8 @@ function materialItemHtml(m, canManage, cls = null) {
 const hubClassOf = (m) => state.hub.classes.find((c) => c.spaceId === m.__spaceId) || null;
 
 /**
- * Trạng thái lớp cho bộ lọc. Thực tế lớp chỉ có ACTIVE (lúc tạo) và COMPLETED (tự chuyển khi học xong buổi cuối);
- * PAUSED / CLOSED còn trong enum nhưng không chỗ nào đặt, nếu có thì vẫn tính vào "Đã hoàn thành".
+ * Trạng thái lớp cho bộ lọc: ACTIVE là đang hoạt động; COMPLETED (học xong buổi cuối) và CLOSED (học viên từ chối /
+ * quá hạn xác nhận / gia sư hủy) tính vào "Đã hoàn thành".
  */
 const HUB_STATUSES = [
   { key: 'active', label: 'Đang hoạt động' },
@@ -1519,6 +1605,7 @@ function init() {
   $('addScheduleRowBtn').addEventListener('click', () => addScheduleRow());
   $('openAddScheduleBtn').addEventListener('click', () => openScheduleForm(null));
   $('scheduleForm').addEventListener('submit', submitSchedule);
+  $('scheduleDayInput').addEventListener('change', renderKeptChanges);
   $('openRenameBtn').addEventListener('click', openRename);
   $('openCourseBtn').addEventListener('click', openCourseModal);
   $('courseForm').addEventListener('submit', submitCourse);

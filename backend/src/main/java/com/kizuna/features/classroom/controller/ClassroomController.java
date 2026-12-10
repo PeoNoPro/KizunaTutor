@@ -74,7 +74,10 @@ public class ClassroomController extends ClassroomExceptionHandler {
         return ClassroomApiResponse.ok("Đã xác nhận lớp học.", classroomService.confirm(actor, spaceId));
     }
 
-    /** Học viên từ chối lớp gia sư vừa tạo, body: {"reason": "..." (bắt buộc), "endConnection": true nếu không học nữa}. */
+    /**
+     * Học viên từ chối lớp gia sư vừa tạo, body: {"type": "ADJUST|STOP", "reason": "..."}.
+     * ADJUST (mặc định): lý do bắt buộc. STOP: không muốn học tiếp, lý do không bắt buộc, kết nối bị hủy.
+     */
     @PutMapping("/{spaceId}/decline")
     public ClassroomApiResponse<ClassroomSummaryResponse> decline(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
@@ -83,7 +86,7 @@ public class ClassroomController extends ClassroomExceptionHandler {
         CurrentActor actor = currentUserResolver.resolve(auth);
         return ClassroomApiResponse.ok("Đã từ chối lớp học.",
                 classroomService.decline(actor, spaceId, body == null ? null : body.get("reason"),
-                        body != null && Boolean.parseBoolean(body.get("endConnection"))));
+                        body == null ? null : body.get("type")));
     }
 
     /** Học viên đánh giá gia sư sau khi khóa học kết thúc. */
@@ -282,6 +285,15 @@ public class ClassroomController extends ClassroomExceptionHandler {
         CurrentActor actor = currentUserResolver.resolve(auth);
         return ResponseEntity.status(HttpStatus.CREATED).body(ClassroomApiResponse.ok(
                 "Thêm buổi học thành công.", scheduleService.add(actor, spaceId, request)));
+    }
+
+    /** Xem trước khi đổi lịch cố định: các buổi đã dời / hủy riêng được giữ và tuần lịch mới bắt đầu áp dụng. */
+    @GetMapping("/{spaceId}/schedules/{scheduleId}/kept-changes")
+    public ClassroomApiResponse<com.kizuna.features.classroom.dto.KeptSessionChangesResponse> keptScheduleChanges(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable UUID spaceId, @PathVariable UUID scheduleId) {
+        CurrentActor actor = currentUserResolver.resolve(auth);
+        return ClassroomApiResponse.ok("OK", scheduleService.keptChanges(actor, spaceId, scheduleId));
     }
 
     @PutMapping("/{spaceId}/schedules/{scheduleId}")

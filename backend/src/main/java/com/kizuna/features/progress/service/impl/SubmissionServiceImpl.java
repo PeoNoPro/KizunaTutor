@@ -89,7 +89,7 @@ public class SubmissionServiceImpl implements SubmissionService {
     @Transactional
     public SubmissionResponse submit(CurrentActor actor, UUID spaceId, UUID assignmentId, String content,
                                      List<MultipartFile> files) {
-        loadLearnerSpace(actor, spaceId);
+        boolean completed = completed(loadLearnerSpace(actor, spaceId));
         Assignment assignment = findInSpace(assignmentId, spaceId);
         OffsetDateTime now = OffsetDateTime.now(clock);
         if (!AssignmentRules.isOpen(assignment.getOpensAt(), now)) {
@@ -103,8 +103,8 @@ public class SubmissionServiceImpl implements SubmissionService {
         if (!previous.isEmpty()) {
             throw ClassroomException.conflict("Bạn đã nộp bài tập này. Hãy chỉnh sửa bài đã nộp thay vì nộp lại.");
         }
-        if (!AssignmentRules.acceptsWork(assignment.getDueDate(), now, assignment.isAllowLate())) {
-            throw ClassroomException.conflict("Đã hết hạn nộp. Bài tập này không nhận nộp muộn.");
+        if (!AssignmentRules.acceptsWork(assignment.getDueDate(), now, assignment.isAllowLate(), completed)) {
+            throw ClassroomException.conflict(completed ? CLOSED_AFTER_COURSE : "Đã hết hạn nộp. Bài tập này không nhận nộp muộn.");
         }
 
         String cleanContent = normalizeContent(content);
@@ -136,7 +136,7 @@ public class SubmissionServiceImpl implements SubmissionService {
     @Transactional
     public SubmissionResponse update(CurrentActor actor, UUID spaceId, UUID assignmentId, UUID submissionId,
                                      String content, List<MultipartFile> files, List<UUID> removeFileIds) {
-        loadLearnerSpace(actor, spaceId);
+        boolean completed = completed(loadLearnerSpace(actor, spaceId));
         Assignment assignment = findInSpace(assignmentId, spaceId);
         AssignmentSubmission submission = findSubmission(submissionId, assignmentId);
         OffsetDateTime now = OffsetDateTime.now(clock);
@@ -150,8 +150,9 @@ public class SubmissionServiceImpl implements SubmissionService {
             throw ClassroomException.conflict("Bài tập đã được chấm điểm nên không thể chỉnh sửa bài nộp.");
         }
         // Quá hạn: chỉ sửa được khi gia sư cho nộp muộn (bài sửa sau hạn thành "Nộp muộn" vì giờ nộp = lúc sửa)
-        if (!AssignmentRules.acceptsWork(assignment.getDueDate(), now, assignment.isAllowLate())) {
-            throw ClassroomException.conflict("Đã quá hạn nộp và bài tập này không nhận nộp muộn nên không thể chỉnh sửa bài nộp.");
+        if (!AssignmentRules.acceptsWork(assignment.getDueDate(), now, assignment.isAllowLate(), completed)) {
+            throw ClassroomException.conflict(completed ? CLOSED_AFTER_COURSE
+                    : "Đã quá hạn nộp và bài tập này không nhận nộp muộn nên không thể chỉnh sửa bài nộp.");
         }
 
         String cleanContent = normalizeContent(content);
@@ -289,14 +290,20 @@ public class SubmissionServiceImpl implements SubmissionService {
 
     // ---------------------------------------------------------------------
 
-    /** Học viên của lớp, lớp không ở chế độ chỉ xem. */
+    static final String CLOSED_AFTER_COURSE = "Khóa học đã kết thúc và bài tập này đã hết hạn nộp nên không thể nộp hoặc sửa bài.";
+
+    private static boolean completed(LearningSpace space) {
+        return space.getStatus() == com.kizuna.features.classroom.entity.LearningSpaceStatus.COMPLETED;
+    }
+
+    /** Học viên của lớp, lớp đang học hoặc đã hoàn thành (khi đó chỉ còn nộp / sửa bài trong hạn). */
     private LearningSpace loadLearnerSpace(CurrentActor actor, UUID spaceId) {
         LearningSpace space = classroomService.loadAccessibleSpace(actor, spaceId);
         if (!actor.isLearner()
                 || !Objects.equals(actor.learner().getLearnerId(), space.getLearner().getLearnerId())) {
             throw ClassroomException.forbidden("Chỉ học viên của lớp mới được nộp bài tập.");
         }
-        if (classroomService.isReadOnly(space)) {
+        if (classroomService.isReadOnly(space) && !completed(space)) {
             throw ClassroomException.conflict("Lớp học đang ở chế độ chỉ xem nên không thể nộp hoặc sửa bài.");
         }
         return space;

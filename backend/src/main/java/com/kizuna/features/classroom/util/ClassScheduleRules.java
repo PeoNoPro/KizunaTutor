@@ -39,10 +39,14 @@ public class ClassScheduleRules {
     static final Duration MIN_DURATION = Duration.ofMinutes(60);
     static final Duration MAX_DURATION = Duration.ofMinutes(120);
     // Lớp chờ học viên xác nhận cũng giữ ca và chặn mở thêm lớp với cùng học viên
-    static final List<LearningSpaceStatus> OPEN_STATUSES = List.of(LearningSpaceStatus.ACTIVE, LearningSpaceStatus.PAUSED,
-            LearningSpaceStatus.PENDING_CONFIRM);
+    static final List<LearningSpaceStatus> OPEN_STATUSES = List.of(LearningSpaceStatus.ACTIVE, LearningSpaceStatus.PENDING_CONFIRM);
     /** Hạn học viên xác nhận lớp: dùng chung hằng số của luồng xác nhận lớp (ClassroomServiceImpl), không khai báo lại. */
     static final int CONFIRM_HOURS = ClassroomServiceImpl.CONFIRM_HOURS;
+    /**
+     * Gia sư có chừng này giờ để tạo lớp sau khi đồng ý kết nối (bằng BookingLimits.CLASS_CREATE_HOURS bên đặt lịch);
+     * quá hạn thì kết nối không còn giữ ca (dù tác vụ tự hủy chưa kịp chạy).
+     */
+    static final int CONNECTION_HOLD_HOURS = 24;
     /** Khoảng thời gian tới để kiểm tra các buổi dời / thêm riêng khi đặt lịch hằng tuần. */
     static final int LOOKAHEAD_WEEKS = 26;
     private static final String[] DAY_LABELS = {"Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"};
@@ -134,6 +138,10 @@ public class ClassScheduleRules {
     public void ensureNoConflict(UUID tutorId, UUID learnerId, UUID currentSpaceId,
                                  UUID excludeScheduleId, LocalDate fromDate, List<ClassScheduleRequest> candidates) {
         ensureNoTrialConflict(tutorId, learnerId, fromDate, candidates);
+        for (ClassScheduleRequest candidate : candidates) {
+            ensureNoHeldConnectionConflict(tutorId, learnerId, candidate.dayOfWeek(), candidate.startTime(), candidate.endTime(),
+                    describe(candidate), FIELD);
+        }
         LocalDateTime now = LocalDateTime.now(VN_ZONE);
         List<ClassSessionCalendar.SpaceData> all = calendar.loadOfParticipants(tutorId, learnerId);
         Set<UUID> ended = new HashSet<>();
@@ -150,17 +158,26 @@ public class ClassScheduleRules {
                 throw scheduleConflict(otherSpace, tutorId, currentSpaceId, describe(candidate), FIELD);
             }
         }
-        // Các buổi đã dời / thêm riêng sắp tới cũng chiếm khung giờ của ngày đó
+        // Các buổi đã dời / thêm riêng sắp tới cũng chiếm khung giờ của ngày đó; tương tự các buổi còn lại của lịch cũ
+        // ở lớp khác vừa đổi lịch cố định nhưng còn chạy đến hết tuần có buổi dời / hủy riêng cuối cùng.
         LocalDate today = now.toLocalDate();
+        Set<UUID> retiring = new HashSet<>();
+        for (ClassSessionCalendar.SpaceData d : all) {
+            if (Objects.equals(d.space().getSpaceId(), currentSpaceId)) continue;
+            for (ClassSchedule slot : d.slots()) {
+                if (slot.getActiveUntil() != null && slot.getActiveUntil().isAfter(nowTs)) retiring.add(slot.getScheduleId());
+            }
+        }
         List<ClassSessionCalendar.Session> upcoming = ClassSessionCalendar.sessionsIn(all, today, today.plusWeeks(LOOKAHEAD_WEEKS));
         for (ClassScheduleRequest candidate : candidates) {
             for (ClassSessionCalendar.Session s : upcoming) {
-                if (!(s.moved() || s.extra()) || !s.start().isAfter(now)) continue;
+                boolean retiringSlot = s.scheduleId() != null && retiring.contains(s.scheduleId());
+                if (!(s.moved() || s.extra() || retiringSlot) || !s.start().isAfter(now)) continue;
                 if (s.scheduleId() != null && s.scheduleId().equals(excludeScheduleId)) continue;
                 if (!overlaps(candidate.dayOfWeek(), candidate.startTime(), candidate.endTime(),
                         s.date().getDayOfWeek().getValue(), s.startTime(), s.endTime())) continue;
                 throw ClassroomException.fieldConflict(FIELD, "Khung giờ " + describe(candidate)
-                        + " trùng với một buổi học " + (s.extra() ? "thêm" : "đã dời") + " vào ngày " + s.date().format(DD_MM_YYYY)
+                        + " trùng với một buổi học " + (s.extra() ? "thêm" : s.moved() ? "đã dời" : "theo lịch cũ") + " vào ngày " + s.date().format(DD_MM_YYYY)
                         + " (" + s.startTime().format(HH_MM) + "–" + s.endTime().format(HH_MM) + ").");
             }
         }
@@ -189,6 +206,8 @@ public class ClassScheduleRules {
                     + (ofTutor ? " của bạn" : " của học viên") + " (" + ts.format(HH_MM) + "–" + te.format(HH_MM) + ").");
         }
 
+        ensureNoHeldConnectionConflict(tutorId, learnerId, day, start, end, when, SESSION_FIELD);
+
         // Lớp đang chờ học viên xác nhận (còn hạn) cũng giữ giờ: dời / thêm buổi không được chiếm các buổi của lớp đó
         OffsetDateTime nowTs = OffsetDateTime.now(VN_ZONE);
         List<ClassSessionCalendar.SpaceData> busy = calendar.loadOfParticipants(tutorId, learnerId, OPEN_STATUSES).stream()
@@ -198,6 +217,30 @@ public class ClassScheduleRules {
             if (self != null && self.test(s)) continue;
             if (!overlaps(day, start, end, day, s.startTime(), s.endTime())) continue;
             throw scheduleConflict(s.space(), tutorId, currentSpaceId, when, SESSION_FIELD);
+        }
+    }
+
+    /**
+     * Không được xếp vào ca mà gia sư đã nhận kết nối của học viên khác, hoặc học viên đã được gia sư khác nhận kết nối,
+     * khi kết nối đó còn chờ tạo lớp (trong {@value #CONNECTION_HOLD_HOURS} giờ, chưa có lớp nào). Không lộ tên người khác.
+     */
+    private void ensureNoHeldConnectionConflict(UUID tutorId, UUID learnerId, int day, LocalTime start, LocalTime end,
+                                                String when, String field) {
+        List<Object[]> held = scheduleRepository.findHeldConnectionSlots(tutorId, learnerId,
+                OffsetDateTime.now(VN_ZONE).minusHours(CONNECTION_HOLD_HOURS));
+        for (Object[] row : held == null ? List.<Object[]>of() : held) {
+            Integer heldDay = row[1] == null ? null : ((Number) row[1]).intValue();
+            LocalTime heldStart = parseTime(row[2]);
+            if (heldDay == null || heldStart == null) continue;
+            LocalTime heldEnd = parseTime(row[3]);
+            // Yêu cầu cũ chưa lưu giờ kết thúc: coi như buổi ngắn nhất (60 phút)
+            if (heldEnd == null || !heldStart.isBefore(heldEnd)) heldEnd = heldStart.plus(MIN_DURATION);
+            if (!overlaps(day, start, end, heldDay, heldStart, heldEnd)) continue;
+            boolean ofTutor = tutorId != null && tutorId.toString().equalsIgnoreCase(String.valueOf(row[0]));
+            String slot = " (" + dayLabel(heldDay) + " " + heldStart.format(HH_MM) + "–" + heldEnd.format(HH_MM) + ")";
+            throw ClassroomException.fieldConflict(field, "Khung giờ " + when + (ofTutor
+                    ? " trùng với ca bạn đã nhận kết nối của học viên khác" + slot + ", đang chờ bạn tạo lớp."
+                    : " trùng với ca học viên đã được gia sư khác nhận kết nối" + slot + "."));
         }
     }
 

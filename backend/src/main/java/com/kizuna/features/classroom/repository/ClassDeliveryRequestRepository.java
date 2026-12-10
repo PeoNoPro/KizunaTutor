@@ -32,7 +32,7 @@ public interface ClassDeliveryRequestRepository extends JpaRepository<ClassDeliv
     @Query("SELECT r FROM ClassDeliveryRequest r JOIN FETCH r.space WHERE r.status = 'PENDING' AND r.expiresAt < :now")
     List<ClassDeliveryRequest> findPendingExpiredBefore(@Param("now") OffsetDateTime now);
 
-    /** Đề nghị còn chờ của lớp đã không còn hoạt động (kết thúc / đóng / tạm dừng). */
+    /** Đề nghị còn chờ của lớp đã không còn hoạt động (kết thúc / đóng). */
     @Query("""
             SELECT r FROM ClassDeliveryRequest r JOIN FETCH r.space s
             WHERE r.status = 'PENDING' AND s.status <> :active

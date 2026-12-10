@@ -115,15 +115,35 @@ public class ClassroomNotifier {
 
     public void scheduleChanged(LearningSpace space, UUID scheduleId, int oldDay, LocalTime oldStart, LocalTime oldEnd,
                                 int newDay, LocalTime newStart, LocalTime newEnd) {
+        scheduleChanged(space, scheduleId, oldDay, oldStart, oldEnd, newDay, newStart, newEnd, null);
+    }
+
+    /**
+     * @param firstNewDate buổi đầu tiên theo lịch mới khi lịch mới phải đợi qua các buổi đã dời / hủy riêng (được giữ nguyên);
+     *                     null = lịch mới áp dụng ngay cho các buổi sắp tới
+     */
+    public void scheduleChanged(LearningSpace space, UUID scheduleId, int oldDay, LocalTime oldStart, LocalTime oldEnd,
+                                int newDay, LocalTime newStart, LocalTime newEnd, LocalDate firstNewDate) {
+        String when = firstNewDate == null ? " (áp dụng cho các buổi sắp tới)."
+                : ", áp dụng từ buổi " + firstNewDate.format(DD_MM_YYYY)
+                  + ". Các buổi đã dời hoặc hủy riêng trước đó vẫn giữ nguyên như đã báo.";
         send(space, "schedule-changed:" + scheduleId + ":" + slot(oldDay, oldStart, oldEnd) + ">" + slot(newDay, newStart, newEnd),
                 "Lịch học hằng tuần thay đổi", lop(space) + ": buổi cố định " + slot(oldDay, oldStart, oldEnd)
-                        + " được đổi sang " + slot(newDay, newStart, newEnd) + " (áp dụng cho các buổi sắp tới).", LEARNER_PATH);
+                        + " được đổi sang " + slot(newDay, newStart, newEnd) + when, LEARNER_PATH);
     }
 
     public void scheduleRemoved(LearningSpace space, UUID scheduleId, int dayOfWeek, LocalTime start, LocalTime end) {
+        scheduleRemoved(space, scheduleId, dayOfWeek, start, end, java.util.List.of());
+    }
+
+    /** @param keptMoves các buổi đã dời của khung này vẫn giữ nguyên: [bắt đầu, kết thúc] */
+    public void scheduleRemoved(LearningSpace space, UUID scheduleId, int dayOfWeek, LocalTime start, LocalTime end,
+                                java.util.List<java.time.LocalDateTime[]> keptMoves) {
+        String kept = keptMoves.isEmpty() ? "" : " Buổi đã dời " + String.join(", ", keptMoves.stream()
+                .map(m -> session(m[0].toLocalDate(), m[0].toLocalTime(), m[1].toLocalTime())).toList()) + " vẫn giữ nguyên.";
         send(space, "schedule-removed:" + scheduleId, "Lớp học bỏ bớt buổi hằng tuần",
                 lop(space) + ": buổi học cố định " + slot(dayOfWeek, start, end)
-                        + " đã được gỡ khỏi lịch (áp dụng cho các buổi sắp tới).", LEARNER_PATH);
+                        + " đã được gỡ khỏi lịch (áp dụng cho các buổi sắp tới)." + kept, LEARNER_PATH);
     }
 
     // ---- khóa học

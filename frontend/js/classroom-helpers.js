@@ -14,7 +14,6 @@ export const MATERIAL_ACCEPT_ATTR = '.pdf,.doc,.docx,.png,.jpg,.jpeg,.mp3,applic
 
 const STATUS_LABELS = {
   ACTIVE: 'Đang hoạt động',
-  PAUSED: 'Tạm dừng',
   COMPLETED: 'Đã hoàn thành',
   CLOSED: 'Đã đóng',
   PENDING_CONFIRM: 'Chờ học viên xác nhận'
@@ -22,7 +21,6 @@ const STATUS_LABELS = {
 
 const STATUS_TONES = {
   ACTIVE: 'active',
-  PAUSED: 'paused',
   COMPLETED: 'done',
   CLOSED: 'done',
   PENDING_CONFIRM: 'paused'
@@ -519,4 +517,163 @@ export function notifyUnlessMembershipGate(err, show, { doc = globalThis.documen
   setTimeout(() => {
     if (!doc || !doc.querySelector('[data-membership-gate]')) show();
   }, waitMs);
+}
+
+/**
+ * Hình thức học trong form tạo lớp: luôn cho cả hai hình thức (không phụ thuộc bài đăng), điền sẵn theo hình thức
+ * học viên chọn khi kết nối (kết nối kiểu cũ: online). Gia sư đổi thì học viên thấy rõ khi xác nhận lớp.
+ * @returns {{modes: string[], mode: string, note: string}} note rỗng = không cần ghi chú
+ */
+export function createModeOptions(learner) {
+  const chosen = learner?.learningMode === 'OFFLINE' || learner?.learningMode === 'ONLINE' ? learner.learningMode : null;
+  return {
+    modes: ['ONLINE', 'OFFLINE'],
+    mode: chosen || 'ONLINE',
+    note: chosen
+      ? `Học viên chọn ${chosen === 'OFFLINE' ? 'học trực tiếp' : 'học online'} khi kết nối. Bạn vẫn đổi được; học viên sẽ thấy rõ chỗ khác khi xác nhận lớp.`
+      : ''
+  };
+}
+
+/**
+ * Đề nghị đổi hình thức học nói bằng lời (giống thông báo máy chủ gửi).
+ * @param {{learningMode:string, locationDetails?:string, meetingLink?:string}} r đề nghị
+ * @param {string} currentMode hình thức lớp đang học
+ */
+export function deliveryProposalPhrase(r, currentMode) {
+  if (!r) return '';
+  if (r.learningMode === 'OFFLINE') {
+    return currentMode === 'OFFLINE'
+      ? `đổi địa điểm học sang ${r.locationDetails || ''}`
+      : `chuyển sang học trực tiếp tại ${r.locationDetails || ''}`;
+  }
+  return `chuyển sang học online${r.meetingLink ? `, link phòng học: ${r.meetingLink}` : ''}`;
+}
+
+/**
+ * Gia sư sửa hình thức học: có phải gửi đề nghị chờ học viên đồng ý không.
+ * Đổi online ↔ trực tiếp hoặc đổi địa điểm → cần đồng ý; lớp online chỉ đổi link → áp dụng ngay.
+ */
+export function deliveryNeedsConsent(current, next) {
+  const wasOffline = current?.learningMode === 'OFFLINE';
+  const toOffline = next?.learningMode === 'OFFLINE';
+  if (wasOffline !== toOffline) return true;
+  return toOffline && (next.locationDetails || '').trim() !== (current.locationDetails || '').trim();
+}
+
+/**
+ * Lịch hằng tuần, mỗi buổi một dòng: "Thứ Ba · 19:30 – 21:00 (90 phút)".
+ * @returns {string[]}
+ */
+export function scheduleLines(list, { withDuration = false } = {}) {
+  return sortSchedules(list).map((s) => `${dayOfWeekLabel(s.dayOfWeek)} · ${shortTime(s.startTime)} – ${shortTime(s.endTime)}`
+    + (withDuration ? ` (${durationLabel(s.startTime, s.endTime)})` : '')
+    + (s.startsFrom ? ` · từ ${ymdToVi(s.startsFrom)}` : ''));
+}
+
+/** "2026-12-14" → "14/12/2026" (không qua Date nên không lệch múi giờ); chuỗi không hợp lệ → ''. */
+export function ymdToVi(ymd) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+}
+
+/** Thứ của ngày "yyyy-mm-dd" theo quy ước 1 = Thứ Hai … 7 = Chủ nhật. */
+function isoDayOf(ymd) {
+  const [y, mo, d] = String(ymd).split('-').map(Number);
+  const day = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
+/** Buổi đầu tiên theo lịch mới: ngày đúng thứ dayOfWeek trong tuần bắt đầu từ applyFrom (Thứ Hai) → "yyyy-mm-dd". */
+export function firstNewSessionDate(applyFrom, dayOfWeek) {
+  if (!applyFrom || !dayOfWeek) return '';
+  const [y, mo, d] = String(applyFrom).split('-').map(Number);
+  const date = new Date(Date.UTC(y, mo - 1, d + (Number(dayOfWeek) - isoDayOf(applyFrom) + 7) % 7));
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * Một buổi đã dời / hủy riêng của khung đang sửa (được giữ nguyên khi đổi lịch cố định):
+ * "Thứ Hai 14/12/2026: đã dời sang Thứ Bảy 19/12/2026, 19:00 – 20:30" hoặc "Thứ Hai 21/12/2026: đã hủy".
+ */
+export function keptChangeLine(c) {
+  const head = `${dayOfWeekLabel(isoDayOf(c.originalDate))} ${ymdToVi(c.originalDate)}`;
+  if (c.cancelled) return `${head}: đã hủy`;
+  return `${head}: đã dời sang ${dayOfWeekLabel(isoDayOf(c.newDate))} ${ymdToVi(c.newDate)}, ${shortTime(c.startTime)} – ${shortTime(c.endTime)}`;
+}
+
+/**
+ * Thông tin chi tiết lớp gia sư vừa tạo (chờ học viên xác nhận), mỗi mục một nhãn + các dòng, để hộp "Xem chi tiết lớp".
+ * @returns {{label:string, lines:string[]}[]}
+ */
+export function pendingCourseDetail(c) {
+  if (!c) return [];
+  const offline = c.learningMode === 'OFFLINE';
+  const rows = [
+    { label: 'Gia sư', lines: [c.tutorName || 'Gia sư'] },
+    { label: 'Ngày bắt đầu', lines: [c.courseStartDate ? formatDateVi(c.courseStartDate) : 'Chưa có'] }
+  ];
+  if (c.courseEndDate) rows.push({ label: 'Dự kiến kết thúc', lines: [formatDateVi(c.courseEndDate)] });
+  if (c.totalSessions) rows.push({ label: 'Tổng số buổi', lines: [`${c.totalSessions} buổi`] });
+  rows.push({ label: 'Lịch học hằng tuần', lines: c.schedules?.length ? scheduleLines(c.schedules, { withDuration: true }) : ['Chưa có lịch học'] });
+  rows.push({
+    label: 'Hình thức học',
+    lines: offline
+      ? ['Học trực tiếp', c.locationDetails ? `Địa điểm: ${c.locationDetails}` : 'Chưa có địa điểm']
+      : ['Học online', c.meetingLink ? `Link phòng học: ${c.meetingLink}` : 'Gia sư sẽ gửi link phòng học']
+  });
+  if (c.confirmDeadline) rows.push({ label: 'Hạn xác nhận', lines: [formatDeadline(c.confirmDeadline)] });
+  return rows;
+}
+
+/**
+ * Một chỗ khác yêu cầu kết nối, chuẩn bị để so sánh hai cột: dòng nào chỉ có ở một bên thì changed = true
+ * (bên học viên chọn: bị bỏ; bên gia sư xếp: mới thêm). Dòng có ở cả hai bên là giữ nguyên.
+ * @param {{field:string, requested:string[], actual:string[]}} change
+ */
+export function connectionChangeColumns(change) {
+  const requested = Array.isArray(change?.requested) ? change.requested : [];
+  const actual = Array.isArray(change?.actual) ? change.actual : [];
+  return {
+    field: change?.field || '',
+    requested: requested.map((text) => ({ text, changed: !actual.includes(text) })),
+    actual: actual.map((text) => ({ text, changed: !requested.includes(text) }))
+  };
+}
+
+/** Lớp chờ học viên xác nhận đã quá hạn (confirmDeadline đã qua) → không còn cho Đồng ý / Từ chối / Hủy. */
+export function isConfirmExpired(c, now = Date.now()) {
+  if (!c || c.status !== 'PENDING_CONFIRM' || !c.confirmDeadline) return false;
+  const t = new Date(c.confirmDeadline).getTime();
+  return !Number.isNaN(t) && t <= now;
+}
+
+/** Số mili giây tới hạn xác nhận gần nhất còn chưa qua (để tải lại danh sách đúng lúc hết hạn); null nếu không có. */
+export function msUntilNextConfirmDeadline(list, now = Date.now()) {
+  let best = null;
+  for (const c of Array.isArray(list) ? list : []) {
+    if (!c || c.status !== 'PENDING_CONFIRM' || !c.confirmDeadline) continue;
+    const t = new Date(c.confirmDeadline).getTime();
+    if (Number.isNaN(t) || t <= now) continue;
+    if (best === null || t - now < best) best = t - now;
+  }
+  return best;
+}
+
+/** Form tạo lớp: nhắc khi lớp gần nhất với học viên đã tự đóng vì quá hạn xác nhận. */
+export function unconfirmedHintText(learner) {
+  if (!learner?.lastUnconfirmedAt) return '';
+  const d = new Date(learner.lastUnconfirmedAt);
+  const when = Number.isNaN(d.getTime()) ? '' : ` (${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')})`;
+  return `Lớp trước với học viên này đã đóng do quá hạn xác nhận${when}. Nên liên hệ học viên trước khi tạo lại.`;
+}
+
+/** Đầu câu ghi chú của lớp học viên từ chối vì không muốn học với gia sư này nữa (khớp ClassroomServiceImpl.STOPPED_NOTE). */
+export const STOPPED_NOTE = 'Học viên không muốn tiếp tục học';
+
+/** Lớp bị từ chối kiểu "không muốn học nữa" → lý do học viên ghi ('' nếu không ghi); lớp khác → null. */
+export function stoppedReason(note) {
+  const text = String(note || '').trim();
+  if (!text.startsWith(STOPPED_NOTE)) return null;
+  return text.slice(STOPPED_NOTE.length).replace(/^\.\s*Lý do:\s*/, '').trim();
 }

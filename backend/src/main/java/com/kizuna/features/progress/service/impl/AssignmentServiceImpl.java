@@ -98,7 +98,7 @@ public class AssignmentServiceImpl implements AssignmentService {
                         .collect(Collectors.groupingBy(AssignmentFile::getAssignmentId, LinkedHashMap::new,
                                 Collectors.mapping(FileAttachmentResponse::of, Collectors.toList())));
         return assignments.stream()
-                .map(a -> toSummary(actor, a, submissionsOf(a, space), now, readOnly, gradeLocked,
+                .map(a -> toSummary(actor, a, submissionsOf(a, space), now, readOnly, completed(space), gradeLocked,
                         filesByAssignment.getOrDefault(a.getAssignmentId(), List.of())))
                 .toList();
     }
@@ -113,7 +113,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         }
         List<AssignmentSubmission> submissions = submissionsOf(assignment, space);
         AssignmentSummaryResponse summary = toSummary(actor, assignment, submissions, OffsetDateTime.now(clock),
-                classroomService.isReadOnly(space), classroomService.isGradeLocked(space), filesOf(assignmentId));
+                classroomService.isReadOnly(space), completed(space), classroomService.isGradeLocked(space), filesOf(assignmentId));
         // Mỗi học viên một bài nộp: chỉ trả bài nộp hiện tại (dòng mới nhất nếu dữ liệu cũ còn nhiều lần nộp)
         List<AssignmentSubmission> current = submissions.isEmpty() ? List.of()
                 : List.of(submissions.get(submissions.size() - 1));
@@ -158,7 +158,7 @@ public class AssignmentServiceImpl implements AssignmentService {
                     fe12Tutor(space) + " vừa giao bài \"" + title + "\" trong lớp \"" + space.getTitle() + "\"" + (req.dueDate() == null ? "." : ", hạn nộp " + fe12When(req.dueDate()) + "."),
                     "/learner/my-courses", java.util.List.of(space.getLearner().getUser().getUserId()));
         }
-        return toSummary(actor, saved, List.of(), now, false, false, attachments);
+        return toSummary(actor, saved, List.of(), now, false, false, false, attachments);
     }
 
     @Override
@@ -217,7 +217,7 @@ public class AssignmentServiceImpl implements AssignmentService {
                     fe12Tutor(space) + " vừa sửa bài \"" + title + "\" trong lớp \"" + space.getTitle() + "\": " + change + ".",
                     "/learner/my-courses", java.util.List.of(space.getLearner().getUser().getUserId()));
         }
-        return toSummary(actor, saved, submissionsOf(saved, space), now, false, false, attachments);
+        return toSummary(actor, saved, submissionsOf(saved, space), now, false, false, false, attachments);
     }
 
     // ---------------------------------------------------------------------
@@ -238,8 +238,8 @@ public class AssignmentServiceImpl implements AssignmentService {
     }
 
     private AssignmentSummaryResponse toSummary(CurrentActor actor, Assignment a, List<AssignmentSubmission> subs,
-                                                OffsetDateTime now, boolean readOnly, boolean gradeLocked,
-                                                List<FileAttachmentResponse> attachments) {
+                                                OffsetDateTime now, boolean readOnly, boolean completed,
+                                                boolean gradeLocked, List<FileAttachmentResponse> attachments) {
         AssignmentSubmission latest = subs.isEmpty() ? null : subs.get(subs.size() - 1);
         boolean graded = subs.stream().anyMatch(AssignmentSubmission::isFinalized);
         OffsetDateTime gradedAt = subs.stream().filter(AssignmentSubmission::isFinalized)
@@ -260,16 +260,21 @@ public class AssignmentServiceImpl implements AssignmentService {
                 .attemptCount(subs.size())
                 .grade(subs.stream().filter(AssignmentSubmission::isFinalized).map(AssignmentSubmission::getGrade)
                         .filter(Objects::nonNull).findFirst().orElse(null))
-                .canSubmit(actor.isLearner()
-                        && AssignmentRules.canSubmit(a.getDueDate(), now, subs.size(), graded, readOnly, a.isAllowLate()))
-                .canEditSubmission(actor.isLearner()
-                        && AssignmentRules.canEditSubmission(a.getDueDate(), now, latest != null, graded, readOnly, a.isAllowLate()))
+                // Lớp đã hoàn thành: học viên vẫn nộp / sửa bài còn hạn (không nhận nộp muộn)
+                .canSubmit(actor.isLearner() && !graded && subs.isEmpty()
+                        && AssignmentRules.learnerCanWork(a.getDueDate(), now, a.isAllowLate(), readOnly, completed))
+                .canEditSubmission(actor.isLearner() && !graded && latest != null
+                        && AssignmentRules.learnerCanWork(a.getDueDate(), now, a.isAllowLate(), readOnly, completed))
                 .canGrade(actor.isTutor()
                         && AssignmentRules.canGrade(a.getDueDate(), now, latest != null, graded, gradeLocked))
                 .canRegrade(actor.isTutor() && AssignmentRules.canRegrade(gradedAt, now, graded, gradeLocked))
                 .regradeDeadline(actor.isTutor() ? AssignmentRules.regradeDeadline(gradedAt) : null)
                 .canEdit(actor.isTutor() && !readOnly && !graded)
                 .build();
+    }
+
+    private static boolean completed(LearningSpace space) {
+        return space.getStatus() == com.kizuna.features.classroom.entity.LearningSpaceStatus.COMPLETED;
     }
 
     private static void requireTutor(CurrentActor actor) {

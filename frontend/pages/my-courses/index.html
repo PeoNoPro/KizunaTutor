@@ -75,8 +75,17 @@
               <h1 class="font-headline-md text-headline-md sm:font-headline-lg sm:text-headline-lg text-on-surface mt-1">Lớp học của tôi</h1>
               <p class="text-on-surface-variant mt-1">Các lớp gia sư đã mở cho bạn, cùng lịch học, tài liệu và bài tập.</p>
             </div>
+            <div id="classListTools" class="space-y-3 hidden">
+              <form id="classListSearchForm" role="search" class="flex items-center gap-1 h-11 pl-3.5 pr-1 rounded-xl bg-surface-container-low text-on-surface-variant focus-within:ring-2 focus-within:ring-primary max-w-xl">
+                <input id="classListSearch" type="search" placeholder="Tìm theo tên lớp hoặc tên gia sư" aria-label="Tìm lớp học" class="flex-1 min-w-0 bg-transparent border-0 outline-none text-on-surface">
+                <button type="submit" class="w-9 h-9 shrink-0 rounded-lg flex items-center justify-center text-primary hover:bg-surface-container" aria-label="Tìm" title="Tìm">
+                  <span class="material-symbols-outlined text-[22px]" aria-hidden="true">search</span></button>
+              </form>
+              <div id="classListChips" class="flex flex-wrap gap-2" role="group" aria-label="Lọc theo trạng thái lớp"></div>
+            </div>
             <div id="myCoursesState" class="kz-card p-6 text-center text-on-surface-variant hidden"></div>
             <div id="myCoursesGrid" class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"></div>
+            <div id="classListPager" class="hidden"></div>
           </section>
 
           <!-- ===== TRANG CHUNG MỌI LỚP: Tài liệu học tập (?view=materials) / Bài tập của tôi (?view=assignments) ===== -->

@@ -128,8 +128,17 @@
                 <p class="font-body-sm text-body-sm text-on-surface-variant">Chọn một lớp để xem lịch học, tài liệu và bài tập</p>
               </div>
             </div>
+            <div id="classListTools" class="space-y-3 mb-5 hidden">
+              <form id="classListSearchForm" role="search" class="flex items-center gap-1 h-11 pl-3.5 pr-1 rounded-xl bg-surface-container-low text-on-surface-variant focus-within:ring-2 focus-within:ring-primary max-w-xl">
+                <input id="classListSearch" type="search" placeholder="Tìm theo tên lớp hoặc tên học viên" aria-label="Tìm lớp học" class="flex-1 min-w-0 bg-transparent border-0 outline-none text-on-surface">
+                <button type="submit" class="w-9 h-9 shrink-0 rounded-lg flex items-center justify-center text-primary hover:bg-surface-container" aria-label="Tìm" title="Tìm">
+                  <span class="material-symbols-outlined text-[22px]" aria-hidden="true">search</span></button>
+              </form>
+              <div id="classListChips" class="flex flex-wrap gap-2" role="group" aria-label="Lọc theo trạng thái lớp"></div>
+            </div>
             <div id="classroomListState" class="kz-item text-center py-8 hidden"></div>
             <div id="classroomGrid" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"></div>
+            <div id="classListPager" class="mt-5 hidden"></div>
           </div>
         </section>
 

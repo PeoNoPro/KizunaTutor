@@ -400,7 +400,7 @@ test('đổi lịch cố định: buổi đã dời / hủy được giữ, lị
     ['Thứ Tư · 19:00 – 20:30 · từ 30/12/2026']);
 });
 
-import { isOpenedClass } from '../js/classroom-helpers.js';
+import { isOpenedClass, sortClassesForList, defaultClassFilter, classListView } from '../js/classroom-helpers.js';
 
 test('trang tổng hợp chỉ tính lớp đã mở (đang hoạt động / đã hoàn thành)', () => {
   assert.equal(isOpenedClass({ status: 'ACTIVE' }), true);
@@ -409,4 +409,60 @@ test('trang tổng hợp chỉ tính lớp đã mở (đang hoạt động / đ�
   assert.equal(isOpenedClass({ status: 'CLOSED' }), false);
   assert.equal(isOpenedClass({ status: 'PENDING_CONFIRM' }), false);
   assert.equal(isOpenedClass(null), false);
+});
+
+test('danh sách lớp: chờ xác nhận lên đầu, rồi đang hoạt động, đã hoàn thành, đã đóng (cùng nhóm giữ thứ tự)', () => {
+  const list = [
+    { id: 1, status: 'COMPLETED' }, { id: 2, status: 'ACTIVE' }, { id: 3, status: 'PENDING_CONFIRM' },
+    { id: 4, status: 'ACTIVE' }, { id: 5, status: 'COMPLETED' }
+  ];
+  assert.deepEqual(sortClassesForList(list).map((c) => c.id), [3, 2, 4, 1, 5]);
+  assert.deepEqual(sortClassesForList([{ id: 9, status: 'CLOSED' }, ...list]).map((c) => c.id), [3, 2, 4, 1, 5, 9]);
+  assert.deepEqual(sortClassesForList(null), []);
+});
+
+test('danh sách lớp: mục mở sẵn khi vào trang', () => {
+  const active = { status: 'ACTIVE' };
+  const pending = { status: 'PENDING_CONFIRM' };
+  const done = { status: 'COMPLETED' };
+  assert.equal(defaultClassFilter([done, active, pending]), 'active');
+  // Học viên có lớp chờ xác nhận: mở mục đó trước (chỉ có 24 giờ để trả lời)
+  assert.equal(defaultClassFilter([done, active, pending], { preferPending: true }), 'pending');
+  assert.equal(defaultClassFilter([done, active], { preferPending: true }), 'active');
+  // Chưa có lớp đang hoạt động: "Tất cả" để không ra trang trống
+  assert.equal(defaultClassFilter([done, pending]), 'all');
+  assert.equal(defaultClassFilter([]), 'all');
+});
+
+test('danh sách lớp: tìm không dấu theo tên lớp / tên người, đếm theo kết quả tìm, 6 lớp mỗi trang', () => {
+  const list = [
+    ...Array.from({ length: 8 }, (_, i) => ({ title: `N${i}`, status: 'ACTIVE', learnerName: 'Nguyễn Văn An' })),
+    { title: 'Luyện thi Đức', status: 'COMPLETED', learnerName: 'Trần Bình' },
+    { title: 'N1', status: 'CLOSED', learnerName: 'Lê Đức' }
+  ];
+  const first = classListView(list, { status: 'active' });
+  assert.deepEqual(first.counts, { all: 10, active: 8, pending: 0, completed: 1, closed: 1 });
+  assert.equal(first.items.length, 6);
+  assert.equal(first.totalPages, 2);
+  const second = classListView(list, { status: 'active', page: 1 });
+  assert.equal(second.items.length, 2);
+  // Trang vượt quá số trang thì về trang cuối
+  assert.equal(classListView(list, { status: 'active', page: 9 }).page, 1);
+  // Tìm đúng chữ tiếng Việt: "Đức" khớp tên lớp "Luyện thi Đức" và học viên "Lê Đức"; "duc" không dấu thì không khớp
+  const found = classListView(list, { status: 'all', keyword: 'đức' });
+  assert.deepEqual(found.items.map((c) => c.title), ['Luyện thi Đức', 'N1']);
+  assert.deepEqual(found.counts, { all: 2, active: 0, pending: 0, completed: 1, closed: 1 });
+  assert.equal(classListView(list, { status: 'all', keyword: 'duc' }).total, 0);
+  // "ăn" khớp "Văn"; "an" chỉ khớp "An", không khớp "Văn" hay "Hoàng"
+  const people = [
+    { title: 'JLPT N3 - Long', status: 'ACTIVE', learnerName: 'Nguyễn Hoàng Long' },
+    { title: 'Kèm 1:1', status: 'ACTIVE', learnerName: 'Nguyễn Văn An' },
+    { title: 'N5', status: 'ACTIVE', learnerName: 'Trần Văn Bình' }
+  ];
+  assert.deepEqual(classListView(people, { keyword: 'an' }).items.map((c) => c.learnerName), ['Nguyễn Văn An']);
+  assert.deepEqual(classListView(people, { keyword: 'ăn' }).items.map((c) => c.learnerName), ['Nguyễn Văn An', 'Trần Văn Bình']);
+  assert.equal(classListView(people, { keyword: 'NGUYỄN' }).total, 2);
+  assert.equal(classListView(people, { keyword: 'n3' }).total, 1);
+  // Học viên tìm theo tên gia sư
+  assert.equal(classListView([{ title: 'A', status: 'ACTIVE', tutorName: 'Sensei Yamada' }], { keyword: 'yamada', nameOf: (c) => c.tutorName }).total, 1);
 });

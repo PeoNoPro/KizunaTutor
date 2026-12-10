@@ -42,7 +42,7 @@ Tiếp tục thanh toán cho giao dịch `PENDING` của chính gia sư **còn t
 
 **Sửa 2026-11-13**: VNPay không cho mở lại một mã đơn (`vnp_TxnRef`) đã từng mở — dựng lại URL cũ cho trang lỗi "Giao dịch đang được xử lý hoặc đã quá thời gian thanh toán". Vì vậy:
 1. Tra cứu giao dịch cũ với cổng (querydr). Kết quả có chữ ký hợp lệ thì xử lý như trang kết quả; giao dịch cũ không còn chờ → 409 "Giao dịch này đã có kết quả từ cổng thanh toán. Vui lòng tải lại trang để xem.".
-2. Còn chờ (hoặc cổng không trả lời) → **tạo giao dịch mới cùng gói, mã đơn mới** (cùng kiểm tra như A3). Giao dịch cũ giữ `PENDING` (nếu vẫn được trả ở tab cũ thì IPN / trang kết quả vẫn ghi nhận), quá 15 phút tự hiện "Chưa hoàn tất thanh toán".
+2. Còn chờ (hoặc cổng không trả lời) → **tạo giao dịch mới cùng gói, mã đơn mới** (cùng kiểm tra như A3). Giao dịch cũ giữ `PENDING` (nếu vẫn được trả ở tab cũ thì IPN / trang kết quả vẫn ghi nhận), quá 15 phút tự hiện "Thất bại" (API trả `status: "FAILED"`, `statusLabel: "Thất bại"`, `resumable: false`; bản ghi vẫn `PENDING`).
 
 `data`: `{ transactionId, amount, planName, paymentUrl, expiresAt }` của **giao dịch mới**. Không phải của mình → 404. Lỗi 409 (2026-12-10: tách hai trường hợp, trước đây cùng báo "hết hạn"):
 

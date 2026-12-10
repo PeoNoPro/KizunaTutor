@@ -330,8 +330,12 @@ public class TutorMembershipServiceImpl implements TutorMembershipService {
             case FAILED, REFUNDED -> PaymentMessages.MSG32_FAILED;
             case PENDING -> PaymentMessages.MSG33_PENDING;
         };
-        boolean stale = mapper.isStale(tx, OffsetDateTime.now(VnpayGatewayClient.VIETNAM));
-        return new MembershipViews.PaymentResultView(tx.getTransactionId(), tx.getStatus().name(),
+        OffsetDateTime now = OffsetDateTime.now(VnpayGatewayClient.VIETNAM);
+        boolean stale = mapper.isStale(tx, now);
+        if (stale) {
+            message = PaymentMessages.MSG32_FAILED; // quá 15 phút: hiển thị như thất bại
+        }
+        return new MembershipViews.PaymentResultView(tx.getTransactionId(), mapper.displayStatus(tx, now),
                 MembershipLabels.transactionStatus(tx.getStatus(), stale), message, planName,
                 MembershipViewMapper.money(tx.getAmount()), period);
     }

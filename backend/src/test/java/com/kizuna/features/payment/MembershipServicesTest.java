@@ -492,6 +492,28 @@ class MembershipServicesTest {
         }
 
         @Test
+        void pendingOlderThan15MinutesIsShownAsFailedButStaysPendingInDb() {
+            PaymentTransaction old = PaymentTransaction.builder().transactionId(UUID.randomUUID()).user(user).plan(plan(true))
+                    .amount(new BigDecimal("199000")).status(PaymentTransactionStatus.PENDING)
+                    .transactionTime(OffsetDateTime.now().minusMinutes(20)).build();
+            PaymentTransaction fresh = PaymentTransaction.builder().transactionId(UUID.randomUUID()).user(user).plan(plan(true))
+                    .amount(new BigDecimal("199000")).status(PaymentTransactionStatus.PENDING)
+                    .transactionTime(OffsetDateTime.now().minusMinutes(2)).build();
+            when(transactionRepository.findByUserUserIdAndPlanIsNotNull(eq(user.getUserId()), any()))
+                    .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(fresh, old)));
+
+            var page = service(properties).listMyPayments(user, 0, 10);
+
+            assertEquals("PENDING", page.items().get(0).status());
+            assertEquals("Chờ thanh toán", page.items().get(0).statusLabel());
+            assertEquals("FAILED", page.items().get(1).status(), "màu đỏ như giao dịch thất bại");
+            assertEquals("Thất bại", page.items().get(1).statusLabel());
+            assertFalse(page.items().get(1).resumable());
+            assertEquals(PaymentTransactionStatus.PENDING, old.getStatus(), "DB vẫn chờ để IPN muộn còn ghi nhận được");
+            verify(transactionRepository, never()).save(any());
+        }
+
+        @Test
         void pendingReturnFallsBackToSignedReturnWhenQueryUnavailable() {
             PaymentTransaction own = PaymentTransaction.builder().transactionId(UUID.randomUUID()).user(user)
                     .plan(plan(true)).amount(new BigDecimal("199000")).status(PaymentTransactionStatus.PENDING)

@@ -12,7 +12,7 @@ const STYLE = `
 .kz-bell-count{position:absolute;top:-4px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#b42318;color:#fff;font:700 11px/18px 'Plus Jakarta Sans',system-ui,sans-serif;text-align:center;pointer-events:none;box-shadow:0 0 0 2px #fff}
 .kz-bell-count[hidden],.kz-link-count[hidden]{display:none!important}
 .kz-link-count{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#b42318;color:#fff;font:700 11px/20px 'Plus Jakarta Sans',system-ui,sans-serif;text-align:center}
-.kz-bell-panel{position:fixed;z-index:1000;width:min(380px,calc(100vw - 24px));max-height:min(520px,calc(100vh - 96px));display:flex;flex-direction:column;background:#fff;border:1px solid #e5e1d8;border-radius:14px;box-shadow:0 16px 40px rgba(15,37,69,.16);font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#0f2545;overflow:hidden;text-align:left}
+.kz-bell-panel{position:fixed;z-index:1000;width:min(380px,calc(100vw - 24px));max-height:min(520px,calc(100vh - 96px));display:flex;flex-direction:column;background:#fff;border:1px solid #e5e1d8;border-radius:14px;box-shadow:0 16px 40px rgba(0,0,0,.12);font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#0f2545;overflow:hidden;text-align:left}
 .kz-bell-panel[hidden]{display:none}
 .kz-bell-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 16px;border-bottom:1px solid #eee9df}
 .kz-bell-head strong{font-size:16px}.kz-bell-head span{font-size:12px;color:#6b7280}

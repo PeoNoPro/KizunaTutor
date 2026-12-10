@@ -33,6 +33,9 @@ public interface ClassroomService {
      */
     ClassroomSummaryResponse decline(CurrentActor actor, UUID spaceId, String reason, String type);
 
+    /** Học viên đánh giá gia sư (1–5 sao, nhận xét không bắt buộc) khi lớp đã hoàn thành; mỗi lớp một lần. */
+    void review(CurrentActor actor, UUID spaceId, Integer rating, String comment);
+
     /** Gia sư hủy lớp mình vừa tạo khi học viên chưa xác nhận (PENDING_CONFIRM → CLOSED), để tạo lại lớp khác. */
     ClassroomSummaryResponse withdraw(CurrentActor actor, UUID spaceId);
 

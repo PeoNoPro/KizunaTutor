@@ -76,7 +76,7 @@ public class ClassroomController extends ClassroomExceptionHandler {
 
     /**
      * Học viên từ chối lớp gia sư vừa tạo, body: {"type": "ADJUST|STOP", "reason": "..."}.
-     * ADJUST (mặc định): lý do bắt buộc. STOP: không muốn học tiếp, lý do không bắt buộc.
+     * ADJUST (mặc định): lý do bắt buộc. STOP: không muốn học tiếp, lý do không bắt buộc, kết nối bị hủy.
      */
     @PutMapping("/{spaceId}/decline")
     public ClassroomApiResponse<ClassroomSummaryResponse> decline(
@@ -85,8 +85,25 @@ public class ClassroomController extends ClassroomExceptionHandler {
             @RequestBody(required = false) java.util.Map<String, String> body) {
         CurrentActor actor = currentUserResolver.resolve(auth);
         return ClassroomApiResponse.ok("Đã từ chối lớp học.",
-                classroomService.decline(actor, spaceId, body == null ? null : body.get("reason"),
-                        body == null ? null : body.get("type")));
+                classroomService.decline(actor, spaceId, body == null ? null : body.get("reason"), declineType(body)));
+    }
+
+    /** "type" (ADJUST | STOP); kiểu cũ {"endConnection": true} = STOP. */
+    private static String declineType(java.util.Map<String, String> body) {
+        if (body == null) return null;
+        if (body.get("type") != null) return body.get("type");
+        return Boolean.parseBoolean(body.get("endConnection")) ? "STOP" : null;
+    }
+
+    /** Học viên đánh giá gia sư sau khi khóa học kết thúc. */
+    @PostMapping("/{spaceId}/review")
+    public ClassroomApiResponse<Void> review(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable UUID spaceId,
+            @RequestBody ClassroomReviewRequest request) {
+        CurrentActor actor = currentUserResolver.resolve(auth);
+        classroomService.review(actor, spaceId, request.rating(), request.comment());
+        return ClassroomApiResponse.ok("Cảm ơn bạn đã đánh giá gia sư.", null);
     }
 
     /** Gia sư hủy lớp vừa tạo khi học viên chưa xác nhận. */

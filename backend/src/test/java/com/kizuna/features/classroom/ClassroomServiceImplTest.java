@@ -372,10 +372,45 @@ class ClassroomServiceImplTest {
         when(spaces.findWithParticipantsBySpaceId(s.getSpaceId())).thenReturn(Optional.of(s));
         when(spaces.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        assertStatus(() -> service.decline(asLearner(learner), s.getSpaceId(), "  "), HttpStatus.BAD_REQUEST);
-        ClassroomSummaryResponse r = service.decline(asLearner(learner), s.getSpaceId(), "Muốn mỗi buổi 60 phút");
+        assertStatus(() -> service.decline(asLearner(learner), s.getSpaceId(), "  ", "ADJUST"), HttpStatus.BAD_REQUEST);
+        ClassroomSummaryResponse r = service.decline(asLearner(learner), s.getSpaceId(), "Muốn mỗi buổi 60 phút", "ADJUST");
         assertThat(r.status()).isEqualTo(LearningSpaceStatus.CLOSED);
         assertThat(r.statusNote()).isEqualTo("Muốn mỗi buổi 60 phút");
+        verify(spaces, never()).cancelLatestAcceptedConnection(any(), any(), any()); // chỉ muốn đổi lịch: giữ kết nối
+    }
+
+    @Test
+    void learnerDeclinesPendingClassAndEndsConnection() {
+        LearningSpace s = space(tutor, learner, LearningSpaceStatus.PENDING_CONFIRM);
+        when(spaces.findWithParticipantsBySpaceId(s.getSpaceId())).thenReturn(Optional.of(s));
+        when(spaces.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(service.decline(asLearner(learner), s.getSpaceId(), "Không học nữa", "STOP").status())
+                .isEqualTo(LearningSpaceStatus.CLOSED);
+        verify(spaces).cancelLatestAcceptedConnection(tutor.getTutorId(), learner.getLearnerId(), "Không học nữa");
+    }
+
+    @Test
+    void learnerReviewsTutorAfterCourseCompletedAndCanEditIt() {
+        LearningSpace s = space(tutor, learner, LearningSpaceStatus.ACTIVE);
+        UUID id = s.getSpaceId();
+        when(spaces.findWithParticipantsBySpaceId(id)).thenReturn(Optional.of(s));
+
+        assertStatus(() -> service.review(asLearner(learner), id, 5, null), HttpStatus.CONFLICT); // chưa học xong
+        s.setStatus(LearningSpaceStatus.COMPLETED);
+        assertStatus(() -> service.review(asLearner(learner), id, null, null), HttpStatus.BAD_REQUEST);
+        assertStatus(() -> service.review(asLearner(learner), id, 6, null), HttpStatus.BAD_REQUEST);
+        assertStatus(() -> service.review(asLearner(learner), id, 5, "a".repeat(1001)), HttpStatus.BAD_REQUEST);
+        assertStatus(() -> service.review(asTutor(tutor), id, 5, null), HttpStatus.FORBIDDEN);
+        assertStatus(() -> service.review(asLearner(learner()), id, 5, null), HttpStatus.FORBIDDEN);
+        verify(spaces, never()).upsertReview(any(), any(), any(), anyInt(), any());
+
+        service.review(asLearner(learner), id, 4, "  Dạy dễ hiểu ");
+        verify(spaces).upsertReview(learner.getLearnerId(), tutor.getTutorId(), id, 4, "Dạy dễ hiểu");
+        // Đánh giá lại = sửa đánh giá cũ (DB giữ 1 dòng / học viên / gia sư), không báo lỗi
+        service.review(asLearner(learner), id, 3, null);
+        verify(spaces).upsertReview(learner.getLearnerId(), tutor.getTutorId(), id, 3, null);
+        verify(spaces, times(2)).refreshTutorRating(tutor.getTutorId());
     }
 
     @Test

@@ -44,5 +44,10 @@ public record ClassroomSummaryResponse(
         /** Đề nghị đổi sang học trực tiếp / đổi địa điểm đang chờ học viên (hoặc kết quả từ chối / hết hạn gần đây, chỉ gia sư thấy). */
         ClassDeliveryChangeResponse deliveryChange,
         /** Lớp chờ xác nhận: chỗ khác với yêu cầu kết nối của học viên (lịch học / hình thức / địa điểm), rỗng nếu giống. */
-        List<ConnectionChange> connectionChanges) {
+        List<ConnectionChange> connectionChanges,
+        /** Học viên đã đánh giá gia sư của lớp này (ở lớp này hoặc lớp khác với cùng gia sư). */
+        boolean reviewed,
+        /** Số sao / nhận xét của đánh giá đó, để hiện và điền sẵn khi sửa; null nếu chưa đánh giá. */
+        Integer reviewRating,
+        String reviewComment) {
 }

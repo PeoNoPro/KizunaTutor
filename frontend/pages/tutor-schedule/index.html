@@ -38,20 +38,22 @@
       <div class="px-4 md:px-8 py-6 max-w-7xl space-y-6">
 
         <!-- Tiêu đề trang & Nút hành động chính -->
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div class="flex items-center gap-2 mb-1">
-              <span class="px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-caption font-semibold">Thời khóa biểu giảng dạy</span>
-              <span class="text-caption text-on-surface-variant">• Quản lý buổi học & Ca rảnh</span>
+        <div class="w-full bg-surface-container-lowest rounded-2xl p-6 sm:p-8 shadow-sm relative overflow-hidden flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-primary/5 pointer-events-none"></div>
+          <div class="flex items-center gap-4 relative z-10">
+            <div class="w-14 h-14 rounded-2xl bg-primary-fixed flex items-center justify-center text-primary shrink-0">
+              <span class="material-symbols-outlined text-[28px]">calendar_month</span>
             </div>
-            <h1 class="text-headline-md font-bold text-on-surface tracking-tight">Lịch giảng dạy & Thời khóa biểu</h1>
-            <p class="text-body-sm text-on-surface-variant mt-1">Theo dõi thời khóa biểu các buổi học đã lên lịch và thiết lập ca rảnh trong tuần để học viên tìm kiếm.</p>
+            <div>
+              <h1 class="text-headline-md text-on-surface tracking-tight">Lịch giảng dạy & Thời khóa biểu</h1>
+              <p class="text-body-sm text-on-surface-variant mt-0.5 max-w-[44ch]">Theo dõi thời khóa biểu các buổi học đã lên lịch và thiết lập ca rảnh trong tuần để học viên tìm kiếm.</p>
+            </div>
           </div>
 
-          <!-- Nút chốt lịch / lên lịch cho học sinh dạng viên thuốc gradient tím theo mẫu -->
-          <div class="flex items-center gap-3 shrink-0">
-            <a href="/tutor/classrooms?taoLop=1" id="btnOpenScheduleLesson" class="px-5 py-2.5 rounded-full bg-gradient-to-r from-indigo-500 via-purple-600 to-indigo-600 hover:opacity-95 text-white font-semibold text-sm shadow-md hover:shadow-lg inline-flex items-center gap-2 transition-all cursor-pointer transform active:scale-95 no-underline" title="Buổi học chính thức được xếp theo lịch hằng tuần của lớp học">
-              <span class="material-symbols-outlined text-[20px]">add</span>
+          <!-- Nút tạo lớp: cùng kiểu nút "Tạo lớp học" ở trang Quản lý lớp học -->
+          <div class="flex items-center gap-3 shrink-0 relative z-10 self-start lg:self-center">
+            <a href="/tutor/classrooms?taoLop=1" id="btnOpenScheduleLesson" class="px-4 py-2.5 rounded-xl bg-primary text-on-primary text-label-md font-semibold flex items-center gap-2 shadow-sm hover:bg-primary-container transition-all no-underline" title="Buổi học chính thức được xếp theo lịch hằng tuần của lớp học">
+              <span class="material-symbols-outlined text-[18px]">add_circle</span>
               <span>Tạo lớp học</span>
             </a>
           </div>
@@ -62,12 +64,12 @@
           <div class="flex items-center gap-2">
             <button type="button" id="tabBtnLessons" class="px-4 py-3 text-label-md font-bold border-b-2 border-primary text-primary flex items-center gap-2 transition-all cursor-pointer">
               <span class="material-symbols-outlined text-[20px]">calendar_month</span>
-              <span>Lịch dạy & Buổi học thực tế</span>
+              <span>Lịch dạy</span>
               <span id="badgeLessonsCount" class="ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-primary-fixed text-primary">0</span>
             </button>
             <button type="button" id="tabBtnAvailability" class="px-4 py-3 text-label-md font-semibold border-b-2 border-transparent text-on-surface-variant hover:text-on-surface flex items-center gap-2 transition-all cursor-pointer">
               <span class="material-symbols-outlined text-[20px]">schedule</span>
-              <span>Cài đặt ca rảnh (Availability)</span>
+              <span>Ca rảnh</span>
               <span id="badgeAvailabilityCount" class="ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-surface-container text-on-surface-variant">0</span>
             </button>
           </div>
@@ -138,41 +140,25 @@
         <!-- PHÂN HỆ 2: CÀI ĐẶT CA RẢNH (AVAILABILITY CHO HỌC VIÊN TÌM KIẾM)     -->
         <!-- =================================================================== -->
         <section id="tabContentAvailability" class="space-y-6 hidden">
-          <!-- Hướng dẫn & Thông tin hiển thị -->
-          <div class="p-4 rounded-2xl bg-primary-fixed/20 border border-primary/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-body-sm text-on-surface">
-            <div class="flex items-start gap-3">
-              <span class="material-symbols-outlined text-primary text-[24px] shrink-0 mt-0.5">info</span>
-              <div>
-                <p class="font-semibold text-primary">Lịch rảnh được đồng bộ tự động tới trang tìm kiếm và hồ sơ của học viên</p>
-                <p class="text-caption text-on-surface-variant leading-relaxed">
-                  Các ca rảnh kích hoạt sẽ hiển thị trên mục <strong>"Lịch rảnh trong tuần"</strong> tại trang hồ sơ gia sư để học viên chọn giờ học thử.
-                </p>
-              </div>
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <h2 class="text-title-md text-on-surface">Ca rảnh hằng tuần</h2>
+              <p class="text-body-sm text-on-surface-variant mt-1 max-w-[44ch]">Các ca đang mở hiện ở mục "Lịch rảnh trong tuần" trên hồ sơ của bạn để học viên chọn giờ học thử.</p>
             </div>
-            <button id="btnOpenAddModal" type="button" class="px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-label-md font-semibold inline-flex items-center gap-2 shadow-sm transition-all cursor-pointer shrink-0">
-              <span class="material-symbols-outlined text-[20px]">add_circle</span>
+            <button id="btnOpenAddModal" type="button" class="px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-label-md font-semibold inline-flex items-center gap-2 shadow-sm transition-all cursor-pointer shrink-0 self-start sm:self-auto">
+              <span class="material-symbols-outlined text-[20px]">add</span>
               <span>Thêm ca rảnh</span>
             </button>
           </div>
 
-          <!-- Danh sách ca rảnh 7 ngày trong tuần -->
-          <div id="availabilityGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-3">
-            <!-- Render động 7 cột từ Thứ 2 đến Chủ nhật -->
+          <!-- Ca rảnh 7 ngày: mỗi ngày một hàng -->
+          <div id="availabilityGrid" class="bg-surface-container-lowest rounded-2xl shadow-sm border border-outline-variant/40 divide-y divide-outline-variant/30">
           </div>
         </section>
 
       </div>
     </main>
 
-    <!-- Footer đồng bộ hệ thống -->
-    <footer class="w-full bg-[#131D2E] text-outline-variant py-6 mt-8">
-      <div class="px-4 md:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-caption">
-        <div class="flex items-center gap-2">
-          <span class="text-headline-sm text-white">Kizuna</span><span class="text-headline-sm text-[#38BDF8]">Tutor</span>
-        </div>
-        <p>© 2026 KizunaTutor. Nền tảng gắn kết học viên Việt Nam và gia sư tiếng Nhật.</p>
-      </div>
-    </footer>
   </div>
 
   <!-- ===== MODAL THÊM CA RẢNH MỚI ===== -->

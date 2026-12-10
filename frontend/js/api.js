@@ -1141,6 +1141,11 @@ API.classrooms = {
     return classroomRequest(`/${encodeURIComponent(spaceId)}/decline`, { method: 'PUT', body: { reason, type } });
   },
 
+  /** Học viên đánh giá gia sư (1–5 sao, nhận xét không bắt buộc) sau khi khóa học kết thúc */
+  review(spaceId, rating, comment) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/review`, { method: 'POST', body: { rating, comment } });
+  },
+
   /** Gia sư hủy lớp vừa tạo khi học viên chưa xác nhận (Chờ học viên xác nhận → Đã đóng) */
   withdraw(spaceId) {
     return classroomRequest(`/${encodeURIComponent(spaceId)}/withdraw`, { method: 'PUT' });

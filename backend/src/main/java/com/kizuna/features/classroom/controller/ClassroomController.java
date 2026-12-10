@@ -85,14 +85,8 @@ public class ClassroomController extends ClassroomExceptionHandler {
             @RequestBody(required = false) java.util.Map<String, String> body) {
         CurrentActor actor = currentUserResolver.resolve(auth);
         return ClassroomApiResponse.ok("Đã từ chối lớp học.",
-                classroomService.decline(actor, spaceId, body == null ? null : body.get("reason"), declineType(body)));
-    }
-
-    /** "type" (ADJUST | STOP); kiểu cũ {"endConnection": true} = STOP. */
-    private static String declineType(java.util.Map<String, String> body) {
-        if (body == null) return null;
-        if (body.get("type") != null) return body.get("type");
-        return Boolean.parseBoolean(body.get("endConnection")) ? "STOP" : null;
+                classroomService.decline(actor, spaceId, body == null ? null : body.get("reason"),
+                        body == null ? null : body.get("type")));
     }
 
     /** Học viên đánh giá gia sư sau khi khóa học kết thúc. */

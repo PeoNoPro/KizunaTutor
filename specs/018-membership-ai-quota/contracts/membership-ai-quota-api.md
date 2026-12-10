@@ -45,6 +45,18 @@ Cần đăng nhập (chưa đăng nhập → 401 "Vui lòng đăng nhập để 
 
 Sai → 400 "Số lượt AI mỗi ngày phải là số nguyên từ 0 đến 10.000.". DB chưa chạy migration 043 → gói vẫn lưu, 2 trường bị bỏ qua.
 
+**Riêng `PUT` (sửa gói)** — 2026-12-10: phân biệt "không gửi trường" với "gửi `null`", xét riêng từng trường:
+
+| Body | Kết quả |
+| --- | --- |
+| Không có trường (vd. chỉ gửi `{ planName, price, benefits }`) | Giữ nguyên số đang lưu |
+| `"tutorDailyAiLimit": null` | Đặt thành không giới hạn |
+| `"tutorDailyAiLimit": 20` | Đặt thành 20 |
+
+Ví dụ: chỉ gửi `tutorDailyAiLimit: 20` thì lượt của học viên giữ nguyên. Trước 2026-12-10, không gửi trường bị hiểu là `null` nên gói bị đổi thành không giới hạn. Trang Quản lý luôn gửi đủ 2 trường nên không bị ảnh hưởng.
+
+Chỉ nhận số nguyên JSON (áp dụng cả `POST` và `PUT`, từ 2026-12-10): số lẻ (`2.5`, `20.0`), chuỗi (`"5"`), số vượt kiểu int hoặc kiểu khác → 400 MSG-175, không lưu. Trước đây số lẻ bị cắt thành số nguyên mà không báo lỗi. `POST` (tạo gói) không phân biệt: không gửi trường = `null` = không giới hạn.
+
 ## 3. FE-15 — `POST /api/classrooms/{spaceId}/exercises/{exerciseId}/attempts/{attemptId}/ai-reviews/request` (mới)
 
 Gia sư được chấm điểm lớp. Trả danh sách gợi ý như `GET .../ai-reviews` (các câu vừa giữ chỗ ở `PENDING`), message "Đã gửi cho AI chấm. Kết quả sẽ có trong ít phút.".

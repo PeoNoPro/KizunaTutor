@@ -58,7 +58,16 @@ public final class MembershipQuerySpecification {
             predicates.add(cb.equal(root.get("endDate"), latest));
             addKeyword(cb, predicates, user, keyword);
             if (planId != null) {
-                predicates.add(cb.equal(root.get("plan").get("planId"), planId));
+                // 2026-12-10: khớp gói của dòng (kỳ hết hạn xa nhất) hoặc gói đang hiệu lực hôm nay — dòng hiện gói đang dùng
+                Subquery<UUID> currentOfPlan = query.subquery(UUID.class);
+                Root<TutorMembership> cur = currentOfPlan.from(TutorMembership.class);
+                currentOfPlan.select(cur.get("membershipId")).where(
+                        cb.equal(cur.get("tutor"), root.get("tutor")),
+                        cb.equal(cur.get("plan").get("planId"), planId),
+                        cb.equal(cur.get("status"), TutorMembershipState.ACTIVE),
+                        cb.lessThanOrEqualTo(cur.get("startDate"), today),
+                        cb.greaterThanOrEqualTo(cur.get("endDate"), today));
+                predicates.add(cb.or(cb.equal(root.get("plan").get("planId"), planId), cb.exists(currentOfPlan)));
             }
             if (status == DisplayStatus.ACTIVE) {
                 predicates.add(cb.equal(root.get("status"), TutorMembershipState.ACTIVE));

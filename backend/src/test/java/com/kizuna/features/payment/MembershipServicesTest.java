@@ -280,6 +280,19 @@ class MembershipServicesTest {
         }
 
         @Test
+        void myMembershipNamesTheOwnedPlanById() {
+            // "Gói của bạn" phải theo mã gói: 2 gói cùng 3 tháng thì chỉ gói đã mua được gắn nhãn
+            Tutor tutor = approvedTutor();
+            MembershipPlan owned = planOf(3);
+            when(membershipRepository.findByTutorTutorIdOrderByStartDateDesc(tutor.getTutorId())).thenReturn(List.of(owning(owned)));
+
+            var mine = service(properties).getMyMembership(user);
+
+            assertEquals(owned.getPlanId(), mine.ownedPlanId());
+            assertEquals(3, mine.ownedDurationMonths());
+        }
+
+        @Test
         void allowsLongerPlanAsUpgrade() {
             Tutor tutor = approvedTutor();
             when(membershipRepository.findByTutorTutorIdOrderByStartDateDesc(tutor.getTutorId())).thenReturn(List.of(owning(planOf(1))));
@@ -518,10 +531,21 @@ class MembershipServicesTest {
             PaymentTransaction done = ownPending(OffsetDateTime.now().minusMinutes(2));
             done.setStatus(PaymentTransactionStatus.SUCCESS);
 
-            assertEquals(PaymentMessages.PAYMENT_EXPIRED, assertThrows(ConflictException.class,
+            // MSG-133 (đã có kết quả), không phải MSG-132 (hết hạn)
+            assertEquals(PaymentMessages.PAYMENT_ALREADY_FINISHED, assertThrows(ConflictException.class,
                     () -> service(properties).resumePayment(user, done.getTransactionId().toString(), null)).getMessage());
             verifyNoInteractions(gatewayClient);
             verify(transactionRepository, never()).save(any());
+        }
+
+        @Test
+        void resumeOfFailedTransactionSaysItAlreadyHasAResultEvenWhenOld() {
+            PaymentTransaction failed = ownPending(OffsetDateTime.now().minusMinutes(30));
+            failed.setStatus(PaymentTransactionStatus.FAILED);
+
+            assertEquals(PaymentMessages.PAYMENT_ALREADY_FINISHED, assertThrows(ConflictException.class,
+                    () -> service(properties).resumePayment(user, failed.getTransactionId().toString(), null)).getMessage());
+            verifyNoInteractions(gatewayClient);
         }
 
         @Test

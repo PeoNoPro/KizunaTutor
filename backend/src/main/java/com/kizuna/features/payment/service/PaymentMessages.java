@@ -10,7 +10,23 @@ public final class PaymentMessages {
 
     public static final String MSG01_NO_RESULT = "Không tìm thấy kết quả phù hợp. Vui lòng điều chỉnh bộ lọc.";
     public static final String MSG04_UPDATED = "Cập nhật thành công.";
-    public static final String MSG31_SUCCESS = "Thanh toán thành công. Gói %s có hiệu lực đến %s.";
+    /** %s đầu là cụm tên gói từ {@link #planPhrase(String, boolean)} (viết hoa), %s sau là ngày hết hạn. */
+    public static final String MSG31_SUCCESS = "Thanh toán thành công. %s có hiệu lực đến %s.";
+    /**
+     * Cụm "gói <tên gói>" dùng trong câu thông báo. Tên đã bắt đầu bằng "Gói" (vd. "Gói 1 tháng") thì giữ nguyên,
+     * tránh lặp thành "gói Gói 1 tháng"; tên khác (vd. "Tiêu Chuẩn") thì thêm chữ "gói" phía trước.
+     */
+    public static String planPhrase(String planName, boolean capitalized) {
+        String name = planName == null ? "" : planName.trim();
+        if (name.isEmpty()) {
+            return capitalized ? "Gói hội viên" : "gói hội viên";
+        }
+        if (name.toLowerCase(java.util.Locale.ROOT).startsWith("gói")) {
+            return name;
+        }
+        return (capitalized ? "Gói " : "gói ") + name;
+    }
+
     public static final String MSG32_FAILED = "Thanh toán chưa thành công. Bạn có thể thử thanh toán lại.";
     public static final String MSG33_PENDING = "Giao dịch đang được xác nhận với cổng thanh toán. Vui lòng kiểm tra lại sau ít phút.";
     public static final String MSG34_NOT_APPROVED = "Bạn cần được phê duyệt hồ sơ gia sư trước khi đăng ký gói hội viên.";

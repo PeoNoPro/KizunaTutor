@@ -1141,13 +1141,13 @@ function materialItemHtml(m, canManage, cls = null) {
 const hubClassOf = (m) => state.hub.classes.find((c) => c.spaceId === m.__spaceId) || null;
 
 /**
- * Trạng thái lớp cho bộ lọc: ACTIVE là đang hoạt động; COMPLETED (học xong buổi cuối) và CLOSED (học viên từ chối /
- * quá hạn xác nhận / gia sư hủy) tính vào "Đã hoàn thành".
+ * Trạng thái lớp cho bộ lọc: ACTIVE là đang hoạt động; COMPLETED (học xong buổi cuối) là đã hoàn thành.
+ * Lớp CLOSED (chưa từng mở) đã bị loại khỏi danh sách từ lúc tải.
  */
 const HUB_STATUSES = [
-  { key: 'active', label: 'Đang hoạt động' },
-  { key: 'ended', label: 'Đã hoàn thành' },
-  { key: 'all', label: 'Tất cả' }
+  { key: 'active', label: 'Lớp đang hoạt động' },
+  { key: 'ended', label: 'Lớp đã hoàn thành' },
+  { key: 'all', label: 'Mọi trạng thái lớp' }
 ];
 const classMatchesStatus = (c, status) => status === 'all' || (status === 'active' ? c.status === 'ACTIVE' : c.status !== 'ACTIVE');
 

@@ -30,9 +30,9 @@ const $ = (id) => document.getElementById(id);
 const PAGE = 10;
 
 const CLASS_STATUSES = [
-  { key: 'active', label: 'Đang hoạt động' },
-  { key: 'ended', label: 'Đã hoàn thành' },
-  { key: 'all', label: 'Tất cả' }
+  { key: 'active', label: 'Lớp đang hoạt động' },
+  { key: 'ended', label: 'Lớp đã hoàn thành' },
+  { key: 'all', label: 'Mọi trạng thái lớp' }
 ];
 const matchesClassStatus = (c, s) => s === 'all' || (s === 'active' ? c.status === 'ACTIVE' : c.status !== 'ACTIVE');
 

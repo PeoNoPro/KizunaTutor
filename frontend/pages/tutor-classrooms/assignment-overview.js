@@ -206,7 +206,10 @@ function renderTable() {
     </table>`;
 }
 
-/** Ô số liệu tổng quan: số lớp và số bài tập (cần chấm / quá hạn đã có ở các tab phía trên nên không lặp lại). */
+/**
+ * Ô số liệu tổng quan: số lớp và số bài đã giao (bài nháp đếm riêng ở thẻ "Bài nháp";
+ * cần chấm / quá hạn đã có ở các tab phía trên nên không lặp lại).
+ */
 function summaryTiles(total) {
   const tile = (icon, value, label) => `
     <div class="flex items-center gap-3 rounded-xl px-3 py-2.5 bg-surface-container-low">
@@ -218,25 +221,70 @@ function summaryTiles(total) {
     </div>`;
   return `<div class="grid grid-cols-2 gap-2">
     ${tile('school', ov.classes.length, 'Lớp học')}
-    ${tile('assignment', total, 'Bài tập')}
+    ${tile('assignment', total, 'Bài đã giao')}
   </div>`;
 }
 
 function renderCards() {
   const upcoming = sortRows(ov.rows.filter((r) => r.bucket === 'waiting' && r.sortTime < Number.MAX_SAFE_INTEGER
     && r.sortTime > Date.now()), 'waiting')[0];
-  const draftsHtml = ov.drafts.slice(0, 3).map(({ cls, e }) => `
-    <a class="block hover:underline text-primary [overflow-wrap:anywhere]" href="/pages/exercise-editor/index.html?space=${encodeURIComponent(cls.spaceId)}&exercise=${encodeURIComponent(e.exerciseId)}">${escapeHtml(e.title)}</a>
-    <span class="block font-caption text-caption text-on-surface-variant">${escapeHtml(cls.title)} · ${e.questionCount} câu</span>`).join('');
-  const total = ov.rows.length + ov.drafts.length;
+  const total = ov.rows.length;
   const card = (label, body) => `<div class="kz-card p-5"><p class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wide">${label}</p><div class="mt-2 space-y-1">${body}</div></div>`;
+  // Thẻ bài nháp chỉ hiện số lượng + nút mở danh sách (không liệt kê từng bài để thẻ gọn, không dài ra)
+  const n = ov.drafts.length;
+  const draftsBody = n
+    ? `<div class="flex items-center gap-3">
+        <span class="material-symbols-outlined text-[22px] text-on-surface-variant" aria-hidden="true">edit_note</span>
+        <p class="flex-1 min-w-0"><span class="text-[20px] font-bold">${n}</span> <span class="text-on-surface-variant">bài chưa giao cho học viên</span></p>
+        <button type="button" id="ovAllDrafts" class="kz-btn h-10 px-3.5 shrink-0">Xem bài nháp</button>
+      </div>`
+    : '<p class="text-on-surface-variant">Không có bài nháp.</p>';
   $('ovCards').innerHTML = [
     card('Hạn sắp tới', upcoming
       ? `<p class="font-semibold [overflow-wrap:anywhere]">${escapeHtml(upcoming.title)}</p><p class="text-on-surface-variant">${escapeHtml(upcoming.classTitle)} · ${escapeHtml(upcoming.dateLabel)}</p>`
       : '<p class="text-on-surface-variant">Không có bài nào sắp tới hạn.</p>'),
-    card(`Bài nháp (${ov.drafts.length})`, draftsHtml || '<p class="text-on-surface-variant">Không có bài nháp.</p>'),
+    card('Bài nháp', draftsBody),
     card('Tổng quan', summaryTiles(total))
   ].join('');
+  $('ovAllDrafts')?.addEventListener('click', openDraftsDialog);
+}
+
+/** Một dòng bài nháp: tên đề (mở trình soạn đề) và lớp · số câu. */
+function draftItem({ cls, e }) {
+  return `
+    <a class="block hover:underline text-primary [overflow-wrap:anywhere]" href="/pages/exercise-editor/index.html?space=${encodeURIComponent(cls.spaceId)}&exercise=${encodeURIComponent(e.exerciseId)}">${escapeHtml(e.title)}</a>
+    <span class="block font-caption text-caption text-on-surface-variant">${escapeHtml(cls.title)} · ${e.questionCount} câu</span>`;
+}
+
+// ============================================================ hộp thoại "Tất cả bài nháp"
+
+function openDraftsDialog() {
+  let el = $('draftsDialog');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'draftsDialog';
+    el.className = 'fixed inset-0 z-50 hidden kz-modal-backdrop overflow-y-auto p-4';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-labelledby', 'ddTitle');
+    el.innerHTML = `
+      <div class="kz-card shadow-xl w-full max-w-lg mx-auto my-8 flex flex-col">
+        <div class="flex items-center gap-3 px-6 py-5 border-b border-surface-container-high">
+          <h2 id="ddTitle" class="flex-1 font-headline-sm text-headline-sm">Bài nháp</h2>
+          <button type="button" data-dd-close class="kz-btn w-11 h-11 p-0" aria-label="Đóng"><span class="material-symbols-outlined">close</span></button>
+        </div>
+        <div id="ddList" class="px-6 py-5 space-y-3"></div>
+      </div>`;
+    document.body.appendChild(el);
+    const close = () => el.classList.add('hidden');
+    el.querySelector('[data-dd-close]').addEventListener('click', close);
+    el.addEventListener('click', (e) => { if (e.target === el) close(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.classList.contains('hidden')) close(); });
+  }
+  $('ddTitle').textContent = `Bài nháp (${ov.drafts.length})`;
+  $('ddList').innerHTML = ov.drafts.map((d) => `<div class="kz-item">${draftItem(d)}</div>`).join('');
+  el.classList.remove('hidden');
+  el.querySelector('[data-dd-close]').focus();
 }
 
 // ============================================================ hộp thoại "Giao bài tập"

@@ -755,8 +755,11 @@ async function loadGameData() {
     }
 
     const targetDeck = decks.find(d => String(d.id) === String(deckId));
-    if (targetDeck && targetDeck.cards && targetDeck.cards.length > 0) {
-      gamePool = targetDeck.cards.map((c, i) => mapDeckCardToGameEntry(c, i));
+    const kanjiCards = (targetDeck?.cards || []).filter((c) =>
+      /[\u4E00-\u9FFF]/.test(String(c?.char || c?.front || c?.word || ''))
+    );
+    if (kanjiCards.length > 0) {
+      gamePool = kanjiCards.map((c, i) => mapDeckCardToGameEntry(c, i));
       return true;
     } else {
       showToast('Bộ thẻ này hiện chưa có chữ Hán nào. Vui lòng chọn bộ khác hoặc kho từ điển.', 'error');

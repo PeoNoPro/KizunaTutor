@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { enrichFlashcardItem, extractKanaReadingsFromText, updateFlashcardFrontBack } from '../js/apiClient.js';
+import { apiClient, enrichFlashcardItem, extractKanaReadingsFromText, updateFlashcardFrontBack } from '../js/apiClient.js';
 
 test('extractKanaReadingsFromText trích xuất chuẩn xác các cụm Kana', () => {
   assert.deepEqual(extractKanaReadingsFromText('べんきょう, Học tập'), ['べんきょう']);
@@ -136,4 +136,29 @@ test('updateFlashcardFrontBack đồng bộ lại reading cho thẻ Kana thuần
   const updatedVocab = updateFlashcardFrontBack(vocabCard, '練習', 'れんしゅう, Luyện tập');
   assert.equal(updatedVocab.reading, 'れんしゅう');
   assert.equal(updatedVocab.jlpt, 'N4');
+});
+
+test('apiClient.mergeDecks gửi header xác thực và ném lỗi khi server trả HTTP lỗi', async () => {
+  const origFetch = globalThis.fetch;
+  const origStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (k === 'kizuna_token' ? 'jwt-test-123' : null),
+    setItem: () => {}
+  };
+  let capturedHeaders = null;
+  try {
+    globalThis.fetch = async (_url, opts) => {
+      capturedHeaders = opts.headers;
+      return {
+        ok: false,
+        status: 405,
+        json: async () => ({ message: 'Method Not Allowed' })
+      };
+    };
+    await assert.rejects(() => apiClient.mergeDecks('a', 'b', true), /Method Not Allowed|405/);
+    assert.equal(capturedHeaders.Authorization, 'Bearer jwt-test-123');
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.localStorage = origStorage;
+  }
 });

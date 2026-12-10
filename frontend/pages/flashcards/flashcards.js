@@ -608,18 +608,30 @@ function closeMergeModal() {
 async function executeMergeDecks() {
   if (!sourceMergeDeckId) return;
   const select = document.getElementById('mergeTargetDeckSelect');
+  const confirmBtn = document.getElementById('btnConfirmMerge');
   const targetDeckId = select.value;
   const shouldDeleteSource = document.getElementById('checkDeleteSourceAfterMerge').checked;
+
+  if (confirmBtn) {
+    if (confirmBtn.disabled) return;
+    confirmBtn.disabled = true;
+    confirmBtn.classList.add('opacity-60', 'cursor-not-allowed');
+  }
 
   try {
     const merged = await apiClient.mergeDecks(sourceMergeDeckId, targetDeckId, shouldDeleteSource);
     userDecks = await apiClient.getDecks();
-    renderDecks();
+    renderDecks(document.getElementById('inputSearchDecks')?.value || '');
     closeMergeModal();
     KizunaToast.success(`Đã gộp thành công vào bộ thẻ "${merged.title}"!`);
   } catch (err) {
     console.error(err);
-    KizunaToast.error('Lỗi khi gộp bộ thẻ!');
+    KizunaToast.error(err?.message || 'Lỗi khi gộp bộ thẻ!');
+  } finally {
+    if (confirmBtn) {
+      confirmBtn.disabled = false;
+      confirmBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+    }
   }
 }
 

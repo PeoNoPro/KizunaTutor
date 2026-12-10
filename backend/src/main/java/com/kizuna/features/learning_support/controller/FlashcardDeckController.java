@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.OffsetDateTime;
@@ -342,6 +343,53 @@ public class FlashcardDeckController {
         result.put("description", description);
         result.put("color", color);
         result.put("cards", parseCardsJson(cardsJson));
+        result.put("updatedAt", OffsetDateTime.now().toString());
+        return ResponseEntity.ok(result);
+    }
+
+    @PostMapping("/merge")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> mergeDecks(
+            @RequestBody Map<String, Object> body,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @CookieValue(value = "access_token", required = false) String cookieToken) {
+        String ownerKey = authenticatedUserHelper.requireAuthenticatedEmail(authHeader, cookieToken);
+        ensureTable();
+
+        String sourceId = body != null && body.get("sourceId") != null ? String.valueOf(body.get("sourceId")).trim() : "";
+        String targetId = body != null && body.get("targetId") != null ? String.valueOf(body.get("targetId")).trim() : "";
+        boolean deleteSource = body != null && Boolean.TRUE.equals(body.get("deleteSource"));
+
+        if (sourceId.isBlank() || targetId.isBlank()) {
+            throw new BusinessException(400, "Vui lòng chọn đầy đủ bộ thẻ nguồn và bộ thẻ đích để gộp.");
+        }
+        if (sourceId.equals(targetId)) {
+            throw new BusinessException(400, "Không thể gộp một bộ thẻ vào chính nó.");
+        }
+
+        Map<String, Object> sourceRow = findDeckRowById(sourceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bộ thẻ nguồn: " + sourceId));
+        assertOwner(sourceRow, ownerKey, "Bạn không có quyền thao tác trên bộ thẻ nguồn của tài khoản khác.");
+
+        Map<String, Object> targetRow = findDeckRowById(targetId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bộ thẻ đích: " + targetId));
+        assertOwner(targetRow, ownerKey, "Bạn không có quyền gộp vào bộ thẻ của tài khoản khác.");
+
+        List<Map<String, Object>> mergedCards = new ArrayList<>(parseCardsJson((String) targetRow.get("cards_json")));
+        for (Map<String, Object> srcCard : parseCardsJson((String) sourceRow.get("cards_json"))) {
+            mergedCards.add(new LinkedHashMap<>(srcCard));
+        }
+
+        jdbcTemplate.update(
+                "UPDATE learner_flashcard_decks SET cards_json = ?, updated_at = NOW() WHERE id = ? AND owner_key = ?",
+                toCardsJson(mergedCards), targetId, ownerKey
+        );
+        if (deleteSource) {
+            jdbcTemplate.update("DELETE FROM learner_flashcard_decks WHERE id = ? AND owner_key = ?", sourceId, ownerKey);
+        }
+
+        Map<String, Object> result = mapRowToDeck(targetRow);
+        result.put("cards", mergedCards);
         result.put("updatedAt", OffsetDateTime.now().toString());
         return ResponseEntity.ok(result);
     }

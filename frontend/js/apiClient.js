@@ -504,25 +504,31 @@ export const apiClient = {
    * POST /api/learner/decks/merge
    */
   async mergeDecks(sourceId, targetId, deleteSource = false) {
+    let res = null;
     try {
-      const res = await fetch('/api/learner/decks/merge', {
+      res = await fetch('/api/learner/decks/merge', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        headers: getDeckHeaders(true),
         body: JSON.stringify({ sourceId, targetId, deleteSource }),
         signal: AbortSignal.timeout(4000)
-      }).catch(() => null);
-
-      if (res && res.ok) {
-        const merged = await res.json();
-        if (merged && merged.title) {
-          const decks = getStoredDecks().map(d => String(d.id) === String(targetId) ? merged : d);
-          const filtered = deleteSource ? decks.filter(d => String(d.id) !== String(sourceId)) : decks;
-          saveStoredDecks(filtered);
-          return merged;
-        }
-      }
+      });
     } catch (e) {
       console.debug('API POST /api/learner/decks/merge offline:', e);
+    }
+
+    if (res) {
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => null);
+        throw new Error(errBody?.message || `Không thể gộp bộ thẻ (HTTP ${res.status})`);
+      }
+      const merged = await res.json();
+      if (merged && merged.title) {
+        const decks = getStoredDecks().map(d => String(d.id) === String(targetId) ? merged : d);
+        const filtered = deleteSource ? decks.filter(d => String(d.id) !== String(sourceId)) : decks;
+        saveStoredDecks(filtered);
+        return merged;
+      }
+      throw new Error('Phản hồi gộp bộ thẻ từ máy chủ không hợp lệ.');
     }
 
     const decks = getStoredDecks();

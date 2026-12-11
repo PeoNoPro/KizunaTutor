@@ -10,10 +10,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.*;
 import java.util.*;
 
-/** Cấu hình dùng chung đã nối vào nơi sử dụng thật: giới hạn tệp đính kèm hỗ trợ và email người gửi thư cho nhân viên. */
+/** Cấu hình dùng chung đã nối vào nơi sử dụng thật: email người gửi thư cho nhân viên và AI hỗ trợ học tập. */
 @Service @RequiredArgsConstructor
 public class SystemSettingService {
-    public static final String ATTACHMENT_KEY="SUPPORT_ATTACHMENT_MAX_MB";
     public static final String SENDER_KEY="STAFF_MAIL_SENDER_EMAIL";
     /** Tài khoản SMTP riêng do Admin nhập (mật khẩu ứng dụng mã hóa); không có thì gửi qua tài khoản SMTP của server. */
     private static final String SMTP_HOST_KEY="MAIL_SMTP_HOST", SMTP_PORT_KEY="MAIL_SMTP_PORT", SMTP_PASSWORD_KEY="MAIL_SMTP_PASSWORD";
@@ -23,11 +22,9 @@ public class SystemSettingService {
     /** CUSTOM: mọi dịch vụ có API theo chuẩn OpenAI (/chat/completions), ví dụ Groq, DeepSeek, OpenRouter, Mistral. */
     public static final List<String> AI_PROVIDERS=List.of("GEMINI","OPENAI","CUSTOM");
     private static final Map<String,String> AI_LABELS=Map.of("GEMINI","Google Gemini","OPENAI","OpenAI (ChatGPT)","CUSTOM","Nhà cung cấp khác (chuẩn OpenAI)");
-    /** Bằng giới hạn multipart của server; tăng cao hơn phải sửa cấu hình triển khai. */
-    public static final int ATTACHMENT_CEILING_MB=10;
     /** Cột before/after của lịch sử cấu hình dài 100 ký tự. */
     public static final int SENDER_MAX_LENGTH=100;
-    private static final Map<String,String> LABELS=Map.of(ATTACHMENT_KEY,"Giới hạn tệp đính kèm hỗ trợ",SENDER_KEY,"Tài khoản email gửi thư hệ thống",AI_KEY,"AI hỗ trợ học tập",CloudStorageSettingService.AUDIT_KEY,"Lưu trữ đám mây");
+    private static final Map<String,String> LABELS=Map.of(SENDER_KEY,"Tài khoản email gửi thư hệ thống",AI_KEY,"AI hỗ trợ học tập",CloudStorageSettingService.AUDIT_KEY,"Lưu trữ đám mây");
     private final EntityManager em;
     private final OperationsActorResolver actors;
     private final OperationsCommandExecutor locks;
@@ -43,11 +40,6 @@ public class SystemSettingService {
     public record AiChoice(String provider,String model,String apiKey,String baseUrl) {
         @Override public String toString() {return "AiChoice[provider="+provider+", model="+model+", baseUrl="+baseUrl+"]";}
     }
-
-    public record AttachmentLimitUpdate(
-        @NotNull(message="Vui lòng nhập giới hạn.") @Min(value=1,message="Giới hạn tối thiểu là 1 MB.") @Max(value=ATTACHMENT_CEILING_MB,message="Giới hạn tối đa là 10 MB.") Integer maxMegabytes,
-        @NotNull(message="Vui lòng tải lại dữ liệu.") Long expectedVersion,
-        @NotBlank(message="Vui lòng nhập lý do.") @Size(max=2000,message="Lý do tối đa 2000 ký tự.") String reason) { }
 
     /** Tài khoản đăng nhập máy chủ gửi thư; mật khẩu chỉ dùng trong server, không trả ra giao diện. */
     public record MailAccount(String host,int port,String username,String password) {
@@ -83,12 +75,6 @@ public class SystemSettingService {
         var rows=em.createNativeQuery("SELECT config_value FROM system_configurations WHERE config_key=:key").setParameter("key",key).getResultList();
         return rows.isEmpty()||rows.get(0)==null?Optional.empty():Optional.of(rows.get(0).toString().trim()).filter(text->!text.isEmpty());
     }
-    private int currentMegabytes() {
-        try {
-            int value=Integer.parseInt(value(ATTACHMENT_KEY).orElse(String.valueOf(ATTACHMENT_CEILING_MB)));
-            return value<1||value>ATTACHMENT_CEILING_MB?ATTACHMENT_CEILING_MB:value;
-        } catch(NumberFormatException exception) {return ATTACHMENT_CEILING_MB;}
-    }
     private String fallbackSender() {return defaultSender==null?"":defaultSender.trim();}
     private String currentSender() {return value(SENDER_KEY).orElse(fallbackSender());}
     long version(String key) {
@@ -102,9 +88,6 @@ public class SystemSettingService {
         if(version(key)!=expectedVersion)throw new BusinessException(409,"Cấu hình đã được người khác thay đổi. Vui lòng tải lại trước khi lưu.");
         return actor;
     }
-    private void save(String key,String type,String description,String before,String after,UUID actor,String reason) {
-        save(key,type,description,before,after,actor,reason,key,before,after);
-    }
     /** Ghi giá trị vào khóa cấu hình và một dòng lịch sử (khóa lịch sử và nội dung trước/sau có thể khác khóa cấu hình). */
     void save(String key,String type,String description,String before,String after,UUID actor,String reason,String auditKey,String auditBefore,String auditAfter) {
         var now=OffsetDateTime.now(operationsClock);
@@ -115,27 +98,6 @@ public class SystemSettingService {
     }
 
     private static String clip(String text) {return text.length()>100?text.substring(0,100):text;}
-
-    /** Dùng cho nơi kiểm tra tệp: không đọc được cấu hình thì giữ mức trần đã có từ trước. */
-    @Transactional(readOnly=true,timeout=3)
-    public long attachmentMaxBytes() {
-        return currentMegabytes()*1_000_000L;
-    }
-
-    @Transactional(readOnly=true,timeout=3)
-    public Map<String,Object> attachmentLimit() {
-        actors.requireAdmin();
-        return Map.of("maxMegabytes",currentMegabytes(),"ceilingMegabytes",ATTACHMENT_CEILING_MB,"version",version(ATTACHMENT_KEY));
-    }
-
-    @Transactional(timeout=5)
-    public Map<String,Object> updateAttachmentLimit(AttachmentLimitUpdate r) {
-        var actor=lockFor(ATTACHMENT_KEY,r.expectedVersion());
-        int before=currentMegabytes();
-        if(before==r.maxMegabytes())throw new BusinessException(400,"Giá trị mới trùng với giá trị hiện hành.");
-        save(ATTACHMENT_KEY,"NUMBER","Giới hạn mỗi tệp đính kèm yêu cầu hỗ trợ (MB)",String.valueOf(before),r.maxMegabytes().toString(),actor.userId(),r.reason());
-        return attachmentLimit();
-    }
 
     /** Email đặt ở ô From của thư gửi thông tin đăng nhập; lỗi đọc DB thì dùng email mặc định để thư vẫn gửi được. */
     @Transactional(readOnly=true,timeout=3)
@@ -390,7 +352,7 @@ public class SystemSettingService {
         actors.requireAdmin();int offset=OperationsValidation.page(page,size);
         var keys=List.copyOf(LABELS.keySet());
         var rows=(List<Object[]>)em.createNativeQuery("SELECT a.full_name,e.before_value,e.after_value,e.reason,e.occurred_at,e.setting_key FROM system_setting_audit_events e JOIN users a ON a.user_id=e.actor_user_id WHERE e.setting_key IN (:keys) ORDER BY e.occurred_at DESC,e.event_id DESC").setParameter("keys",keys).setFirstResult(offset).setMaxResults(size).getResultList();
-        var items=rows.stream().map(r->Map.of("actorDisplayName",r[0],"before",r[1],"after",r[2],"reason",r[3],"occurredAt",r[4],"settingLabel",LABELS.get(r[5].toString()),"unit",ATTACHMENT_KEY.equals(r[5].toString())?"MB":"")).toList();
+        var items=rows.stream().map(r->Map.of("actorDisplayName",r[0],"before",r[1],"after",r[2],"reason",r[3],"occurredAt",r[4],"settingLabel",LABELS.get(r[5].toString()),"unit","")).toList();
         long total=((Number)em.createNativeQuery("SELECT count(*) FROM system_setting_audit_events WHERE setting_key IN (:keys)").setParameter("keys",keys).getSingleResult()).longValue();
         return Map.of("items",items,"page",page,"size",size,"totalElements",total);
     }

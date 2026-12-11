@@ -21,8 +21,9 @@ public class OperationsAuditLogRepository {
         SELECT 'STAFF',e.event_id,e.occurred_at,e.actor_user_id,a.full_name,e.action,t.full_name,e.reason,NULL,NULL,NULL
         FROM staff_account_audit_events e JOIN users a ON a.user_id=e.actor_user_id JOIN users t ON t.user_id=e.target_user_id
         UNION ALL
-        SELECT 'CONFIG',e.event_id,e.occurred_at,e.actor_user_id,a.full_name,'UPDATE',CASE e.setting_key WHEN 'STAFF_MAIL_SENDER_EMAIL' THEN 'Tài khoản email gửi thư hệ thống' WHEN 'AI_PROVIDER_MODEL' THEN 'AI hỗ trợ học tập' ELSE 'Giới hạn tệp đính kèm hỗ trợ' END,e.reason,e.before_value||' → '||e.after_value||CASE WHEN e.setting_key IN ('STAFF_MAIL_SENDER_EMAIL','AI_PROVIDER_MODEL') THEN '' ELSE ' MB' END,NULL,NULL
+        SELECT 'CONFIG',e.event_id,e.occurred_at,e.actor_user_id,a.full_name,'UPDATE',CASE e.setting_key WHEN 'STAFF_MAIL_SENDER_EMAIL' THEN 'Tài khoản email gửi thư hệ thống' WHEN 'AI_PROVIDER_MODEL' THEN 'AI hỗ trợ học tập' ELSE 'Lưu trữ đám mây' END,e.reason,e.before_value||' → '||e.after_value,NULL,NULL
         FROM system_setting_audit_events e JOIN users a ON a.user_id=e.actor_user_id
+        WHERE e.setting_key IN ('STAFF_MAIL_SENDER_EMAIL','AI_PROVIDER_MODEL','CLOUD_STORAGE')
         UNION ALL
         SELECT 'USER',l.log_id,l.created_at,l.actor_user_id,a.full_name,
                CASE coalesce(l.details->>'toStatus',l.details->>'newStatus') WHEN 'SUSPENDED' THEN 'SUSPEND' WHEN 'ACTIVE' THEN 'REACTIVATE' WHEN 'BANNED' THEN 'BAN' ELSE 'STATUS' END,

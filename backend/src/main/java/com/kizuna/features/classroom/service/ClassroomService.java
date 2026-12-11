@@ -14,6 +14,12 @@ public interface ClassroomService {
 
     List<ClassroomSummaryResponse> listMine(CurrentActor actor);
 
+    /**
+     * Các lớp đã mở (đang hoạt động / đã hoàn thành) của người gọi, mới nhất trước (kèm gia sư, học viên). Dùng cho trang tổng hợp mọi lớp
+     * (vd bài tập của mọi lớp); lớp chờ xác nhận / đã đóng chưa từng có bài tập nên không trả về.
+     */
+    List<LearningSpace> openedSpaces(CurrentActor actor);
+
     List<EligibleLearnerResponse> listEligibleLearners(CurrentActor actor);
 
     ClassroomSummaryResponse create(CurrentActor actor, ClassroomCreateRequest request);

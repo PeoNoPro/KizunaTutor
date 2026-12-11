@@ -77,3 +77,18 @@ test('hạn "trước buổi học tới" và hạn nhanh', () => {
   assert.equal(plus3.getMinutes(), 59);
   assert.equal(ymdLocal(now), '2026-11-18');
 });
+
+test('sắp xếp: không hạn luôn cuối; cùng hạn xếp theo lớp rồi tên bài', async () => {
+  const { sortRows } = await import('../js/assignment-overview-helpers.js');
+  const NONE = Number.MAX_SAFE_INTEGER;
+  const rows = [
+    { title: 'Bài 2', classTitle: 'Lớp B', sortTime: 100 },
+    { title: 'Không hạn', classTitle: 'Lớp A', sortTime: NONE },
+    { title: 'Bài 10', classTitle: 'Lớp A', sortTime: 100 },
+    { title: 'Bài 9', classTitle: 'Lớp A', sortTime: 100 },
+    { title: 'Sớm', classTitle: 'Lớp C', sortTime: 50 }
+  ];
+  assert.deepEqual(sortRows(rows, 'waiting').map((r) => r.title), ['Sớm', 'Bài 9', 'Bài 10', 'Bài 2', 'Không hạn']);
+  // Đã chấm: hạn mới nhất trước, bài không hạn vẫn ở cuối
+  assert.deepEqual(sortRows(rows, 'graded').map((r) => r.title), ['Bài 9', 'Bài 10', 'Bài 2', 'Sớm', 'Không hạn']);
+});

@@ -164,12 +164,28 @@ public class ClassroomServiceImpl implements ClassroomService {
         Map<UUID, List<ClassScheduleResponse>> slots = activeSlotsOf(data);
         Map<UUID, Long> materialCounts = materialCountsOf(spaces);
         Map<UUID, com.kizuna.features.classroom.entity.ClassDeliveryRequest> latestRequests = latestDeliveryRequestsOf(spaces);
+        // Gói hội viên hỏi MỘT lần cho mỗi gia sư (danh sách của gia sư chỉ có một gia sư), không hỏi lại theo từng lớp
+        Map<UUID, Boolean> tutorActive = new HashMap<>();
+        java.util.function.Predicate<LearningSpace> activeOf = sp -> sp.getTutor() == null
+                || tutorActive.computeIfAbsent(sp.getTutor().getTutorId(), id -> tutorHasMembership(sp));
         // Lớp đang hoạt động / chờ xác nhận lên trước, lớp đã kết thúc xuống cuối (giữ thứ tự mới nhất trong từng nhóm)
         return spaces.stream()
                 .sorted(Comparator.comparing((LearningSpace sp) -> !OPEN_STATUSES.contains(sp.getStatus())))
                 .map(space -> toSummary(space, actor, progress.get(space.getSpaceId()),
                         materialCounts.getOrDefault(space.getSpaceId(), 0L),
-                        slots.getOrDefault(space.getSpaceId(), List.of()), latestRequests.get(space.getSpaceId())))
+                        slots.getOrDefault(space.getSpaceId(), List.of()), latestRequests.get(space.getSpaceId()),
+                        activeOf.test(space)))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<LearningSpace> openedSpaces(CurrentActor actor) {
+        List<LearningSpace> spaces = actor.isTutor()
+                ? spaceRepository.findByTutor_TutorIdOrderByCreatedAtDesc(actor.tutor().getTutorId())
+                : spaceRepository.findByLearner_LearnerIdOrderByCreatedAtDesc(actor.learner().getLearnerId());
+        return spaces.stream()
+                .filter(sp -> sp.getStatus() == LearningSpaceStatus.ACTIVE || sp.getStatus() == LearningSpaceStatus.COMPLETED)
                 .toList();
     }
 
@@ -1120,7 +1136,15 @@ public class ClassroomServiceImpl implements ClassroomService {
     private ClassroomSummaryResponse toSummary(LearningSpace space, CurrentActor actor, ClassSessionCalendar.Progress progress,
                                                long materialCount, List<ClassScheduleResponse> schedules,
                                                com.kizuna.features.classroom.entity.ClassDeliveryRequest latestDeliveryRequest) {
-        boolean tutorInactive = !tutorHasMembership(space);
+        return toSummary(space, actor, progress, materialCount, schedules, latestDeliveryRequest, tutorHasMembership(space));
+    }
+
+    /** @param tutorActive gia sư của lớp còn gói hội viên (listMine tính sẵn một lần cho cả danh sách). */
+    private ClassroomSummaryResponse toSummary(LearningSpace space, CurrentActor actor, ClassSessionCalendar.Progress progress,
+                                               long materialCount, List<ClassScheduleResponse> schedules,
+                                               com.kizuna.features.classroom.entity.ClassDeliveryRequest latestDeliveryRequest,
+                                               boolean tutorActive) {
+        boolean tutorInactive = !tutorActive;
         // Phía gia sư: hết gói thì lớp chỉ xem (không quản lý được); phía học viên chỉ chỉ xem khi lớp không còn hoạt động
         boolean readOnly = isReadOnly(space) || (tutorInactive && isTutorOf(actor, space));
         User tutorUser = space.getTutor().getUser();

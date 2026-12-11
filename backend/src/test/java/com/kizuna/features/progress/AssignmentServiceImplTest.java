@@ -121,7 +121,7 @@ class AssignmentServiceImplTest {
     void listShowsLatestStateForLearner() {
         Assignment a = assignment(space, NOW.minusDays(1));
         when(assignments.findBySpace_SpaceIdOrderByCreatedAtDesc(space.getSpaceId())).thenReturn(List.of(a));
-        when(submissions.findByAssignment_AssignmentIdAndLearner_LearnerIdOrderByAttemptNumberAsc(a.getAssignmentId(), learner.getLearnerId()))
+        when(submissions.findByAssignment_AssignmentIdInAndLearner_LearnerIdOrderByAttemptNumberAsc(List.of(a.getAssignmentId()), learner.getLearnerId()))
                 .thenReturn(List.of(submission(a, learner, 1, NOW.minusDays(2), false)));
 
         AssignmentSummaryResponse r = service.list(learnerActor, space.getSpaceId()).get(0);
@@ -141,10 +141,10 @@ class AssignmentServiceImplTest {
         Assignment missing = assignment(space, NOW.minusDays(1));
         missing.setAllowLate(false);
         when(assignments.findBySpace_SpaceIdOrderByCreatedAtDesc(space.getSpaceId())).thenReturn(List.of(submitted, missing));
-        when(submissions.findByAssignment_AssignmentIdAndLearner_LearnerIdOrderByAttemptNumberAsc(submitted.getAssignmentId(), learner.getLearnerId()))
+        // Một truy vấn cho cả lớp: bài "missing" không có dòng nào
+        when(submissions.findByAssignment_AssignmentIdInAndLearner_LearnerIdOrderByAttemptNumberAsc(
+                List.of(submitted.getAssignmentId(), missing.getAssignmentId()), learner.getLearnerId()))
                 .thenReturn(List.of(submission(submitted, learner, 1, NOW.minusDays(2), false)));
-        when(submissions.findByAssignment_AssignmentIdAndLearner_LearnerIdOrderByAttemptNumberAsc(missing.getAssignmentId(), learner.getLearnerId()))
-                .thenReturn(List.of());
 
         List<AssignmentSummaryResponse> list = service.list(learnerActor, space.getSpaceId());
         AssignmentSummaryResponse done = list.stream().filter(x -> x.assignmentId().equals(submitted.getAssignmentId())).findFirst().orElseThrow();
@@ -159,7 +159,7 @@ class AssignmentServiceImplTest {
     void listForTutorAllowsGradingAfterDeadline() {
         Assignment a = assignment(space, NOW.minusDays(1));
         when(assignments.findBySpace_SpaceIdOrderByCreatedAtDesc(space.getSpaceId())).thenReturn(List.of(a));
-        when(submissions.findByAssignment_AssignmentIdAndLearner_LearnerIdOrderByAttemptNumberAsc(any(), any()))
+        when(submissions.findByAssignment_AssignmentIdInAndLearner_LearnerIdOrderByAttemptNumberAsc(any(), any()))
                 .thenReturn(List.of(submission(a, learner, 1, NOW.minusHours(1), false)));
 
         AssignmentSummaryResponse r = service.list(tutorActor, space.getSpaceId()).get(0);
@@ -167,6 +167,46 @@ class AssignmentServiceImplTest {
         assertThat(r.submissionState()).isEqualTo(SubmissionState.LATE);
         assertThat(r.canGrade()).isTrue();
         assertThat(r.canSubmit()).isFalse();
+    }
+
+    @Test
+    void listLoadsSubmissionsOfAllAssignmentsInOneQuery() {
+        Assignment first = assignment(space, NOW.plusDays(1));
+        Assignment second = assignment(space, NOW.plusDays(2));
+        when(assignments.findBySpace_SpaceIdOrderByCreatedAtDesc(space.getSpaceId())).thenReturn(List.of(first, second));
+        when(submissions.findByAssignment_AssignmentIdInAndLearner_LearnerIdOrderByAttemptNumberAsc(any(), any()))
+                .thenReturn(List.of(submission(second, learner, 1, NOW.minusHours(1), false)));
+
+        List<AssignmentSummaryResponse> list = service.list(tutorActor, space.getSpaceId());
+
+        assertThat(list).extracting(AssignmentSummaryResponse::submissionState)
+                .containsExactly(SubmissionState.NOT_SUBMITTED, SubmissionState.ON_TIME);
+        verify(submissions).findByAssignment_AssignmentIdInAndLearner_LearnerIdOrderByAttemptNumberAsc(
+                List.of(first.getAssignmentId(), second.getAssignmentId()), learner.getLearnerId());
+        verify(submissions, never()).findByAssignment_AssignmentIdAndLearner_LearnerIdOrderByAttemptNumberAsc(any(), any());
+    }
+
+    @Test
+    void listForSpacesLoadsEveryClassAtOnceAndKeepsEachClassLearnersWorkOnly() {
+        Learner other = learner();
+        LearningSpace otherSpace = space(tutor, other);
+        Assignment mine = assignment(space, NOW.plusDays(1));
+        Assignment theirs = assignment(otherSpace, NOW.plusDays(1));
+        when(assignments.findBySpace_SpaceIdInOrderByCreatedAtDesc(any())).thenReturn(List.of(mine, theirs));
+        // Bài nộp của "other" cho bài của lớp "space" (dữ liệu lạ) không được tính cho lớp "space"
+        when(submissions.findByAssignment_AssignmentIdInOrderByAttemptNumberAsc(any())).thenReturn(List.of(
+                submission(mine, other, 1, NOW.minusHours(1), false),
+                submission(theirs, other, 1, NOW.minusHours(1), false)));
+
+        var result = service.listForSpaces(tutorActor, List.of(space, otherSpace));
+
+        assertThat(result.get(space.getSpaceId())).singleElement()
+                .extracting(AssignmentSummaryResponse::submissionState).isEqualTo(SubmissionState.NOT_SUBMITTED);
+        assertThat(result.get(otherSpace.getSpaceId())).singleElement()
+                .extracting(AssignmentSummaryResponse::submissionState).isEqualTo(SubmissionState.ON_TIME);
+        // Một truy vấn cho mọi lớp, không truy vấn theo từng lớp / từng bài
+        verify(assignments, never()).findBySpace_SpaceIdOrderByCreatedAtDesc(any());
+        verify(submissions, never()).findByAssignment_AssignmentIdAndLearner_LearnerIdOrderByAttemptNumberAsc(any(), any());
     }
 
     @Test

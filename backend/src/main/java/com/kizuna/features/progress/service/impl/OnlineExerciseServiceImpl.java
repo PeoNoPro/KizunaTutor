@@ -148,6 +148,36 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
     }
 
     @Override
+    public Map<UUID, List<ExerciseSummary>> listForSpaces(CurrentActor actor, List<LearningSpace> spaces) {
+        if (spaces.isEmpty()) return Map.of();
+        OffsetDateTime now = now();
+        Map<UUID, LearningSpace> spaceById = new LinkedHashMap<>();
+        spaces.forEach(sp -> spaceById.putIfAbsent(sp.getSpaceId(), sp));
+        Map<UUID, List<ExerciseSummary>> result = new LinkedHashMap<>();
+        spaceById.keySet().forEach(id -> result.put(id, new ArrayList<>()));
+        List<OnlineExercise> all = exercises.findBySpace_SpaceIdInOrderByCreatedAtDesc(spaceById.keySet()).stream()
+                .filter(e -> spaceById.containsKey(e.getSpace().getSpaceId()))
+                .filter(e -> isTutorOf(actor, spaceById.get(e.getSpace().getSpaceId())) || visibleToLearner(e, now))
+                .toList();
+        if (all.isEmpty()) return result;
+        List<UUID> ids = all.stream().map(OnlineExercise::getExerciseId).toList();
+        Map<UUID, List<ExerciseQuestion>> qs = questions.findByExercise_ExerciseIdIn(ids).stream()
+                .collect(Collectors.groupingBy(q -> q.getExercise().getExerciseId()));
+        Map<UUID, List<ExerciseAttempt>> as = attempts.findByExercise_ExerciseIdInOrderByAttemptNumberAsc(ids).stream()
+                .collect(Collectors.groupingBy(a -> a.getExercise().getExerciseId()));
+        for (OnlineExercise e : all) {
+            LearningSpace space = spaceById.get(e.getSpace().getSpaceId());
+            boolean tutor = isTutorOf(actor, space);
+            List<ExerciseQuestion> eq = sorted(qs.getOrDefault(e.getExerciseId(), List.of()));
+            List<ExerciseAttempt> ea = as.getOrDefault(e.getExerciseId(), List.of());
+            ea.forEach(a -> finalizeIfDue(a, e, eq, now));
+            boolean readOnly = classroomService.isReadOnly(space);
+            result.get(space.getSpaceId()).add(toSummary(e, eq, ea, tutor, readOnly && (tutor || !openAfterCourse(space, e)), now));
+        }
+        return result;
+    }
+
+    @Override
     @Transactional
     public ExerciseDetail detail(CurrentActor actor, UUID spaceId, UUID exerciseId) {
         LearningSpace space = classroomService.loadAccessibleSpace(actor, spaceId);

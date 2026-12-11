@@ -17,6 +17,10 @@ public interface OnlineExerciseService {
     /** Gia sư thấy mọi bài (kể cả nháp); học viên chỉ thấy bài đã giao và đã tới giờ mở. */
     List<ExerciseSummary> list(CurrentActor actor, UUID spaceId);
 
+    /** Như list nhưng cho nhiều lớp cùng lúc (mỗi loại dữ liệu một truy vấn cho mọi lớp); kết quả theo spaceId. */
+    java.util.Map<UUID, List<ExerciseSummary>> listForSpaces(CurrentActor actor,
+                                                           List<com.kizuna.features.classroom.entity.LearningSpace> spaces);
+
     ExerciseDetail detail(CurrentActor actor, UUID spaceId, UUID exerciseId);
 
     ExerciseDetail create(CurrentActor actor, UUID spaceId, ExerciseRequest request);

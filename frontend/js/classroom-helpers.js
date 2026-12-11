@@ -571,6 +571,14 @@ export function scheduleLines(list, { withDuration = false } = {}) {
     + (s.startsFrom ? ` · từ ${ymdToVi(s.startsFrom)}` : ''));
 }
 
+/**
+ * Lớp đã thật sự mở (đang hoạt động hoặc đã hoàn thành). Lớp chờ xác nhận / đã đóng (học viên từ chối, gia sư hủy,
+ * quá hạn xác nhận) chưa từng hoạt động nên không có bài tập, tài liệu — không tính vào các trang tổng hợp.
+ */
+export function isOpenedClass(c) {
+  return c?.status === 'ACTIVE' || c?.status === 'COMPLETED';
+}
+
 /** "2026-12-14" → "14/12/2026" (không qua Date nên không lệch múi giờ); chuỗi không hợp lệ → ''. */
 export function ymdToVi(ymd) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || ''));
@@ -676,4 +684,57 @@ export function stoppedReason(note) {
   const text = String(note || '').trim();
   if (!text.startsWith(STOPPED_NOTE)) return null;
   return text.slice(STOPPED_NOTE.length).replace(/^\.\s*Lý do:\s*/, '').trim();
+}
+
+/** Số thẻ lớp mỗi trang của danh sách lớp. */
+export const CLASS_LIST_PAGE = 6;
+
+/** Nút lọc trạng thái của danh sách lớp (thứ tự hiển thị). */
+export const CLASS_FILTERS = [
+  { key: 'active', label: 'Đang hoạt động' },
+  { key: 'pending', label: 'Chờ xác nhận' },
+  { key: 'completed', label: 'Đã hoàn thành' },
+  { key: 'closed', label: 'Đã đóng' },
+  { key: 'all', label: 'Tất cả' }
+];
+const FILTER_OF_STATUS = { ACTIVE: 'active', PENDING_CONFIRM: 'pending', COMPLETED: 'completed', CLOSED: 'closed' };
+
+/**
+ * Thứ tự thẻ lớp khi xem "Tất cả": chờ xác nhận, đang hoạt động, đã hoàn thành, đã đóng.
+ * Cùng nhóm thì giữ thứ tự backend trả về.
+ */
+export function sortClassesForList(list) {
+  const rank = { PENDING_CONFIRM: 0, ACTIVE: 1, COMPLETED: 2, CLOSED: 3 };
+  return (list || []).map((c, i) => ({ c, i }))
+    .sort((a, b) => ((rank[a.c.status] ?? 4) - (rank[b.c.status] ?? 4)) || a.i - b.i)
+    .map((x) => x.c);
+}
+
+/**
+ * Nút lọc mở sẵn khi vào trang. Học viên (`preferPending`) có lớp chờ xác nhận thì mở "Chờ xác nhận" vì chỉ có
+ * 24 giờ để trả lời; còn lại mở "Đang hoạt động", chưa có lớp nào đang hoạt động thì "Tất cả" (không ra trang trống).
+ */
+export function defaultClassFilter(list, { preferPending = false } = {}) {
+  const has = (st) => (list || []).some((c) => c.status === st);
+  if (preferPending && has('PENDING_CONFIRM')) return 'pending';
+  return has('ACTIVE') ? 'active' : 'all';
+}
+
+/**
+ * Danh sách lớp sau tìm kiếm + lọc trạng thái + phân trang.
+ * Tìm trong tên lớp hoặc tên người còn lại (`nameOf`: học viên với gia sư, gia sư với học viên), phân biệt dấu tiếng Việt.
+ * `counts` đếm theo kết quả tìm kiếm để số trên nút lọc khớp với ô tìm.
+ */
+export function classListView(list, { status = 'all', keyword = '', page = 0, size = CLASS_LIST_PAGE, nameOf = (c) => c.learnerName } = {}) {
+  // Tìm đúng chữ tiếng Việt (có dấu), không phân biệt hoa thường: "ăn" khớp "Văn", "an" thì không khớp "Văn" / "Hoàng"
+  const viLower = (x) => String(x || '').normalize('NFC').toLocaleLowerCase('vi').replace(/\s+/g, ' ').trim();
+  const kw = viLower(keyword);
+  const matches = (c) => viLower(`${c.title} ${nameOf(c) || ''}`).includes(kw);
+  const matched = sortClassesForList(list).filter((c) => !kw || matches(c));
+  const counts = { all: matched.length };
+  CLASS_FILTERS.forEach((f) => { if (f.key !== 'all') counts[f.key] = matched.filter((c) => FILTER_OF_STATUS[c.status] === f.key).length; });
+  const filtered = status === 'all' ? matched : matched.filter((c) => FILTER_OF_STATUS[c.status] === status);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / size));
+  const current = Math.min(Math.max(0, Number(page) || 0), totalPages - 1);
+  return { counts, total: filtered.length, page: current, totalPages, size, items: filtered.slice(current * size, (current + 1) * size) };
 }

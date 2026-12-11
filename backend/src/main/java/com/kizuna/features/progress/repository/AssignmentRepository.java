@@ -16,6 +16,9 @@ public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
 
     List<Assignment> findBySpace_SpaceIdOrderByCreatedAtDesc(UUID spaceId);
 
+    /** Bài tập của nhiều lớp trong MỘT truy vấn (trang tổng hợp mọi lớp), mới nhất trước. */
+    List<Assignment> findBySpace_SpaceIdInOrderByCreatedAtDesc(java.util.Collection<UUID> spaceIds);
+
     Optional<Assignment> findByAssignmentIdAndSpace_SpaceId(UUID assignmentId, UUID spaceId);
 
     /*

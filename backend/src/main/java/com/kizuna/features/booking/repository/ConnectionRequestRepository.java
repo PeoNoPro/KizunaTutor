@@ -95,6 +95,15 @@ public interface ConnectionRequestRepository extends JpaRepository<ConnectionReq
     boolean existsActiveDirectConnection(@org.springframework.data.repository.query.Param("learnerId") UUID learnerId,
                                          @org.springframework.data.repository.query.Param("tutorId") UUID tutorId);
 
+    /** Học viên đã xác nhận một lớp với gia sư (đang học hoặc đã học xong). */
+    @org.springframework.data.jpa.repository.Query(value = """
+            SELECT EXISTS (SELECT 1 FROM learning_spaces ls
+                           WHERE ls.learner_id = :learnerId AND ls.tutor_id = :tutorId
+                             AND ls.status IN ('ACTIVE', 'PAUSED', 'COMPLETED'))
+            """, nativeQuery = true)
+    boolean hasStudiedWith(@org.springframework.data.repository.query.Param("learnerId") UUID learnerId,
+                           @org.springframework.data.repository.query.Param("tutorId") UUID tutorId);
+
     /** Yêu cầu loại / trạng thái cho trước được phản hồi trước mốc thời gian (vd. đề nghị đổi giờ quá hạn). Khóa dòng. */
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     java.util.List<ConnectionRequest> findByRequestTypeAndStatusAndRespondedAtBefore(ConnectionRequestType requestType,

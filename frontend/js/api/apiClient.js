@@ -3,11 +3,15 @@
  * Compliant with Graphify Architecture & Impeccable standards
  */
 
-const API_BASE_URL = typeof window !== 'undefined' && window.location.port === '3000'
+const USE_SAME_ORIGIN_PROXY = typeof window !== 'undefined'
+  && window.location.protocol !== 'file:'
+  && !['5500', '5501'].includes(window.location.port);
+
+const API_BASE_URL = USE_SAME_ORIGIN_PROXY
   ? '/api'
   : 'http://localhost:8085/api';
 
-const AGENT_MEMORY_URL = typeof window !== 'undefined' && window.location.port === '3000'
+const AGENT_MEMORY_URL = USE_SAME_ORIGIN_PROXY
   ? '/memory'
   : 'http://localhost:8085/memory';
 

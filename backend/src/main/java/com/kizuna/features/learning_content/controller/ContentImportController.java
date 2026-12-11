@@ -28,7 +28,6 @@ import java.util.UUID;
  * type: kanji | vocabulary | grammar
  */
 @RestController
-@CrossOrigin(origins = {"http://localhost:3000", "http://127.0.0.1:3000"})
 @RequestMapping("/api/academic/content-imports")
 @RequiredArgsConstructor
 public class ContentImportController {

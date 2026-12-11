@@ -40,18 +40,18 @@ export function fileAssignmentRow(cls, a) {
   row.dateLabel = due ? `Hạn ${due}` : 'Không đặt hạn';
   switch (a.submissionState) {
     case 'GRADED':
-      return { ...row, bucket: 'graded', need: `Điểm ${formatScore(a.grade)} / ${formatScore(a.totalPoints)}`, action: { label: 'Xem bài', href: classPage(cls.spaceId) } };
+      return { ...row, bucket: 'graded', need: `Điểm ${formatScore(a.grade)} / ${formatScore(a.totalPoints)}`, action: { label: 'Xem bài đã chấm', href: `${classPage(cls.spaceId)}&grade=${encodeURIComponent(a.assignmentId)}` } };
     case 'ON_TIME':
     case 'LATE':
       if (a.canGrade) {
         return { ...row, bucket: 'review', late: a.submissionState === 'LATE', need: a.submissionState === 'LATE' ? 'Chấm bài nộp file · nộp muộn' : 'Chấm bài nộp file',
           action: { label: 'Chấm ngay', href: `${classPage(cls.spaceId)}&grade=${encodeURIComponent(a.assignmentId)}`, primary: true } };
       }
-      return { ...row, bucket: 'waiting', need: `Đã nộp · chấm được sau hạn${due ? ` (${due})` : ''}`, action: { label: 'Xem bài', href: classPage(cls.spaceId) } };
+      return { ...row, bucket: 'waiting', need: `Đã nộp · chấm được sau hạn${due ? ` (${due})` : ''}`, action: { label: 'Xem bài nộp', href: `${classPage(cls.spaceId)}&grade=${encodeURIComponent(a.assignmentId)}` } };
     case 'OVERDUE_NOT_SUBMITTED':
-      return { ...row, bucket: 'overdue', need: 'Quá hạn, học viên chưa nộp', action: { label: 'Xem bài', href: classPage(cls.spaceId) } };
+      return { ...row, bucket: 'overdue', need: 'Quá hạn, học viên chưa nộp', action: { label: 'Xem đề bài', href: classPage(cls.spaceId) } };
     default:
-      return { ...row, bucket: 'waiting', need: a.opened === false ? 'Chưa tới giờ mở bài' : 'Học viên chưa nộp', action: { label: 'Xem bài', href: classPage(cls.spaceId) } };
+      return { ...row, bucket: 'waiting', need: a.opened === false ? 'Chưa tới giờ mở bài' : 'Học viên chưa nộp', action: { label: 'Xem đề bài', href: classPage(cls.spaceId) } };
   }
 }
 
@@ -69,15 +69,15 @@ export function exerciseRow(cls, e) {
   const done = e.bestScore !== null && e.bestScore !== undefined;
   if (done && !e.inProgressAttemptId) {
     return { ...row, bucket: 'graded', need: `Điểm cao nhất ${formatScore(e.bestScore)} / ${formatScore(e.maxScore)} · ${e.attemptsUsed}/${e.maxAttempts} lượt`,
-      action: { label: 'Xem bài làm', href: editorPage(cls.spaceId, e.exerciseId, 'bai-lam') } };
+      action: { label: 'Xem bài đã chấm', href: editorPage(cls.spaceId, e.exerciseId, 'bai-lam') } };
   }
   if (e.inProgressAttemptId) {
-    return { ...row, bucket: 'waiting', need: 'Học viên đang làm bài', action: { label: 'Xem bài', href: editorPage(cls.spaceId, e.exerciseId) } };
+    return { ...row, bucket: 'waiting', need: 'Học viên đang làm bài', action: { label: 'Xem đề bài', href: editorPage(cls.spaceId, e.exerciseId) } };
   }
   if (e.state === 'CLOSED') {
-    return { ...row, bucket: 'overdue', need: 'Đã đóng đề, học viên chưa làm', action: { label: 'Xem bài', href: editorPage(cls.spaceId, e.exerciseId) } };
+    return { ...row, bucket: 'overdue', need: 'Đã đóng đề, học viên chưa làm', action: { label: 'Xem đề bài', href: editorPage(cls.spaceId, e.exerciseId) } };
   }
-  return { ...row, bucket: 'waiting', need: e.state === 'NOT_OPEN' ? 'Chưa tới giờ mở đề' : 'Học viên chưa làm', action: { label: 'Xem bài', href: editorPage(cls.spaceId, e.exerciseId) } };
+  return { ...row, bucket: 'waiting', need: e.state === 'NOT_OPEN' ? 'Chưa tới giờ mở đề' : 'Học viên chưa làm', action: { label: 'Xem đề bài', href: editorPage(cls.spaceId, e.exerciseId) } };
 }
 
 /** Đếm số dòng theo nhóm. */
@@ -97,10 +97,21 @@ export function filterRows(rows, { bucket = null, spaceId = '', kind = '', keywo
     && (!k || norm(`${r.title} ${r.learnerName} ${r.classTitle}`).includes(k)));
 }
 
-/** Sắp xếp: cần chấm / đang chờ theo hạn gần nhất trước; quá hạn / đã chấm theo hạn mới nhất trước. */
+/**
+ * Sắp xếp bảng:
+ * - Cần chấm / Đang chờ: hạn gần nhất lên đầu (việc gấp trước).
+ * - Quá hạn / Đã chấm: hạn mới nhất lên đầu (vừa xảy ra trước).
+ * - Bài không đặt hạn luôn ở cuối. Cùng hạn thì xếp theo tên lớp, rồi tên bài (A → Z).
+ */
 export function sortRows(rows, bucket) {
   const asc = bucket === 'review' || bucket === 'waiting';
-  return [...rows].sort((a, b) => (asc ? a.sortTime - b.sortTime : b.sortTime - a.sortTime));
+  const NONE = Number.MAX_SAFE_INTEGER;
+  const byText = (x, y) => String(x || '').localeCompare(String(y || ''), 'vi', { numeric: true });
+  return [...rows].sort((a, b) => {
+    if ((a.sortTime === NONE) !== (b.sortTime === NONE)) return a.sortTime === NONE ? 1 : -1;
+    const byTime = asc ? a.sortTime - b.sortTime : b.sortTime - a.sortTime;
+    return byTime || byText(a.classTitle, b.classTitle) || byText(a.title, b.title);
+  });
 }
 
 /**

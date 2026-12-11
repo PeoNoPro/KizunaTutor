@@ -144,17 +144,31 @@
                 </div>
 
                 <!-- Thanh Công Cụ Nút Bấm -->
-                <div class="flex items-center justify-between pt-2.5 border-t border-[#E2E8F0] gap-2 flex-wrap">
-                  <button type="button" id="btnClearWriting" title="Làm sạch nội dung đang nhập" class="text-xs font-semibold text-slate-500 hover:text-rose-600 transition flex items-center gap-1 cursor-pointer">
-                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete_sweep</span>
-                    <span>Làm sạch</span>
-                  </button>
+                <div class="flex flex-wrap items-center justify-between pt-2.5 border-t border-[#E2E8F0] gap-3">
+                  <!-- Thông báo hạn mức lượt AI (Capybara nói) -->
+                  <div id="aiQuotaBanner" class="hidden flex items-center gap-2.5 min-w-0 max-w-full sm:flex-1">
+                    <img id="aiQuotaSticker"
+                         src="/assets/stickers/L%C3%ADnh%20Capybara%20Samurai%20Kawaii%20Gi%C6%A1%20Ng%C3%B3n%20C%C3%A1i.png"
+                         alt="Capybara"
+                         class="w-10 h-10 object-contain shrink-0 drop-shadow-sm select-none">
+                    <div id="aiQuotaBubble" class="relative rounded-xl border px-3 py-2 text-xs font-medium leading-snug shadow-sm min-w-0">
+                      <span aria-hidden="true" class="absolute -left-1.5 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rotate-45 border-l border-b bg-inherit border-inherit"></span>
+                      <span id="aiQuotaText" class="relative break-words"></span>
+                    </div>
+                  </div>
 
-                  <button type="button" id="btnSubmitCheck"
-                          class="inline-flex items-center justify-center gap-2 py-2.5 px-5 rounded-lg bg-[#9F1239] hover:bg-[#BE185D] text-white font-semibold text-xs sm:text-sm shadow-sm transition cursor-pointer">
-                    <span class="material-symbols-outlined text-[16px]">auto_fix_high</span>
-                    <span>Chấm &amp; Sửa Câu Bằng AI</span>
-                  </button>
+                  <div class="flex flex-wrap items-center gap-3 ml-auto w-full sm:w-auto shrink-0 justify-end">
+                    <button type="button" id="btnClearWriting" title="Làm sạch nội dung đang nhập" class="text-xs font-semibold text-slate-500 hover:text-rose-600 transition flex items-center gap-1 cursor-pointer">
+                      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete_sweep</span>
+                      <span>Làm sạch</span>
+                    </button>
+
+                    <button type="button" id="btnSubmitCheck"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 py-2.5 px-5 rounded-lg bg-[#9F1239] hover:bg-[#BE185D] text-white font-semibold text-xs sm:text-sm shadow-sm transition cursor-pointer">
+                      <span class="material-symbols-outlined text-[16px]">auto_fix_high</span>
+                      <span>Chấm &amp; Sửa Câu Bằng AI</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 

@@ -1,16 +1,21 @@
 package com.kizuna.features.learning_support;
 
+import com.kizuna.core.entity.User;
 import com.kizuna.features.learning_support.controller.ReadingAssistantController;
 import com.kizuna.features.learning_support.dto.ReadingAnalysisRequest;
 import com.kizuna.features.learning_support.dto.ReadingAnalysisResponse;
 import com.kizuna.features.learning_support.service.ReadingAssistantService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -26,6 +31,27 @@ class ReadingAssistantControllerTest {
     void setUp() {
         readingService = Mockito.mock(ReadingAssistantService.class);
         controller = new ReadingAssistantController(readingService);
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    @DisplayName("Người dùng đã đăng nhập trong SecurityContext -> Gọi analyzeReading(request, user)")
+    void analyzeReading_withAuthenticatedUser_shouldPassUserToService() {
+        User user = User.builder().userId(UUID.randomUUID()).build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(user, null, List.of()));
+        ReadingAnalysisRequest req = ReadingAnalysisRequest.builder().text("日本語を勉強します。").targetJlpt("N5").build();
+        ReadingAnalysisResponse mockResponse = ReadingAnalysisResponse.builder().estimatedLevel("N5").build();
+        when(readingService.analyzeReading(req, user)).thenReturn(mockResponse);
+
+        ResponseEntity<ReadingAnalysisResponse> resp = controller.analyzeReading(req);
+
+        assertEquals(200, resp.getStatusCode().value());
+        verify(readingService).analyzeReading(req, user);
     }
 
     @Test

@@ -34,7 +34,7 @@
 
 ## Phase 3: US1 — Gia sư mở lớp (P1, UC-93) 🎯 MVP
 
-- [X] T014 [US1] Viết `clsTest/ClassroomServiceImplTest.java` phần US1: liệt kê lớp theo vai trò; eligible learners; tạo lớp hợp lệ; tên trống/quá 150; học viên chưa kết nối → 403; trùng ACTIVE/PAUSED → 409; hội viên EXPIRED → 409; học viên gọi tạo lớp → 403.
+- [X] T014 [US1] Viết `clsTest/ClassroomServiceImplTest.java` phần US1: liệt kê lớp theo vai trò; eligible learners; tạo lớp hợp lệ; tên trống/quá 150; học viên chưa kết nối → 403; trùng ACTIVE/PENDING_CONFIRM → 409; hội viên EXPIRED → 409; học viên gọi tạo lớp → 403.
 - [X] T015 [US1] Tạo `cls/service/ClassroomService.java` + `cls/service/impl/ClassroomServiceImpl.java`: `listMine`, `listEligibleLearners`, `create`, `getDetail`, `loadAccessibleSpace`, `isReadOnly`. Chạy T014 đạt.
 - [X] T016 [US1] Tạo `cls/controller/ClassroomController.java` với `GET /api/classrooms`, `GET /api/classrooms/eligible-learners`, `POST /api/classrooms`, `GET /api/classrooms/{spaceId}`.
 - [X] T017 [P] [US1] Tạo `frontend/js/classroom-helpers.js` (nhãn trạng thái tiếng Việt, định dạng ngày vi-VN, nhãn loại tệp, kiểm tệp phía client ≤ 10 MB + đuôi, ánh xạ lỗi → thông điệp thân thiện) và `frontend/tests/classroom-helpers.test.js`.

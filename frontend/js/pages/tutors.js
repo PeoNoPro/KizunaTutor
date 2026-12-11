@@ -85,7 +85,9 @@ document.addEventListener('DOMContentLoaded', () => {
       params.append('page', String(state.currentPage - 1));
       params.append('size', String(state.pageSize));
 
-      const baseUrl = (window.API_CONFIG && window.API_CONFIG.BASE_URL) ? window.API_CONFIG.BASE_URL : 'http://localhost:8085/api';
+      const baseUrl = (window.API_CONFIG && window.API_CONFIG.BASE_URL)
+        ? window.API_CONFIG.BASE_URL
+        : (window.location.protocol !== 'file:' && !['5500', '5501'].includes(window.location.port) ? `${window.location.origin}/api` : 'http://localhost:8085/api');
       const apiUrl = `${baseUrl}/tutors/search?${params.toString()}`;
 
       const response = await fetch(apiUrl, { signal: AbortSignal.timeout(5000) });
@@ -330,7 +332,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let tutor = currentLoadedTutors.find(t => t.id === tutorId);
     if (!tutor) {
       try {
-        const baseUrl = (window.API_CONFIG && window.API_CONFIG.BASE_URL) ? window.API_CONFIG.BASE_URL : 'http://localhost:8085/api';
+        const baseUrl = (window.API_CONFIG && window.API_CONFIG.BASE_URL)
+        ? window.API_CONFIG.BASE_URL
+        : (window.location.protocol !== 'file:' && !['5500', '5501'].includes(window.location.port) ? `${window.location.origin}/api` : 'http://localhost:8085/api');
         const res = await fetch(`${baseUrl}/tutors/${tutorId}`);
         if (res.ok) {
           const item = await res.json();

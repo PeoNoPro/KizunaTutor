@@ -30,6 +30,18 @@ public interface ClassScheduleRepository extends JpaRepository<ClassSchedule, UU
     @Query("SELECT s FROM ClassSchedule s WHERE s.scheduleId = :scheduleId AND s.space.spaceId = :spaceId AND s.activeUntil IS NULL")
     Optional<ClassSchedule> findByScheduleIdAndSpace_SpaceId(@Param("scheduleId") UUID scheduleId, @Param("spaceId") UUID spaceId);
 
+    /**
+     * Buổi hằng tuần của lớp còn sinh buổi học từ :now trở đi: đang hiệu lực, hoặc lịch cũ vừa đổi nhưng còn chạy đến
+     * hết tuần có buổi dời / hủy riêng cuối cùng (activeUntil ở tương lai). Dùng khi dời / hủy / khôi phục MỘT buổi.
+     */
+    @Query("""
+            SELECT s FROM ClassSchedule s
+            WHERE s.scheduleId = :scheduleId AND s.space.spaceId = :spaceId
+              AND (s.activeUntil IS NULL OR s.activeUntil > :now)
+            """)
+    Optional<ClassSchedule> findRunningSchedule(@Param("scheduleId") UUID scheduleId, @Param("spaceId") UUID spaceId,
+                                                @Param("now") java.time.OffsetDateTime now);
+
     /** Số buổi hằng tuần ĐANG hiệu lực của lớp. */
     @Query("SELECT COUNT(s) FROM ClassSchedule s WHERE s.space.spaceId = :spaceId AND s.activeUntil IS NULL")
     long countBySpace_SpaceId(@Param("spaceId") UUID spaceId);
@@ -67,6 +79,31 @@ public interface ClassScheduleRepository extends JpaRepository<ClassSchedule, UU
               AND (tb.tutor_id = :tutorId OR tb.learner_id = :learnerId)
             """, nativeQuery = true)
     List<Object[]> findUpcomingTrialSlots(@Param("tutorId") UUID tutorId, @Param("learnerId") UUID learnerId);
+
+    /**
+     * Truy vấn CHỈ ĐỌC bảng connection_requests / connection_request_slots (thuộc booking, không import entity):
+     * ca hằng tuần của kết nối đã được gia sư đồng ý nhưng CHƯA có lớp nào tạo sau lúc đồng ý, và còn trong hạn tạo lớp
+     * (đồng ý sau :since). Kết nối quá hạn tạo lớp, hoặc đã có lớp (kể cả lớp học viên từ chối vì không muốn học nữa)
+     * thì không còn giữ ca. Lấy của gia sư (với học viên khác) và của học viên (với gia sư khác), bỏ qua chính cặp này.
+     * [tutor_id, thứ (1 = Thứ Hai ... 7 = Chủ nhật), giờ bắt đầu 'HH:MM', giờ kết thúc 'HH:MM' | null].
+     */
+    @Query(value = """
+            SELECT cr.tutor_id,
+                   CASE WHEN s.day_of_week = 1 THEN 7 ELSE s.day_of_week - 1 END,
+                   to_char(s.start_time, 'HH24:MI'),
+                   to_char(s.end_time, 'HH24:MI')
+            FROM connection_requests cr
+            JOIN connection_request_slots s ON s.request_id = cr.request_id
+            WHERE cr.request_type = 'DIRECT' AND cr.status = 'ACCEPTED'
+              AND (cr.tutor_id = :tutorId OR cr.learner_id = :learnerId)
+              AND NOT (cr.tutor_id = :tutorId AND cr.learner_id = :learnerId)
+              AND COALESCE(cr.responded_at, cr.created_at) > :since
+              AND NOT EXISTS (SELECT 1 FROM learning_spaces x
+                              WHERE x.tutor_id = cr.tutor_id AND x.learner_id = cr.learner_id
+                                AND x.created_at >= COALESCE(cr.responded_at, cr.created_at))
+            """, nativeQuery = true)
+    List<Object[]> findHeldConnectionSlots(@Param("tutorId") UUID tutorId, @Param("learnerId") UUID learnerId,
+                                           @Param("since") java.time.OffsetDateTime since);
 
     /** Lịch của các lớp đang mở mà gia sư HOẶC học viên này tham gia — dùng để kiểm tra trùng giờ. */
     @Query("""

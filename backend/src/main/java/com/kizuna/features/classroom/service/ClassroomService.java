@@ -14,6 +14,12 @@ public interface ClassroomService {
 
     List<ClassroomSummaryResponse> listMine(CurrentActor actor);
 
+    /**
+     * Các lớp đã mở (đang hoạt động / đã hoàn thành) của người gọi, mới nhất trước (kèm gia sư, học viên). Dùng cho trang tổng hợp mọi lớp
+     * (vd bài tập của mọi lớp); lớp chờ xác nhận / đã đóng chưa từng có bài tập nên không trả về.
+     */
+    List<LearningSpace> openedSpaces(CurrentActor actor);
+
     List<EligibleLearnerResponse> listEligibleLearners(CurrentActor actor);
 
     ClassroomSummaryResponse create(CurrentActor actor, ClassroomCreateRequest request);
@@ -21,8 +27,20 @@ public interface ClassroomService {
     /** Học viên đồng ý lớp gia sư vừa tạo (PENDING_CONFIRM → ACTIVE). */
     ClassroomSummaryResponse confirm(CurrentActor actor, UUID spaceId);
 
-    /** Học viên từ chối lớp gia sư vừa tạo, kèm lý do (PENDING_CONFIRM → CLOSED). */
-    ClassroomSummaryResponse decline(CurrentActor actor, UUID spaceId, String reason);
+    /** Học viên từ chối lớp gia sư vừa tạo để gia sư điều chỉnh, kèm lý do (PENDING_CONFIRM → CLOSED). */
+    default ClassroomSummaryResponse decline(CurrentActor actor, UUID spaceId, String reason) {
+        return decline(actor, spaceId, reason, null);
+    }
+
+    /**
+     * Học viên từ chối lớp (PENDING_CONFIRM → CLOSED). type "ADJUST" (mặc định): muốn điều chỉnh, lý do bắt buộc,
+     * gia sư tạo lại lớp được. type "STOP": không muốn học với gia sư này nữa, lý do không bắt buộc; học viên bị loại
+     * khỏi danh sách tạo lớp tới khi gửi yêu cầu kết nối mới và được chấp nhận.
+     */
+    ClassroomSummaryResponse decline(CurrentActor actor, UUID spaceId, String reason, String type);
+
+    /** Học viên đánh giá gia sư (1–5 sao, nhận xét không bắt buộc) khi lớp đã hoàn thành; mỗi lớp một lần. */
+    void review(CurrentActor actor, UUID spaceId, Integer rating, String comment);
 
     /** Gia sư hủy lớp mình vừa tạo khi học viên chưa xác nhận (PENDING_CONFIRM → CLOSED), để tạo lại lớp khác. */
     ClassroomSummaryResponse withdraw(CurrentActor actor, UUID spaceId);
@@ -70,6 +88,6 @@ public interface ClassroomService {
      */
     LearningSpace loadGradableSpace(CurrentActor actor, UUID spaceId);
 
-    /** true = không được chấm điểm trong lớp này (lớp đã đóng / tạm dừng, hoặc gia sư hết gói hội viên). */
+    /** true = không được chấm điểm trong lớp này (lớp không còn hoạt động, hoặc gia sư hết gói hội viên). */
     boolean isGradeLocked(LearningSpace space);
 }

@@ -2,6 +2,7 @@ package com.kizuna.features.learning_support.service.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.kizuna.core.entity.User;
 import com.kizuna.core.exception.ServiceUnavailableException;
 import com.kizuna.features.admin.service.SystemSettingService;
 import com.kizuna.features.learning_support.dto.AiWritingCheckRequest;
@@ -9,17 +10,18 @@ import com.kizuna.features.learning_support.dto.AiWritingCheckResponse;
 import com.kizuna.features.learning_support.dto.AiWritingErrorItemDto;
 import com.kizuna.features.learning_support.security.AiInputSecurityGuard;
 import com.kizuna.features.learning_support.service.AiWritingService;
-import lombok.RequiredArgsConstructor;
+import com.kizuna.features.payment.service.AiQuotaService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.LocalDate;
 import java.util.*;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AiWritingServiceImpl implements AiWritingService {
 
     private static final String AI_NOT_CONFIGURED_MESSAGE =
@@ -30,9 +32,21 @@ public class AiWritingServiceImpl implements AiWritingService {
     private final ObjectMapper objectMapper;
     /** Admin chọn nhà cung cấp, model và API key ở trang Cấu hình hệ thống (FE-11). */
     private final SystemSettingService settings;
+    private final AiQuotaService aiQuotaService;
+
+    public AiWritingServiceImpl(ObjectMapper objectMapper, SystemSettingService settings) {
+        this(objectMapper, settings, null);
+    }
+
+    @Autowired
+    public AiWritingServiceImpl(ObjectMapper objectMapper, SystemSettingService settings, AiQuotaService aiQuotaService) {
+        this.objectMapper = objectMapper;
+        this.settings = settings;
+        this.aiQuotaService = aiQuotaService;
+    }
 
     @Override
-    public AiWritingCheckResponse checkWriting(AiWritingCheckRequest request) {
+    public AiWritingCheckResponse checkWriting(AiWritingCheckRequest request, User user) {
         String originalText = request.getText() != null ? request.getText().trim() : "";
         String jlpt = (request.getJlptLevel() != null && !request.getJlptLevel().isBlank()) ? request.getJlptLevel() : "N5";
         String formality = (request.getFormality() != null && !request.getFormality().isBlank()) ? request.getFormality() : "POLITE";
@@ -83,6 +97,8 @@ public class AiWritingServiceImpl implements AiWritingService {
             throw new ServiceUnavailableException(AI_NOT_CONFIGURED_MESSAGE);
         }
 
+        LocalDate chargedDate = (aiQuotaService != null && user != null) ? aiQuotaService.consumeOne(user) : null;
+
         try {
             String prompt = buildPrompt(originalText, jlpt, formality, targetPattern);
             String jsonText = "GEMINI".equals(ai.provider())
@@ -127,16 +143,25 @@ public class AiWritingServiceImpl implements AiWritingService {
 
             return result;
         } catch (ServiceUnavailableException ex) {
+            refundIfCharged(user, chargedDate);
             throw ex;
         } catch (org.springframework.web.client.HttpStatusCodeException ex) {
+            refundIfCharged(user, chargedDate);
             String detail = SystemSettingService.providerError(ex.getResponseBodyAsString(), ai.apiKey());
             log.warn("Lỗi máy chủ AI {} model {} (mã {}): {}",
                     ai.provider(), ai.model(), ex.getStatusCode().value(), detail.isBlank() ? ex.getMessage() : detail);
             throw new ServiceUnavailableException(AI_UNAVAILABLE_MESSAGE, ex);
         } catch (Exception ex) {
+            refundIfCharged(user, chargedDate);
             log.warn("Không thể gọi AI {} cho chữa câu AI ({}): {}",
                     ai.provider(), ex.getClass().getSimpleName(), ex.getMessage());
             throw new ServiceUnavailableException(AI_UNAVAILABLE_MESSAGE, ex);
+        }
+    }
+
+    private void refundIfCharged(User user, LocalDate chargedDate) {
+        if (aiQuotaService != null && user != null && chargedDate != null) {
+            aiQuotaService.refundOne(user.getUserId(), chargedDate);
         }
     }
 
@@ -286,45 +311,7 @@ public class AiWritingServiceImpl implements AiWritingService {
     }
 
     public static boolean isGibberishOrNonsense(String text) {
-        if (text == null || text.isBlank()) return true;
-        String trimmed = text.trim();
-
-        // 1. Chỉ chứa số hoặc ký tự đặc biệt / dấu câu, không có chữ cái hay kana/kanji nào
-        if (trimmed.matches("^[\\d\\s.,!?_\\-+/*=~@#$%^&()\\[\\]{}|<>:;'\"`~・…！？。、]+$")) {
-            return true;
-        }
-
-        // Bỏ dấu tiếng Việt / diacritics để nhận diện chuỗi gõ phím ngẫu nhiên (keyboard smash như ádasdasd)
-        String stripped = java.text.Normalizer.normalize(trimmed, java.text.Normalizer.Form.NFD)
-                .replaceAll("\\p{M}", "");
-
-        // 2. Ký tự lặp lại vô nghĩa 4 lần trở lên (ví dụ: aaaa, 1111, ああああ, .....)
-        if (trimmed.matches("^(.)\\1{3,}$") || stripped.matches("^(.)\\1{3,}$")) {
-            return true;
-        }
-
-        // 3. Chuỗi ký tự ngẫu nhiên lặp lại ngắn (ví dụ: asdasdasd, ádasdasd, abcabcabc)
-        if (trimmed.matches("^(.{2,4})\\1{2,}$") || stripped.matches("^(.{2,4})\\1{2,}$")) {
-            return true;
-        }
-
-        // 4. Chuỗi Latin gõ phím ngẫu nhiên (keyboard smash không nguyên âm hoặc chuỗi phụ âm dày đặc)
-        if (trimmed.matches("(?i)^[b-df-hj-np-tv-z]{5,}$") || stripped.matches("(?i)^[b-df-hj-np-tv-z]{5,}$")) {
-            return true;
-        }
-
-        // 5. Các chuỗi gõ phím bừa theo hàng phím phổ biến
-        String lower = stripped.toLowerCase();
-        if (lower.matches(".*(asdfgh|qwerty|zxcvbn|qazwsx|123456|poiuyt|lkjhgf).*")) {
-            return true;
-        }
-
-        // 6. Gõ lặp hàng phím Hiragana cơ bản liên tiếp không có nghĩa ngữ pháp
-        if (trimmed.matches("^(あいうえお|かきくけこ|さしすせそ|たちつてと|なにぬねの|はひふへほ|まみむめも|らりるれろ|アイウエオ)+$")) {
-            return true;
-        }
-
-        return false;
+        return AiInputSecurityGuard.isGibberishOrNonsense(text);
     }
 
     private static AiWritingCheckResponse buildGibberishWarningResponse(String text) {

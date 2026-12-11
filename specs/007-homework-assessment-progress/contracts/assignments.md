@@ -37,8 +37,23 @@ Còn hạn, hoặc quá hạn nhưng chưa nộp lần nào (nộp muộn 1 lầ
 Chỉ khi còn hạn (bài không có hạn: tới khi được chấm) và chưa được chấm. Sau khi sửa vẫn phải còn nội dung hoặc ≥ 1 tệp; tổng ≤ 5 tệp.
 Lỗi: 400 dữ liệu/tệp; 403 không phải bài nộp hiện tại của mình; 404 tệp cần gỡ không thuộc bài nộp; 409 quá hạn / đã chấm / lớp chỉ xem.
 
+**Lớp đã hoàn thành (COMPLETED):** học viên vẫn nộp / sửa bài và làm đề online đã giao cho đến hết hạn của từng bài: bài tập nộp được tới `dueDate` (không nhận nộp muộn nữa dù `allowLate = true`; bài không đặt hạn thì đóng); đề online làm được tới `closesAt` (đề không đặt giờ đóng thì đóng). Ngoài hạn → 409 "Khóa học đã kết thúc và bài tập này đã hết hạn nộp…". Gia sư không giao / sửa bài và đề ở lớp đã hoàn thành; chấm và sửa điểm như cũ. Lớp CLOSED vẫn chỉ xem hoàn toàn.
+
 ## GET /{assignmentId}/submissions/{submissionId}/files/{fileId}
 Gia sư/học viên của lớp → nội dung tệp bài làm (`inline`), lỗi trả JSON. Lưu ở bảng `submission_files`.
 
 ## PUT /{assignmentId}/submissions/{submissionId}/grade  *(gia sư)*
 `{"grade": 85.5, "feedback": "…"}` → 200, message "Đã gửi điểm và nhận xét." 409 nếu chưa hết hạn / đã chấm / không phải bài nộp hiện tại.
+
+## GET `/api/classrooms/homework`  *(gia sư / học viên — bài tập của mọi lớp, MỘT lần gọi)*
+Dùng cho trang tổng hợp (gia sư: "Quản lý bài tập"; học viên: "Bài tập của tôi") thay cho gọi `GET /{spaceId}/assignments`
+và `GET /{spaceId}/exercises` riêng từng lớp. Chỉ lớp đã mở (`ACTIVE`, `COMPLETED`) của người gọi; lớp chờ xác nhận / đã đóng không có.
+Mỗi phần tử giống hệt phản hồi của hai API theo lớp (cùng quyền, cùng lọc: học viên chỉ thấy bài đã mở / đề đã giao).
+```json
+{"data":[{"spaceId":"uuid",
+  "assignments":[ /* AssignmentSummary như GET /{spaceId}/assignments */ ],
+  "exercises":[ /* ExerciseSummary như GET /{spaceId}/exercises */ ],
+  "error":null}]}
+```
+Một lớp lỗi không làm hỏng cả phản hồi: lớp đó có `assignments: []`, `exercises: []`, `error` = thông báo tiếng Việt; các lớp khác vẫn đủ.
+401 nếu chưa đăng nhập.

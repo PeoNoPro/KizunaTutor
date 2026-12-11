@@ -38,10 +38,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ClassSessionCalendar {
 
-    public static final List<LearningSpaceStatus> OPEN_STATUSES = List.of(LearningSpaceStatus.ACTIVE, LearningSpaceStatus.PAUSED);
+    public static final List<LearningSpaceStatus> OPEN_STATUSES = List.of(LearningSpaceStatus.ACTIVE);
     /** Lớp hiện trên trang Lịch: lớp đang mở + lớp đã hoàn thành (để vẫn xem lại được các buổi đã học). */
     public static final List<LearningSpaceStatus> CALENDAR_STATUSES =
-            List.of(LearningSpaceStatus.ACTIVE, LearningSpaceStatus.PAUSED, LearningSpaceStatus.COMPLETED);
+            List.of(LearningSpaceStatus.ACTIVE, LearningSpaceStatus.COMPLETED);
     /** Giới hạn an toàn khi sinh lịch: tối đa ~11 năm. */
     static final int MAX_WEEKS = 600;
 
@@ -124,7 +124,10 @@ public class ClassSessionCalendar {
                 done.add(space);
             }
         }
-        if (!done.isEmpty()) spaceRepository.saveAll(done);
+        if (!done.isEmpty()) {
+            spaceRepository.saveAllAndFlush(done); // flush trước: câu dưới đọc trạng thái lớp trong DB
+            spaceRepository.completeConnectionsOf(done.stream().map(LearningSpace::getSpaceId).toList());
+        }
         return done.size();
     }
 

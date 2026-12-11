@@ -39,9 +39,9 @@ Gia sư vào "Quản lý lớp học", xem các lớp hiện có, chọn thêm h
 **Acceptance Scenarios**:
 
 1. **Given** gia sư đã đăng nhập, **When** mở "Quản lý lớp học", **Then** thấy danh sách lớp của chính mình (tên lớp, học viên, ngày tạo, trạng thái tiếng Việt) hoặc trạng thái rỗng nếu chưa có lớp.
-2. **Given** gia sư có học viên đã chấp nhận kết nối và chưa có lớp đang hoạt động/tạm dừng với nhau, **When** chọn "Thêm học viên vào lớp", **Then** hệ thống chỉ liệt kê những học viên đó.
+2. **Given** gia sư có học viên đã chấp nhận kết nối và chưa có lớp đang hoạt động / chờ xác nhận với nhau, **When** chọn "Thêm học viên vào lớp", **Then** hệ thống chỉ liệt kê những học viên đó.
 3. **Given** gia sư chọn học viên và nhập tên lớp hợp lệ (1–150 ký tự, không toàn khoảng trắng), **When** xác nhận, **Then** lớp được tạo với trạng thái "Đang hoạt động" và hiển thị thông báo thành công.
-4. **Given** học viên không có kết nối `ACCEPTED` với gia sư, hoặc đã có lớp `ACTIVE`/`PAUSED` với gia sư này, **When** gửi yêu cầu tạo lớp (kể cả gọi API trực tiếp), **Then** bị từ chối với thông báo tiếng Việt, không tạo bản ghi.
+4. **Given** học viên không có kết nối `ACCEPTED` với gia sư, hoặc đã có lớp `ACTIVE`/`PENDING_CONFIRM` với gia sư này, **When** gửi yêu cầu tạo lớp (kể cả gọi API trực tiếp), **Then** bị từ chối với thông báo tiếng Việt, không tạo bản ghi.
 5. **Given** gia sư chưa có gói hội viên (`FREE`) hoặc gói đã hết hạn (`EXPIRED`), **When** mở hộp thoại hoặc gửi yêu cầu tạo lớp, **Then** bị từ chối và giải thích cần đăng ký/gia hạn gói hội viên.
 6. **Given** lỗi kỹ thuật khi lưu (AF-1), **When** tạo lớp, **Then** hiển thị lỗi thân thiện và cho phép thử lại; không có lớp được tạo một phần.
 
@@ -109,7 +109,7 @@ Gia sư vào "Quản lý lớp học", xem các lớp hiện có, chọn thêm h
 ### Edge Cases
 
 - Học viên có kết nối `ACCEPTED` với nhiều gia sư: mỗi gia sư mở lớp riêng; danh sách "Lớp học của tôi" hiển thị tất cả.
-- Đã có lớp `COMPLETED`/`CLOSED` với học viên: được mở lớp mới (chỉ chặn trùng lớp `ACTIVE`/`PAUSED`).
+- Đã có lớp `COMPLETED`/`CLOSED` với học viên: được mở lớp mới (chỉ chặn trùng lớp `ACTIVE`/`PENDING_CONFIRM`).
 - Token thiếu/sai/hết hạn: trả lỗi đăng nhập lại, giao diện chuyển về trang đăng nhập.
 - Tên tệp có ký tự đặc biệt: không dùng tên gốc làm đường dẫn lưu trữ; đường dẫn do hệ thống sinh.
 - Kho lưu trữ chưa cấu hình (thiếu biến môi trường): API tải lên trả lỗi thân thiện "Dịch vụ lưu trữ tạm thời không khả dụng", các chức năng xem danh sách vẫn hoạt động.
@@ -120,7 +120,7 @@ Gia sư vào "Quản lý lớp học", xem các lớp hiện có, chọn thêm h
 
 - **FR-001**: Hệ thống PHẢI xác định người dùng hiện tại từ token đăng nhập và vai trò gia sư/học viên tương ứng cho mọi API FE-06; từ chối khi không xác định được.
 - **FR-002**: Gia sư PHẢI xem được danh sách lớp của chính mình; học viên PHẢI xem được danh sách lớp mình tham gia (UC-93 bước 2, UC-58 bước 3).
-- **FR-003**: Hệ thống PHẢI liệt kê học viên đủ điều kiện = có yêu cầu kết nối `ACCEPTED` với gia sư và chưa có lớp `ACTIVE`/`PAUSED` với gia sư đó (UC-93 bước 5).
+- **FR-003**: Hệ thống PHẢI liệt kê học viên đủ điều kiện = có yêu cầu kết nối `ACCEPTED` với gia sư và chưa có lớp `ACTIVE`/`PENDING_CONFIRM` với gia sư đó (UC-93 bước 5).
 - **FR-004**: Gia sư PHẢI tạo được lớp cho học viên đủ điều kiện với tên lớp 1–150 ký tự; hệ thống kiểm tra lại điều kiện phía máy chủ và chặn trùng (UC-93 bước 7–8).
 - **FR-005**: Hệ thống PHẢI chặn tạo lớp (kể cả xem danh sách học viên đủ điều kiện), tải lên/cập nhật/xóa tài liệu, giao/sửa bài tập và thêm/sửa lịch học khi gia sư không có gói hội viên còn hiệu lực — tức `membership_status` là `FREE` (chưa từng mua gói) hoặc `EXPIRED` (hết hạn); chỉ `PREMIUM`/`STANDARD` được phép (BF I.2.4 "membership still active"; FE-09 srs-gaps G-06).
 - **FR-006**: Hệ thống PHẢI chặn tải lên/cập nhật tài liệu khi lớp không ở trạng thái `ACTIVE` (UC-65 PRE-3, AF-1).
@@ -141,12 +141,12 @@ Gia sư vào "Quản lý lớp học", xem các lớp hiện có, chọn thêm h
 - UC-63/64/66/67 bài tập → FE-07.
 - UC-93 bước 9 (thông báo cho học viên): feature `notification` chưa có service; ghi nhận là phụ thuộc, không tự tạo.
 - UC-58 "mô tả khóa học, lịch học, hoạt động liên quan": DB không có dữ liệu tương ứng; chỉ hiển thị dữ liệu sẵn có, không thêm cột.
-- Đổi trạng thái lớp (tạm dừng/kết thúc), sửa tên lớp: SRS FE-06 không mô tả; người phụ trách chốt không làm (2026-11-06).
+- Gia sư tự đổi trạng thái lớp (kết thúc giữa chừng); nghiệp vụ không có trạng thái tạm dừng lớp. Sửa tên lớp: SRS FE-06 không mô tả; người phụ trách chốt không làm (2026-11-06).
 - Trang tổng quan/khung giao diện chung cho gia sư: không có trong FE-06; chỉ tạo một trang quản lý lớp độc lập.
 
 ### Key Entities
 
-- **LearningSpace** (`learning_spaces`, sẵn có): một lớp giữa một gia sư và một học viên; tên, trạng thái `ACTIVE/PAUSED/COMPLETED/CLOSED`.
+- **LearningSpace** (`learning_spaces`, sẵn có): một lớp giữa một gia sư và một học viên; tên, trạng thái `PENDING_CONFIRM/ACTIVE/COMPLETED/CLOSED`.
 - **LearningMaterial** (`learning_materials`): tài liệu thuộc một lớp; tiêu đề, mô tả (cột mới), đường dẫn đối tượng lưu trữ, loại tệp, người tải lên, ngày tải lên.
 - **ConnectionRequest** (`connection_requests`, chỉ đọc): căn cứ điều kiện kết nối.
 - **Tutor / Learner / User** (core, chỉ đọc): danh tính, tên hiển thị, trạng thái hội viên.

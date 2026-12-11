@@ -242,19 +242,6 @@ const server = http.createServer((req, res) => {
 
   let cleanUrl = req.url.split('?')[0];
   const queryString = req.url.slice(cleanUrl.length);
-
-  // Hỗ trợ route hồ sơ gia sư dạng rút gọn /gs/:tutorCode và các file tĩnh gọi từ trang này
-  if (cleanUrl.startsWith('/gs/')) {
-    if (cleanUrl.endsWith('.js')) {
-      const scriptName = path.basename(cleanUrl);
-      cleanUrl = `/pages/tutor-profile/${scriptName}`;
-    } else if (cleanUrl.endsWith('.css')) {
-      const cssName = path.basename(cleanUrl);
-      cleanUrl = `/pages/tutor-profile/${cssName}`;
-    } else if (/^\/gs\/\d+$/.test(cleanUrl) || cleanUrl === '/gs' || cleanUrl === '/gs/') {
-      cleanUrl = '/pages/tutor-profile/index.html';
-    }
-  }
   const supportRoute = cleanUrl.match(/^\/(learner|tutor|cs|manager)\/support\/tickets(?:\/([0-9a-fA-F-]{36}))?\/?$/);
   if (supportRoute) {
     const params = new URLSearchParams(queryString);
@@ -279,6 +266,11 @@ const server = http.createServer((req, res) => {
   try {
     decodedUrl = decodeURIComponent(cleanUrl);
   } catch {
+    res.writeHead(400);
+    res.end('Bad Request');
+    return;
+  }
+  if (decodedUrl.includes('\0')) {
     res.writeHead(400);
     res.end('Bad Request');
     return;
@@ -326,10 +318,15 @@ const server = http.createServer((req, res) => {
       return;
     }
     const etag = `W/"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
+    const cacheControl = LONG_CACHE.has(servedExt)
+      ? 'public, max-age=604800'
+      : (servedExt === '.js' || servedExt === '.mjs' || servedExt === '.css')
+        ? 'public, max-age=300, stale-while-revalidate=86400'
+        : 'no-cache';
     const headers = {
       'Content-Type': contentType,
       'ETag': etag,
-      'Cache-Control': LONG_CACHE.has(servedExt) ? 'public, max-age=86400' : 'no-cache'
+      'Cache-Control': cacheControl
     };
     // File chưa đổi kể từ lần trước: trả 304, trình duyệt dùng bản đã có
     if (req.headers['if-none-match'] === etag) {

@@ -38,8 +38,6 @@ public class OperationsIntegrationConfig {
             c.createStatement().execute("INSERT INTO system_configurations(config_key,config_value,data_type) VALUES ('TRIAL_DEFAULT_DURATION_MINUTES','45','NUMBER'),('BOOKING_MIN_HOURS_IN_ADVANCE','12','NUMBER') ON CONFLICT DO NOTHING");
             c.createStatement().execute(OperationsTestEnvironment.fe11Schema());
             c.createStatement().execute(java.nio.file.Files.readString(java.nio.file.Path.of("../database/seeds/fe12_notification.sql")));
-            // Nhật ký vận hành đọc cả lịch sử khóa/mở tài khoản (Quản lý người dùng, FE-11).
-            c.createStatement().execute(java.nio.file.Files.readString(java.nio.file.Path.of("../database/seeds/fe11_manager_user_management.sql")));
             c.createStatement().execute(java.nio.file.Files.readString(java.nio.file.Path.of("../database/seeds/fe11_fe12_review_fixes.sql")));
         }
         return ds;

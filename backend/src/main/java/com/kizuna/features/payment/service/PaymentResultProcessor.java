@@ -87,7 +87,7 @@ public class PaymentResultProcessor {
         tx.setStatus(PaymentTransactionStatus.FAILED);
         if (notificationEvents != null && tx.getUser() != null) {
             notificationEvents.publish("payment:" + tx.getTransactionId() + ":failed", "PAYMENT", "Thanh toán chưa thành công",
-                    "Giao dịch mua gói " + (tx.getPlan() == null ? "hội viên" : tx.getPlan().getPlanName()) + " chưa thành công. Bạn chưa bị trừ tiền cho gói này và có thể thử thanh toán lại.",
+                    "Giao dịch mua " + PaymentMessages.planPhrase(tx.getPlan() == null ? null : tx.getPlan().getPlanName(), false) + " chưa thành công. Bạn chưa bị trừ tiền cho gói này và có thể thử thanh toán lại.",
                     "/tutor/membership", java.util.List.of(tx.getUser().getUserId()));
         }
         applyGatewayNo(tx, result);
@@ -124,7 +124,7 @@ public class PaymentResultProcessor {
                     period.startDate(), period.endDate(), VnpayGatewayClient.amountTimes100(tx.getAmount()) / 100);
             if (notificationEvents != null) {
                 notificationEvents.publish("payment:" + reference + ":success", "PAYMENT", "Kích hoạt gói hội viên thành công",
-                        "Thanh toán gói " + plan.getPlanName() + " đã thành công. Gói có hiệu lực từ "
+                        "Thanh toán " + PaymentMessages.planPhrase(plan.getPlanName(), false) + " đã thành công. Gói có hiệu lực từ "
                                 + period.startDate().format(MembershipLabels.DATE_VN) + " đến " + period.endDate().format(MembershipLabels.DATE_VN) + ".",
                         "/tutor/membership", java.util.List.of(user.getUserId()));
             }

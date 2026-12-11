@@ -155,6 +155,35 @@ class ClassroomServiceImplTest {
         assertThat(r.tutorInactive()).isTrue();
     }
 
+    @Test
+    void listMineChecksTutorMembershipOnceForAllClasses() {
+        com.kizuna.features.payment.service.TutorMembershipService ms =
+                mock(com.kizuna.features.payment.service.TutorMembershipService.class);
+        when(ms.hasActiveMembership(any(), any())).thenReturn(true);
+        service.setMembershipService(ms);
+        when(spaces.findByTutor_TutorIdOrderByCreatedAtDesc(tutor.getTutorId())).thenReturn(List.of(
+                space(tutor, learner, LearningSpaceStatus.ACTIVE),
+                space(tutor, learner, LearningSpaceStatus.ACTIVE),
+                space(tutor, learner, LearningSpaceStatus.COMPLETED)));
+
+        List<ClassroomSummaryResponse> list = service.listMine(asTutor(tutor));
+
+        assertThat(list).hasSize(3).allSatisfy(r -> assertThat(r.tutorInactive()).isFalse());
+        // Ba lớp cùng một gia sư → chỉ hỏi gói hội viên một lần
+        verify(ms, times(1)).hasActiveMembership(eq(tutor.getTutorId()), any());
+    }
+
+    @Test
+    void openedSpacesKeepOnlyActiveAndCompletedClasses() {
+        LearningSpace active = space(tutor, learner, LearningSpaceStatus.ACTIVE);
+        LearningSpace done = space(tutor, learner, LearningSpaceStatus.COMPLETED);
+        LearningSpace pending = space(tutor, learner, LearningSpaceStatus.PENDING_CONFIRM);
+        LearningSpace closed = space(tutor, learner, LearningSpaceStatus.CLOSED);
+        when(spaces.findByTutor_TutorIdOrderByCreatedAtDesc(tutor.getTutorId())).thenReturn(List.of(active, pending, done, closed));
+
+        assertThat(service.openedSpaces(asTutor(tutor))).containsExactly(active, done);
+    }
+
     /** Gói hội viên của gia sư đã hết hạn theo TutorMembershipService (nguồn duy nhất). */
     private void expireMembership(Tutor t) {
         com.kizuna.features.payment.service.TutorMembershipService ms =

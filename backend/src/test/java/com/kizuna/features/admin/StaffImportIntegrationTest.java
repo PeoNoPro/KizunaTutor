@@ -18,8 +18,8 @@ class StaffImportIntegrationTest extends OperationsIntegrationBase {
     private static final String ACADEMIC="Cán bộ học vụ",SERVICE="Chăm sóc khách hàng";
     @BeforeEach void schema() throws Exception {jdbc.execute(Files.readString(Path.of("../database/seeds/fe11_operations_schema.sql")));cleanup();}
     @AfterEach void cleanup() {
-        jdbc.execute("ALTER TABLE staff_account_audit_events DROP CONSTRAINT IF EXISTS staff_test_audit_failure");
-        jdbc.update("DELETE FROM staff_account_audit_events WHERE target_user_id IN (SELECT user_id FROM users WHERE email LIKE 'import-%@test.invalid')");
+        jdbc.execute("ALTER TABLE system_audit_logs DROP CONSTRAINT IF EXISTS staff_test_audit_failure");
+        jdbc.update("DELETE FROM system_audit_logs WHERE target_id IN (SELECT user_id FROM users WHERE email LIKE 'import-%@test.invalid')");
         jdbc.update("DELETE FROM users WHERE email LIKE 'import-%@test.invalid'");
     }
     private byte[] workbook(String[] header,String[]... rows) throws IOException {
@@ -101,7 +101,7 @@ class StaffImportIntegrationTest extends OperationsIntegrationBase {
         var user=jdbc.queryForMap("SELECT u.password_hash,u.must_change_password,u.phone,r.role_name FROM users u JOIN roles r USING(role_id) WHERE u.email='import-a@test.invalid'");
         assertTrue(new BCryptPasswordEncoder().matches(passwords.get("import-a@test.invalid"),(String)user.get("password_hash")));assertEquals(true,user.get("must_change_password"));assertEquals("0901234567",user.get("phone"));assertEquals("ROLE_ACADEMIC_OFFICER",user.get("role_name"));
         assertEquals("ROLE_CS_STAFF",jdbc.queryForObject("SELECT r.role_name FROM users u JOIN roles r USING(role_id) WHERE u.email='import-b@test.invalid'",String.class));
-        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM staff_account_audit_events e JOIN users u ON u.user_id=e.target_user_id WHERE u.email LIKE 'import-%@test.invalid' AND e.action='CREATE' AND e.actor_user_id=?",Integer.class,ADMIN));
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM system_audit_logs e JOIN users u ON u.user_id=e.target_id WHERE u.email LIKE 'import-%@test.invalid' AND e.action_type='STAFF_CREATE' AND e.actor_user_id=?",Integer.class,ADMIN));
     }
     @Test void fullBatchOfHundredRowsFitsTransactionLimit() throws Exception {
         var many=new String[100][];for(int n=0;n<100;n++)many[n]=new String[]{"Nhân viên "+n,"import-full-"+n+"@test.invalid",n%2==0?ACADEMIC:SERVICE};
@@ -125,7 +125,7 @@ class StaffImportIntegrationTest extends OperationsIntegrationBase {
     }
     @Test void auditFailureRollsBackWholeBatch() throws Exception {
         var rows=preview(new String[]{"Một","import-1@test.invalid",ACADEMIC},new String[]{"Hai","import-2@test.invalid",SERVICE}).get("rows");
-        jdbc.execute("ALTER TABLE staff_account_audit_events ADD CONSTRAINT staff_test_audit_failure CHECK (reason <> 'Nhập tài khoản từ tệp Excel') NOT VALID");
+        jdbc.execute("ALTER TABLE system_audit_logs ADD CONSTRAINT staff_test_audit_failure CHECK (details->>'reason' <> 'Nhập tài khoản từ tệp Excel') NOT VALID");
         org.mockito.Mockito.clearInvocations(mail);
         confirm(rows).andExpect(status().isServiceUnavailable());
         assertEquals(0,imported());

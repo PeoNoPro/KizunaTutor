@@ -43,4 +43,10 @@ public interface TutorMembershipRepository extends JpaRepository<TutorMembership
     @Query("SELECT m FROM TutorMembership m WHERE m.tutor.tutorId = :tutorId AND m.status = :status AND m.endDate < :today")
     List<TutorMembership> findEndedBefore(@Param("tutorId") UUID tutorId, @Param("status") TutorMembershipState status,
                                           @Param("today") LocalDate today);
+
+    /** Kỳ hội viên đang hiệu lực hôm nay của các gia sư (danh sách hội viên của Quản lý). */
+    @Query("SELECT m FROM TutorMembership m JOIN FETCH m.plan WHERE m.tutor.tutorId IN :tutorIds AND m.status = :status"
+            + " AND m.startDate <= :today AND m.endDate >= :today")
+    List<TutorMembership> findCurrentOf(@Param("tutorIds") java.util.Collection<UUID> tutorIds,
+                                        @Param("status") TutorMembershipState status, @Param("today") LocalDate today);
 }

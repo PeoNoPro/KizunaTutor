@@ -51,7 +51,7 @@ public class TutorVerificationServiceImpl implements TutorVerificationService {
     public static final String MSG_REMOVE_ONLY_VERIFIED =
             "Chỉ giấy tờ đã xác minh mới cần gửi đề nghị gỡ; giấy tờ mới bạn có thể gỡ trực tiếp.";
     public static final String MSG_REMOVE_KEEPS_REQUIRED =
-            "Hồ sơ cần giữ ít nhất một giấy tờ tùy thân và một chứng chỉ năng lực tiếng Nhật. "
+            "Hồ sơ cần giữ đủ căn cước công dân (mặt trước và mặt sau) và ít nhất một chứng chỉ năng lực tiếng Nhật. "
                     + "Hãy tải lên giấy tờ thay thế trước khi gỡ.";
     public static final String MSG_PHONE_INVALID = "Số điện thoại không hợp lệ (ví dụ 0912345678).";
     private static final int MAX_TITLE_LENGTH = 150;
@@ -212,6 +212,9 @@ public class TutorVerificationServiceImpl implements TutorVerificationService {
     /**
      * Sau khi gỡ, hồ sơ (giấy tờ đã xác minh còn lại + giấy tờ mới gửi kèm) vẫn phải có
      * giấy tờ tùy thân và chứng chỉ năng lực tiếng Nhật.
+     * 2026-12-10: nếu đề nghị gỡ có giấy tờ tùy thân thì phải còn đủ mặt trước + mặt sau
+     * (ít nhất {@link VerificationViewAssembler#MIN_IDENTITY_DOCUMENTS}, như điều kiện nộp hồ sơ). Không gỡ giấy tờ
+     * tùy thân thì chỉ cần còn ít nhất một, để hồ sơ duyệt trước FE-17 (CCCD một tệp) vẫn gỡ được giấy tờ khác.
      */
     private void requireRequiredDocumentsAfterRemoval(List<TutorCredential> credentials, List<TutorCredential> removed) {
         Set<UUID> available = storage.availableIds(credentials);
@@ -223,8 +226,12 @@ public class TutorVerificationServiceImpl implements TutorVerificationService {
                         || c.getVerifiedStatus() == TutorCredentialStatus.PENDING)
                 .filter(c -> available.contains(c.getCredentialId()))
                 .toList();
-        boolean hasIdentity = remaining.stream()
+        boolean removingIdentity = removed.stream()
                 .anyMatch(c -> c.getCredentialType() != null && c.getCredentialType().isIdentity());
+        long identityLeft = remaining.stream()
+                .filter(c -> c.getCredentialType() != null && c.getCredentialType().isIdentity())
+                .count();
+        boolean hasIdentity = identityLeft >= (removingIdentity ? VerificationViewAssembler.MIN_IDENTITY_DOCUMENTS : 1);
         boolean hasJapanese = remaining.stream()
                 .anyMatch(c -> c.getCredentialType() != null && c.getCredentialType().isJapaneseProficiency());
         if (!hasIdentity || !hasJapanese) {

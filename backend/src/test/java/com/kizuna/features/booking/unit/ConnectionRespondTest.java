@@ -141,6 +141,7 @@ class ConnectionRespondTest extends ConnectionUnitTestBase {
         assertEquals(ConnectionRequestStatus.ACCEPTED, cr.getStatus());
         assertEquals("Hẹn gặp em", cr.getResponseMessage());
         assertTrue(cr.getSlots().stream().allMatch(s -> s.getEndTime() == null));
+        verify(requests).completeOtherAcceptedOfPair(cr.getLearner().getLearnerId(), cr.getTutor().getTutorId(), cr.getRequestId());
         verify(events).publish(contains(":accepted"), eq("CONNECTION"), any(), any(), any(), eq(List.of(learnerUser.getUserId())));
     }
 

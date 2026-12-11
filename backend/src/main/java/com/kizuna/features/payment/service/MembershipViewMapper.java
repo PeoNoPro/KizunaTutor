@@ -131,17 +131,25 @@ public class MembershipViewMapper {
                 && tx.getTransactionTime().plusMinutes(properties.getExpireMinutes()).isBefore(now);
     }
 
+    /**
+     * Mã trạng thái gửi cho giao diện (quyết định màu nhãn). Giao dịch chờ quá 15 phút hiển thị như FAILED,
+     * nhưng bản ghi trong DB vẫn PENDING: nếu VNPay báo thanh toán muộn (IPN) thì vẫn kích hoạt gói và chuyển Thành công.
+     */
+    public String displayStatus(PaymentTransaction tx, OffsetDateTime now) {
+        return isStale(tx, now) ? PaymentTransactionStatus.FAILED.name() : tx.getStatus().name();
+    }
+
     public MembershipViews.PaymentView payment(PaymentTransaction tx, OffsetDateTime now) {
         return new MembershipViews.PaymentView(tx.getTransactionId(),
                 tx.getPlan() == null ? null : tx.getPlan().getPlanName(), money(tx.getAmount()),
-                tx.getStatus().name(), MembershipLabels.transactionStatus(tx.getStatus(), isStale(tx, now)),
+                displayStatus(tx, now), MembershipLabels.transactionStatus(tx.getStatus(), isStale(tx, now)),
                 tx.getTransactionTime(), tx.getStatus() == PaymentTransactionStatus.PENDING && !isStale(tx, now));
     }
 
     public MembershipViews.TutorPaymentView tutorPayment(PaymentTransaction tx, OffsetDateTime now) {
         return new MembershipViews.TutorPaymentView(tx.getTransactionId(),
                 tx.getPlan() == null ? null : tx.getPlan().getPlanName(), money(tx.getAmount()),
-                tx.getStatus().name(), MembershipLabels.transactionStatus(tx.getStatus(), isStale(tx, now)),
+                displayStatus(tx, now), MembershipLabels.transactionStatus(tx.getStatus(), isStale(tx, now)),
                 tx.getTransactionTime(), tx.getGatewayTransactionId());
     }
 }

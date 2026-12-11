@@ -199,10 +199,13 @@ function init(root) {
     const actions = el('div', undefined, 'flex flex-wrap gap-2');
     const filter = el('button', wrongOnly ? 'Xem tất cả câu' : 'Chỉ xem câu sai', 'pr-btn'); filter.type = 'button';
     filter.onclick = () => { wrongOnly = !wrongOnly; renderAll(); };
-    const again = el('a', 'Luyện tiếp', 'pr-btn pr-btn-primary'); again.href = '/learner/practice';
-    actions.append(filter, again);
+    actions.append(filter);
+    // Đề đã bị học vụ ẩn thì không cho luyện tiếp, chỉ xem lại kết quả.
+    const closed = data.examOpen === false;
+    if (!closed) { const again = el('a', 'Luyện tiếp', 'pr-btn pr-btn-primary'); again.href = '/learner/practice'; actions.append(again); }
     box.replaceChildren(el('strong', 'Kết quả bài làm', 'text-[16px] text-[#0F172A]'), scores,
-      el('p', 'Đây là số câu đúng từng phần, không phải điểm quy đổi JLPT chính thức. Bên dưới có đáp án đúng, giải thích và lời thoại phần Nghe của từng câu.', 'pa-sub'), actions);
+      el('p', 'Đây là số câu đúng từng phần, không phải điểm quy đổi JLPT chính thức. Bên dưới có đáp án đúng, giải thích và lời thoại phần Nghe của từng câu.', 'pa-sub'),
+      ...(closed ? [el('p', 'Đề này đã bị ẩn nên không luyện tiếp được nữa. Bạn vẫn xem lại được kết quả và đáp án của bài đã làm.', 'pr-info')] : []), actions);
     box.hidden = false;
   }
 

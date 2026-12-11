@@ -2,13 +2,14 @@
  * KizunaTutor - FE-07 Trang "Quản lý bài tập" chung của gia sư: /tutor/classrooms?view=assignments
  * - Gom bài nộp tệp + bài làm trực tiếp của mọi lớp (dùng API sẵn có của từng lớp, không cần API mới).
  * - 4 nhóm: Cần chấm · Đang chờ · Quá hạn · Đã chấm; lọc theo lớp, loại bài, từ khóa.
- * - Thẻ: hạn sắp tới, bài nháp, tổng quan.
+ * - Thẻ: bài nháp, tổng quan (bài sắp tới hạn xem ở tab "Đang chờ", xếp hạn gần nhất trước).
  * - Hộp thoại "Giao bài tập": chọn lớp → loại bài → (làm trực tiếp) nguồn câu hỏi → hạn nộp nhanh
  *   (trước buổi học tới / +3 ngày / +1 tuần / chọn ngày / không hạn) → mở form giao bài nộp tệp hoặc trình soạn.
  */
 
 import { API } from '../../js/api.js';
-import { escapeHtml, friendlyErrorMessage } from '../../js/classroom-helpers.js';
+import { renderPagination } from '../../components/pagination/pagination.js';
+import { escapeHtml, friendlyErrorMessage, isOpenedClass } from '../../js/classroom-helpers.js';
 import { formatDateTime, toLocalInput, fromLocalInput } from '../../js/exercise-helpers.js';
 import {
   BUCKETS,
@@ -32,6 +33,9 @@ const ov = {
   exercises: [],
   bucket: 'review',
   filters: { spaceId: '', kind: '', keyword: '' },
+  // Phân trang bảng bài tập (10 bài / trang): về trang đầu mỗi khi đổi nhóm / bộ lọc / từ khóa
+  page: 0,
+  pageSize: 10,
   loading: false,
   dialog: { spaceId: '', kind: 'online', source: 'new', copyFrom: '', deadline: 'next', custom: '' },
   sessions: null
@@ -61,6 +65,8 @@ export async function showAssignmentOverview() {
       </div>
       <button type="button" id="ovAssignBtn" class="kz-btn kz-btn-primary h-11 px-5 text-[15px]"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>Giao bài tập</button>
     </section>
+    <!-- Thẻ bài nháp / tổng quan đặt trên bảng để không phải cuộn qua cả bảng mới thấy -->
+    <section id="ovCards" class="grid gap-4 md:grid-cols-2"></section>
     <section class="kz-card p-4 md:p-5 space-y-4">
       <div id="ovTabs" role="tablist" aria-label="Nhóm bài tập" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
       <div class="flex flex-wrap gap-2.5">
@@ -74,26 +80,30 @@ export async function showAssignmentOverview() {
         </select>
       </div>
       <div id="ovTable" class="overflow-x-auto"><p class="kz-item text-center text-on-surface-variant py-8">Đang tải bài tập của các lớp…</p></div>
-    </section>
-    <section id="ovCards" class="grid gap-4 md:grid-cols-3"></section>`;
+      <div id="ovPager" class="hidden"></div>
+    </section>`;
   $('ovAssignBtn').addEventListener('click', () => openDialog());
-  $('ovSearch').addEventListener('input', (e) => { ov.filters.keyword = e.target.value; renderTable(); });
-  $('ovClass').addEventListener('change', (e) => { ov.filters.spaceId = e.target.value; renderTabs(); renderTable(); });
-  $('ovKind').addEventListener('change', (e) => { ov.filters.kind = e.target.value; renderTabs(); renderTable(); });
+  $('ovSearch').addEventListener('input', (e) => { ov.filters.keyword = e.target.value; ov.page = 0; renderTable(); });
+  $('ovClass').addEventListener('change', (e) => { ov.filters.spaceId = e.target.value; ov.page = 0; renderTabs(); renderTable(); });
+  $('ovKind').addEventListener('change', (e) => { ov.filters.kind = e.target.value; ov.page = 0; renderTabs(); renderTable(); });
   await load();
 }
 
 async function load() {
   ov.loading = true;
   try {
-    const classes = (await API.classrooms.list()) || [];
+    // Chỉ lớp đã mở (đang hoạt động / đã hoàn thành): lớp bị từ chối, hủy, quá hạn xác nhận chưa từng có bài tập
+    // Hai lần gọi cho cả trang: danh sách lớp + bài tập của mọi lớp (trước đây mỗi lớp thêm hai lần gọi)
+    const [list, homework] = await Promise.all([API.classrooms.list(), API.assignments.allClasses()]);
+    const classes = (list || []).filter(isOpenedClass);
     ov.classes = classes;
-    const data = await Promise.all(classes.map(async (cls) => {
-      const [files, exercises] = await Promise.all([
-        API.assignments.list(cls.spaceId).catch(() => []),
-        API.exercises.list(cls.spaceId).catch(() => [])
-      ]);
-      return { cls, files: files || [], exercises: exercises || [] };
+    const bySpace = new Map((homework || []).map((h) => [h.spaceId, h]));
+    const failed = classes.filter((cls) => bySpace.get(cls.spaceId)?.error).length;
+    if (failed) ov.toast(`Không tải được bài tập của ${failed} lớp. Vui lòng tải lại trang.`, 'error');
+    const data = classes.map((cls) => ({
+      cls,
+      files: bySpace.get(cls.spaceId)?.assignments || [],
+      exercises: bySpace.get(cls.spaceId)?.exercises || []
     }));
     ov.rows = [];
     ov.drafts = [];
@@ -111,6 +121,8 @@ async function load() {
     if (!countBuckets(ov.rows).review && countBuckets(ov.rows).waiting) ov.bucket = 'waiting';
     $('ovClass').innerHTML = '<option value="">Tất cả lớp</option>'
       + classes.map((c) => `<option value="${escapeHtml(c.spaceId)}">${escapeHtml(c.title)} · ${escapeHtml(c.learnerName || 'Học viên')}</option>`).join('');
+    // Tải xong trước khi vẽ: renderTable bỏ qua khi đang tải mà chưa có bài nào (nếu không, lớp chưa có bài sẽ kẹt "Đang tải")
+    ov.loading = false;
     renderTabs();
     renderTable();
     renderCards();
@@ -140,6 +152,7 @@ function renderTabs() {
   }).join('');
   $('ovTabs').querySelectorAll('[data-bucket]').forEach((btn) => btn.addEventListener('click', () => {
     ov.bucket = btn.dataset.bucket;
+    ov.page = 0;
     renderTabs();
     renderTable();
   }));
@@ -147,8 +160,22 @@ function renderTabs() {
 
 function renderTable() {
   const box = $('ovTable');
+  const pager = $('ovPager');
   if (ov.loading && !ov.rows.length) return;
-  const rows = sortRows(filterRows(ov.rows, { bucket: ov.bucket, ...ov.filters }), ov.bucket);
+  const all = sortRows(filterRows(ov.rows, { bucket: ov.bucket, ...ov.filters }), ov.bucket);
+  // Phân trang: chỉ vẽ các dòng của trang đang xem; thanh phân trang chỉ hiện khi nhiều hơn một trang
+  const totalPages = Math.max(1, Math.ceil(all.length / ov.pageSize));
+  ov.page = Math.min(ov.page, totalPages - 1);
+  const rows = all.slice(ov.page * ov.pageSize, (ov.page + 1) * ov.pageSize);
+  pager.classList.toggle('hidden', totalPages <= 1);
+  if (totalPages > 1) {
+    renderPagination(pager, { page: ov.page, size: ov.pageSize, totalPages, total: all.length }, {
+      onPage: (p) => { ov.page = p; renderTable(); $('ovTabs').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    });
+    // Bỏ dòng "Hiển thị a - b" của thanh phân trang chung: mỗi dòng trong bảng đã có số thứ tự; chỉ giữ nút trang, căn phải
+    pager.querySelector('nav')?.parentElement?.firstElementChild?.remove();
+    pager.firstElementChild?.classList.add('sm:justify-end');
+  }
   if (!ov.classes.length) {
     box.innerHTML = '<p class="kz-item text-center text-on-surface-variant py-8">Bạn chưa có lớp học nào. Tạo lớp ở mục "Học viên của tôi" trước khi giao bài tập.</p>';
     return;
@@ -166,7 +193,8 @@ function renderTable() {
     <table class="w-full min-w-[820px] text-left border-separate border-spacing-0">
       <thead>
         <tr class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wide">
-          <th class="px-4 py-2.5 bg-surface-container-low rounded-l-xl">Học viên · Lớp</th>
+          <th class="pl-4 pr-1 py-2.5 bg-surface-container-low rounded-l-xl w-12 text-right">STT</th>
+          <th class="px-4 py-2.5 bg-surface-container-low">Học viên · Lớp</th>
           <th class="px-4 py-2.5 bg-surface-container-low">Bài tập</th>
           <th class="px-4 py-2.5 bg-surface-container-low">Hạn</th>
           <th class="px-4 py-2.5 bg-surface-container-low">Tình trạng</th>
@@ -174,10 +202,11 @@ function renderTable() {
         </tr>
       </thead>
       <tbody>
-        ${rows.map((r) => {
+        ${rows.map((r, i) => {
           const initials = r.learnerName.split(/\s+/).slice(-2).map((w) => w.charAt(0)).join('').toUpperCase();
           return `
           <tr class="align-middle">
+            <td class="pl-4 pr-1 py-3.5 border-b border-surface-container-high text-right text-on-surface-variant tabular-nums">${ov.page * ov.pageSize + i + 1}</td>
             <td class="px-4 py-3.5 border-b border-surface-container-high">
               <div class="flex items-center gap-2.5">
                 <div class="w-9 h-9 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center font-semibold text-[13px] shrink-0">${escapeHtml(initials || 'HV')}</div>
@@ -203,22 +232,80 @@ function renderTable() {
     </table>`;
 }
 
+/**
+ * Ô số liệu tổng quan: số lớp và số bài đã giao (bài nháp đếm riêng ở thẻ "Bài nháp";
+ * cần chấm / quá hạn đã có ở các tab phía trên nên không lặp lại).
+ */
+function summaryTiles(total) {
+  const tile = (icon, value, label) => `
+    <div class="flex items-center gap-3 rounded-xl px-3 py-2.5 bg-surface-container-low">
+      <span class="material-symbols-outlined text-[22px] shrink-0 text-on-surface-variant" aria-hidden="true">${icon}</span>
+      <div class="min-w-0">
+        <p class="text-[20px] font-bold leading-tight">${value}</p>
+        <p class="font-caption text-caption text-on-surface-variant">${label}</p>
+      </div>
+    </div>`;
+  return `<div class="grid grid-cols-2 gap-2">
+    ${tile('school', ov.classes.length, 'Lớp học')}
+    ${tile('assignment', total, 'Bài đã giao')}
+  </div>`;
+}
+
 function renderCards() {
-  const upcoming = sortRows(ov.rows.filter((r) => r.bucket === 'waiting' && r.sortTime < Number.MAX_SAFE_INTEGER
-    && r.sortTime > Date.now()), 'waiting')[0];
-  const draftsHtml = ov.drafts.slice(0, 3).map(({ cls, e }) => `
-    <a class="block hover:underline text-primary [overflow-wrap:anywhere]" href="/pages/exercise-editor/index.html?space=${encodeURIComponent(cls.spaceId)}&exercise=${encodeURIComponent(e.exerciseId)}">${escapeHtml(e.title)}</a>
-    <span class="block font-caption text-caption text-on-surface-variant">${escapeHtml(cls.title)} · ${e.questionCount} câu</span>`).join('');
-  const total = ov.rows.length + ov.drafts.length;
+  const total = ov.rows.length;
   const card = (label, body) => `<div class="kz-card p-5"><p class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wide">${label}</p><div class="mt-2 space-y-1">${body}</div></div>`;
+  // Thẻ bài nháp chỉ hiện số lượng + nút mở danh sách (không liệt kê từng bài để thẻ gọn, không dài ra)
+  const n = ov.drafts.length;
+  const draftsBody = n
+    ? `<div class="flex items-center gap-3">
+        <span class="material-symbols-outlined text-[22px] text-on-surface-variant" aria-hidden="true">edit_note</span>
+        <p class="flex-1 min-w-0"><span class="text-[20px] font-bold">${n}</span> <span class="text-on-surface-variant">bài chưa giao cho học viên</span></p>
+        <button type="button" id="ovAllDrafts" class="kz-btn h-10 px-3.5 shrink-0">Xem bài nháp</button>
+      </div>`
+    : '<p class="text-on-surface-variant">Không có bài nháp.</p>';
   $('ovCards').innerHTML = [
-    card('Hạn sắp tới', upcoming
-      ? `<p class="font-semibold [overflow-wrap:anywhere]">${escapeHtml(upcoming.title)}</p><p class="text-on-surface-variant">${escapeHtml(upcoming.classTitle)} · ${escapeHtml(upcoming.dateLabel)}</p>`
-      : '<p class="text-on-surface-variant">Không có bài nào sắp tới hạn.</p>'),
-    card(`Bài nháp (${ov.drafts.length})`, draftsHtml || '<p class="text-on-surface-variant">Không có bài nháp.</p>'),
-    card('Tổng quan', `<p><b class="text-[18px]">${ov.classes.length}</b> lớp · <b class="text-[18px]">${total}</b> bài tập</p>
-      <p class="text-on-surface-variant">${countBuckets(ov.rows).review} bài cần chấm · ${countBuckets(ov.rows).overdue} bài quá hạn</p>`)
+    card('Bài nháp', draftsBody),
+    card('Tổng quan', summaryTiles(total))
   ].join('');
+  $('ovAllDrafts')?.addEventListener('click', openDraftsDialog);
+}
+
+/** Một dòng bài nháp: tên đề (mở trình soạn đề) và lớp · số câu. */
+function draftItem({ cls, e }) {
+  return `
+    <a class="block hover:underline text-primary [overflow-wrap:anywhere]" href="/pages/exercise-editor/index.html?space=${encodeURIComponent(cls.spaceId)}&exercise=${encodeURIComponent(e.exerciseId)}">${escapeHtml(e.title)}</a>
+    <span class="block font-caption text-caption text-on-surface-variant">${escapeHtml(cls.title)} · ${e.questionCount} câu</span>`;
+}
+
+// ============================================================ hộp thoại "Tất cả bài nháp"
+
+function openDraftsDialog() {
+  let el = $('draftsDialog');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'draftsDialog';
+    el.className = 'fixed inset-0 z-50 hidden kz-modal-backdrop overflow-y-auto p-4';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-labelledby', 'ddTitle');
+    el.innerHTML = `
+      <div class="kz-card shadow-xl w-full max-w-lg mx-auto my-8 flex flex-col">
+        <div class="flex items-center gap-3 px-6 py-5 border-b border-surface-container-high">
+          <h2 id="ddTitle" class="flex-1 font-headline-sm text-headline-sm">Bài nháp</h2>
+          <button type="button" data-dd-close class="kz-btn w-11 h-11 p-0" aria-label="Đóng"><span class="material-symbols-outlined">close</span></button>
+        </div>
+        <div id="ddList" class="px-6 py-5 space-y-3"></div>
+      </div>`;
+    document.body.appendChild(el);
+    const close = () => el.classList.add('hidden');
+    el.querySelector('[data-dd-close]').addEventListener('click', close);
+    el.addEventListener('click', (e) => { if (e.target === el) close(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.classList.contains('hidden')) close(); });
+  }
+  $('ddTitle').textContent = `Bài nháp (${ov.drafts.length})`;
+  $('ddList').innerHTML = ov.drafts.map((d) => `<div class="kz-item">${draftItem(d)}</div>`).join('');
+  el.classList.remove('hidden');
+  el.querySelector('[data-dd-close]').focus();
 }
 
 // ============================================================ hộp thoại "Giao bài tập"

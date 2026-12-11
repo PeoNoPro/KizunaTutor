@@ -723,12 +723,12 @@ function renderDirect() {
                 ? lastClassText
                 : `Đã kết nối. Hãy tạo lớp học và chốt số buổi theo các ca học viên đã chọn trong ${CLASS_CREATE_HOURS} giờ, quá hạn kết nối sẽ tự hủy và các ca được trả lại.`}</span>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
-            ${openClass || hadClass ? '' : responseDeadlineHtml(classCreateDeadline(r), Date.now(), 'tạo lớp')}
+          <div class="flex items-center gap-2 shrink-0 ${openClass || hadClass ? '' : 'w-full'}">
             <a href="${openClass ? `/tutor/classrooms?space=${encodeURIComponent(openClass.spaceId)}` : `/tutor/classrooms?taoLop=1&learnerId=${encodeURIComponent(r.learnerId || '')}`}" class="px-4 py-2 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-label-md font-semibold inline-flex items-center gap-1.5 shadow-sm transition-all no-underline">
               <span class="material-symbols-outlined text-[18px]">${openClass ? 'arrow_forward' : 'add_circle'}</span>
               <span>${openClass ? 'Vào lớp học' : 'Tạo lớp học'}</span>
             </a>
+            ${openClass || hadClass ? '' : `<span class="ml-auto">${responseDeadlineHtml(classCreateDeadline(r), Date.now(), 'tạo lớp')}</span>`}
           </div>
         </div>`;
     } else if (r.status === 'RESCHEDULE_REQUESTED') {

@@ -79,7 +79,7 @@ public class PracticeAttemptRepository {
 
     /** Lịch sử làm bài, đã JOIN sẵn tên đề để tránh một truy vấn cho mỗi dòng. */
     public List<Map<String, Object>> findHistory(UUID learner, int limit, int offset) {
-        return jdbc.queryForList("SELECT a.*,e.title AS exam_title FROM practice_attempts a LEFT JOIN practice_exams e ON e.exam_id=a.exam_id WHERE a.learner_id=? ORDER BY a.started_at DESC LIMIT ? OFFSET ?",
+        return jdbc.queryForList("SELECT a.*,e.title AS exam_title,(e.status='PUBLISHED') AS exam_open FROM practice_attempts a LEFT JOIN practice_exams e ON e.exam_id=a.exam_id WHERE a.learner_id=? ORDER BY a.started_at DESC LIMIT ? OFFSET ?",
                 learner, limit, offset);
     }
 

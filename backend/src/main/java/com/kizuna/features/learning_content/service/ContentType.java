@@ -7,7 +7,7 @@ import java.util.Set;
 
 /**
  * Ba loại học liệu cán bộ học vụ nhập từ Excel, mỗi loại ghi vào bảng đã có sẵn:
- * KANJI → kanji_dictionary (+ kanjis), VOCABULARY → vocabularies (+ vocabulary_kanjis), GRAMMAR → grammars.
+ * KANJI → kanji_dictionary, VOCABULARY → vocabularies, GRAMMAR → grammars.
  * Cột được nhận theo tên tiêu đề (không theo vị trí) nên tệp chỉ cần "định dạng tương tự".
  */
 public enum ContentType {

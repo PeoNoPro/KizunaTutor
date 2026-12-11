@@ -35,6 +35,7 @@
 - Hồ sơ học viên, địa chỉ lớp học (FE-06): không đổi.
 - Địa chỉ chi tiết (số nhà, tên đường): không thu thập (người phụ trách yêu cầu chỉ một trường chọn).
 - Đổi định dạng tệp được nhận, dung lượng tối đa, quy tắc gỡ / thay giấy tờ khi đã phê duyệt (vẫn chỉ cần còn ít nhất một giấy tờ tùy thân).
+  - Cập nhật 2026-12-10: nếu đề nghị gỡ có giấy tờ tùy thân thì sau khi gỡ phải còn đủ CCCD mặt trước + mặt sau (ít nhất 2 giấy tờ tùy thân, như điều kiện nộp hồ sơ); không gỡ giấy tờ tùy thân thì vẫn chỉ cần còn ít nhất một (hồ sơ duyệt trước FE-17 có thể chỉ có một tệp CCCD). MSG-108 đổi thành "Hồ sơ cần giữ đủ căn cước công dân (mặt trước và mặt sau) và ít nhất một chứng chỉ năng lực tiếng Nhật. Hãy tải lên giấy tờ thay thế trước khi gỡ."
 - Thay đổi API, cơ sở dữ liệu.
 
 ## Clarifications

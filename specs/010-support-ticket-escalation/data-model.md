@@ -84,6 +84,6 @@ Metadata projection không select content. Tải tệp chọn content bằng que
 
 ## Bổ sung: bảng có trong mã nhưng chưa có trong mô hình ban đầu (đối chiếu 2026-11-22)
 
-- **ticket_internal_notes** (`database/seeds/fe10_ticket_internal_notes.sql`): ghi chú nội bộ riêng của CS/quản lý, tách khỏi `ticket_messages`; truy cập qua `TicketInternalNoteRepository`, endpoint `/{id}/notes`. Cột: `note_id` UUID PK, `ticket_id` FK, `author_id` FK users, `note_text` text (CHECK 1–5.000 ký tự sau khi bỏ khoảng trắng đầu/cuối), `created_at` timestamptz mặc định `now()`; chỉ mục `(ticket_id, created_at)`. Không có version, không sửa/xóa. Hợp đồng API xem `contracts/tickets.md`.
+- **Ghi chú nội bộ** (từ 2026-12, migration 048): lưu ở `ticket_audit_events` với `event_type = 'INTERNAL_NOTE'`, nội dung 1–5.000 ký tự ở cột `note`, thay cho bảng `ticket_internal_notes`. Tách khỏi `ticket_messages`; truy cập qua `TicketInternalNoteRepository`, endpoint `/{id}/notes`. Lịch sử xử lý (`/{id}/history`) không trả các dòng này. Không sửa/xóa. Hợp đồng API xem `contracts/tickets.md`.
 - **`assigned_to`** hiện chỉ để ghi nhận người nhận/xử lý gần nhất, không dùng để chặn quyền (2026-11-16). Loại sự kiện `REASSIGN_CS` chỉ còn trong dữ liệu lịch sử.
 - **Ngoài mô hình FE-10**: `support_shifts`, `support_shift_events` (xếp ca, bỏ 2026-11-16) còn dữ liệu cũ; Nhật ký hệ thống FE-11 vẫn đọc.

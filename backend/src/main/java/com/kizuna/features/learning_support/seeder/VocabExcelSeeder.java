@@ -26,7 +26,6 @@ import java.util.Map;
  * Dùng chung bộ đọc, quy tắc và cách ghi của chức năng nhập học liệu FE-13:
  * - Cột nhận theo tên tiêu đề; dòng thiếu từ hoặc nghĩa, JLPT sai, quá dài thì bỏ qua và ghi log.
  * - Từ đã có (cùng "từ" và "cách đọc") hoặc trùng trong tệp thì bỏ qua, nên chạy lại không bị nhân đôi.
- * - Từ mới được liên kết với các chữ Hán có trong bảng kanjis (vocabulary_kanjis).
  * - Mọi thay đổi nằm trong một giao dịch; lỗi chỉ ghi log, ứng dụng vẫn khởi động.
  * Không tạo bảng.
  */

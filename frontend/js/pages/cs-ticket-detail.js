@@ -1,17 +1,10 @@
 /* Trình bày chi tiết phiếu CS theo Figma, chỉ dùng dữ liệu và quyền do API hiện có trả về. */
 import {API_CONFIG} from '../config/api.config.js';
 
-/** Giới hạn do Admin cấu hình; server vẫn kiểm tra lại nên lỗi tải ở đây chỉ làm giao diện dùng mức mặc định. */
-let attachmentMaxBytes=10000000;
-export const attachmentBytes=()=>attachmentMaxBytes;
-export const attachmentMegabytes=()=>Math.round(attachmentMaxBytes/1000000);
-let attachmentLimitRequest;
-export function loadAttachmentLimit(){
-  if(!attachmentLimitRequest)attachmentLimitRequest=fetch(API_CONFIG.BASE_URL+'/v1/tickets/attachment-limit',{credentials:'include',signal:AbortSignal.timeout(4500)})
-    .then(response=>response.ok?response.json():null).then(result=>{if(result?.data?.maxBytes){attachmentMaxBytes=result.data.maxBytes;document.querySelectorAll('[data-attachment-limit]').forEach(item=>{item.textContent=attachmentMegabytes();});}return attachmentMaxBytes;})
-    .catch(()=>{attachmentLimitRequest=null;return attachmentMaxBytes;});
-  return attachmentLimitRequest;
-}
+/** Giới hạn cố định 10 MB mỗi tệp, giống server (server vẫn kiểm tra lại). */
+const ATTACHMENT_MAX_BYTES=10000000;
+export const attachmentBytes=()=>ATTACHMENT_MAX_BYTES;
+export const attachmentMegabytes=()=>ATTACHMENT_MAX_BYTES/1000000;
 
 const $=id=>document.getElementById(id);
 function node(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}

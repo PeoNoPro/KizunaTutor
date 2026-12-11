@@ -67,9 +67,77 @@ class MembershipPlanAiLimitsTest {
     void updateSavesLimits() {
         UUID id = UUID.randomUUID();
 
-        service.updatePlan(id.toString(), new MembershipRequests.UpdatePlanRequest("Gói 3 tháng", 499_000L, List.of(), 0, 25));
+        service.updatePlan(id.toString(), new MembershipRequests.UpdatePlanRequest("Gói 3 tháng", 499_000L, List.of(),
+                java.util.Optional.of(0), java.util.Optional.of(25)));
 
         verify(aiRepository).updateLimits(id, 0, 25);
+    }
+
+    @Test
+    void updateWithoutAiFieldsKeepsCurrentLimits() {
+        UUID id = UUID.randomUUID();
+
+        service.updatePlan(id.toString(), new MembershipRequests.UpdatePlanRequest("Gói 3 tháng", 499_000L, List.of(), null, null));
+
+        verify(aiRepository, never()).updateLimits(any(), any(), any());
+    }
+
+    @Test
+    void updateWithOneAiFieldKeepsTheOther() {
+        UUID id = UUID.randomUUID();
+        when(aiRepository.findLimits(any())).thenReturn(Map.of(id, new MembershipViews.AiLimitsView(50, 20)));
+
+        service.updatePlan(id.toString(), new MembershipRequests.UpdatePlanRequest("Gói 3 tháng", 499_000L, List.of(),
+                java.util.Optional.of(60), null));
+
+        verify(aiRepository).updateLimits(id, 60, 20);
+    }
+
+    @Test
+    void explicitNullMeansUnlimited() {
+        UUID id = UUID.randomUUID();
+
+        service.updatePlan(id.toString(), new MembershipRequests.UpdatePlanRequest("Gói 3 tháng", 499_000L, List.of(),
+                java.util.Optional.empty(), java.util.Optional.of(0)));
+
+        verify(aiRepository).updateLimits(id, null, 0);
+    }
+
+    @Test
+    void jsonAbsentFieldIsNullAndJsonNullIsEmptyOptional() throws Exception {
+        // Cách Spring đọc JSON (có module Jdk8): không gửi trường = null (giữ nguyên), gửi null = Optional rỗng (không giới hạn)
+        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper()
+                .registerModule(new com.fasterxml.jackson.datatype.jdk8.Jdk8Module());
+        var absent = json.readValue("{\"planName\":\"A\",\"price\":100000,\"benefits\":[]}", MembershipRequests.UpdatePlanRequest.class);
+        var nulls = json.readValue("{\"planName\":\"A\",\"price\":100000,\"benefits\":[],\"tutorDailyAiLimit\":null,\"learnerDailyAiLimit\":15}",
+                MembershipRequests.UpdatePlanRequest.class);
+
+        assertThat(absent.tutorDailyAiLimit()).isNull();
+        assertThat(absent.learnerDailyAiLimit()).isNull();
+        assertThat(nulls.tutorDailyAiLimit()).isEmpty();
+        assertThat(nulls.learnerDailyAiLimit()).contains(15);
+    }
+
+    @Test
+    void jsonNonIntegerAiLimitIsRejectedWithMsg175InsteadOfBeingTruncated() throws Exception {
+        // UC 12.11 AF-2: 2.5 không được cắt thành 2; chuỗi, số quá lớn cũng bị từ chối với MSG-175
+        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper()
+                .registerModule(new com.fasterxml.jackson.datatype.jdk8.Jdk8Module());
+        for (String bad : new String[]{"2.5", "20.0", "\"5\"", "99999999999", "[]", "true"}) {
+            var update = json.readValue("{\"planName\":\"A\",\"price\":100000,\"benefits\":[],\"tutorDailyAiLimit\":" + bad + "}",
+                    MembershipRequests.UpdatePlanRequest.class);
+            var create = json.readValue("{\"planName\":\"A\",\"durationMonths\":2,\"price\":100000,\"benefits\":[],\"learnerDailyAiLimit\":" + bad + "}",
+                    MembershipRequests.CreatePlanRequest.class);
+            assertThatThrownBy(() -> service.updatePlan(UUID.randomUUID().toString(), update))
+                    .as("PUT với %s", bad).isInstanceOf(BadRequestException.class)
+                    .hasMessage("Số lượt AI mỗi ngày phải là số nguyên từ 0 đến 10.000.");
+            assertThatThrownBy(() -> service.createPlan(create))
+                    .as("POST với %s", bad).isInstanceOf(BadRequestException.class);
+        }
+        var ok = json.readValue("{\"planName\":\"A\",\"price\":100000,\"benefits\":[],\"tutorDailyAiLimit\":20,\"learnerDailyAiLimit\":null}",
+                MembershipRequests.UpdatePlanRequest.class);
+        assertThat(ok.tutorDailyAiLimit()).contains(20);
+        assertThat(ok.learnerDailyAiLimit()).isEmpty();
     }
 
     @Test

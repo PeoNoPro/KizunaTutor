@@ -23,12 +23,15 @@ function init(root) {
   function row(item) {
     const link = el('a', undefined, 'pl-attempt'); link.href = attemptUrl(item.attemptId);
     const info = el('div');
-    info.append(el('strong', `${item.level} · ${item.examTitle || item.modeLabel}${item.wrongOnly ? ' · Làm lại câu sai' : ''}`),
-      el('small', `${item.sectionLabels.join(', ')} · ${dateTime(item.startedAt)}`));
+    const title = el('strong', `${item.level} · ${item.examTitle || item.modeLabel}${item.wrongOnly ? ' · Làm lại câu sai' : ''}`);
+    // Đề đã bị học vụ ẩn: không làm tiếp được nữa, mở ra chỉ để xem lại (bài đang làm sẽ được tự nộp).
+    const closed = item.examOpen === false;
+    if (closed) title.append(el('span', 'Đề đã ẩn', 'pl-tag'));
+    info.append(title, el('small', `${item.sectionLabels.join(', ')} · ${dateTime(item.startedAt)}`));
     const score = el('div', undefined, 'pl-score');
     if (item.submitted) { score.append(document.createTextNode(`${item.correctCount}/${item.questionCount}`), el('small', 'câu đúng')); }
-    else score.append(el('span', 'Đang làm', 'pr-badge'));
-    link.append(info, score, el('span', item.submitted ? 'Xem lại ›' : 'Làm tiếp ›', 'pr-btn pl-go'));
+    else score.append(el('span', closed ? 'Chưa nộp' : 'Đang làm', 'pr-badge'));
+    link.append(info, score, el('span', item.submitted || closed ? 'Xem lại ›' : 'Làm tiếp ›', 'pr-btn pl-go'));
     return link;
   }
 

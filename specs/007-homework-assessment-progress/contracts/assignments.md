@@ -44,3 +44,16 @@ Gia sư/học viên của lớp → nội dung tệp bài làm (`inline`), lỗi
 
 ## PUT /{assignmentId}/submissions/{submissionId}/grade  *(gia sư)*
 `{"grade": 85.5, "feedback": "…"}` → 200, message "Đã gửi điểm và nhận xét." 409 nếu chưa hết hạn / đã chấm / không phải bài nộp hiện tại.
+
+## GET `/api/classrooms/homework`  *(gia sư / học viên — bài tập của mọi lớp, MỘT lần gọi)*
+Dùng cho trang tổng hợp (gia sư: "Quản lý bài tập"; học viên: "Bài tập của tôi") thay cho gọi `GET /{spaceId}/assignments`
+và `GET /{spaceId}/exercises` riêng từng lớp. Chỉ lớp đã mở (`ACTIVE`, `COMPLETED`) của người gọi; lớp chờ xác nhận / đã đóng không có.
+Mỗi phần tử giống hệt phản hồi của hai API theo lớp (cùng quyền, cùng lọc: học viên chỉ thấy bài đã mở / đề đã giao).
+```json
+{"data":[{"spaceId":"uuid",
+  "assignments":[ /* AssignmentSummary như GET /{spaceId}/assignments */ ],
+  "exercises":[ /* ExerciseSummary như GET /{spaceId}/exercises */ ],
+  "error":null}]}
+```
+Một lớp lỗi không làm hỏng cả phản hồi: lớp đó có `assignments: []`, `exercises: []`, `error` = thông báo tiếng Việt; các lớp khác vẫn đủ.
+401 nếu chưa đăng nhập.

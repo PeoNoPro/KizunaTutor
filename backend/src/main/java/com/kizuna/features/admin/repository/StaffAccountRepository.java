@@ -86,16 +86,18 @@ public class StaffAccountRepository {
         em.createNativeQuery("UPDATE users SET deleted_at=:now,account_status=CAST('SUSPENDED' AS user_account_status_enum),updated_at=:now WHERE user_id=:id AND deleted_at IS NULL")
             .setParameter("id",id).setParameter("now",now).executeUpdate();
     }
+    /** Nhật ký nhân sự nằm trong system_audit_logs: action_type = STAFF_ + hành động, lý do trong details. */
+    private static final String STAFF_EVENTS=" FROM system_audit_logs e WHERE e.action_type IN ('STAFF_CREATE','STAFF_UPDATE','STAFF_ROLE','STAFF_STATUS','STAFF_DELETE')";
     public void audit(UUID actor,UUID target,String action,String reason,OffsetDateTime now) {
-        em.createNativeQuery("INSERT INTO staff_account_audit_events(event_id,actor_user_id,target_user_id,action,reason,occurred_at) VALUES (:id,:actor,:target,:action,:reason,:now)")
-            .setParameter("id",UUID.randomUUID()).setParameter("actor",actor).setParameter("target",target).setParameter("action",action).setParameter("reason",reason).setParameter("now",now).executeUpdate();
+        em.createNativeQuery("INSERT INTO system_audit_logs(log_id,actor_user_id,action_type,target_entity,target_id,details,created_at) VALUES (:id,:actor,:action,'users',:target,jsonb_build_object('reason',CAST(:reason AS text)),:now)")
+            .setParameter("id",UUID.randomUUID()).setParameter("actor",actor).setParameter("target",target).setParameter("action","STAFF_"+action).setParameter("reason",reason).setParameter("now",now).executeUpdate();
     }
     public List<Object[]> roles() {
         return em.createNativeQuery("SELECT r.role_id,r.role_name,r.is_active,count(u.user_id) FROM roles r LEFT JOIN users u ON u.role_id=r.role_id AND u.deleted_at IS NULL WHERE r.role_name IN ('ROLE_ADMIN','ROLE_MANAGER','ROLE_ACADEMIC_OFFICER','ROLE_CS_STAFF','ROLE_LEARNER','ROLE_TUTOR') GROUP BY r.role_id,r.role_name,r.is_active ORDER BY r.role_id").getResultList();
     }
     public List<Object[]> history(int offset,int size) {
-        return em.createNativeQuery("SELECT a.full_name,t.full_name,e.action,e.reason,e.occurred_at FROM staff_account_audit_events e JOIN users a ON a.user_id=e.actor_user_id JOIN users t ON t.user_id=e.target_user_id ORDER BY e.occurred_at DESC,e.event_id DESC")
+        return em.createNativeQuery("SELECT a.full_name,t.full_name,substr(e.action_type,7),e.details->>'reason',e.created_at FROM (SELECT e.*"+STAFF_EVENTS+") e JOIN users a ON a.user_id=e.actor_user_id JOIN users t ON t.user_id=e.target_id ORDER BY e.created_at DESC,e.log_id DESC")
             .setFirstResult(offset).setMaxResults(size).getResultList();
     }
-    public long historyCount() { return ((Number)em.createNativeQuery("SELECT count(*) FROM staff_account_audit_events").getSingleResult()).longValue(); }
+    public long historyCount() { return ((Number)em.createNativeQuery("SELECT count(*)"+STAFF_EVENTS).getSingleResult()).longValue(); }
 }

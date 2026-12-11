@@ -429,6 +429,9 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
                     .build());
         }
         connection = connectionRequestRepository.save(connection);
+        // Gửi được yêu cầu mới nghĩa là kết nối cũ (nếu còn "Đã kết nối") không còn lớp nào đang mở: học viên bỏ cách
+        // sắp xếp cũ → kết nối cũ "Đã kết thúc", để gia sư từ chối yêu cầu mới là hết hẳn (không tạo lớp từ kết nối cũ)
+        connectionRequestRepository.completeOtherAcceptedOfPair(learnerId, tutorId, connection.getRequestId());
 
         // Ca trùng buổi học thử ĐÃ CHỐT của học viên với gia sư khác: báo luôn ngày lớp bắt đầu được
         StringBuilder trialNotes = new StringBuilder();
@@ -532,6 +535,8 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
             connection.setRespondedAt(now);
             connection.setResponseMessage(message);
             connection = connectionRequestRepository.save(connection);
+            // Mỗi cặp chỉ một kết nối đang hiệu lực (dữ liệu cũ có thể còn kết nối "Đã kết nối" treo)
+            connectionRequestRepository.completeOtherAcceptedOfPair(learnerId, tutor.getTutorId(), connection.getRequestId());
             cancelOpenTrials(connection, tutorUser, now);
             cancelLearnerConflictingPending(connection, tutorUser, now);
         } else if ("DECLINE".equals(action) || "RESCHEDULE".equals(action)) {

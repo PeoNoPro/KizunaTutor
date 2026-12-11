@@ -25,8 +25,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -67,13 +71,31 @@ public class TutorMembershipMonitorServiceImpl implements TutorMembershipMonitor
                 MembershipQuerySpecification.latestMembershipPerTutor(trimmedKeyword, planId, status, today),
                 PageRequest.of(Math.max(page, 0), safeSize, Sort.by(Sort.Direction.DESC, "createdAt")));
 
+        // Mỗi dòng là kỳ có ngày hết hạn xa nhất (để cột "Hết hạn" đúng). 2026-12-10: nếu kỳ đó là gói gia hạn chưa
+        // bắt đầu thì cột Gói / Trạng thái lấy kỳ đang hiệu lực hôm nay, tránh hiện gói chưa dùng như gói hiện tại.
+        Set<UUID> renewedTutors = result.getContent().stream()
+                .filter(m -> m.getStatus() == TutorMembershipState.ACTIVE && m.getStartDate() != null
+                        && m.getStartDate().isAfter(today))
+                .map(m -> m.getTutor().getTutorId())
+                .collect(Collectors.toSet());
+        Map<UUID, TutorMembership> current = new HashMap<>();
+        if (!renewedTutors.isEmpty()) {
+            membershipRepository.findCurrentOf(renewedTutors, TutorMembershipState.ACTIVE, today)
+                    .forEach(c -> current.putIfAbsent(c.getTutor().getTutorId(), c));
+        }
+
         List<MembershipViews.TutorMembershipRowView> items = result.getContent().stream().map(m -> {
             boolean valid = m.getStatus() == TutorMembershipState.ACTIVE && !m.getEndDate().isBefore(today);
+            TutorMembership now = current.get(m.getTutor().getTutorId());
+            String planName = now != null ? now.getPlan().getPlanName() : m.getPlan().getPlanName();
+            String statusLabel = now != null
+                    ? "Đang hiệu lực, đã gia hạn đến " + m.getEndDate().format(MembershipLabels.DATE_VN)
+                    : MembershipLabels.membershipStatus(m.getStatus(), m.getStartDate(), m.getEndDate(), today);
             return new MembershipViews.TutorMembershipRowView(m.getTutor().getTutorId(),
                     m.getTutor().getUser().getFullName(), m.getTutor().getUser().getEmail(),
-                    m.getPlan().getPlanName(), m.getCreatedAt(),
+                    planName, m.getCreatedAt(),
                     valid ? TutorMembershipState.ACTIVE.name() : TutorMembershipState.EXPIRED.name(),
-                    MembershipLabels.membershipStatus(m.getStatus(), m.getStartDate(), m.getEndDate(), today),
+                    statusLabel,
                     m.getEndDate());
         }).toList();
         return new MembershipViews.PageView<>(items, result.getNumber(), result.getSize(),

@@ -18,6 +18,13 @@ public interface AssignmentSubmissionRepository extends JpaRepository<Assignment
     List<AssignmentSubmission> findByAssignment_AssignmentIdAndLearner_LearnerIdOrderByAttemptNumberAsc(
             UUID assignmentId, UUID learnerId);
 
+    /** Bài nộp của một học viên cho nhiều bài tập trong MỘT truy vấn (danh sách bài tập của lớp), cũ → mới trong từng bài. */
+    List<AssignmentSubmission> findByAssignment_AssignmentIdInAndLearner_LearnerIdOrderByAttemptNumberAsc(
+            java.util.Collection<UUID> assignmentIds, UUID learnerId);
+
+    /** Bài nộp của nhiều bài tập (nhiều lớp) trong MỘT truy vấn, cũ → mới; nơi gọi tự lọc theo học viên của từng lớp. */
+    List<AssignmentSubmission> findByAssignment_AssignmentIdInOrderByAttemptNumberAsc(java.util.Collection<UUID> assignmentIds);
+
     Optional<AssignmentSubmission> findBySubmissionIdAndAssignment_AssignmentId(UUID submissionId, UUID assignmentId);
 
     boolean existsByAssignment_AssignmentIdAndFinalizedTrue(UUID assignmentId);

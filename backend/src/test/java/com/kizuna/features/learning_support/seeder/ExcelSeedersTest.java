@@ -66,12 +66,11 @@ class ExcelSeedersTest {
             verify(content).insert(eq(ContentType.KANJI), inserted.capture());
             assertThat(inserted.getValue()).extracting(v -> v.get("character")).containsExactly("川");
 
-            // Chữ đã có: chỉ điền ô trống (câu UPDATE dùng COALESCE), lấy dòng đầu tiên trong tệp, rồi bảo đảm có ở bảng kanjis
+            // Chữ đã có: chỉ điền ô trống (câu UPDATE dùng COALESCE), lấy dòng đầu tiên trong tệp
             ArgumentCaptor<List<Object[]>> fill = ArgumentCaptor.forClass(List.class);
             verify(jdbc).batchUpdate(argThat((String sql) -> sql.startsWith("UPDATE kanji_dictionary") && sql.contains("COALESCE")), fill.capture());
             assertThat(fill.getValue()).hasSize(1);
             assertThat(fill.getValue().get(0)).contains("SƠN", "Núi", "山");
-            verify(jdbc).batchUpdate(argThat((String sql) -> sql.startsWith("INSERT INTO kanjis") && sql.contains("DO NOTHING")), anyList());
 
             assertThat(summary.inserted()).isEqualTo(1);
             assertThat(summary.existing()).isEqualTo(1);

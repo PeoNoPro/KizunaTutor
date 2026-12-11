@@ -18,7 +18,6 @@ import java.util.UUID;
 
 /** Cán bộ học vụ duyệt bài đăng của gia sư. Chỉ ROLE_ACADEMIC_OFFICER (SecurityConfig). */
 @RestController
-@CrossOrigin(origins = {"http://localhost:3000", "http://127.0.0.1:3000"})
 @RequestMapping("/api/academic/posts")
 @RequiredArgsConstructor
 public class PostReviewController {

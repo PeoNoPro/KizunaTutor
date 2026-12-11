@@ -162,7 +162,7 @@ export async function navigateTo(targetUrl, activeLink = null, pushHistory = tru
     if (backdrop && !backdrop.classList.contains('hidden')) {
       sidebar.classList.add('-translate-x-full');
       backdrop.classList.add('hidden');
-      document.body.classList.remove('overflow-hidden', 'md:overflow-auto');
+      document.body.classList.remove('overflow-hidden', 'lg:overflow-auto');
     }
   }
 

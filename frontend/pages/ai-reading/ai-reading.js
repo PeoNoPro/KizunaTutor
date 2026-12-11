@@ -14,6 +14,7 @@ import {
   findBestMatchingSentence,
 } from '/js/reading-translation-helpers.js';
 import { validateJapaneseInput } from '/js/japanese-input-validation.js';
+import { syncAiQuotaUi } from '/js/ai-quota-banner.js';
 
 // 1. Khởi tạo Layout Học viên Dùng Chung
 initLearnerShell({
@@ -90,6 +91,7 @@ function refreshReadingDomReferences() {
   btnClearEl = document.getElementById('btnClearInput');
   btnAnalyzeEl = document.getElementById('btnAnalyzeReading');
   loadingStateEl = document.getElementById('readingLoadingState');
+  refreshReadingQuotaBanner();
 
   badgeEstimatedLevelEl = document.getElementById('badgeEstimatedLevel');
   btnToggleFuriganaEl = document.getElementById('btnToggleFurigana');
@@ -370,6 +372,10 @@ function syncFuriganaUI() {
 // =========================================================================
 async function executeReadingAnalysis() {
   if (!inputEl) return;
+  if (btnAnalyzeEl?.dataset.quotaBlocked === 'true') {
+    await refreshReadingQuotaBanner();
+    return;
+  }
   const validation = validateJapaneseInput(inputEl.value || '', { maxLength: 3000 });
   if (!validation.valid) {
     showToast(validation.message, 'warning');
@@ -437,11 +443,27 @@ async function executeReadingAnalysis() {
     switchScreen('input');
   } finally {
     clearTimeout(timeoutId);
+    const quotaState = await refreshReadingQuotaBanner();
     if (btnAnalyzeEl) {
-      btnAnalyzeEl.disabled = false;
-      btnAnalyzeEl.classList.remove('opacity-70', 'cursor-not-allowed');
+      btnAnalyzeEl.classList.remove('opacity-70');
+      if (!quotaState) {
+        const keepBlocked = btnAnalyzeEl.dataset.quotaBlocked === 'true';
+        btnAnalyzeEl.disabled = keepBlocked;
+        btnAnalyzeEl.classList.toggle('opacity-60', keepBlocked);
+        btnAnalyzeEl.classList.toggle('cursor-not-allowed', keepBlocked);
+      }
     }
   }
+}
+
+function refreshReadingQuotaBanner() {
+  return syncAiQuotaUi({
+    bannerEl: document.getElementById('aiQuotaBanner'),
+    bubbleEl: document.getElementById('aiQuotaBubble'),
+    stickerEl: document.getElementById('aiQuotaSticker'),
+    textEl: document.getElementById('aiQuotaText'),
+    submitBtn: btnAnalyzeEl || document.getElementById('btnAnalyzeReading'),
+  });
 }
 
 // =========================================================================

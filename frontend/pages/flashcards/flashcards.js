@@ -5,7 +5,7 @@
  */
 
 import { showToast, debounce } from '/js/main.js';
-import { apiClient, KizunaToast, enrichFlashcardItem } from '/js/apiClient.js';
+import { apiClient, KizunaToast, enrichFlashcardItem, updateFlashcardFrontBack } from '/js/apiClient.js';
 import { initLearnerShell } from '/components/learner-layout/learner-layout.js';
 import { renderPagination } from '/components/pagination/pagination.js';
 
@@ -23,6 +23,7 @@ let userDecks = [];
 let sourceMergeDeckId = null;
 let activeEditingDeck = null;
 let editingCards = [];
+let editingCardIndex = null;
 let isDeckLoadError = false;
 let currentDeckPage = 0;
 let deckPageSize = 9;
@@ -607,18 +608,30 @@ function closeMergeModal() {
 async function executeMergeDecks() {
   if (!sourceMergeDeckId) return;
   const select = document.getElementById('mergeTargetDeckSelect');
+  const confirmBtn = document.getElementById('btnConfirmMerge');
   const targetDeckId = select.value;
   const shouldDeleteSource = document.getElementById('checkDeleteSourceAfterMerge').checked;
+
+  if (confirmBtn) {
+    if (confirmBtn.disabled) return;
+    confirmBtn.disabled = true;
+    confirmBtn.classList.add('opacity-60', 'cursor-not-allowed');
+  }
 
   try {
     const merged = await apiClient.mergeDecks(sourceMergeDeckId, targetDeckId, shouldDeleteSource);
     userDecks = await apiClient.getDecks();
-    renderDecks();
+    renderDecks(document.getElementById('inputSearchDecks')?.value || '');
     closeMergeModal();
     KizunaToast.success(`Đã gộp thành công vào bộ thẻ "${merged.title}"!`);
   } catch (err) {
     console.error(err);
-    KizunaToast.error('Lỗi khi gộp bộ thẻ!');
+    KizunaToast.error(err?.message || 'Lỗi khi gộp bộ thẻ!');
+  } finally {
+    if (confirmBtn) {
+      confirmBtn.disabled = false;
+      confirmBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+    }
   }
 }
 
@@ -634,8 +647,7 @@ function openEditDeckModal(deckId) {
 
   document.getElementById('editDeckNameInput').value = deck.title || '';
   document.getElementById('editDeckDescInput').value = deck.description || '';
-  document.getElementById('quickAddFrontInput').value = '';
-  document.getElementById('quickAddBackInput').value = '';
+  cancelCardEditMode({ rerender: false });
 
   renderEditingCardsList();
   document.getElementById('editDeckModal').classList.remove('hidden');
@@ -643,8 +655,47 @@ function openEditDeckModal(deckId) {
 
 function closeEditDeckModal() {
   document.getElementById('editDeckModal').classList.add('hidden');
+  cancelCardEditMode({ rerender: false });
   activeEditingDeck = null;
   editingCards = [];
+}
+
+function cancelCardEditMode({ rerender = true } = {}) {
+  editingCardIndex = null;
+  const frontInput = document.getElementById('quickAddFrontInput');
+  const backInput = document.getElementById('quickAddBackInput');
+  const titleEl = document.getElementById('quickAddCardTitle');
+  const submitBtn = document.getElementById('btnQuickAddCard');
+  const cancelBtn = document.getElementById('btnCancelEditCard');
+
+  if (frontInput) frontInput.value = '';
+  if (backInput) backInput.value = '';
+  if (titleEl) titleEl.textContent = 'Thêm nhanh thẻ lẻ vào bộ:';
+  if (submitBtn) submitBtn.innerHTML = '<span>+ Thêm thẻ</span>';
+  if (cancelBtn) cancelBtn.classList.add('hidden');
+
+  if (rerender) renderEditingCardsList();
+}
+
+function startEditCard(idx) {
+  const card = editingCards[idx];
+  if (!card) return;
+  editingCardIndex = idx;
+
+  const frontInput = document.getElementById('quickAddFrontInput');
+  const backInput = document.getElementById('quickAddBackInput');
+  const titleEl = document.getElementById('quickAddCardTitle');
+  const submitBtn = document.getElementById('btnQuickAddCard');
+  const cancelBtn = document.getElementById('btnCancelEditCard');
+
+  if (frontInput) frontInput.value = card.char || card.front || '';
+  if (backInput) backInput.value = (card.meaning && card.meaning !== '—') ? card.meaning : '';
+  if (titleEl) titleEl.textContent = `Đang sửa thẻ #${idx + 1}:`;
+  if (submitBtn) submitBtn.innerHTML = '<span>Cập nhật thẻ</span>';
+  if (cancelBtn) cancelBtn.classList.remove('hidden');
+
+  renderEditingCardsList();
+  frontInput?.focus();
 }
 
 function renderEditingCardsList() {
@@ -666,7 +717,7 @@ function renderEditingCardsList() {
   }
 
   container.innerHTML = editingCards.map((c, idx) => `
-    <div class="flex items-center justify-between gap-2 p-2 bg-white border border-slate-200 rounded-[4px] text-xs hover:border-[#0F172A] transition">
+    <div class="flex items-center justify-between gap-2 p-2 bg-white border ${idx === editingCardIndex ? 'border-[#006194] ring-1 ring-[#006194]/30 bg-sky-50/40' : 'border-slate-200'} rounded-[4px] text-xs hover:border-[#0F172A] transition">
       <div class="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-1.5 items-center">
         <div class="flex items-center gap-1.5 truncate">
           <span class="font-bold text-[#0F172A] font-japanese" title="${escapeHtml(c.char)}">
@@ -680,19 +731,41 @@ function renderEditingCardsList() {
           ${(c.onyomi && c.onyomi !== '—') ? `<span class="text-[10px] text-sky-700 ml-1.5 font-japanese">[On: ${escapeHtml(c.onyomi)}]</span>` : ''}
         </div>
       </div>
-      <button type="button" data-action="remove-editing-card" data-index="${idx}"
-              aria-label="Xóa thẻ này"
-              class="ls-touch-target w-7 h-7 flex items-center justify-center rounded border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0 font-bold"
-              title="Xóa thẻ này">
-        <span class="material-symbols-outlined text-[15px]" aria-hidden="true">close</span>
-      </button>
+      <div class="flex items-center gap-1 shrink-0">
+        <button type="button" data-action="edit-editing-card" data-index="${idx}"
+                aria-label="Sửa thẻ này"
+                class="ls-touch-target w-7 h-7 flex items-center justify-center rounded border border-sky-200 text-[#006194] hover:bg-sky-50 cursor-pointer"
+                title="Sửa thẻ này">
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">edit</span>
+        </button>
+        <button type="button" data-action="remove-editing-card" data-index="${idx}"
+                aria-label="Xóa thẻ này"
+                class="ls-touch-target w-7 h-7 flex items-center justify-center rounded border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer font-bold"
+                title="Xóa thẻ này">
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">close</span>
+        </button>
+      </div>
     </div>
   `).join('');
+
+  container.querySelectorAll('[data-action="edit-editing-card"]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.index, 10);
+      startEditCard(idx);
+    });
+  });
 
   container.querySelectorAll('[data-action="remove-editing-card"]').forEach(btn => {
     btn.addEventListener('click', () => {
       const idx = parseInt(btn.dataset.index, 10);
       editingCards.splice(idx, 1);
+      if (editingCardIndex === idx) {
+        cancelCardEditMode({ rerender: false });
+      } else if (editingCardIndex !== null && idx < editingCardIndex) {
+        editingCardIndex -= 1;
+        const titleEl = document.getElementById('quickAddCardTitle');
+        if (titleEl) titleEl.textContent = `Đang sửa thẻ #${editingCardIndex + 1}:`;
+      }
       renderEditingCardsList();
     });
   });
@@ -706,6 +779,16 @@ function quickAddCardToEditList() {
   if (!front) {
     KizunaToast.warning('Vui lòng nhập nội dung mặt trước (câu hỏi/từ vựng).');
     frontInput.focus();
+    return;
+  }
+
+  if (editingCardIndex !== null && editingCards[editingCardIndex]) {
+    const updatedCard = updateFlashcardFrontBack(editingCards[editingCardIndex], front, back);
+    if (updatedCard) {
+      editingCards[editingCardIndex] = updatedCard;
+      cancelCardEditMode();
+      KizunaToast.success(`Đã cập nhật thẻ [${front}]. Nhấn "Lưu Thay Đổi" để lưu lên hệ thống.`);
+    }
     return;
   }
 
@@ -897,6 +980,7 @@ async function saveDeckChanges() {
   if (!activeEditingDeck) return;
   const nameInput = document.getElementById('editDeckNameInput');
   const descInput = document.getElementById('editDeckDescInput');
+  const saveBtn = document.getElementById('btnSaveDeckChanges');
   const title = (nameInput.value || '').trim();
   const desc = (descInput.value || '').trim();
 
@@ -904,6 +988,29 @@ async function saveDeckChanges() {
     KizunaToast.warning('Vui lòng nhập tên bộ thẻ nhé.');
     nameInput.focus();
     return;
+  }
+
+  if (editingCardIndex !== null && editingCards[editingCardIndex]) {
+    const frontInput = document.getElementById('quickAddFrontInput');
+    const backInput = document.getElementById('quickAddBackInput');
+    const updatedCard = updateFlashcardFrontBack(
+      editingCards[editingCardIndex],
+      frontInput?.value ?? '',
+      backInput?.value ?? ''
+    );
+    if (!updatedCard) {
+      KizunaToast.warning('Vui lòng nhập nội dung mặt trước cho thẻ đang sửa (hoặc bấm Hủy sửa).');
+      frontInput?.focus();
+      return;
+    }
+    editingCards[editingCardIndex] = updatedCard;
+    cancelCardEditMode({ rerender: false });
+  }
+
+  if (saveBtn) {
+    if (saveBtn.disabled) return;
+    saveBtn.disabled = true;
+    saveBtn.classList.add('opacity-60', 'cursor-not-allowed');
   }
 
   try {
@@ -918,62 +1025,63 @@ async function saveDeckChanges() {
       userDecks[idx] = updated;
     }
 
-    renderDecks();
+    renderDecks(document.getElementById('inputSearchDecks')?.value || '');
     closeEditDeckModal();
     KizunaToast.success(`Đã lưu thay đổi bộ thẻ "${title}" thành công!`);
   } catch (err) {
     console.error(err);
     KizunaToast.error('Lỗi khi lưu thay đổi bộ thẻ!');
+  } finally {
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+    }
   }
 }
 
 // =========================================================================
 // 7. KHỞI TẠO DOM & LẮNG NGHE SỰ KIỆN (DOM READY & SPA MOUNT)
 // =========================================================================
+function bindOnce(id, event, handler) {
+  const el = document.getElementById(id);
+  if (!el || el.hasAttribute('data-bound')) return;
+  el.setAttribute('data-bound', 'true');
+  el.addEventListener(event, handler);
+}
+
 function initFlashcardsPage() {
+  const grid = document.getElementById('deckGrid');
+  if (grid) grid.dataset.initialized = 'true';
   loadDecks();
 
-  const searchInput = document.getElementById('inputSearchDecks');
-  if (searchInput && !searchInput.hasAttribute('data-bound')) {
-    searchInput.setAttribute('data-bound', 'true');
-    searchInput.addEventListener('input', debounce((e) => {
-      currentDeckPage = 0;
-      renderDecks(e.target.value);
-    }, 250));
-  }
+  bindOnce('inputSearchDecks', 'input', debounce((e) => {
+    currentDeckPage = 0;
+    renderDecks(e.target.value);
+  }, 250));
 
   // Nút tạo bộ thẻ mới
-  const btnOpen = document.getElementById('btnOpenCreateDeck');
-  if (btnOpen && !btnOpen.hasAttribute('data-bound')) {
-    btnOpen.setAttribute('data-bound', 'true');
-    btnOpen.addEventListener('click', openCreateDeckModal);
-  }
-
-  const btnEmpty = document.getElementById('btnEmptyCreateDeck');
-  if (btnEmpty && !btnEmpty.hasAttribute('data-bound')) {
-    btnEmpty.setAttribute('data-bound', 'true');
-    btnEmpty.addEventListener('click', openCreateDeckModal);
-  }
-
-  document.getElementById('btnCloseCreateDeckModal')?.addEventListener('click', closeCreateDeckModal);
-  document.getElementById('btnCancelDeck')?.addEventListener('click', closeCreateDeckModal);
-  document.getElementById('btnSaveDeck')?.addEventListener('click', saveNewDeck);
+  bindOnce('btnOpenCreateDeck', 'click', openCreateDeckModal);
+  bindOnce('btnEmptyCreateDeck', 'click', openCreateDeckModal);
+  bindOnce('btnCloseCreateDeckModal', 'click', closeCreateDeckModal);
+  bindOnce('btnCancelDeck', 'click', closeCreateDeckModal);
+  bindOnce('btnSaveDeck', 'click', saveNewDeck);
 
   // Modal Chỉnh Sửa Bộ Thẻ & Excel
-  document.getElementById('btnCloseEditDeckModal')?.addEventListener('click', closeEditDeckModal);
-  document.getElementById('btnCancelEditDeck')?.addEventListener('click', closeEditDeckModal);
-  document.getElementById('btnSaveDeckChanges')?.addEventListener('click', saveDeckChanges);
-  document.getElementById('btnTriggerExcelUpload')?.addEventListener('click', () => {
+  bindOnce('btnCloseEditDeckModal', 'click', closeEditDeckModal);
+  bindOnce('btnCancelEditDeck', 'click', closeEditDeckModal);
+  bindOnce('btnSaveDeckChanges', 'click', saveDeckChanges);
+  bindOnce('btnTriggerExcelUpload', 'click', () => {
     document.getElementById('excelFileInput')?.click();
   });
-  document.getElementById('excelFileInput')?.addEventListener('change', handleExcelUpload);
-  document.getElementById('btnDownloadSampleExcel')?.addEventListener('click', downloadSampleExcel);
-  document.getElementById('btnQuickAddCard')?.addEventListener('click', quickAddCardToEditList);
+  bindOnce('excelFileInput', 'change', handleExcelUpload);
+  bindOnce('btnDownloadSampleExcel', 'click', downloadSampleExcel);
+  bindOnce('btnQuickAddCard', 'click', quickAddCardToEditList);
+  bindOnce('btnCancelEditCard', 'click', () => cancelCardEditMode());
 
   // Modal Gộp Bộ Thẻ
-  document.getElementById('btnCloseMergeModal')?.addEventListener('click', closeMergeModal);
-  document.getElementById('btnCancelMerge')?.addEventListener('click', closeMergeModal);
-  document.getElementById('btnConfirmMerge')?.addEventListener('click', executeMergeDecks);
+  bindOnce('btnCloseMergeModal', 'click', closeMergeModal);
+  bindOnce('btnCancelMerge', 'click', closeMergeModal);
+  bindOnce('btnConfirmMerge', 'click', executeMergeDecks);
 
   // Đóng dropdown menus khi click bên ngoài
   if (!window.__flashcardsClickOutsideBound) {
@@ -992,8 +1100,13 @@ if (document.readyState === 'loading') {
   initFlashcardsPage();
 }
 
-window.addEventListener('kizuna:page-mounted', (e) => {
-  if (e.detail?.url?.includes('flashcards')) {
-    initFlashcardsPage();
-  }
-});
+if (window.__flashcardsPageMountedHandler) {
+  window.removeEventListener('kizuna:page-mounted', window.__flashcardsPageMountedHandler);
+}
+window.__flashcardsPageMountedHandler = (e) => {
+  if (!e.detail?.url?.includes('flashcards')) return;
+  const grid = document.getElementById('deckGrid');
+  if (grid?.dataset.initialized === 'true') return;
+  initFlashcardsPage();
+};
+window.addEventListener('kizuna:page-mounted', window.__flashcardsPageMountedHandler);

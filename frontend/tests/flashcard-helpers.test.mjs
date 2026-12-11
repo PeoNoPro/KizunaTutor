@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { enrichFlashcardItem, extractKanaReadingsFromText } from '../js/apiClient.js';
+import { apiClient, enrichFlashcardItem, extractKanaReadingsFromText, updateFlashcardFrontBack } from '../js/apiClient.js';
 
 test('extractKanaReadingsFromText trích xuất chuẩn xác các cụm Kana', () => {
   assert.deepEqual(extractKanaReadingsFromText('べんきょう, Học tập'), ['べんきょう']);
@@ -94,4 +94,71 @@ test('Tương thích Minigame Bắn chữ: Thẻ từ vựng và chữ Hán sau 
   assert.equal(kanjiCard.hanViet, 'THỦY');
   const kanjiKana = extractKanaReadingsFromText(kanjiCard.reading);
   assert.equal(kanjiKana[0], 'スイ');
+});
+
+test('updateFlashcardFrontBack cập nhật mặt trước/sau và giữ nguyên Hán-Việt, On, Kun, JLPT cũ', () => {
+  const existing = {
+    id: 'card-1',
+    char: '水',
+    front: '水',
+    hanViet: 'THỦY',
+    onyomi: 'スイ',
+    kunyomi: 'みず',
+    meaning: 'Nước',
+    jlpt: 'N5'
+  };
+  const updated = updateFlashcardFrontBack(existing, '  火  ', '  Lửa  ');
+  assert.equal(updated.id, 'card-1');
+  assert.equal(updated.char, '火');
+  assert.equal(updated.front, '火');
+  assert.equal(updated.meaning, 'Lửa');
+  assert.equal(updated.hanViet, 'THỦY');
+  assert.equal(updated.onyomi, 'スイ');
+  assert.equal(updated.kunyomi, 'みず');
+  assert.equal(updated.jlpt, 'N5');
+});
+
+test('updateFlashcardFrontBack trả null nếu mặt trước rỗng và đặt "—" nếu mặt sau rỗng', () => {
+  assert.equal(updateFlashcardFrontBack({ char: '水' }, '   ', 'Nước'), null);
+  const updated = updateFlashcardFrontBack({ char: '水', jlpt: 'N5' }, '山', '   ');
+  assert.equal(updated.char, '山');
+  assert.equal(updated.meaning, '—');
+  assert.equal(updated.jlpt, 'N5');
+});
+
+test('updateFlashcardFrontBack đồng bộ lại reading cho thẻ Kana thuần hoặc 2 cột và không mutate object gốc', () => {
+  const kanaCard = { id: 'k1', char: 'こんにちは', front: 'こんにちは', reading: 'こんにちは', meaning: 'Xin chào', jlpt: 'N5' };
+  const updatedKana = updateFlashcardFrontBack(kanaCard, 'おはよう', 'Chào buổi sáng');
+  assert.equal(updatedKana.reading, 'おはよう');
+  assert.equal(kanaCard.char, 'こんにちは');
+
+  const vocabCard = { id: 'v1', char: '勉強', front: '勉強', reading: 'べんきょう', meaning: 'べんきょう, Học tập', jlpt: 'N4' };
+  const updatedVocab = updateFlashcardFrontBack(vocabCard, '練習', 'れんしゅう, Luyện tập');
+  assert.equal(updatedVocab.reading, 'れんしゅう');
+  assert.equal(updatedVocab.jlpt, 'N4');
+});
+
+test('apiClient.mergeDecks gửi header xác thực và ném lỗi khi server trả HTTP lỗi', async () => {
+  const origFetch = globalThis.fetch;
+  const origStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (k === 'kizuna_token' ? 'jwt-test-123' : null),
+    setItem: () => {}
+  };
+  let capturedHeaders = null;
+  try {
+    globalThis.fetch = async (_url, opts) => {
+      capturedHeaders = opts.headers;
+      return {
+        ok: false,
+        status: 405,
+        json: async () => ({ message: 'Method Not Allowed' })
+      };
+    };
+    await assert.rejects(() => apiClient.mergeDecks('a', 'b', true), /Method Not Allowed|405/);
+    assert.equal(capturedHeaders.Authorization, 'Bearer jwt-test-123');
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.localStorage = origStorage;
+  }
 });

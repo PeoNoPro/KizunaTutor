@@ -1,17 +1,22 @@
 package com.kizuna.features.learning_support;
 
+import com.kizuna.core.entity.User;
 import com.kizuna.features.learning_support.controller.AiWritingController;
 import com.kizuna.features.learning_support.dto.AiWritingCheckRequest;
 import com.kizuna.features.learning_support.dto.AiWritingCheckResponse;
 import com.kizuna.features.learning_support.service.AiWritingService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -27,6 +32,27 @@ class AiWritingControllerTest {
     void setUp() {
         aiWritingService = Mockito.mock(AiWritingService.class);
         controller = new AiWritingController(aiWritingService);
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    @DisplayName("Người dùng đã đăng nhập trong SecurityContext -> Gọi checkWriting(request, user)")
+    void checkWriting_withAuthenticatedUser_shouldPassUserToService() {
+        User user = User.builder().userId(UUID.randomUUID()).build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(user, null, List.of()));
+        AiWritingCheckRequest req = AiWritingCheckRequest.builder().text("私は学生です。").build();
+        AiWritingCheckResponse mockResponse = AiWritingCheckResponse.builder().score(90).build();
+        when(aiWritingService.checkWriting(req, user)).thenReturn(mockResponse);
+
+        ResponseEntity<AiWritingCheckResponse> resp = controller.checkWriting(req);
+
+        assertEquals(HttpStatus.OK, resp.getStatusCode());
+        verify(aiWritingService).checkWriting(req, user);
     }
 
     @Test

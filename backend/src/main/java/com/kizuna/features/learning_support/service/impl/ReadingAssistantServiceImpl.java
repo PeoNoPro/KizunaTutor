@@ -2,6 +2,7 @@ package com.kizuna.features.learning_support.service.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.kizuna.core.entity.User;
 import com.kizuna.core.exception.BadRequestException;
 import com.kizuna.core.exception.ServiceUnavailableException;
 import com.kizuna.features.admin.service.SystemSettingService;
@@ -10,17 +11,18 @@ import com.kizuna.features.learning_support.dto.ReadingAnalysisResponse;
 import com.kizuna.features.learning_support.dto.ReadingComprehensionQuestionDto;
 import com.kizuna.features.learning_support.security.AiInputSecurityGuard;
 import com.kizuna.features.learning_support.service.ReadingAssistantService;
-import lombok.RequiredArgsConstructor;
+import com.kizuna.features.payment.service.AiQuotaService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.LocalDate;
 import java.util.*;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ReadingAssistantServiceImpl implements ReadingAssistantService {
 
     private static final String AI_NOT_CONFIGURED_MESSAGE =
@@ -30,6 +32,18 @@ public class ReadingAssistantServiceImpl implements ReadingAssistantService {
 
     private final ObjectMapper objectMapper;
     private final SystemSettingService settings;
+    private final AiQuotaService aiQuotaService;
+
+    public ReadingAssistantServiceImpl(ObjectMapper objectMapper, SystemSettingService settings) {
+        this(objectMapper, settings, null);
+    }
+
+    @Autowired
+    public ReadingAssistantServiceImpl(ObjectMapper objectMapper, SystemSettingService settings, AiQuotaService aiQuotaService) {
+        this.objectMapper = objectMapper;
+        this.settings = settings;
+        this.aiQuotaService = aiQuotaService;
+    }
 
     // Bộ đệm kết quả bóc tách đọc hiểu thực tế từ AI (In-Memory Cache) theo SHA-256 hash của văn bản + JLPT
     private final Map<String, ReadingAnalysisResponse> analysisCache = new java.util.concurrent.ConcurrentHashMap<>();
@@ -62,7 +76,7 @@ public class ReadingAssistantServiceImpl implements ReadingAssistantService {
     }
 
     @Override
-    public ReadingAnalysisResponse analyzeReading(ReadingAnalysisRequest request) {
+    public ReadingAnalysisResponse analyzeReading(ReadingAnalysisRequest request, User user) {
         String originalText = request.getText() != null ? request.getText().trim() : "";
         String targetJlpt = (request.getTargetJlpt() != null && !request.getTargetJlpt().isBlank()) ? request.getTargetJlpt() : "ALL";
 
@@ -86,6 +100,10 @@ public class ReadingAssistantServiceImpl implements ReadingAssistantService {
             throw new BadRequestException("Vui lòng nhập văn bản có chứa chữ tiếng Nhật (Hiragana, Katakana hoặc Kanji) để phân tích đọc hiểu.");
         }
 
+        if (AiInputSecurityGuard.isGibberishOrNonsense(originalText)) {
+            throw new BadRequestException("Nội dung bạn nhập chưa phải đoạn văn tiếng Nhật có nghĩa. Vui lòng nhập văn bản tiếng Nhật hợp lệ để phân tích đọc hiểu.");
+        }
+
         // Kiểm tra bộ nhớ đệm (Cache HIT - chỉ chứa kết quả AI thật)
         String cacheKey = computeCacheKey(originalText, targetJlpt);
         ReadingAnalysisResponse cached = analysisCache.get(cacheKey);
@@ -100,6 +118,8 @@ public class ReadingAssistantServiceImpl implements ReadingAssistantService {
             log.warn("Chưa cấu hình API key AI trong hệ thống cho tính năng phân tích đọc hiểu AI.");
             throw new ServiceUnavailableException(AI_NOT_CONFIGURED_MESSAGE);
         }
+
+        LocalDate chargedDate = (aiQuotaService != null && user != null) ? aiQuotaService.consumeOne(user) : null;
 
         try {
             String prompt = buildPrompt(originalText, targetJlpt);
@@ -237,16 +257,25 @@ public class ReadingAssistantServiceImpl implements ReadingAssistantService {
             cacheResult(cacheKey, result);
             return result;
         } catch (ServiceUnavailableException ex) {
+            refundIfCharged(user, chargedDate);
             throw ex;
         } catch (org.springframework.web.client.HttpStatusCodeException ex) {
+            refundIfCharged(user, chargedDate);
             String detail = SystemSettingService.providerError(ex.getResponseBodyAsString(), ai.apiKey());
             log.warn("Lỗi máy chủ AI {} model {} (mã {}): {}",
                     ai.provider(), ai.model(), ex.getStatusCode().value(), detail.isBlank() ? ex.getMessage() : detail);
             throw new ServiceUnavailableException(AI_UNAVAILABLE_MESSAGE, ex);
         } catch (Exception ex) {
+            refundIfCharged(user, chargedDate);
             log.warn("Không thể gọi AI {} cho bóc tách đọc hiểu ({}): {}",
                     ai.provider(), ex.getClass().getSimpleName(), ex.getMessage());
             throw new ServiceUnavailableException(AI_UNAVAILABLE_MESSAGE, ex);
+        }
+    }
+
+    private void refundIfCharged(User user, LocalDate chargedDate) {
+        if (aiQuotaService != null && user != null && chargedDate != null) {
+            aiQuotaService.refundOne(user.getUserId(), chargedDate);
         }
     }
 

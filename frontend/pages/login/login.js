@@ -12,6 +12,7 @@ import {
   loadPendingGoogleOAuthSession,
   submitPendingGoogleOAuthRole
 } from '/js/auth-oauth-helpers.js';
+import { showFloatingAuthAlert, hideFloatingAuthAlert } from '/js/auth-alert.js';
 import { validatePassword } from '/js/auth-validation.js';
 
 // =========================================================================
@@ -72,27 +73,13 @@ export function clearAuthSession() {
 }
 
 function showLoginAlert(message, type = 'danger') {
-  const alertBox = document.getElementById('loginAlertBox');
-  if (!alertBox) return;
-
-  alertBox.classList.remove('hidden', 'bg-rose-50', 'text-rose-800', 'border-rose-200', 'bg-emerald-50', 'text-emerald-800', 'border-emerald-200');
-
-  if (type === 'success') {
-    alertBox.className = 'mb-4 p-3.5 rounded-xl text-xs sm:text-sm font-medium border bg-emerald-50 text-emerald-800 border-emerald-200 flex items-center gap-2';
-    alertBox.innerHTML = `<span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">check_circle</span><span class="min-w-0"></span>`;
-  } else {
-    alertBox.className = 'mb-4 p-3.5 rounded-xl text-xs sm:text-sm font-medium border bg-rose-50 text-rose-800 border-rose-200 flex items-center gap-2';
-    alertBox.innerHTML = `<span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">warning</span><span class="min-w-0"></span>`;
-  }
-  alertBox.lastElementChild.textContent = message;
+  document.getElementById('loginAlertBox')?.classList.add('hidden');
+  showFloatingAuthAlert(message, type);
 }
 
 function hideLoginAlert() {
-  const alertBox = document.getElementById('loginAlertBox');
-  if (alertBox) {
-    alertBox.classList.add('hidden');
-    alertBox.innerHTML = '';
-  }
+  document.getElementById('loginAlertBox')?.classList.add('hidden');
+  hideFloatingAuthAlert();
 }
 
 // =========================================================================
@@ -232,34 +219,21 @@ async function handleFirstTimeChangePassword(e) {
   const currPass = document.getElementById('firstTimeCurrentPassword')?.value;
   const newPass = document.getElementById('firstTimeNewPassword')?.value;
   const confirmPass = document.getElementById('firstTimeConfirmPassword')?.value;
-  const alertEl = document.getElementById('firstTimeModalAlert');
   const submitBtn = document.getElementById('btnSubmitFirstTimePassword');
 
   if (!currPass || !newPass || !confirmPass) {
-    if (alertEl) {
-      alertEl.className = 'mb-4 p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200';
-      alertEl.textContent = 'Vui lòng điền đầy đủ tất cả các trường mật khẩu.';
-      alertEl.classList.remove('hidden');
-    }
+    showLoginAlert('Vui lòng điền đầy đủ tất cả các trường mật khẩu.', 'danger');
     return;
   }
 
   const passwordCheck = validatePassword(newPass);
   if (!passwordCheck.valid) {
-    if (alertEl) {
-      alertEl.className = 'mb-4 p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200';
-      alertEl.textContent = passwordCheck.message;
-      alertEl.classList.remove('hidden');
-    }
+    showLoginAlert(passwordCheck.message, 'danger');
     return;
   }
 
   if (newPass !== confirmPass) {
-    if (alertEl) {
-      alertEl.className = 'mb-4 p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200';
-      alertEl.textContent = 'Mật khẩu mới và mật khẩu xác nhận không trùng khớp.';
-      alertEl.classList.remove('hidden');
-    }
+    showLoginAlert('Mật khẩu mới và mật khẩu xác nhận không trùng khớp.', 'danger');
     return;
   }
 
@@ -285,11 +259,7 @@ async function handleFirstTimeChangePassword(e) {
     const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
-      if (alertEl) {
-        alertEl.className = 'mb-4 p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200';
-        alertEl.textContent = data.message || 'Cập nhật mật khẩu thất bại. Vui lòng kiểm tra lại.';
-        alertEl.classList.remove('hidden');
-      }
+      showLoginAlert(data.message || 'Cập nhật mật khẩu thất bại. Vui lòng kiểm tra lại.', 'danger');
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.innerHTML = '<span>Cập nhật mật khẩu &amp; Vào hệ thống</span>';
@@ -297,11 +267,7 @@ async function handleFirstTimeChangePassword(e) {
       return;
     }
 
-    if (alertEl) {
-      alertEl.className = 'mb-4 p-3 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200';
-      alertEl.textContent = 'Đổi mật khẩu thành công! Đang điều hướng...';
-      alertEl.classList.remove('hidden');
-    }
+    showLoginAlert('Đổi mật khẩu thành công! Đang điều hướng...', 'success');
 
     const userRole = firstTimeAuthData.user?.role || 'ROLE_LEARNER';
     const targetUrl = DASHBOARD_ROUTES[userRole] || '/pages/home/';
@@ -310,11 +276,7 @@ async function handleFirstTimeChangePassword(e) {
     }, 600);
 
   } catch (err) {
-    if (alertEl) {
-      alertEl.className = 'mb-4 p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200';
-      alertEl.textContent = 'Lỗi kết nối máy chủ. Vui lòng thử lại sau.';
-      alertEl.classList.remove('hidden');
-    }
+    showLoginAlert('Lỗi kết nối máy chủ. Vui lòng thử lại sau.', 'danger');
     if (submitBtn) {
       submitBtn.disabled = false;
       submitBtn.innerHTML = '<span>Cập nhật mật khẩu &amp; Vào hệ thống</span>';
@@ -332,23 +294,13 @@ function clearLoginUrlParams() {
 }
 
 function showGoogleRoleAlert(message, type = 'danger') {
-  const alertEl = document.getElementById('googleRoleModalAlert');
-  if (!alertEl) return;
-  if (type === 'success') {
-    alertEl.className = 'mb-4 p-3 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200';
-  } else {
-    alertEl.className = 'mb-4 p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200';
-  }
-  alertEl.textContent = message;
-  alertEl.classList.remove('hidden');
+  document.getElementById('googleRoleModalAlert')?.classList.add('hidden');
+  showFloatingAuthAlert(message, type);
 }
 
 function hideGoogleRoleAlert() {
-  const alertEl = document.getElementById('googleRoleModalAlert');
-  if (alertEl) {
-    alertEl.classList.add('hidden');
-    alertEl.textContent = '';
-  }
+  document.getElementById('googleRoleModalAlert')?.classList.add('hidden');
+  hideFloatingAuthAlert();
 }
 
 function syncGoogleRoleConfirmState() {

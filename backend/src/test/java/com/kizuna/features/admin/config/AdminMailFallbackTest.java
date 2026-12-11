@@ -72,4 +72,56 @@ class AdminMailFallbackTest {
 
         verify(server, times(1)).send(any(MimeMessage[].class));
     }
+
+    @Test
+    void usesBrevoClientWhenConfiguredAndNoAdminAccount() throws Exception {
+        var server = mock(JavaMailSenderImpl.class);
+        var settings = mock(SystemSettingService.class);
+        var brevo = mock(BrevoHttpMailClient.class);
+        when(settings.mailAccount()).thenReturn(null);
+        when(brevo.isConfigured()).thenReturn(true);
+        var sender = new AdminMailConfiguration.SwitchingMailSender(server, settings, brevo);
+        var otp = message("no-reply@server.test");
+
+        sender.send(otp);
+
+        verify(brevo).send(new MimeMessage[]{otp});
+        verify(server, never()).send(any(MimeMessage[].class));
+    }
+
+    @Test
+    void brokenAdminAccountFallsBackToBrevoClientWhenConfigured() throws Exception {
+        var server = mock(JavaMailSenderImpl.class);
+        var settings = mock(SystemSettingService.class);
+        var brevo = mock(BrevoHttpMailClient.class);
+        when(settings.mailAccount()).thenReturn(BROKEN);
+        when(brevo.isConfigured()).thenReturn(true);
+        var sender = new AdminMailConfiguration.SwitchingMailSender(server, settings, brevo);
+        var otp = message("no-reply@server.test");
+
+        sender.send(otp);
+
+        verify(brevo).send(new MimeMessage[]{otp});
+        verify(server, never()).send(any(MimeMessage[].class));
+        assertEquals("no-reply@server.test", ((InternetAddress) otp.getFrom()[0]).getAddress());
+    }
+
+    @Test
+    void usesBrevoClientForSimpleMessagesWhenConfigured() {
+        var server = mock(JavaMailSenderImpl.class);
+        var settings = mock(SystemSettingService.class);
+        var brevo = mock(BrevoHttpMailClient.class);
+        when(settings.mailAccount()).thenReturn(null);
+        when(brevo.isConfigured()).thenReturn(true);
+        var sender = new AdminMailConfiguration.SwitchingMailSender(server, settings, brevo);
+        var mail = new SimpleMailMessage();
+        mail.setFrom("no-reply@server.test");
+        mail.setTo("learner@test.invalid");
+        mail.setText("123456");
+
+        sender.send(mail);
+
+        verify(brevo).send(new SimpleMailMessage[]{mail});
+        verify(server, never()).send(any(SimpleMailMessage[].class));
+    }
 }

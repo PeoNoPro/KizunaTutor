@@ -112,6 +112,15 @@ class SupportTicketWorkflowIntegrationTest {
    t=command(tid,"close",OWNER,8,"");assertEquals("CLOSED",t.path("status").asText());
    assertEquals(10,jdbc.queryForObject("SELECT count(*) FROM ticket_audit_events WHERE ticket_id=CAST(? AS uuid)",Integer.class,tid));
  }
+ @Test void internalNoteIsListedSeparatelyAndHiddenFromRequesterAndHistory()throws Exception{
+   String tid=create(OWNER).path("ticketId").asText();
+   mvc.perform(post(BASE+"/"+tid+"/notes").with(user(CS)).with(csrf()).contentType("application/json").content("{\"note\":\"Ghi chú riêng của CS\"}")).andExpect(status().isOk());
+   var notes=data(mvc.perform(get(BASE+"/"+tid+"/notes").with(user(CS))).andExpect(status().isOk()).andReturn());
+   assertEquals(1,notes.size());assertEquals("Ghi chú riêng của CS",notes.get(0).path("note").asText());
+   mvc.perform(get(BASE+"/"+tid+"/notes").with(user(OWNER))).andExpect(status().isForbidden());
+   var history=data(mvc.perform(get(BASE+"/"+tid+"/history").with(user(CS))).andExpect(status().isOk()).andReturn());
+   assertFalse(history.toString().contains("Ghi chú riêng của CS"));assertEquals(1,history.path("totalElements").asInt());
+ }
  @Test void rejectsForgedContextAndInvalidFilesWithoutPartialWrites()throws Exception{
    long before=jdbc.queryForObject("SELECT count(*) FROM support_tickets",Long.class);
    mvc.perform(multipart(BASE).file(new MockMultipartFile("payload","","application/json",("{\"subject\":\"Phiếu\",\"category\":\"OTHER\",\"message\":\"Nội dung\",\"relatedBookingId\":\""+UUID.randomUUID()+"\"}").getBytes(java.nio.charset.StandardCharsets.UTF_8))).with(user(OWNER)).with(csrf())).andExpect(status().isBadRequest());

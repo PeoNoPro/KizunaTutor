@@ -4,7 +4,7 @@
 Thư mục này chứa file dữ liệu mẫu (Seed) và hướng dẫn nạp (import/upsert) toàn bộ dữ liệu học tập từ các file Excel vào cơ sở dữ liệu KizunaTutor.
 
 > ⛔ **NGUYÊN TẮC BẤT BIẾN:**  
-> - Toàn bộ các bảng `kanji_dictionary`, `vocabularies`, `grammars`, `kanjis`, `vocabulary_kanjis` **ĐÃ CÓ SẴN** trong Database.  
+> - Toàn bộ các bảng `kanji_dictionary`, `vocabularies`, `grammars` **ĐÃ CÓ SẴN** trong Database.  
 > - **TUYỆT ĐỐI KHÔNG TẠO BẢNG MỚI** (Không dùng bất kỳ lệnh `CREATE TABLE` hay `DROP TABLE` nào).  
 > - Toàn bộ dữ liệu được nhập an toàn qua cơ chế `INSERT` và `ON CONFLICT` để bảo toàn dữ liệu và các liên kết khóa ngoại.
 
@@ -46,7 +46,7 @@ Các file `.sql` trong thư mục này là SQL chuẩn PostgreSQL, thuần `INSE
 ### CÁCH 2: Tự động nạp qua Spring Boot Seeder (Dùng file Excel)
 Dự án đã tích hợp sẵn các class Seeder tối ưu bằng Apache POI và `JdbcTemplate`:
 - Chữ Kanji: [`KanjiExcelSeeder.java`](file:///d:/KizunaTutor/backend/src/main/java/com/kizuna/features/learning_support/seeder/KanjiExcelSeeder.java)
-- Từ vựng & Liên kết Hán tự: [`VocabExcelSeeder.java`](file:///d:/KizunaTutor/backend/src/main/java/com/kizuna/features/learning_support/seeder/VocabExcelSeeder.java)
+- Từ vựng: [`VocabExcelSeeder.java`](file:///d:/KizunaTutor/backend/src/main/java/com/kizuna/features/learning_support/seeder/VocabExcelSeeder.java)
 
 **Cách chạy:**
 1. Mở file `backend/src/main/resources/application.properties`, đổi cấu hình:
@@ -55,7 +55,7 @@ Dự án đã tích hợp sẵn các class Seeder tối ưu bằng Apache POI v�
    app.seeder.excel-vocab.enabled=true
    ```
 2. Chạy ứng dụng Spring Boot (qua IntelliJ IDEA hoặc lệnh terminal `cd backend && .\mvnw.cmd spring-boot:run`).
-3. Seeder sẽ tự động nạp 7.811 từ vựng và tự động quét các chữ Hán trong từ để tạo liên kết trung gian vào bảng `vocabulary_kanjis`.
+3. Seeder sẽ tự động nạp 7.811 từ vựng vào bảng `vocabularies`.
 4. Sau khi nạp xong, đổi lại thành `false` để tránh nạp lặp lại ở các lần khởi động tiếp theo.
 
 ---

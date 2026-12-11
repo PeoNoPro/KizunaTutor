@@ -1,11 +1,8 @@
 package com.kizuna.features.payment.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.kizuna.features.payment.entity.PaymentProcessingLog;
-import com.kizuna.features.payment.entity.PaymentTransaction;
-import com.kizuna.features.payment.repository.PaymentProcessingLogRepository;
-import com.kizuna.features.payment.repository.PaymentTransactionRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,46 +12,41 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Ghi nhật ký xử lý thanh toán (FR-011, UC-98) trong transaction riêng, nên lỗi ghi log không ảnh hưởng nghiệp vụ.
- * CHỈ gọi khi không giữ khóa dòng payment_transactions (sau khi xử lý xong) để tránh tự chờ khóa khóa ngoại.
+ * Ghi nhật ký xử lý thanh toán (FR-011, UC-98) vào system_audit_logs trong transaction riêng, nên lỗi ghi log không ảnh hưởng nghiệp vụ.
+ * target_id = mã giao dịch; details = {request, response, httpStatus}. Hệ thống ghi nên actor_user_id để trống.
  * Không bao giờ ghi khóa bí mật; vnp_SecureHash chỉ giữ 8 ký tự đầu.
  */
 @Slf4j
 @Component
 public class PaymentLogWriter {
 
-    public static final String TYPE_CREATE = "CREATE_PAYMENT_URL";
-    public static final String TYPE_IPN = "IPN";
-    public static final String TYPE_RETURN = "RETURN";
-    public static final String TYPE_QUERY = "QUERYDR";
+    public static final String TYPE_CREATE = "VNPAY_CREATE";
+    public static final String TYPE_IPN = "VNPAY_IPN";
+    public static final String TYPE_RETURN = "VNPAY_RETURN";
+    public static final String TYPE_QUERY = "VNPAY_QUERY";
 
-    private final PaymentProcessingLogRepository logRepository;
-    private final PaymentTransactionRepository transactionRepository;
+    private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
 
-    public PaymentLogWriter(PaymentProcessingLogRepository logRepository,
-                            PaymentTransactionRepository transactionRepository,
-                            ObjectMapper objectMapper) {
-        this.logRepository = logRepository;
-        this.transactionRepository = transactionRepository;
+    public PaymentLogWriter(JdbcTemplate jdbc, ObjectMapper objectMapper) {
+        this.jdbc = jdbc;
         this.objectMapper = objectMapper;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void write(UUID transactionId, String type, Map<String, ?> request, Object response, Integer httpStatus) {
         try {
-            PaymentTransaction tx = transactionRepository.getReferenceById(transactionId);
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("type", type);
+            Map<String, Object> masked = new LinkedHashMap<>();
             if (request != null) {
-                request.forEach((key, value) -> payload.put(key, mask(key, value)));
+                request.forEach((key, value) -> masked.put(key, mask(key, value)));
             }
-            logRepository.save(PaymentProcessingLog.builder()
-                    .transaction(tx)
-                    .requestPayload(objectMapper.writeValueAsString(payload))
-                    .responsePayload(response == null ? null : objectMapper.writeValueAsString(response))
-                    .httpStatusCode(httpStatus)
-                    .build());
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("request", masked);
+            details.put("response", response);
+            details.put("httpStatus", httpStatus);
+            jdbc.update("INSERT INTO system_audit_logs (action_type, target_entity, target_id, details) "
+                            + "VALUES (?, 'payment_transactions', ?, ?::jsonb)",
+                    type, transactionId, objectMapper.writeValueAsString(details));
         } catch (Exception e) {
             log.warn("Không ghi được nhật ký thanh toán {} cho giao dịch {}: {}", type, transactionId, e.getMessage());
         }

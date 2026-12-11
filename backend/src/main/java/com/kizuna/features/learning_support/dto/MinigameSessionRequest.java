@@ -16,8 +16,6 @@ import java.util.UUID;
 @AllArgsConstructor
 public class MinigameSessionRequest {
 
-    private UUID folderId;
-
     @NotNull(message = "Thời gian chơi không được để trống")
     private Integer durationSeconds;
 

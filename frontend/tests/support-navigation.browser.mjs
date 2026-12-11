@@ -40,7 +40,6 @@ const server=http.createServer(async(req,res)=>{
     data=pathname.includes('/v1/tickets/')?{userId:'perf-'+role,viewRole:role,displayName:'Kiểm tra '+role,canCreate:['learner','tutor'].includes(role),canHandle:role==='cs',canDecide:role==='manager'}:{displayName:'Kiểm tra '+role,roleLabel:role,canAdmin:false,canReport:role==='manager',canSupport:true,avatarUrl:''};
    }else if(pathname.endsWith('/counts')){await delay(120);data={OPEN:2,IN_PROGRESS:3,ESCALATED:1,RESOLVED:2,CLOSED:1};}
    else if(pathname.endsWith('/assignees'))data=[];
-   else if(pathname.endsWith('/attachment-limit'))data={maxBytes:10000000};
    else if(pathname==='/api/v1/tickets'){
     await delay(180);data={items:[{ticketId:'00000000-0000-0000-0000-000000000001',subject:'Yêu cầu kiểm tra tốc độ',status:(url.searchParams.get('status')||'OPEN').split(',')[0],statusLabel:'Đang xử lý',category:'OTHER',categoryLabel:'Nội dung khác',priority:'MEDIUM',priorityLabel:'Bình thường',requesterDisplayName:'Người kiểm thử',assigneeDisplayName:'CS kiểm thử',createdAt:'2026-11-07T01:00:00Z',updatedAt:'2026-11-07T01:00:00Z'}],page:0,totalPages:1,totalElements:1};
    }else throw new Error('Unexpected fixture endpoint '+req.url);
@@ -89,7 +88,7 @@ try{
   const listCalls=requests.filter(url=>url.startsWith('/api/v1/tickets?'));
   assert.equal(listCalls.length,1,'Only one request may load actual ticket rows');
   assert.equal(requests.filter(url=>url.startsWith('/api/v1/tickets/counts')).length,1,'Cards/chips must use one aggregate');
-  assert.equal(requests.some(url=>url.includes('/attachment-limit')),false,'Attachment configuration is lazy on list pages');
+  assert.equal(requests.some(url=>url.includes('/attachment-limit')),false,'Attachment limit is fixed, no request');
   const metrics=await evaluate('({readyMs:performance.now(),paint:performance.getEntriesByType("paint").find(x=>x.name==="first-contentful-paint")?.startTime,cdn:performance.getEntriesByType("resource").filter(x=>x.name.includes("cdn.tailwindcss.com")).length})');
   assert.equal(metrics.cdn,0);assert.ok(metrics.paint<650,'Content should paint before delayed identity');
   results.push({role,...metrics,apiRequests:requests.length,listCalls:listCalls.length});

@@ -49,7 +49,9 @@ Chuyển trạng thái: `PENDING → SUCCESS` | `PENDING → FAILED`. `SUCCESS`,
 
 Chỉ tạo khi giao dịch thành công. Mỗi `transaction_ref` có tối đa một bản ghi (bảo đảm bằng khóa dòng giao dịch, research mục 3).
 
-## 4. Nhật ký → `payment_processing_logs` (entity `PaymentProcessingLog`, cần hoàn thiện — plan D-1)
+## 4. Nhật ký
+
+> **Từ 2026-12 (migration 048):** nhật ký VNPay ghi vào `system_audit_logs`, không còn bảng `payment_processing_logs`. `action_type` = `VNPAY_CREATE` / `VNPAY_IPN` / `VNPAY_RETURN` / `VNPAY_QUERY`, `target_id` = mã giao dịch, `details` = `{request, response, httpStatus}`. Phần dưới là thiết kế ban đầu.
 
 | Thuộc tính | Cột | Ghi chú |
 | --- | --- | --- |

@@ -24,11 +24,10 @@ class OperationsSchemaMigrationIntegrationTest {
     c.createStatement().execute(sql());
     UUID actor=UUID.randomUUID(),target=UUID.randomUUID();
     c.createStatement().execute("INSERT INTO users VALUES ('"+actor+"'),('"+target+"');"+
-      "INSERT INTO staff_account_audit_events VALUES (gen_random_uuid(),'"+actor+"','"+target+"','CREATE','Giữ lịch sử đã có',now());"+
       "INSERT INTO staff_credential_emails(user_id,status,requested_by,updated_at) VALUES ('"+target+"','PENDING','"+actor+"',now());");
     c.createStatement().execute(sql());
-    try(var r=c.createStatement().executeQuery("SELECT (SELECT count(*) FROM staff_account_audit_events),(SELECT count(*) FROM staff_credential_emails),(SELECT count(*) FROM booking_policy_revisions),to_regclass('system_setting_audit_events') IS NOT NULL")){
-     r.next();assertEquals(1,r.getInt(1));assertEquals(1,r.getInt(2));assertEquals(1,r.getInt(3));assertTrue(r.getBoolean(4));
+    try(var r=c.createStatement().executeQuery("SELECT (SELECT count(*) FROM staff_credential_emails),(SELECT count(*) FROM booking_policy_revisions)")){
+     r.next();assertEquals(1,r.getInt(1));assertEquals(1,r.getInt(2));
     }
    }finally{c.rollback();}
   }

@@ -119,7 +119,8 @@ public class PracticeLearnerServiceImpl implements PracticeLearnerService {
     @Transactional
     public Map<String, Object> attempt(UUID learner, UUID attemptId) {
         var a = owned(learner, attemptId, true);
-        if (a.get("submitted_at") == null && expired(a)) { grade(attemptId); a = owned(learner, attemptId, false); }
+        // Hết giờ hoặc đề đã bị ẩn khi đang làm: chấm các câu đã chọn và nộp luôn, học viên chỉ còn xem lại kết quả.
+        if (a.get("submitted_at") == null && (expired(a) || !examOpen(a))) { grade(attemptId); a = owned(learner, attemptId, false); }
         boolean submitted = a.get("submitted_at") != null;
         var out = summary(a);
         out.put("questions", attemptQuestions(attemptId, submitted));
@@ -154,6 +155,7 @@ public class PracticeLearnerServiceImpl implements PracticeLearnerService {
         if (a.get("submitted_at") != null) throw new BusinessException(409, "Bài đã nộp, không sửa đáp án được nữa.");
         // Hết giờ: chấm và lưu ngay (không ném lỗi, nếu ném thì transaction bị hủy và mất kết quả chấm), báo trang tải lại bài.
         if (expired(a)) { grade(attemptId); return Map.of("saved", false, "expired", true, "message", "Đã hết giờ làm bài, hệ thống đã tự nộp."); }
+        if (!examOpen(a)) { grade(attemptId); return Map.of("saved", false, "expired", true, "message", "Đề này đã bị ẩn nên không làm tiếp được, hệ thống đã nộp các câu bạn đã làm."); }
         Integer chosen = body.get("chosen") instanceof Number n ? n.intValue() : null;
         if (chosen != null && (chosen < 1 || chosen > 4)) throw BusinessException.invalid();
         boolean flagged = Boolean.TRUE.equals(body.get("flagged"));
@@ -201,6 +203,13 @@ public class PracticeLearnerServiceImpl implements PracticeLearnerService {
                 .orElseThrow(() -> new BusinessException(404, "Không tìm thấy bài làm."));
     }
 
+    /** Bài làm theo đề mà đề đã bị ẩn thì không làm tiếp / luyện tiếp được nữa. */
+    private boolean examOpen(Map<String, Object> a) {
+        if (a.get("exam_id") == null) return true;
+        if (a.containsKey("exam_open")) return Boolean.TRUE.equals(a.get("exam_open"));
+        return exams.isPublished(a.get("exam_id"));
+    }
+
     private static boolean expired(Map<String, Object> a) {
         Object deadline = a.get("deadline_at");
         if (deadline == null) return false;
@@ -221,6 +230,7 @@ public class PracticeLearnerServiceImpl implements PracticeLearnerService {
         out.put("questionCount", a.get("question_count")); out.put("correctCount", a.get("correct_count"));
         out.put("startedAt", a.get("started_at")); out.put("deadlineAt", a.get("deadline_at")); out.put("submittedAt", a.get("submitted_at"));
         out.put("submitted", a.get("submitted_at") != null);
+        out.put("examOpen", examOpen(a));
         return out;
     }
 }

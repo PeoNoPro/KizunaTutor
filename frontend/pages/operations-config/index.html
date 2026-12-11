@@ -29,15 +29,6 @@
     <div class="portal-actions ai-buttons"><button id="testAi" type="button">Thử kết nối</button><button class="primary" type="submit">Lưu cấu hình AI</button></div>
     <div id="aiTestResult" class="ai-test-result" role="status" hidden></div>
 </form>
-<form id="configForm" class="operations-card" data-config-section="attachment">
-    <h2>Giới hạn tệp đính kèm yêu cầu hỗ trợ</h2>
-    <p id="attachmentCurrent"></p>
-    <label for="attachmentLimit">Dung lượng tối đa mỗi tệp (MB)</label><input id="attachmentLimit" type="number" min="1" max="10" step="1" required>
-    <p id="attachmentCeiling"></p>
-    <label for="configReason">Lý do thay đổi</label><textarea id="configReason" required maxlength="2000"></textarea>
-    <button class="primary" type="submit">Xem lại và lưu thay đổi</button>
-    <p>Chỉ áp dụng cho lần tải mới, tệp đã lưu giữ nguyên. Khi có xung đột, nội dung bạn nhập được giữ lại để đối chiếu.</p>
-</form>
 <form id="senderForm" class="operations-card" data-config-section="mail">
     <div class="staff-section-head"><h2>Tài khoản email gửi thư hệ thống</h2><a id="openMailGuide" class="guide-button" href="/assets/docs/huong-dan-email-gui-thu.pdf" target="_blank" rel="noopener"><span aria-hidden="true">?</span> Hướng dẫn (PDF)</a></div>
     <p id="senderCurrent"></p>
@@ -51,6 +42,16 @@
     <label for="senderReason">Lý do thay đổi</label><textarea id="senderReason" required maxlength="2000"></textarea>
     <div class="portal-actions ai-buttons"><button class="primary" type="submit">Lưu email gửi thư</button></div>
     <div id="senderResult" class="ai-test-result" role="status" hidden></div>
+</form>
+<form id="bookingForm" class="operations-card" data-config-section="booking">
+    <h2>Đặt học thử</h2>
+    <p id="bookingCurrent"></p>
+    <div class="config-grid">
+      <div><label for="bookingDuration">Thời lượng học thử mặc định (phút)</label><input id="bookingDuration" type="number" min="15" max="120" step="1" required><small class="staff-help">Từ 15 đến 120 phút.</small></div>
+      <div><label for="bookingAdvance">Thời gian tối thiểu đặt trước (giờ)</label><input id="bookingAdvance" type="number" min="1" max="168" step="1" required><small class="staff-help">Từ 1 đến 168 giờ (7 ngày).</small></div>
+    </div>
+    <label for="bookingReason">Lý do thay đổi</label><textarea id="bookingReason" required maxlength="2000"></textarea>
+    <div class="portal-actions ai-buttons"><button class="primary" type="submit">Lưu cấu hình đặt học thử</button></div>
 </form>
 <form id="storageForm" class="operations-card" data-config-section="storage">
     <h2>Lưu trữ đám mây</h2>

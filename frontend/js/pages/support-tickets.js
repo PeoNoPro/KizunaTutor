@@ -5,7 +5,7 @@ import {mountLearnerFrame} from './learner-frame.js';
 import {mountTutorFrame} from './tutor-frame.js';
 import {showToast} from '../main.js';
 import {createTicketCountsLoader,countTicketStatuses} from './support-counts.js';
-import {loadAttachmentLimit,attachmentBytes,attachmentMegabytes,arrangeCsDetail,renderCsHeader,renderCsInformation,renderCsThread,createCsReplyForm,finishCsActions,timestamp,renderCsRequester,createNoteForm} from './cs-ticket-detail.js';
+import {attachmentBytes,attachmentMegabytes,arrangeCsDetail,renderCsHeader,renderCsInformation,renderCsThread,createCsReplyForm,finishCsActions,timestamp,renderCsRequester,createNoteForm} from './cs-ticket-detail.js';
 
 const base = '/v1/tickets';
 const statuses = {OPEN:'Chưa nhận xử lý', IN_PROGRESS:'Đang xử lý', ESCALATED:'Chờ quản lý xem xét', RESOLVED:'Đã giải quyết', CLOSED:'Đã đóng'};
@@ -99,7 +99,7 @@ export async function startSupportPage(isDetail) {
       mountSupportGroups();
       content.hidden=false;
       $('supportLoading')?.remove();
-      if(isDetail){$('backToTickets').href=route();if(csDetail())arrangeCsDetail(managerDetail());initDetailTabs();const mainDetail=loadDetail();loadAttachmentLimit();await mainDetail;}else await initList();
+      if(isDetail){$('backToTickets').href=route();if(csDetail())arrangeCsDetail(managerDetail());initDetailTabs();await loadDetail();}else await initList();
     }catch(error){fail(error);}
     finally {content.setAttribute('aria-busy','false');}
   }
@@ -279,7 +279,7 @@ export async function startSupportPage(isDetail) {
   }
   function initCreate() {
     const dialog=$('createDialog'),form=$('createForm');options(form.elements.category,categories);
-    $('createTicket').onclick=()=>{loadAttachmentLimit();notice('',false,'createNotice');dialog.showModal();form.elements.subject.focus({preventScroll:true});dialog.scrollTop=0;};$('cancelCreate').onclick=$('cancelCreateFooter').onclick=()=>dialog.close();
+    $('createTicket').onclick=()=>{notice('',false,'createNotice');dialog.showModal();form.elements.subject.focus({preventScroll:true});dialog.scrollTop=0;};$('cancelCreate').onclick=$('cancelCreateFooter').onclick=()=>dialog.close();
     dialog.addEventListener('close',()=>$('createTicket').focus());
     let contextPage=0,contextItems=[];
     async function loadContexts(append=false){const type=$('contextType').value;const select=$('contextChoice');$('contextChoiceLabel').hidden=!type;$('moreContexts').hidden=true;
@@ -291,7 +291,7 @@ export async function startSupportPage(isDetail) {
     $('contextType').onchange=()=>loadContexts();$('moreContexts').onclick=()=>{contextPage++;loadContexts(true);};
     form.onsubmit=async event=>{event.preventDefault();const submit=form.querySelector('[type=submit]');submit.disabled=true;try{const payload={subject:validText(form.elements.subject.value,200),category:form.elements.category.value,message:validText(form.elements.message.value,10000)};
         const type=$('contextType').value,contextId=$('contextChoice').value;if(type&&contextId){const keys={booking:'relatedBookingId',membership:'relatedMembershipId',payment:'relatedTransactionId'};payload[keys[type]]=contextId;}
-        await loadAttachmentLimit();const created=await fetchMultipartAPI(base,payload,validFiles(form.elements.files));location.assign(route(created.ticketId)+'?created=1');
+        const created=await fetchMultipartAPI(base,payload,validFiles(form.elements.files));location.assign(route(created.ticketId)+'?created=1');
       }catch(error){if(await accountChanged(error))return;notice(error.message,true,'createNotice');}finally{submit.disabled=false;}};
   }
   /** Trang chi tiết không chia tab; CS và Quản lý dùng bố cục 2 cột, lịch sử chỉ tải khi mở. */

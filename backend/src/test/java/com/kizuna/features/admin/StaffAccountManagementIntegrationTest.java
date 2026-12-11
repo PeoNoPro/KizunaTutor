@@ -41,8 +41,8 @@ class StaffAccountManagementIntegrationTest extends OperationsIntegrationBase {
         jdbc.execute(Files.readString(Path.of("../database/seeds/fe11_operations_schema.sql")));
     }
     @AfterEach void cleanup() {
-        jdbc.execute("ALTER TABLE staff_account_audit_events DROP CONSTRAINT IF EXISTS staff_test_audit_failure");
-        for(var id:created) {jdbc.update("DELETE FROM staff_account_audit_events WHERE target_user_id=?",id);jdbc.update("DELETE FROM users WHERE user_id=?",id);}
+        jdbc.execute("ALTER TABLE system_audit_logs DROP CONSTRAINT IF EXISTS staff_test_audit_failure");
+        for(var id:created) {jdbc.update("DELETE FROM system_audit_logs WHERE target_id=?",id);jdbc.update("DELETE FROM users WHERE user_id=?",id);}
     }
     private String body(Object value) throws Exception {return json.writeValueAsString(value);}
     private Map<String,Object> creation(String email) {return Map.of("fullName","Nhân viên kiểm thử","email",email,"phone","0901234567","roleId",4,"appointmentReason","Quyết định bổ nhiệm");}
@@ -59,13 +59,13 @@ class StaffAccountManagementIntegrationTest extends OperationsIntegrationBase {
         assertFalse(original.has("passwordHash"));assertFalse(original.has("initialPassword"));
         String password=emailedPassword(original.get("email").asText());assertFalse(original.toString().contains(password),"API không được trả mật khẩu");
         String hash=jdbc.queryForObject("SELECT password_hash FROM users WHERE user_id=?",String.class,id);assertTrue(new BCryptPasswordEncoder().matches(password,hash));
-        assertFalse(jdbc.queryForObject("SELECT string_agg(reason,' ') FROM staff_account_audit_events WHERE target_user_id=?",String.class,id).contains(password));
+        assertFalse(jdbc.queryForObject("SELECT string_agg(details->>'reason',' ') FROM system_audit_logs WHERE target_id=?",String.class,id).contains(password));
         assertEquals(Boolean.TRUE,jdbc.queryForObject("SELECT must_change_password FROM users WHERE user_id=?",Boolean.class,id));
         var edited=command(original,"",Map.of("fullName","Tên đã cập nhật","email",original.get("email").asText(),"phone","0912345678"));
         assertEquals("Tên đã cập nhật",edited.get("fullName").asText());
         var suspended=command(edited,"/status",Map.of("status","SUSPENDED"));assertEquals("Tạm khóa",suspended.get("statusLabel").asText());
         var active=command(suspended,"/status",Map.of("status","ACTIVE"));assertEquals("ACTIVE",active.get("status").asText());
-        assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM staff_account_audit_events WHERE target_user_id=?",Integer.class,id));
+        assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM system_audit_logs WHERE action_type LIKE 'STAFF%' AND target_id=?",Integer.class,id));
         mvc.perform(get("/api/admin/operations/staff").param("q","Tên đã cập nhật").with(admin())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").doesNotExist()).andExpect(jsonPath("$.data.totalElements").value(1));
     }
     /** Thầy chốt: Admin đổi vai trò nhân viên khi sửa thông tin, chỉ giữa các vai trò nội bộ và không cấp Admin. */
@@ -77,7 +77,7 @@ class StaffAccountManagementIntegrationTest extends OperationsIntegrationBase {
         fields.put("roleId",other);
         var changed=command(original,"",fields);
         assertEquals(other,changed.get("roleId").asInt());
-        assertEquals("ROLE",jdbc.queryForObject("SELECT action FROM staff_account_audit_events WHERE target_user_id=? ORDER BY occurred_at DESC LIMIT 1",String.class,id));
+        assertEquals("STAFF_ROLE",jdbc.queryForObject("SELECT action_type FROM system_audit_logs WHERE target_id=? ORDER BY created_at DESC LIMIT 1",String.class,id));
         for(String blocked:List.of("ROLE_ADMIN","ROLE_LEARNER","ROLE_TUTOR")){
             int roleId=jdbc.queryForObject("SELECT role_id FROM roles WHERE role_name=?",Integer.class,blocked);
             var bad=new HashMap<String,Object>(fields);bad.put("roleId",roleId);bad.put("expectedUpdatedAt",changed.get("updatedAt").asText());bad.put("reason","Thử cấp vai trò không hợp lệ");
@@ -114,7 +114,7 @@ class StaffAccountManagementIntegrationTest extends OperationsIntegrationBase {
     }
     @Test void auditFailureRollsBackAccountUpdate() throws Exception {
         var account=create();UUID id=UUID.fromString(account.get("userId").asText());
-        jdbc.execute("ALTER TABLE staff_account_audit_events ADD CONSTRAINT staff_test_audit_failure CHECK (reason <> 'reject-test')");
+        jdbc.execute("ALTER TABLE system_audit_logs ADD CONSTRAINT staff_test_audit_failure CHECK (details->>'reason' <> 'reject-test')");
         var payload=Map.of("fullName","Không được lưu","email",account.get("email").asText(),"phone","","expectedUpdatedAt",account.get("updatedAt").asText(),"reason","reject-test");
         mvc.perform(put("/api/admin/operations/staff/"+id).with(admin()).with(csrf()).contentType("application/json").content(body(payload))).andExpect(status().isServiceUnavailable());
         assertEquals(account.get("fullName").asText(),jdbc.queryForObject("SELECT full_name FROM users WHERE user_id=?",String.class,id));

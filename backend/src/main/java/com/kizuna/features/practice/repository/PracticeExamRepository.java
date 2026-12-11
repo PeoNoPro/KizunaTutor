@@ -60,6 +60,12 @@ public class PracticeExamRepository {
         return jdbc.queryForList("SELECT title,minutes_vocab,minutes_grammar,minutes_listening FROM practice_exams WHERE exam_id=?", examId).stream().findFirst();
     }
 
+    /** Đề còn mở cho học viên (đang PUBLISHED); đề đã ẩn hoặc đã xóa thì false. */
+    public boolean isPublished(Object examId) {
+        Boolean open = jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM practice_exams WHERE exam_id=? AND status='PUBLISHED')", Boolean.class, examId);
+        return Boolean.TRUE.equals(open);
+    }
+
     public String findTitle(Object examId) {
         return jdbc.queryForList("SELECT title FROM practice_exams WHERE exam_id=?", String.class, examId).stream().findFirst().orElse(null);
     }

@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.*;
+/** Lịch sử xử lý phiếu. Ghi chú nội bộ nằm cùng bảng (event_type = INTERNAL_NOTE) nhưng có màn hình riêng nên không tính ở đây. */
 @Repository
 public class TicketAuditEventRepository {
  private final JdbcTemplate jdbc;private final ObjectMapper mapper;
@@ -22,7 +23,7 @@ public class TicketAuditEventRepository {
    LEFT JOIN users new_cs ON new_cs.user_id=(e.after_values->>'assigned_to')::uuid
    LEFT JOIN users old_manager ON old_manager.user_id=(e.before_values->>'escalated_to')::uuid
    LEFT JOIN users new_manager ON new_manager.user_id=(e.after_values->>'escalated_to')::uuid
-   WHERE e.ticket_id=? ORDER BY e.occurred_at,e.event_id LIMIT ? OFFSET ?
+   WHERE e.ticket_id=? AND e.event_type<>'INTERNAL_NOTE' ORDER BY e.occurred_at,e.event_id LIMIT ? OFFSET ?
    """,ticket,size,(long)page*size);}
- public long count(UUID ticket){return jdbc.queryForObject("SELECT count(*) FROM ticket_audit_events WHERE ticket_id=?",Long.class,ticket);}
+ public long count(UUID ticket){return jdbc.queryForObject("SELECT count(*) FROM ticket_audit_events WHERE ticket_id=? AND event_type<>'INTERNAL_NOTE'",Long.class,ticket);}
 }

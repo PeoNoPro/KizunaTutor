@@ -201,4 +201,20 @@ public interface ConnectionRequestRepository extends JpaRepository<ConnectionReq
     @EntityGraph(attributePaths = {"learner", "learner.user", "tutor", "tutor.user"})
     Page<ConnectionRequest> findByTutorTutorIdAndRequestTypeAndStatus(UUID tutorId, ConnectionRequestType requestType,
                                                                      ConnectionRequestStatus status, Pageable pageable);
+
+    /**
+     * Mỗi cặp học viên - gia sư chỉ có MỘT kết nối đang hiệu lực: kết nối "Đã kết nối" cũ (lớp của nó đã đóng / kết thúc)
+     * chuyển "Đã kết thúc" khi học viên gửi yêu cầu mới hoặc gia sư đồng ý yêu cầu mới. Không vậy thì kết nối cũ treo mãi
+     * và gia sư vẫn tạo lớp được dù vừa từ chối yêu cầu mới. keepRequestId = yêu cầu mới (không đụng tới). Cùng điều kiện migration 047.
+     */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query(value = """
+            UPDATE connection_requests SET status = 'COMPLETED'
+            WHERE learner_id = :learnerId AND tutor_id = :tutorId
+              AND request_type = 'DIRECT' AND status = 'ACCEPTED' AND request_id <> :keepRequestId
+            """, nativeQuery = true)
+    int completeOtherAcceptedOfPair(@org.springframework.data.repository.query.Param("learnerId") UUID learnerId,
+                                    @org.springframework.data.repository.query.Param("tutorId") UUID tutorId,
+                                    @org.springframework.data.repository.query.Param("keepRequestId") UUID keepRequestId);
+
 }

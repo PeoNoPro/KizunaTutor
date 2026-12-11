@@ -1,7 +1,6 @@
 package com.kizuna.features.learning_support.entity;
 
 import com.kizuna.core.entity.User;
-import com.kizuna.features.classroom.entity.KanjiFolder;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -32,10 +31,6 @@ public class MinigameSession {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     private User user;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "folder_id")
-    private KanjiFolder folder;
 
     @Column(name = "folder_name", length = 100)
     private String folderName;

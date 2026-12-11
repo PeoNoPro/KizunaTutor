@@ -62,6 +62,8 @@ class ConnectionCreateTest extends ConnectionUnitTestBase {
         assertEquals(LocalTime.of(19, 30), cr.getSlots().get(0).getEndTime(), "ca dài 90 phút theo môn JLPT N3 của bài đăng");
         assertTrue(cr.getInitialMessage().contains("JLPT N3"), "mục tiêu là đúng môn đã chọn");
         assertEquals("0912345678", cr.getContactPhone());
+        // Kết nối "Đã kết nối" cũ của cặp (lớp đã đóng) chuyển "Đã kết thúc": mỗi cặp chỉ một kết nối hiệu lực
+        verify(requests).completeOtherAcceptedOfPair(learner.getLearnerId(), tutor.getTutorId(), cr.getRequestId());
         verify(events).publish(contains(":created"), eq("CONNECTION"), any(), any(), any(), eq(List.of(tutorUser.getUserId())));
     }
 

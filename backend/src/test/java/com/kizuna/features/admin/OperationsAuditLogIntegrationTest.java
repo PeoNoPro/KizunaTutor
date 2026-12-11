@@ -15,7 +15,7 @@ class OperationsAuditLogIntegrationTest extends OperationsIntegrationBase {
     JsonNode find(JsonNode page,String reason) { for(var item:page.get("items")) if(reason.equals(item.path("reason").asText())) return item; return null; }
     @Test void combinesAllSourcesWithFilters() throws Exception {
         String marker="log-"+UUID.randomUUID();
-        jdbc.update("INSERT INTO staff_account_audit_events(event_id,actor_user_id,target_user_id,action,reason) VALUES (?,?,?,'STATUS',?)",UUID.randomUUID(),ADMIN,ADMIN2,marker+"-staff");
+        jdbc.update("INSERT INTO system_audit_logs(log_id,actor_user_id,action_type,target_entity,target_id,details) VALUES (?,?,'STAFF_STATUS','users',?,jsonb_build_object('reason',?::text))",UUID.randomUUID(),ADMIN,ADMIN2,marker+"-staff");
         long version=data(mvc.perform(get("/api/admin/operations/booking-policy").with(admin())).andExpect(status().isOk()).andReturn()).get("version").asLong();
         mvc.perform(put("/api/admin/operations/booking-policy").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":"+version+",\"durationMinutes\":60,\"minAdvanceHours\":24,\"reason\":\""+marker+"-config\"}")).andExpect(status().isOk());
 

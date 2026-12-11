@@ -1,19 +1,10 @@
 -- Sửa theo góp ý review PR #21 (2026-11-11). Chạy SAU fe11_operations_schema.sql và fe12_notification.sql.
 -- Chạy lại được nhiều lần; không xóa dữ liệu.
---   1. Nhật ký nhân sự có hành động riêng DELETE (xóa tài khoản), thay cho STATUS + chữ "Xóa tài khoản:".
 --   3. Hủy thông báo đã hẹn giờ: trạng thái CANCELLED, ai hủy, lúc nào (hiện trong Nhật ký thao tác).
 --   4. Đường dẫn trong thông báo chỉ nhận ký tự an toàn (chặn dạng /\trang-ngoai).
 BEGIN;
 
 SELECT pg_advisory_xact_lock(101101021);
-
--- 1. Hành động DELETE cho nhật ký nhân sự; đổi các dòng xóa cũ sang DELETE và bỏ tiền tố.
-ALTER TABLE staff_account_audit_events DROP CONSTRAINT IF EXISTS staff_account_audit_events_action_check;
-ALTER TABLE staff_account_audit_events ADD CONSTRAINT staff_account_audit_events_action_check
-    CHECK (action IN ('CREATE','UPDATE','ROLE','STATUS','DELETE'));
-UPDATE staff_account_audit_events
-   SET action = 'DELETE', reason = btrim(substring(reason FROM char_length('Xóa tài khoản:') + 1))
- WHERE action = 'STATUS' AND reason LIKE 'Xóa tài khoản:%';
 
 -- 3. Hủy thông báo hẹn giờ.
 ALTER TABLE notification_dispatches ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;

@@ -22,13 +22,13 @@ class AdminOperationsApiIntegrationTest extends OperationsIntegrationBase {
     private final List<UUID> created=new ArrayList<>();
     @BeforeEach void schema() throws Exception {
         jdbc.execute(Files.readString(Path.of("../database/seeds/fe11_operations_schema.sql")));
-        jdbc.update("DELETE FROM system_setting_audit_events");
+        jdbc.update("DELETE FROM system_audit_logs WHERE action_type='SYSTEM_SETTING_CHANGE'");
     }
     @AfterEach void cleanup() {
         doNothing().when(mail).send(any(jakarta.mail.internet.MimeMessage.class));
         jdbc.update("UPDATE users SET account_status='ACTIVE' WHERE user_id=?",ADMIN2);
-        jdbc.update("DELETE FROM system_setting_audit_events");
-        for(var id:created){jdbc.update("DELETE FROM staff_account_audit_events WHERE target_user_id=?",id);jdbc.update("DELETE FROM users WHERE user_id=?",id);}
+        jdbc.update("DELETE FROM system_audit_logs WHERE action_type='SYSTEM_SETTING_CHANGE'");
+        for(var id:created){jdbc.update("DELETE FROM system_audit_logs WHERE target_id=?",id);jdbc.update("DELETE FROM users WHERE user_id=?",id);}
     }
     private String body(Object value) throws Exception {return json.writeValueAsString(value);}
     private JsonNode staff() throws Exception {
@@ -71,7 +71,15 @@ class AdminOperationsApiIntegrationTest extends OperationsIntegrationBase {
         request.put("appointmentReason","Quyết định số 12");
         var data=data(mvc.perform(post(OPS+"/staff").with(admin()).with(csrf()).contentType("application/json").content(body(request))).andExpect(status().isCreated()).andReturn());
         created.add(UUID.fromString(data.get("userId").asText()));
-        assertTrue(jdbc.queryForObject("SELECT reason FROM staff_account_audit_events WHERE target_user_id=?::uuid",String.class,data.get("userId").asText()).contains("Quyết định số 12"));
+        assertTrue(jdbc.queryForObject("SELECT details->>'reason' FROM system_audit_logs WHERE action_type='STAFF_CREATE' AND target_id=?::uuid",String.class,data.get("userId").asText()).contains("Quyết định số 12"));
+    }
+    /** Phiên bản cấu hình = số dòng SYSTEM_SETTING_CHANGE của đúng khóa đó; nhật ký khác không được tính. */
+    @Test void settingVersionCountsOnlyItsOwnHistoryAndBlocksStaleSave() throws Exception {
+        for(String key:List.of("AI_PROVIDER_MODEL","CLOUD_STORAGE"))
+            jdbc.update("INSERT INTO system_audit_logs(actor_user_id,action_type,target_entity,details) VALUES (?,'SYSTEM_SETTING_CHANGE','system_configurations',jsonb_build_object('settingKey',?::text,'before','cũ','after','mới','reason','kiểm thử'))",ADMIN,key);
+        assertEquals(1,data(mvc.perform(get(OPS+"/settings/ai").with(admin())).andExpect(status().isOk()).andReturn()).get("version").asInt());
+        mvc.perform(put(OPS+"/settings/ai").with(admin()).with(csrf()).contentType("application/json").content(body(Map.of("provider","GEMINI","model","gemini-test","apiKey","key-test","baseUrl","","expectedVersion",0,"reason","Lưu bằng trang cũ")))).andExpect(status().isConflict());
+        assertEquals(2,data(mvc.perform(get(OPS+"/settings/history").with(admin())).andExpect(status().isOk()).andReturn()).get("totalElements").asInt());
     }
     @Test void attachmentLimitSettingIsNoLongerServed() throws Exception {
         mvc.perform(get(OPS+"/settings/attachment-limit").with(admin())).andExpect(status().is4xxClientError());

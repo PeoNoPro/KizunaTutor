@@ -24,7 +24,7 @@ import java.util.*;
  * Nạp Kanji từ "database/kanji_vietnamese_full.xlsx" khi khởi động (bật bằng app.seeder.excel-kanji.enabled=true).
  *
  * Dùng chung bộ đọc và quy tắc của chức năng nhập học liệu FE-13 (cột nhận theo tên tiêu đề, kiểm tra hợp lệ,
- * bỏ dòng trùng trong tệp), và ghi cả kanji_dictionary lẫn kanjis để từ vựng liên kết được với Kanji.
+ * bỏ dòng trùng trong tệp), và ghi vào kanji_dictionary.
  * - Chữ MỚI: bắt buộc có cột "Số nét" (1–84); chữ mới thiếu số nét bị bỏ qua và ghi log, không ghi bừa số nét.
  * - Chữ ĐÃ CÓ: chỉ điền các ô đang trống (Hán Việt, âm đọc, nghĩa, JLPT, số nét = 0); không xóa hay ghi đè dữ liệu cũ.
  * - Mọi thay đổi nằm trong một giao dịch; lỗi chỉ ghi log, ứng dụng vẫn khởi động. Chạy lại nhiều lần vẫn an toàn.
@@ -48,9 +48,6 @@ public class KanjiExcelSeeder implements CommandLineRunner {
             + "stroke_count = CASE WHEN stroke_count = 0 THEN COALESCE(?::smallint, 0) ELSE stroke_count END "
             + "WHERE kanji_character = ? AND (NULLIF(han_viet, '') IS NULL OR NULLIF(onyomi, '') IS NULL "
             + "OR NULLIF(kunyomi, '') IS NULL OR NULLIF(meaning, '') IS NULL OR jlpt_level IS NULL OR stroke_count = 0)";
-
-    private static final String ENSURE_KANJIS_SQL = "INSERT INTO kanjis (\"character\", han_viet, onyomi, kunyomi, meaning, jlpt_level) "
-            + "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (\"character\") DO NOTHING";
 
     /** Kết quả một lần nạp (để ghi log và kiểm thử). */
     record Summary(int rowsRead, int invalidRows, int duplicatesInFile, int inserted, int existing, int missingStrokes) {
@@ -121,9 +118,6 @@ public class KanjiExcelSeeder implements CommandLineRunner {
         jdbc.batchUpdate(FILL_EMPTY_SQL, rows.stream().map(v -> new Object[]{
                 v.get("hanViet"), v.get("onyomi"), v.get("kunyomi"), v.get("meaning"), v.get("jlpt"),
                 v.get("strokes") == null ? null : Short.valueOf(v.get("strokes")), v.get("character")}).toList());
-        // Chữ đã có ở kanji_dictionary nhưng chưa có ở kanjis thì thêm, để từ vựng liên kết được
-        jdbc.batchUpdate(ENSURE_KANJIS_SQL, rows.stream().map(v -> new Object[]{
-                v.get("character"), v.get("hanViet"), v.get("onyomi"), v.get("kunyomi"), v.get("meaning"), v.get("jlpt")}).toList());
     }
 
     private static void logIssues(List<ImportIssueResponse> issues) {

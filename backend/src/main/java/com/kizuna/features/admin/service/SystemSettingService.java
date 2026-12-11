@@ -78,7 +78,7 @@ public class SystemSettingService {
     private String fallbackSender() {return defaultSender==null?"":defaultSender.trim();}
     private String currentSender() {return value(SENDER_KEY).orElse(fallbackSender());}
     long version(String key) {
-        return ((Number)em.createNativeQuery("SELECT count(*) FROM system_setting_audit_events WHERE setting_key=:key").setParameter("key",key).getSingleResult()).longValue();
+        return ((Number)em.createNativeQuery("SELECT count(*) FROM system_audit_logs WHERE action_type='SYSTEM_SETTING_CHANGE' AND details->>'settingKey'=:key").setParameter("key",key).getSingleResult()).longValue();
     }
 
     /** Khóa chung cho mọi lần lưu cấu hình, rồi so phiên bản để không ghi đè thay đổi của người khác. */
@@ -93,7 +93,7 @@ public class SystemSettingService {
         var now=OffsetDateTime.now(operationsClock);
         em.createNativeQuery("INSERT INTO system_configurations(config_key,config_value,data_type,description,updated_at) VALUES (:key,:value,:type,:description,:now) ON CONFLICT(config_key) DO UPDATE SET config_value=excluded.config_value,updated_at=excluded.updated_at")
             .setParameter("key",key).setParameter("value",after).setParameter("type",type).setParameter("description",description).setParameter("now",now).executeUpdate();
-        em.createNativeQuery("INSERT INTO system_setting_audit_events(event_id,setting_key,actor_user_id,before_value,after_value,reason,occurred_at) VALUES (:id,:key,:actor,:before,:after,:reason,:now)")
+        em.createNativeQuery("INSERT INTO system_audit_logs(log_id,actor_user_id,action_type,target_entity,details,created_at) VALUES (:id,:actor,'SYSTEM_SETTING_CHANGE','system_configurations',jsonb_build_object('settingKey',CAST(:key AS text),'before',CAST(:before AS text),'after',CAST(:after AS text),'reason',CAST(:reason AS text)),:now)")
             .setParameter("id",UUID.randomUUID()).setParameter("key",auditKey).setParameter("actor",actor).setParameter("before",clip(auditBefore.isEmpty()?"Chưa cấu hình":auditBefore)).setParameter("after",clip(auditAfter)).setParameter("reason",reason.trim()).setParameter("now",now).executeUpdate();
     }
 
@@ -351,9 +351,9 @@ public class SystemSettingService {
     public Map<String,Object> history(int page,int size) {
         actors.requireAdmin();int offset=OperationsValidation.page(page,size);
         var keys=List.copyOf(LABELS.keySet());
-        var rows=(List<Object[]>)em.createNativeQuery("SELECT a.full_name,e.before_value,e.after_value,e.reason,e.occurred_at,e.setting_key FROM system_setting_audit_events e JOIN users a ON a.user_id=e.actor_user_id WHERE e.setting_key IN (:keys) ORDER BY e.occurred_at DESC,e.event_id DESC").setParameter("keys",keys).setFirstResult(offset).setMaxResults(size).getResultList();
+        var rows=(List<Object[]>)em.createNativeQuery("SELECT a.full_name,e.details->>'before',e.details->>'after',e.details->>'reason',e.created_at,e.details->>'settingKey' FROM system_audit_logs e JOIN users a ON a.user_id=e.actor_user_id WHERE e.action_type='SYSTEM_SETTING_CHANGE' AND e.details->>'settingKey' IN (:keys) ORDER BY e.created_at DESC,e.log_id DESC").setParameter("keys",keys).setFirstResult(offset).setMaxResults(size).getResultList();
         var items=rows.stream().map(r->Map.of("actorDisplayName",r[0],"before",r[1],"after",r[2],"reason",r[3],"occurredAt",r[4],"settingLabel",LABELS.get(r[5].toString()),"unit","")).toList();
-        long total=((Number)em.createNativeQuery("SELECT count(*) FROM system_setting_audit_events WHERE setting_key IN (:keys)").setParameter("keys",keys).getSingleResult()).longValue();
+        long total=((Number)em.createNativeQuery("SELECT count(*) FROM system_audit_logs WHERE action_type='SYSTEM_SETTING_CHANGE' AND details->>'settingKey' IN (:keys)").setParameter("keys",keys).getSingleResult()).longValue();
         return Map.of("items",items,"page",page,"size",size,"totalElements",total);
     }
 }

@@ -12,7 +12,7 @@ import java.util.Map;
  *   <li><b>Thời hạn</b> theo mức ưu tiên: Khẩn cấp 1 giờ, Cao 4 giờ, Bình thường 8 giờ, Thấp 24 giờ.</li>
  *   <li><b>Quá hạn</b>: yêu cầu còn mở (Chờ tiếp nhận, Đang xử lý, Đã chuyển Quản lý) mà thời gian chờ vượt thời hạn.</li>
  * </ul>
- * Ghi chú nội bộ nằm ở bảng riêng ticket_internal_notes nên không bao giờ được tính là trả lời người gửi.
+ * Ghi chú nội bộ nằm ở ticket_audit_events nên không bao giờ được tính là trả lời người gửi.
  */
 public final class SupportTicketSla {
     private SupportTicketSla() {}

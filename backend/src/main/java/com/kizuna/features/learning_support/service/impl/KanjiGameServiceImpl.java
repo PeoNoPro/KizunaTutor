@@ -80,7 +80,6 @@ public class KanjiGameServiceImpl implements KanjiGameService {
 
         MinigameSession session = MinigameSession.builder()
                 .user(user)
-                .folder(null)
                 .folderName(folderName)
                 .durationSeconds(request.getDurationSeconds() != null ? request.getDurationSeconds() : 0)
                 .targetDurationSeconds(request.getTargetDurationSeconds())
@@ -115,7 +114,6 @@ public class KanjiGameServiceImpl implements KanjiGameService {
 
         return MinigameSessionResponse.builder()
                 .sessionId(session.getSessionId())
-                .folderId(null)
                 .folderName(folderName)
                 .durationSeconds(session.getDurationSeconds())
                 .targetDurationSeconds(session.getTargetDurationSeconds())
@@ -157,7 +155,6 @@ public class KanjiGameServiceImpl implements KanjiGameService {
 
         return MinigameSessionResponse.builder()
                 .sessionId(s.getSessionId())
-                .folderId(null)
                 .folderName(s.getFolderName())
                 .durationSeconds(s.getDurationSeconds())
                 .targetDurationSeconds(s.getTargetDurationSeconds())

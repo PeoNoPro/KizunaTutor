@@ -5,12 +5,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-import java.sql.Array;
 import java.util.*;
 import java.util.function.Function;
 
 /**
- * Đọc / thêm học liệu trên các bảng đã có sẵn (kanji_dictionary, kanjis, vocabularies, vocabulary_kanjis, grammars).
+ * Đọc / thêm học liệu trên các bảng đã có sẵn (kanji_dictionary, vocabularies, grammars).
  * Không tạo bảng mới, không sửa bản ghi đã có. Tên trường trong map trùng với {@link ContentType.Field#name()}.
  */
 @Repository
@@ -65,7 +64,7 @@ public class LearningContentRepository {
         }
     }
 
-    // ===== Kanji: kanji_dictionary (tra cứu, luyện viết) + kanjis (liên kết từ vựng) =====
+    // ===== Kanji: kanji_dictionary (tra cứu, luyện viết) =====
 
     private void insertKanji(List<Map<String, String>> rows) {
         batch("INSERT INTO kanji_dictionary (kanji_character, unicode_hex, stroke_count, han_viet, onyomi, kunyomi, "
@@ -73,18 +72,13 @@ public class LearningContentRepository {
                 rows, v -> new Object[]{v.get("character"), unicodeHex(v.get("character")),
                         Short.valueOf(v.get("strokes")), v.get("hanViet"), v.get("onyomi"), v.get("kunyomi"),
                         v.get("meaning"), v.get("jlpt")});
-        // Bảng kanjis có thể đã có chữ này: giữ nguyên bản cũ
-        batch("INSERT INTO kanjis (\"character\", han_viet, onyomi, kunyomi, meaning, jlpt_level) "
-                        + "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (\"character\") DO NOTHING",
-                rows, v -> new Object[]{v.get("character"), v.get("hanViet"), v.get("onyomi"),
-                        v.get("kunyomi"), v.get("meaning"), v.get("jlpt")});
     }
 
     static String unicodeHex(String character) {
         return String.format(Locale.ROOT, "%05x", character.codePointAt(0));
     }
 
-    // ===== Từ vựng: vocabularies + liên kết chữ Hán vocabulary_kanjis =====
+    // ===== Từ vựng: vocabularies =====
 
     private void insertVocabulary(List<Map<String, String>> rows) {
         batch("INSERT INTO vocabularies (jmdict_id, jlpt_level, word, reading, romaji, han_viet, part_of_speech, "
@@ -92,43 +86,6 @@ public class LearningContentRepository {
                 rows, v -> new Object[]{v.get("jmdictId"), v.get("jlpt"), v.get("word"), v.get("reading"),
                         v.get("romaji"), v.get("hanViet"), v.get("partOfSpeech"), v.get("meaning"),
                         v.get("exampleSentence"), v.get("exampleFurigana"), v.get("exampleMeaning")});
-        linkVocabularyKanji(rows);
-    }
-
-    /**
-     * Gắn từ mới với các chữ Hán có trong bảng kanjis (giống VocabExcelSeeder).
-     * Chỉ ghép đúng từng cặp (từ, cách đọc) vừa thêm: hai mảng song song được unnest cùng nhau thành từng cặp,
-     * nên một từ đã có trong kho trùng "từ" nhưng khác "cách đọc" (hoặc ngược lại) không bị gắn thêm Kanji.
-     */
-    private void linkVocabularyKanji(List<Map<String, String>> rows) {
-        for (int from = 0; from < rows.size(); from += BATCH) {
-            String[][] pairs = wordReadingPairs(rows.subList(from, Math.min(rows.size(), from + BATCH)));
-            jdbc.update(con -> {
-                var ps = con.prepareStatement("INSERT INTO vocabulary_kanjis (vocabulary_id, kanji_id) "
-                        + "SELECT DISTINCT v.id, k.id "
-                        + "FROM unnest(?::varchar[], ?::varchar[]) AS p(word, reading) "
-                        + "JOIN vocabularies v ON v.word = p.word AND v.reading = p.reading "
-                        + "CROSS JOIN LATERAL regexp_split_to_table(v.word, '') AS ch "
-                        + "JOIN kanjis k ON k.\"character\" = ch "
-                        + "ON CONFLICT (vocabulary_id, kanji_id) DO NOTHING");
-                Array w = con.createArrayOf("varchar", pairs[0]);
-                Array r = con.createArrayOf("varchar", pairs[1]);
-                ps.setArray(1, w);
-                ps.setArray(2, r);
-                return ps;
-            });
-        }
-    }
-
-    /** Hai mảng song song: phần tử thứ i của mảng từ và mảng cách đọc là cùng một dòng đã thêm. */
-    static String[][] wordReadingPairs(List<Map<String, String>> rows) {
-        String[] words = new String[rows.size()];
-        String[] readings = new String[rows.size()];
-        for (int i = 0; i < rows.size(); i++) {
-            words[i] = rows.get(i).get("word");
-            readings[i] = rows.get(i).get("reading");
-        }
-        return new String[][]{words, readings};
     }
 
     // ===== Ngữ pháp: grammars (khóa grammar_code) =====

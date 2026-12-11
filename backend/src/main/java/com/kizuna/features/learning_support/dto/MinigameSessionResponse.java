@@ -16,7 +16,6 @@ import java.util.UUID;
 @AllArgsConstructor
 public class MinigameSessionResponse {
     private UUID sessionId;
-    private UUID folderId;
     private String folderName;
     private Integer durationSeconds;
     private Integer targetDurationSeconds;

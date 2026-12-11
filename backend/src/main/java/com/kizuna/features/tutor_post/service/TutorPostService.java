@@ -461,7 +461,9 @@ public class TutorPostService {
                 badMinutes = true;
             }
             BigDecimal rate = item.pricePerSession();
-            if (rate == null || rate.compareTo(MIN_RATE) < 0 || rate.compareTo(MAX_RATE) > 0) {
+            // 2026-12-10: tiền Việt không có số lẻ — 200000.5 đ bị từ chối thay vì lưu nguyên
+            if (rate == null || rate.stripTrailingZeros().scale() > 0
+                    || rate.compareTo(MIN_RATE) < 0 || rate.compareTo(MAX_RATE) > 0) {
                 badRate = true;
             }
             byLevel.put(level, new PriceItemRequest(level.name(), item.sessionMinutes(), rate));
@@ -476,7 +478,7 @@ public class TutorPostService {
             errors.add("Vui lòng chọn thời lượng mỗi buổi (60, 90 hoặc 120 phút) cho từng môn học");
         }
         if (badRate) {
-            errors.add("Học phí mỗi buổi từ 10.000 đ đến 10.000.000 đ");
+            errors.add("Học phí mỗi buổi là số nguyên từ 10.000 đ đến 10.000.000 đ");
         }
         return List.copyOf(byLevel.values());
     }

@@ -36,4 +36,7 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
 
     @EntityGraph(attributePaths = {"plan"})
     List<PaymentTransaction> findByUserUserIdAndPlanIsNotNullOrderByTransactionTimeDesc(UUID userId);
+
+    /** Gia sư đã tạo giao dịch mới hơn cho cùng gói chưa (chỉ giao dịch mới nhất của gói được tiếp tục thanh toán). */
+    boolean existsByUserUserIdAndPlanPlanIdAndTransactionTimeAfter(UUID userId, UUID planId, java.time.OffsetDateTime time);
 }

@@ -97,10 +97,25 @@ export function aiLimitSummary(aiLimits) {
  * Đọc ô "lượt AI / ngày" của biểu mẫu Quản lý gói. unlimited = đã chọn "Không giới hạn".
  * Trả { value } (null = không giới hạn) hoặc { error }.
  */
+/**
+ * Đọc số tiền gõ tay (đồng): "199000" hoặc "199.000" (dấu chấm ngăn hàng nghìn).
+ * Số lẻ / sai định dạng ("199000.5", "199.5", "1.99.000") trả NaN — không bỏ dấu chấm để thành số khác.
+ */
+export function parseVndAmount(text) {
+  const typed = String(text == null ? '' : text).trim();
+  if (!/^\d+$/.test(typed) && !/^\d{1,3}(\.\d{3})+$/.test(typed)) return NaN;
+  return Number(typed.replace(/\./g, ''));
+}
+
 export function parseAiLimit(text, unlimited) {
   if (unlimited) return { value: null };
-  const raw = String(text == null ? '' : text).trim().replace(/\./g, '');
-  if (!/^\d+$/.test(raw) || Number(raw) > 10000) {
+  const typed = String(text == null ? '' : text).trim();
+  // Dấu chấm chỉ được là dấu ngăn hàng nghìn (vd. "10.000"): 15.5, 1.5, 2.50 là số lẻ → báo lỗi, không bỏ dấu chấm thành 155
+  if (!/^\d+$/.test(typed) && !/^\d{1,3}(\.\d{3})+$/.test(typed)) {
+    return { error: 'Nhập số nguyên từ 0 đến 10.000, hoặc chọn "Không giới hạn".' };
+  }
+  const raw = typed.replace(/\./g, '');
+  if (Number(raw) > 10000) {
     return { error: 'Nhập số nguyên từ 0 đến 10.000, hoặc chọn "Không giới hạn".' };
   }
   return { value: Number(raw) };

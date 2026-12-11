@@ -22,7 +22,8 @@ public final class MembershipLabels {
             return "Không xác định";
         }
         return switch (status) {
-            case PENDING -> stale ? "Chưa hoàn tất thanh toán" : "Chờ thanh toán";
+            // 2026-12-10: quá 15 phút mà cổng chưa báo thì hiển thị "Thất bại" (trong DB vẫn PENDING để IPN muộn vẫn ghi nhận)
+            case PENDING -> stale ? "Thất bại" : "Chờ thanh toán";
             case SUCCESS -> "Thành công";
             case FAILED -> "Thất bại";
             case REFUNDED -> "Đã hoàn tiền";

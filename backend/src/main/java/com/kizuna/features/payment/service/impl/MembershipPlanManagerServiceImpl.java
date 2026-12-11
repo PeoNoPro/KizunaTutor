@@ -84,13 +84,15 @@ public class MembershipPlanManagerServiceImpl implements MembershipPlanManagerSe
         String name = normalizeName(request.planName());
         long price = validatePrice(request.price());
         List<String> benefits = normalizeBenefits(request.benefits());
-        Integer tutorAi = validateAiLimit(request.tutorDailyAiLimit());
-        Integer learnerAi = validateAiLimit(request.learnerDailyAiLimit());
+        java.util.Optional<Integer> tutorAi = request.tutorDailyAiLimit();
+        java.util.Optional<Integer> learnerAi = request.learnerDailyAiLimit();
+        if (tutorAi != null) validateAiLimit(tutorAi.orElse(null));
+        if (learnerAi != null) validateAiLimit(learnerAi.orElse(null));
         if (planRepository.existsByPlanNameIgnoreCaseAndPlanIdNot(name, planId)) {
             throw new ConflictException(PaymentMessages.PLAN_NAME_DUPLICATE);
         }
         planRepository.updatePlan(planId, name, BigDecimal.valueOf(price), mapper.benefitsJson(benefits));
-        saveAiLimits(planId, tutorAi, learnerAi);
+        updateAiLimits(planId, tutorAi, learnerAi);
         return mapper.planManager(load(planId));
     }
 
@@ -103,6 +105,21 @@ public class MembershipPlanManagerServiceImpl implements MembershipPlanManagerSe
             planRepository.updateActive(planId, active);
         }
         return mapper.planManager(load(planId));
+    }
+
+    /** Sửa gói: trường lượt AI không được gửi thì giữ nguyên số đang có (không tự đổi thành "không giới hạn"). */
+    private void updateAiLimits(UUID planId, java.util.Optional<Integer> tutorAi, java.util.Optional<Integer> learnerAi) {
+        if (tutorAi == null && learnerAi == null) {
+            return;
+        }
+        if (aiQuotaRepository == null || !aiQuotaRepository.limitColumnsExist()) {
+            return;
+        }
+        MembershipViews.AiLimitsView current = (tutorAi == null || learnerAi == null)
+                ? aiQuotaRepository.findLimits(List.of(planId)).get(planId) : null;
+        Integer tutor = tutorAi != null ? tutorAi.orElse(null) : (current == null ? null : current.tutorDailyLimit());
+        Integer learner = learnerAi != null ? learnerAi.orElse(null) : (current == null ? null : current.learnerDailyLimit());
+        aiQuotaRepository.updateLimits(planId, tutor, learner);
     }
 
     /** Lưu lượt AI của gói; DB chưa chạy migration 043 thì bỏ qua (giao diện cũng không hiện 2 ô này). */

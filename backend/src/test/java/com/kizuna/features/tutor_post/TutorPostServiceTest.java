@@ -127,6 +127,20 @@ class TutorPostServiceTest {
             verify(postRepository, never()).saveAndFlush(any());
         }
 
+        @Test
+        void fractionalPricePerSessionIsRejected() {
+            BadRequestException e = assertThrows(BadRequestException.class, () -> service.submit(user,
+                    requestWith(List.of(new PriceItemRequest("JLPT_N3", 60, new BigDecimal("200000.5"))))));
+            assertTrue(e.getMessage().contains("Học phí mỗi buổi là số nguyên từ 10.000 đ đến 10.000.000 đ"));
+            verify(postRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        void wholePriceWrittenWithDecimalZerosIsAccepted() {
+            assertDoesNotThrow(() -> service.submit(user,
+                    requestWith(List.of(new PriceItemRequest("JLPT_N3", 60, new BigDecimal("200000.00"))))));
+        }
+
         // ----- Bảng học phí theo môn học / cấp độ -----
 
         @Test

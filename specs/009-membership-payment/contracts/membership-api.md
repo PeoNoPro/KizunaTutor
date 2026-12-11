@@ -18,9 +18,12 @@ Cập nhật hết hạn khi đọc (research §4) rồi trả:
   "current": { "membershipId": "...", "planName": "...", "startDate": "2026-11-04", "endDate": "2027-02-03", "status": "ACTIVE", "statusLabel": "Đang hiệu lực", "daysLeft": 91 },
   "upcoming": [{ "membershipId": "...", "planName": "...", "startDate": "...", "endDate": "...", "statusLabel": "Đã gia hạn, bắt đầu từ 04/02/2027" }],
   "expiresOn": "2027-05-03",
-  "history": [{ "membershipId": "...", "planName": "...", "startDate": "...", "endDate": "...", "status": "EXPIRED", "statusLabel": "Đã hết hạn", "amount": 199000 }]
+  "history": [{ "membershipId": "...", "planName": "...", "startDate": "...", "endDate": "...", "status": "EXPIRED", "statusLabel": "Đã hết hạn", "amount": 199000 }],
+  "ownedDurationMonths": 3,
+  "ownedPlanId": "..."
 }
 ```
+`ownedDurationMonths` / `ownedPlanId`: thời hạn và mã của gói cao nhất còn hiệu lực (null nếu chưa có). Trang Gói hội viên gắn nhãn "Gói của bạn" theo `ownedPlanId` (2026-12-10: trước đây so theo thời hạn nên 2 gói cùng thời hạn đều bị gắn nhãn); chỉ gói có thời hạn dài hơn `ownedDurationMonths` mới mua được.
 `eligible=false` → `ineligibleReason` = MSG34. Chưa từng mua: `current=null`, `history=[]`.
 
 ### A3. `POST /payments` — 201
@@ -39,9 +42,15 @@ Tiếp tục thanh toán cho giao dịch `PENDING` của chính gia sư **còn t
 
 **Sửa 2026-11-13**: VNPay không cho mở lại một mã đơn (`vnp_TxnRef`) đã từng mở — dựng lại URL cũ cho trang lỗi "Giao dịch đang được xử lý hoặc đã quá thời gian thanh toán". Vì vậy:
 1. Tra cứu giao dịch cũ với cổng (querydr). Kết quả có chữ ký hợp lệ thì xử lý như trang kết quả; giao dịch cũ không còn chờ → 409 "Giao dịch này đã có kết quả từ cổng thanh toán. Vui lòng tải lại trang để xem.".
-2. Còn chờ (hoặc cổng không trả lời) → **tạo giao dịch mới cùng gói, mã đơn mới** (cùng kiểm tra như A3). Giao dịch cũ giữ `PENDING` (nếu vẫn được trả ở tab cũ thì IPN / trang kết quả vẫn ghi nhận), quá 15 phút tự hiện "Chưa hoàn tất thanh toán".
+2. Còn chờ (hoặc cổng không trả lời) → **tạo giao dịch mới cùng gói, mã đơn mới** (cùng kiểm tra như A3). Giao dịch cũ giữ `PENDING` (nếu vẫn được trả ở tab cũ thì IPN / trang kết quả vẫn ghi nhận), quá 15 phút tự hiện "Thất bại" (API trả `status: "FAILED"`, `statusLabel: "Thất bại"`, `resumable: false`; bản ghi vẫn `PENDING`).
 
-`data`: `{ transactionId, amount, planName, paymentUrl, expiresAt }` của **giao dịch mới**. Đã quá hạn hoặc không còn chờ → 409 "Giao dịch đã hết hạn thanh toán. Vui lòng chọn gói để tạo giao dịch mới.". Không phải của mình → 404.
+`data`: `{ transactionId, amount, planName, paymentUrl, expiresAt }` của **giao dịch mới**. Không phải của mình → 404. Lỗi 409 (2026-12-10: tách hai trường hợp, trước đây cùng báo "hết hạn"):
+
+| Tình huống | Thông điệp |
+| --- | --- |
+| Giao dịch đã có kết quả (Thành công / Thất bại), hoặc cổng báo có kết quả lúc tiếp tục | MSG-133 "Giao dịch này đã có kết quả từ cổng thanh toán. Vui lòng tải lại trang để xem." |
+| Giao dịch còn chờ nhưng quá 15 phút | MSG-132 "Giao dịch đã hết hạn thanh toán. Vui lòng chọn gói để tạo giao dịch mới." |
+| Giao dịch còn chờ nhưng gói đó đã có giao dịch mới hơn (kiểm tra sau khi hỏi cổng) | "Gói này đã có giao dịch thanh toán mới hơn. Vui lòng tải lại trang và tiếp tục ở giao dịch mới nhất." (2026-12-10; trước đây chỉ giao diện ẩn nút, máy chủ không chặn) |
 
 A4 `resumable`: chỉ giao dịch **mới nhất của mỗi gói** trong trang danh sách mới có `true`.
 
@@ -68,13 +77,15 @@ Luôn HTTP 200, body đúng định dạng VNPay (không dùng khung `success/da
 Body `{ planName, durationMonths, price, benefits: [string] }` (ràng buộc data-model §1). Trùng tên → 409.
 
 ### C3. `PUT /api/manager/membership-plans/{planId}`
-Body `{ planName, price, benefits }` (không có `durationMonths`). Message MSG04.
+Body `{ planName, price, benefits, tutorDailyAiLimit?, learnerDailyAiLimit? }` (không có `durationMonths`). Message MSG04.
+Hai trường lượt AI không bắt buộc (FE-18): không gửi = giữ nguyên số cũ, `null` = không giới hạn, số = 0–10.000. Chi tiết xem [018 membership-ai-quota-api.md §2](../../018-membership-ai-quota/contracts/membership-ai-quota-api.md).
 
 ### C4. `POST /api/manager/membership-plans/{planId}/activate` · `POST .../deactivate`
 Trả gói sau cập nhật. Đã ở trạng thái đích → 200 không đổi.
 
 ### C5. `GET /api/manager/tutor-memberships?keyword=&planId=&status=ACTIVE|EXPIRED&page=0&size=20`
 `size` tối đa 50. `data`: `{ items: [{ tutorId, tutorName, email, planName, registeredAt, status, statusLabel, expiresOn }], page, size, totalItems, totalPages }` — mỗi gia sư một dòng theo bản ghi hội viên mới nhất; trạng thái tính theo ngày hiện tại.
+2026-12-10: dòng lấy kỳ có ngày hết hạn xa nhất (`expiresOn`); nếu kỳ đó là gói gia hạn chưa bắt đầu thì `planName` là gói đang hiệu lực hôm nay và `statusLabel` = "Đang hiệu lực, đã gia hạn đến dd/MM/yyyy". Lọc `planId` khớp gói của dòng hoặc gói đang hiệu lực.
 
 ### C6. `GET /api/manager/tutor-memberships/{tutorId}`
 `data`: `{ tutor: { tutorId, fullName, email, phone, tutorStateLabel }, expiresOn, memberships: [{ membershipId, planName, registeredAt, startDate, endDate, status, statusLabel, amount }], payments: [{ transactionId, planName, amount, status, statusLabel, transactionTime, gatewayTransactionId }] | null, paymentsUnavailable: false }`.

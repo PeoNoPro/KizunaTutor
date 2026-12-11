@@ -40,8 +40,9 @@ public class UpdateVerificationProfileRequest {
     @Size(max = 2000, message = "Phần giới thiệu tối đa 2.000 ký tự.")
     private String bio;
 
-    @Min(value = 0, message = "Số năm kinh nghiệm không được âm.")
-    @Max(value = 60, message = "Số năm kinh nghiệm tối đa là 60.")
+    @Min(value = 0, message = "Số năm kinh nghiệm phải là số nguyên từ 0 đến 60.")
+    @Max(value = 60, message = "Số năm kinh nghiệm phải là số nguyên từ 0 đến 60.")
+    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictIntegerDeserializer.class)
     private Integer experienceYears;
 
     @Pattern(regexp = "^$|^N[1-5]$", message = "Vui lòng chọn trình độ JLPT từ N5 đến N1.")

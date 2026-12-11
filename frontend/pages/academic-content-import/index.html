@@ -192,6 +192,29 @@
     </div>
   </div>
 
+  <!-- FE-19: hộp thoại sửa một mục học liệu (mở được từ Danh sách hoặc từ chi tiết lần nhập) -->
+  <div id="editModal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+    <form id="editForm" novalidate class="w-full max-w-2xl max-h-[90vh] rounded-2xl bg-surface-container-lowest shadow-lg flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-surface-container flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h2 id="editTitle" class="text-title-md font-semibold"></h2>
+          <p class="text-body-sm text-on-surface-variant mt-0.5">Ô có dấu <span class="text-error">*</span> là bắt buộc. Thay đổi có hiệu lực ngay với học viên.</p>
+        </div>
+        <button id="editClose" type="button" class="p-1.5 rounded-lg hover:bg-surface-container shrink-0" aria-label="Đóng">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div id="editBody" class="px-6 py-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+      <div class="px-6 py-4 border-t border-surface-container flex justify-end gap-2">
+        <button id="editCancel" type="button" class="px-4 py-2.5 rounded-lg text-on-surface-variant text-label-md hover:bg-surface-container">Hủy</button>
+        <button id="editSave" type="submit" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#006194] text-white text-label-md hover:opacity-90 disabled:opacity-60">
+          <span class="material-symbols-outlined text-[18px]">save</span>
+          <span>Lưu thay đổi</span>
+        </button>
+      </div>
+    </form>
+  </div>
+
   <script type="module" src="/js/main.js"></script>
   <script type="module" src="/pages/academic-content-import/academic-content-import.js"></script>
 </body>

@@ -33,4 +33,15 @@ public interface LearningContentService {
     PageResponse<ImportHistoryResponse> history(String typePath, int page, int size);
 
     ImportHistoryDetailResponse historyDetail(UUID id);
+
+    // ===== FE-19: sửa / xóa từng mục (specs/019-learning-content-edit) =====
+
+    /** Sửa một mục; trả mục sau khi lưu (cùng dạng phần tử danh sách). */
+    Map<String, Object> updateItem(String typePath, String id, Map<String, String> fields, UUID officerId);
+
+    /** Xóa một mục; trả tên hiển thị của mục đã xóa. Kanji có dữ liệu nét viết cũng xóa được (giao diện cảnh báo trước). */
+    String deleteItem(String typePath, String id, UUID officerId);
+
+    /** Các mục do một lần nhập thêm vào và còn trong kho. */
+    PageResponse<Map<String, Object>> historyItems(UUID historyId, int page, int size);
 }

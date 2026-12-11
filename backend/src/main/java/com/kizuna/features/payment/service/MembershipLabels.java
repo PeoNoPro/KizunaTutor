@@ -22,7 +22,8 @@ public final class MembershipLabels {
             return "Không xác định";
         }
         return switch (status) {
-            // 2026-12-10: quá 15 phút mà cổng chưa báo thì hiển thị "Thất bại" (trong DB vẫn PENDING để IPN muộn vẫn ghi nhận)
+            // 2026-12-10: quá 15 phút mà cổng chưa báo thì hiển thị "Thất bại" (trong DB vẫn PENDING để IPN muộn vẫn ghi nhận);
+            // 2026-12-12: cũng vậy khi đã có giao dịch mới hơn cho cùng gói (tham số stale = đã bỏ dở)
             case PENDING -> stale ? "Thất bại" : "Chờ thanh toán";
             case SUCCESS -> "Thành công";
             case FAILED -> "Thất bại";

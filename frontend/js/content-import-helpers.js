@@ -134,11 +134,124 @@ export function displayValue(key, value) {
   return String(value);
 }
 
-/** Tóm tắt một lần nhập trong lịch sử. */
+/** FE-19: ghi chú dưới số mục còn trong kho của một lần nhập (trống nếu chưa xóa mục nào). */
+export function remainingNote(created, remaining) {
+  const removed = (created || 0) - (remaining ?? created ?? 0);
+  return removed > 0 ? `Lúc nhập ${formatCount(created)} · đã xóa ${formatCount(removed)}` : '';
+}
+
+/** Tóm tắt một lần nhập trong lịch sử. FE-19: có mục đã bị xóa thì ghi thêm số còn trong kho. */
 export function historySummary(item) {
   if (!item) return '';
-  const parts = [`Thêm ${formatCount(item.created)} mục mới`];
+  const removed = item.remaining === undefined || item.remaining === null ? 0 : item.created - item.remaining;
+  const parts = [removed > 0
+    ? `Thêm ${formatCount(item.created)} mục mới (đã xóa ${formatCount(removed)}, còn ${formatCount(item.remaining)})`
+    : `Thêm ${formatCount(item.created)} mục mới`];
   if (item.skippedExisting) parts.push(`${formatCount(item.skippedExisting)} mục đã có`);
   if (item.invalidRows) parts.push(`${formatCount(item.invalidRows)} dòng lỗi`);
   return parts.join(' · ');
+}
+
+// ===== FE-19: sửa / xóa từng mục (specs/019-learning-content-edit) =====
+
+/**
+ * Trường của biểu mẫu sửa theo loại; nhãn, bắt buộc, độ dài giống cột nhập Excel (backend ContentType).
+ * multiline: ô nhiều dòng; readOnly: chỉ xem (chữ Kanji không đổi được); kind: 'jlpt' | 'strokes'.
+ */
+export const EDIT_FIELDS = {
+  kanji: [
+    { key: 'character', label: 'Kanji', readOnly: true },
+    { key: 'hanViet', label: 'Hán Việt', max: 50 },
+    { key: 'onyomi', label: 'Onyomi', max: 150 },
+    { key: 'kunyomi', label: 'Kunyomi', max: 300 },
+    { key: 'meaning', label: 'Nghĩa tiếng Việt', required: true, max: 200 },
+    { key: 'strokes', label: 'Số nét', required: true, kind: 'strokes' },
+    { key: 'jlpt', label: 'Cấp độ JLPT', kind: 'jlpt' }
+  ],
+  vocabulary: [
+    { key: 'word', label: 'Từ vựng', required: true, max: 255 },
+    { key: 'reading', label: 'Cách đọc', max: 255, hint: 'Để trống nếu cách đọc giống từ vựng.' },
+    { key: 'romaji', label: 'Phiên âm Romaji', max: 255 },
+    { key: 'hanViet', label: 'Âm Hán Việt', max: 255 },
+    { key: 'partOfSpeech', label: 'Từ loại', max: 100 },
+    { key: 'meaning', label: 'Nghĩa tiếng Việt', required: true, multiline: true },
+    { key: 'exampleSentence', label: 'Câu ví dụ', multiline: true },
+    { key: 'exampleFurigana', label: 'Câu ví dụ Furigana', multiline: true },
+    { key: 'exampleMeaning', label: 'Dịch nghĩa câu ví dụ', multiline: true },
+    { key: 'jmdictId', label: 'Mã JMdict ID', max: 50 },
+    { key: 'jlpt', label: 'Cấp độ JLPT', kind: 'jlpt' }
+  ],
+  grammar: [
+    { key: 'code', label: 'Mã định danh', required: true, max: 50 },
+    { key: 'pattern', label: 'Mẫu cấu trúc ngữ pháp', required: true, max: 255 },
+    { key: 'romaji', label: 'Phiên âm Romaji', max: 255 },
+    { key: 'meaning', label: 'Ý nghĩa tiếng Việt', required: true, multiline: true },
+    { key: 'formation', label: 'Công thức kết hợp', multiline: true },
+    { key: 'notes', label: 'Giải thích & ghi chú', multiline: true },
+    { key: 'exampleSentence', label: 'Câu ví dụ tiêu biểu', multiline: true },
+    { key: 'exampleFurigana', label: 'Câu ví dụ Furigana', multiline: true },
+    { key: 'exampleMeaning', label: 'Dịch nghĩa câu ví dụ', multiline: true },
+    { key: 'extendedExamples', label: 'Các câu ví dụ mở rộng', multiline: true },
+    { key: 'tags', label: 'Thẻ phân loại', max: 255 },
+    { key: 'jlpt', label: 'Cấp độ JLPT', kind: 'jlpt' }
+  ]
+};
+
+/**
+ * Câu hỏi xác nhận trước khi xóa. Kanji có dữ liệu nét viết (KanjiVG) vẫn xóa được (người phụ trách chốt 2026-12-12)
+ * nhưng phải cảnh báo rõ: mất phần luyện viết của chữ đó và chỉ khôi phục được từ bản sao lưu.
+ */
+export function deleteConfirmText(type, item) {
+  const label = itemLabel(type, item);
+  const base = `Xóa ${label} khỏi kho học liệu? Học viên sẽ không tra cứu được mục này nữa và không thể hoàn tác.`;
+  if (type === 'kanji' && item?.hasStrokeData) {
+    return `Cảnh báo: chữ ${label} có dữ liệu nét viết dùng cho phần luyện viết và minigame của học viên. `
+      + 'Xóa chữ này sẽ mất luôn dữ liệu nét viết, chỉ khôi phục được từ bản sao lưu cơ sở dữ liệu.\n\n' + base;
+  }
+  return base;
+}
+
+/** Tên hiển thị của một mục: chữ Kanji; "từ (cách đọc)"; "mã · mẫu". */
+export function itemLabel(type, item) {
+  if (!item) return '';
+  if (type === 'kanji') return item.character || '';
+  if (type === 'vocabulary') return item.reading && item.reading !== item.word ? `${item.word} (${item.reading})` : (item.word || '');
+  return `${item.code || ''} · ${item.pattern || ''}`;
+}
+
+/**
+ * Kiểm tra biểu mẫu sửa trước khi gửi. values: { key: chuỗi đã nhập }. item: mục đang sửa.
+ * Trả { key: thông báo lỗi } (rỗng = hợp lệ). Máy chủ kiểm tra lại toàn bộ.
+ */
+export function validateEditForm(type, values, item = {}) {
+  const errors = {};
+  for (const field of EDIT_FIELDS[type] || []) {
+    if (field.readOnly) continue;
+    const value = String(values[field.key] ?? '').trim();
+    if (!value) {
+      if (field.required) errors[field.key] = `Vui lòng nhập ${field.label.charAt(0).toLowerCase()}${field.label.slice(1)}.`;
+      continue;
+    }
+    if (field.max && [...value].length > field.max) {
+      errors[field.key] = `${field.label} tối đa ${field.max} ký tự.`;
+    } else if (field.kind === 'jlpt' && !/^N[1-5]$/.test(value)) {
+      errors[field.key] = 'Cấp độ JLPT chỉ nhận N1 – N5.';
+    } else if (field.kind === 'strokes') {
+      const n = Number(value);
+      if (!/^\d+$/.test(value) || n < 1 || n > 84) errors[field.key] = 'Số nét là số nguyên từ 1 đến 84.';
+      else if (item.hasStrokeData && String(item.strokes) !== String(n)) errors[field.key] = 'Chữ có dữ liệu nét viết nên không đổi được số nét.';
+    }
+  }
+  return errors;
+}
+
+/** Dữ liệu gửi lên máy chủ: bỏ trường chỉ xem, ô trống gửi null. */
+export function editPayload(type, values) {
+  const fields = {};
+  for (const field of EDIT_FIELDS[type] || []) {
+    if (field.readOnly) continue;
+    const value = String(values[field.key] ?? '').trim();
+    fields[field.key] = value === '' ? null : value;
+  }
+  return fields;
 }

@@ -24,6 +24,8 @@ Query: `keyword` (≤ 100 ký tự, tùy chọn), `jlpt` (`N1`…`N5`, trống/`
 | vocabulary | `id`, `word`, `reading`, `romaji`, `hanViet`, `partOfSpeech`, `meaning`, `exampleSentence`, `exampleFurigana`, `exampleMeaning`, `jmdictId`, `jlpt`, `createdAt` |
 | grammar | `id`, `code`, `pattern`, `romaji`, `meaning`, `formation`, `notes`, `exampleSentence`, `exampleFurigana`, `exampleMeaning`, `extendedExamples`, `tags`, `jlpt`, `createdAt` |
 
+> **2026-12-12 (FE-19):** Kanji trả thêm `id` (UUID) và `hasStrokeData`; lịch sử nhập trả thêm `remaining` (số mục còn trong kho). Sửa / xóa từng mục và danh sách mục theo lần nhập: xem `specs/019-learning-content-edit/contracts/content-edit-api.md`.
+
 ## 2a. `GET /{type}/template`
 
 Tệp Excel mẫu (không bọc ApiResponse): `200` với `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `Content-Disposition: attachment; filename="mau-kanji.xlsx" | "mau-tu-vung.xlsx" | "mau-ngu-phap.xlsx"`. Gồm sheet dữ liệu (dòng 1 là tiêu đề đúng tên cột của loại, cột bắt buộc tô xanh, không có dòng dữ liệu) và sheet `HuongDan` (không có dòng tiêu đề nên bị bỏ qua khi nhập). `{type}` sai → `400`.

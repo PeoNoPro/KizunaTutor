@@ -10,7 +10,7 @@ import java.util.function.Function;
 
 /**
  * Đọc / thêm học liệu trên các bảng đã có sẵn (kanji_dictionary, vocabularies, grammars).
- * Không tạo bảng mới, không sửa bản ghi đã có. Tên trường trong map trùng với {@link ContentType.Field#name()}.
+ * Không tạo bảng mới. Nhập Excel không sửa bản ghi đã có; FE-19 sửa / xóa từng mục theo yêu cầu cán bộ học vụ. Tên trường trong map trùng với {@link ContentType.Field#name()}.
  */
 @Repository
 @RequiredArgsConstructor
@@ -97,6 +97,80 @@ public class LearningContentRepository {
                 rows, v -> new Object[]{v.get("code"), v.get("jlpt"), v.get("pattern"), v.get("romaji"),
                         v.get("meaning"), v.get("formation"), v.get("notes"), v.get("exampleSentence"),
                         v.get("exampleFurigana"), v.get("exampleMeaning"), v.get("extendedExamples"), v.get("tags")});
+    }
+
+    // ===== FE-19: sửa / xóa từng mục =====
+
+    /** Mục hiện tại theo khóa chính, khóa dòng tới hết giao dịch. Giá trị theo tên trường của ContentType; Kanji kèm "hasStrokeData". */
+    public Optional<Map<String, String>> lockItem(ContentType type, Object id) {
+        String sql = switch (type) {
+            case KANJI -> "SELECT kanji_character AS \"character\", han_viet AS \"hanViet\", onyomi, kunyomi, meaning, "
+                    + "jlpt_level::text AS jlpt, stroke_count::text AS strokes, "
+                    + "(svg_data IS NOT NULL OR stroke_order_svg_url IS NOT NULL)::text AS \"hasStrokeData\" "
+                    + "FROM kanji_dictionary WHERE kanji_id = ? FOR UPDATE";
+            case VOCABULARY -> "SELECT word, reading, romaji, han_viet AS \"hanViet\", part_of_speech AS \"partOfSpeech\", meaning, "
+                    + "example_sentence AS \"exampleSentence\", example_furigana AS \"exampleFurigana\", "
+                    + "example_meaning AS \"exampleMeaning\", jmdict_id AS \"jmdictId\", jlpt_level AS jlpt "
+                    + "FROM vocabularies WHERE id = ? FOR UPDATE";
+            case GRAMMAR -> "SELECT grammar_code AS code, pattern, romaji, meaning, formation, notes, "
+                    + "example_sentence AS \"exampleSentence\", example_furigana AS \"exampleFurigana\", "
+                    + "example_meaning AS \"exampleMeaning\", extended_examples AS \"extendedExamples\", tags, jlpt_level AS jlpt "
+                    + "FROM grammars WHERE id = ? FOR UPDATE";
+        };
+        return jdbc.query(sql, (rs, i) -> {
+            Map<String, String> row = new LinkedHashMap<>();
+            var meta = rs.getMetaData();
+            for (int c = 1; c <= meta.getColumnCount(); c++) {
+                String value = rs.getString(c);
+                row.put(meta.getColumnLabel(c), value == null ? null : value.strip());
+            }
+            return row;
+        }, id).stream().findFirst();
+    }
+
+    /** values: đã kiểm tra và chuẩn hóa (ContentWorkbookReader.validate). Kanji không đổi chữ. */
+    public void update(ContentType type, Object id, Map<String, String> v) {
+        switch (type) {
+            case KANJI -> jdbc.update("UPDATE kanji_dictionary SET han_viet = ?, onyomi = ?, kunyomi = ?, meaning = ?, "
+                            + "jlpt_level = ?::jlpt_level_enum, stroke_count = ?, updated_at = now() WHERE kanji_id = ?",
+                    v.get("hanViet"), v.get("onyomi"), v.get("kunyomi"), v.get("meaning"), v.get("jlpt"),
+                    Short.valueOf(v.get("strokes")), id);
+            case VOCABULARY -> jdbc.update("UPDATE vocabularies SET jmdict_id = ?, jlpt_level = ?, word = ?, reading = ?, "
+                            + "romaji = ?, han_viet = ?, part_of_speech = ?, meaning = ?, example_sentence = ?, "
+                            + "example_furigana = ?, example_meaning = ?, updated_at = now() WHERE id = ?",
+                    v.get("jmdictId"), v.get("jlpt"), v.get("word"), v.get("reading"), v.get("romaji"), v.get("hanViet"),
+                    v.get("partOfSpeech"), v.get("meaning"), v.get("exampleSentence"), v.get("exampleFurigana"),
+                    v.get("exampleMeaning"), id);
+            case GRAMMAR -> jdbc.update("UPDATE grammars SET grammar_code = ?, jlpt_level = ?, pattern = ?, romaji = ?, "
+                            + "meaning = ?, formation = ?, notes = ?, example_sentence = ?, example_furigana = ?, "
+                            + "example_meaning = ?, extended_examples = ?, tags = ?, updated_at = now() WHERE id = ?",
+                    v.get("code"), v.get("jlpt"), v.get("pattern"), v.get("romaji"), v.get("meaning"), v.get("formation"),
+                    v.get("notes"), v.get("exampleSentence"), v.get("exampleFurigana"), v.get("exampleMeaning"),
+                    v.get("extendedExamples"), v.get("tags"), id);
+        }
+    }
+
+    public void delete(ContentType type, Object id) {
+        String table = switch (type) {
+            case KANJI -> "kanji_dictionary WHERE kanji_id = ?";
+            case VOCABULARY -> "vocabularies WHERE id = ?";
+            case GRAMMAR -> "grammars WHERE id = ?";
+        };
+        jdbc.update("DELETE FROM " + table, id);
+    }
+
+    /** Từ vựng khác (không phải excludeId) đã có cùng từ và cách đọc — cùng khóa với lúc nhập (ContentType.keyOf). */
+    public boolean vocabularyExists(String word, String reading, long excludeId) {
+        Boolean found = jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM vocabularies WHERE word = ? AND reading = ? AND id <> ?)",
+                Boolean.class, word, reading, excludeId);
+        return Boolean.TRUE.equals(found);
+    }
+
+    /** Ngữ pháp khác đã có mã này (không phân biệt hoa thường, như lúc nhập). */
+    public boolean grammarCodeExists(String code, long excludeId) {
+        Boolean found = jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM grammars WHERE lower(grammar_code) = lower(?) AND id <> ?)",
+                Boolean.class, code, excludeId);
+        return Boolean.TRUE.equals(found);
     }
 
     private void batch(String sql, List<Map<String, String>> rows, Function<Map<String, String>, Object[]> args) {

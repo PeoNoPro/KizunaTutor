@@ -4,7 +4,9 @@
  *  - Danh sách: tìm kiếm, lọc JLPT, sắp xếp, xem chi tiết một mục.
  *  - Nhập từ Excel: "Kiểm tra tệp" (dryRun) → "Nhập vào hệ thống". Chỉ thêm mục mới, mục đã có giữ nguyên.
  *  - Lịch sử nhập: các lần nhập thật, xem chi tiết các mục đã thêm.
- * API: /api/academic/content-imports/(summary | {type}/items | {type} | history | history/{id})
+ * FE-19 (specs/019-learning-content-edit): Sửa / Xóa từng mục ở tab Danh sách và trong chi tiết lần nhập.
+ * API: /api/academic/content-imports/(summary | {type}/items | {type} | history | history/{id} | history/{id}/items
+ *      | PUT, DELETE {type}/items/{id})
  */
 
 import { API, ApiError } from '/js/api.js';
@@ -13,7 +15,8 @@ import { mountAcademicLayout } from '/components/academic-layout/academic-layout
 import { renderPagination, PAGE_SIZE_OPTIONS } from '/components/pagination/pagination.js';
 import {
   CONTENT_TYPES, findContentType, validateImportFile, formatCount, reportStats, canConfirmImport,
-  issueLevelLabel, reportHint, LIST_COLUMNS, DETAIL_FIELDS, JLPT_FILTERS, formatDateTime, displayValue, historySummary
+  issueLevelLabel, reportHint, LIST_COLUMNS, DETAIL_FIELDS, JLPT_FILTERS, formatDateTime, displayValue, historySummary,
+  EDIT_FIELDS, validateEditForm, editPayload, deleteConfirmText, itemLabel, remainingNote
 } from '/js/content-import-helpers.js';
 
 const TONE = {
@@ -38,7 +41,10 @@ const state = {
   history: { page: 0, size: PAGE_SIZE_OPTIONS[0], requestId: 0 },
   file: null,
   report: null,
-  busy: false
+  busy: false,
+  // FE-19: mục đang sửa ({ type, item, onDone }) và bảng mục của lần nhập đang mở
+  edit: null,
+  detail: null
 };
 
 const $ = (id) => document.getElementById(id);
@@ -133,9 +139,10 @@ function showListState(icon, title, retry = false) {
 async function loadList() {
   const columns = LIST_COLUMNS[state.type];
   $('listHead').innerHTML = `<tr>${columns.map((c) => `<th class="px-4 py-3 font-medium whitespace-nowrap">${c.label}</th>`).join('')}
-    <th class="px-4 py-3 font-medium whitespace-nowrap">Ngày thêm</th></tr>`;
+    <th class="px-4 py-3 font-medium whitespace-nowrap">Ngày thêm</th>
+    <th class="px-4 py-3 font-medium whitespace-nowrap text-right">Thao tác</th></tr>`;
   const requestId = ++state.list.requestId;
-  showSkeleton('listRows', 'listState', columns.length + 1);
+  showSkeleton('listRows', 'listState', columns.length + 2);
   try {
     const page = await API.academicContent.getItems(state.type, {
       keyword: $('listKeyword').value.trim(), jlpt: $('listJlpt').value, sort: $('listSort').value,
@@ -143,6 +150,12 @@ async function loadList() {
     });
     if (requestId !== state.list.requestId) return;
     state.list.items = page.items || [];
+    if (state.list.items.length === 0 && state.list.page > 0) {
+      // Vừa xóa mục cuối của trang cuối: lùi về trang trước
+      state.list.page -= 1;
+      loadList();
+      return;
+    }
     if (state.list.items.length === 0) {
       showListState('search_off', 'Không có mục nào phù hợp.');
     } else {
@@ -151,6 +164,7 @@ async function loadList() {
         <tr data-index="${index}" tabindex="0" class="border-t border-surface-container hover:bg-surface-container-low cursor-pointer align-top">
           ${columns.map((c) => `<td class="px-4 py-3 ${c.className || ''}">${escapeHtml(displayValue(c.key, item[c.key]))}</td>`).join('')}
           <td class="px-4 py-3 whitespace-nowrap text-on-surface-variant">${formatDateTime(item.createdAt)}</td>
+          ${actionCell(state.type, item, index, 'list')}
         </tr>`).join('');
     }
     renderPagination($('listPager'), page, {
@@ -355,23 +369,223 @@ async function openHistoryDetail(id) {
     const h = detail.item;
     $('detailTitle').textContent = `Lần nhập ${h.typeLabel} lúc ${formatDateTime(h.createdAt)}`;
     $('detailSubtitle').textContent = `${h.fileName || ''} · ${h.actorName || 'Không rõ'}`;
-    const stats = [
-      ['Dòng dữ liệu đọc được', h.totalRows], ['Đã thêm mới', h.created], ['Đã có, giữ nguyên', h.skippedExisting],
-      ['Trùng lặp trong tệp', h.duplicatesInFile], ['Dòng lỗi bị bỏ qua', h.invalidRows]
-    ];
     const added = detail.addedItems || [];
+    const type = CONTENT_TYPES.find((t) => t.apiType === h.type)?.type;
+    // FE-19: ô "Đã thêm mới" hiện số mục còn trong kho (giảm khi xóa), kèm số lúc nhập; các ô khác là số liệu lúc nhập
+    const stats = [
+      ['Dòng dữ liệu đọc được', formatCount(h.totalRows)],
+      ['Đã thêm mới, còn trong kho', `<span id="historyRemaining">${formatCount(h.remaining ?? h.created)}</span>`,
+        `<span id="historyRemainingNote">${escapeHtml(remainingNote(h.created, h.remaining ?? h.created))}</span>`],
+      ['Đã có, giữ nguyên', formatCount(h.skippedExisting)],
+      ['Trùng lặp trong tệp', formatCount(h.duplicatesInFile)], ['Dòng lỗi bị bỏ qua', formatCount(h.invalidRows)]
+    ];
     $('detailBody').innerHTML = `
       <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
-        ${stats.map(([label, value]) => `<div class="rounded-lg p-3 bg-surface-container-low"><p class="text-title-md font-bold">${formatCount(value)}</p><p class="text-caption">${label}</p></div>`).join('')}
+        ${stats.map(([label, value, note]) => `<div class="rounded-lg p-3 bg-surface-container-low"><p class="text-title-md font-bold">${value}</p><p class="text-caption">${label}</p>${note ? `<p class="text-caption text-on-surface-variant mt-0.5">${note}</p>` : ''}</div>`).join('')}
       </div>
+      ${type && h.created > 0 ? `
+      <div class="flex flex-wrap items-center justify-between gap-2 mt-2">
+        <h3 class="text-title-sm font-semibold">Các mục của lần nhập này còn trong kho</h3>
+        <span id="historyItemsCount" class="text-caption text-on-surface-variant"></span>
+      </div>
+      <div class="rounded-lg border border-surface-container overflow-x-auto">
+        <table class="w-full text-body-sm">
+          <thead id="historyItemsHead" class="bg-surface-container-low text-on-surface-variant text-left"></thead>
+          <tbody id="historyItemsRows"></tbody>
+        </table>
+        <div id="historyItemsState" class="hidden p-6 text-center">
+          <p id="historyItemsStateTitle" class="text-body-sm text-on-surface-variant"></p>
+          <button id="historyItemsRetry" type="button" class="hidden mt-3 px-3 py-1.5 rounded-lg bg-surface-container text-on-surface text-label-sm">Thử lại</button>
+        </div>
+      </div>
+      <div id="historyItemsPager"></div>` : `
       <h3 class="text-title-sm font-semibold mt-2">Các mục đã thêm</h3>
       ${added.length === 0
         ? '<p class="text-body-sm text-on-surface-variant">Lần nhập này không thêm mục nào.</p>'
-        : `<div class="flex flex-wrap gap-1.5">${added.map((a) => `<span class="px-2 py-1 rounded bg-[#e3f4e8] text-body-sm">${escapeHtml(a)}</span>`).join('')}</div>`}
-      ${detail.addedTruncated ? '<p class="text-caption text-on-surface-variant">Chỉ lưu 2.000 mục đầu tiên của lần nhập này.</p>' : ''}`;
+        : `<div class="flex flex-wrap gap-1.5">${added.map((a) => `<span class="px-2 py-1 rounded bg-[#e3f4e8] text-body-sm">${escapeHtml(a)}</span>`).join('')}</div>`}`}`;
+      // FE-19: khi có bảng mục còn trong kho (cập nhật theo sửa / xóa) thì không hiện thêm danh sách tên ghi lúc nhập,
+      // vì danh sách đó giữ cả mục đã xóa và tên cũ của mục đã sửa nên dễ gây hiểu nhầm.
+    state.detail = type && h.created > 0
+      ? { id, type, created: h.created, page: 0, size: PAGE_SIZE_OPTIONS[0], items: [], requestId: 0 }
+      : null;
     openModal();
+    if (state.detail) loadHistoryItems();
   } catch (err) {
     if (!(err instanceof ApiError && err.status === 401)) showToast(err.message || 'Không tải được chi tiết lần nhập.', 'error');
+  }
+}
+
+// ===== FE-19: Sửa / Xóa từng mục =====
+
+const TYPE_NOUN = { kanji: 'Kanji', vocabulary: 'từ vựng', grammar: 'ngữ pháp' };
+
+/** Ô "Thao tác" của một dòng; scope: list | history (bảng nào đang chứa mục). */
+function actionCell(type, item, index, scope) {
+  return `<td class="px-4 py-3 text-right whitespace-nowrap">
+      <button type="button" data-action="edit" data-scope="${scope}" data-index="${index}"
+              class="px-2.5 py-1.5 rounded-lg bg-surface-container text-label-sm hover:bg-surface-container-high">Sửa</button>
+      <button type="button" data-action="delete" data-scope="${scope}" data-index="${index}"
+              class="ml-1 px-2.5 py-1.5 rounded-lg text-label-sm text-error hover:bg-error-container">Xóa</button>
+    </td>`;
+}
+
+/** Mục và cách tải lại theo bảng chứa nút vừa bấm. */
+function actionTarget(button) {
+  const index = Number(button.dataset.index);
+  if (button.dataset.scope === 'history' && state.detail) {
+    // Tải lại cả bảng lịch sử phía sau để dòng tóm tắt "còn … trong kho" khớp
+    return { type: state.detail.type, item: state.detail.items[index], reload: () => { loadHistoryItems(); loadHistory(); } };
+  }
+  return { type: state.type, item: state.list.items[index], reload: loadList };
+}
+
+function handleAction(button) {
+  const { type, item, reload } = actionTarget(button);
+  if (!item) return;
+  if (button.dataset.action === 'edit') openEditor(type, item, reload);
+  else removeItem(type, item, reload);
+}
+
+function openEditor(type, item, onDone) {
+  state.edit = { type, item, onDone };
+  $('editTitle').textContent = `Sửa ${TYPE_NOUN[type]}: ${itemLabel(type, item)}`;
+  const base = 'w-full rounded-lg bg-surface-container-low text-body-sm outline-none focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary/20';
+  $('editBody').innerHTML = EDIT_FIELDS[type].map((field) => {
+    const id = `edit-${field.key}`;
+    const locked = field.readOnly || (field.kind === 'strokes' && item.hasStrokeData);
+    let control;
+    if (locked) {
+      control = `<input id="${id}" readonly class="${base} h-10 px-3 text-on-surface-variant ${field.key === 'character' ? 'font-kanji text-xl' : ''}">`;
+    } else if (field.kind === 'jlpt') {
+      control = `<select id="${id}" class="${base} h-10 px-3">${JLPT_FILTERS.map((l) => `<option value="${l}">${l || 'Chưa xếp cấp độ'}</option>`).join('')}</select>`;
+    } else if (field.multiline) {
+      control = `<textarea id="${id}" rows="3" class="${base} px-3 py-2"></textarea>`;
+    } else {
+      control = `<input id="${id}" ${field.max ? `maxlength="${field.max}"` : ''} ${field.kind === 'strokes' ? 'inputmode="numeric"' : ''} class="${base} h-10 px-3">`;
+    }
+    let hint = field.hint || '';
+    if (field.readOnly) hint = 'Không đổi được chữ Kanji. Muốn đổi, hãy xóa chữ (nếu được) rồi nhập lại chữ đúng.';
+    else if (locked) hint = 'Chữ có dữ liệu nét viết nên không đổi được số nét.';
+    return `<div class="${field.multiline ? 'sm:col-span-2' : ''}">
+        <label for="${id}" class="block text-label-md mb-1">${escapeHtml(field.label)}${field.required && !locked ? ' <span class="text-error">*</span>' : ''}</label>
+        ${control}
+        ${hint ? `<p class="text-caption text-on-surface-variant mt-1">${escapeHtml(hint)}</p>` : ''}
+        <p id="${id}-error" class="hidden text-caption text-error mt-1"></p>
+      </div>`;
+  }).join('');
+  // Gán giá trị sau khi dựng để không phải tự thoát dấu nháy trong thuộc tính value
+  EDIT_FIELDS[type].forEach((field) => {
+    const value = item[field.key];
+    $(`edit-${field.key}`).value = value === null || value === undefined ? '' : String(value);
+  });
+  $('editModal').classList.remove('hidden');
+  $('editBody').querySelector('input:not([readonly]), select, textarea')?.focus();
+}
+
+function closeEditor() {
+  $('editModal').classList.add('hidden');
+  state.edit = null;
+}
+
+async function saveEdit(event) {
+  event.preventDefault();
+  if (!state.edit) return;
+  const { type, item, onDone } = state.edit;
+  const values = Object.fromEntries(EDIT_FIELDS[type].map((f) => [f.key, $(`edit-${f.key}`).value]));
+  const errors = validateEditForm(type, values, item);
+  EDIT_FIELDS[type].forEach((f) => {
+    const box = $(`edit-${f.key}-error`);
+    box.textContent = errors[f.key] || '';
+    box.classList.toggle('hidden', !errors[f.key]);
+  });
+  const firstError = EDIT_FIELDS[type].find((f) => errors[f.key]);
+  if (firstError) {
+    $(`edit-${firstError.key}`).focus();
+    return;
+  }
+  const button = $('editSave');
+  button.disabled = true;
+  button.classList.add('is-busy');
+  try {
+    const res = await API.academicContent.updateItem(type, item.id, editPayload(type, values));
+    showToast(res?.message || 'Đã lưu thay đổi.', 'success');
+    closeEditor();
+    onDone();
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) return;
+    showToast(err.message || 'Không lưu được thay đổi. Vui lòng thử lại.', 'error');
+    if (err instanceof ApiError && err.status === 404) {
+      // Mục đã bị xóa ở nơi khác: đóng biểu mẫu và tải lại bảng
+      closeEditor();
+      onDone();
+    }
+  } finally {
+    button.disabled = false;
+    button.classList.remove('is-busy');
+  }
+}
+
+async function removeItem(type, item, onDone) {
+  const label = itemLabel(type, item);
+  // Kanji có dữ liệu nét viết: câu xác nhận có cảnh báo riêng (deleteConfirmText)
+  if (!window.confirm(deleteConfirmText(type, item))) return;
+  try {
+    const res = await API.academicContent.deleteItem(type, item.id);
+    showToast(res?.message || `Đã xóa ${label} khỏi kho học liệu.`, 'success');
+    onDone();
+    loadSummary();
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) return;
+    showToast(err.message || 'Không xóa được mục này. Vui lòng thử lại.', 'error');
+    if (err instanceof ApiError && err.status === 404) onDone();
+  }
+}
+
+/** Bảng các mục của lần nhập đang mở (còn trong kho), có phân trang. */
+async function loadHistoryItems() {
+  const d = state.detail;
+  if (!d || !$('historyItemsRows')) return;
+  const columns = LIST_COLUMNS[d.type];
+  $('historyItemsHead').innerHTML = `<tr>${columns.map((c) => `<th class="px-3 py-2 font-medium whitespace-nowrap">${c.label}</th>`).join('')}
+    <th class="px-3 py-2 font-medium whitespace-nowrap text-right">Thao tác</th></tr>`;
+  const requestId = ++d.requestId;
+  showSkeleton('historyItemsRows', 'historyItemsState', columns.length + 1);
+  $('historyItemsRetry').classList.add('hidden');
+  try {
+    const page = await API.academicContent.getHistoryItems(d.id, { page: d.page, size: d.size });
+    if (state.detail !== d || requestId !== d.requestId) return;
+    d.items = page.items || [];
+    if (d.items.length === 0 && d.page > 0) {
+      d.page -= 1;
+      loadHistoryItems();
+      return;
+    }
+    $('historyItemsCount').textContent = `Còn ${formatCount(page.totalElements)} / ${formatCount(d.created)} mục trong kho`;
+    $('historyRemaining').textContent = formatCount(page.totalElements);
+    $('historyRemainingNote').textContent = remainingNote(d.created, page.totalElements);
+    if (d.items.length === 0) {
+      $('historyItemsRows').innerHTML = '';
+      $('historyItemsState').classList.remove('hidden');
+      $('historyItemsStateTitle').textContent = 'Các mục của lần nhập này đã được xóa khỏi kho.';
+    } else {
+      $('historyItemsState').classList.add('hidden');
+      $('historyItemsRows').innerHTML = d.items.map((item, index) => `
+        <tr class="border-t border-surface-container align-top">
+          ${columns.map((c) => `<td class="px-3 py-2 ${c.className || ''}">${escapeHtml(displayValue(c.key, item[c.key]))}</td>`).join('')}
+          ${actionCell(d.type, item, index, 'history')}
+        </tr>`).join('');
+    }
+    renderPagination($('historyItemsPager'), page, {
+      onPage: (p) => { d.page = p; loadHistoryItems(); },
+      onSize: (s) => { d.size = s; d.page = 0; loadHistoryItems(); }
+    });
+  } catch (err) {
+    if (state.detail !== d || requestId !== d.requestId || (err instanceof ApiError && err.status === 401)) return;
+    $('historyItemsRows').innerHTML = '';
+    $('historyItemsPager').innerHTML = '';
+    $('historyItemsState').classList.remove('hidden');
+    $('historyItemsStateTitle').textContent = err.message || 'Không tải được các mục của lần nhập này.';
+    $('historyItemsRetry').classList.remove('hidden');
   }
 }
 
@@ -384,6 +598,7 @@ function openModal() {
 
 function closeModal() {
   $('detailModal').classList.add('hidden');
+  state.detail = null;
 }
 
 // ===== Sự kiện =====
@@ -416,10 +631,16 @@ function bindEvents() {
   $('listSort').addEventListener('change', reloadList);
   $('listRetry').addEventListener('click', loadList);
   $('listRows').addEventListener('click', (e) => {
+    const action = e.target.closest('[data-action]');
+    if (action) {
+      handleAction(action);
+      return;
+    }
     const row = e.target.closest('tr[data-index]');
     if (row) openItemDetail(state.list.items[Number(row.dataset.index)]);
   });
   $('listRows').addEventListener('keydown', (e) => {
+    if (e.target.closest('[data-action]')) return;
     const row = e.target.closest('tr[data-index]');
     if (row && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
@@ -458,7 +679,22 @@ function bindEvents() {
   // Hộp thoại
   $('detailClose').addEventListener('click', closeModal);
   $('detailModal').addEventListener('click', (e) => { if (e.target === $('detailModal')) closeModal(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+  // FE-19: bảng mục của lần nhập nằm trong hộp thoại chi tiết (dựng lại mỗi lần mở) nên bắt sự kiện ở khung chứa
+  $('detailBody').addEventListener('click', (e) => {
+    const action = e.target.closest('[data-action]');
+    if (action) handleAction(action);
+    if (e.target.closest('#historyItemsRetry')) loadHistoryItems();
+  });
+  $('editForm').addEventListener('submit', saveEdit);
+  $('editClose').addEventListener('click', closeEditor);
+  $('editCancel').addEventListener('click', closeEditor);
+  $('editModal').addEventListener('click', (e) => { if (e.target === $('editModal')) closeEditor(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    // Đang sửa thì Esc chỉ đóng biểu mẫu sửa, giữ hộp thoại chi tiết lần nhập phía sau
+    if (!$('editModal').classList.contains('hidden')) closeEditor();
+    else closeModal();
+  });
 }
 
 function switchTab(tab) {

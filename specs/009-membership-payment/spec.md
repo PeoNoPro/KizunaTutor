@@ -164,7 +164,7 @@ Theo BF I.2.2: sau khi gói được kích hoạt, gia sư tạo bài đăng; b�
 - IPN đến sau khi lượt tra cứu ở trang kết quả đã xử lý xong (hoặc ngược lại): bước thứ hai không làm gì thêm.
 - Gia sư mở hai tab và tạo hai giao dịch cho hai gói; cả hai thành công: hai gói được cộng nối theo thứ tự thời điểm xử lý.
 - Gia sư không quay về trang kết quả (đóng trình duyệt): IPN vẫn kích hoạt gói; nếu chạy cục bộ không nhận được IPN, giao dịch chờ được đồng bộ khi gia sư mở lại trang hoặc quản trị viên kiểm tra với cổng.
-- Giao dịch chờ quá thời hạn thanh toán (15 phút) mà cổng chưa báo: hiển thị "Thất bại" (2026-12-10, trước đây "Chưa hoàn tất thanh toán"); trong DB vẫn `PENDING`, chỉ đổi khi có kết quả từ cổng — VNPay báo thanh toán muộn thì vẫn kích hoạt gói và chuyển "Thành công".
+- Giao dịch chờ quá thời hạn thanh toán (15 phút) mà cổng chưa báo: hiển thị "Thất bại" (2026-12-10, trước đây "Chưa hoàn tất thanh toán"). Giao dịch đã được "Tiếp tục thanh toán" (có giao dịch mới hơn cùng gói) không hiện thành dòng riêng trong lịch sử, vì nó và giao dịch mới là một lần thanh toán (2026-12-12). Cả hai trường hợp trong DB vẫn `PENDING`, chỉ đổi khi có kết quả từ cổng — VNPay báo thanh toán muộn thì vẫn kích hoạt gói và chuyển "Thành công".
 - Quản lý đổi giá trong lúc gia sư đang thanh toán: giao dịch giữ giá tại lúc tạo.
 - Quản lý ngừng bán gói trong lúc có giao dịch chờ: giao dịch đó vẫn được kích hoạt nếu thanh toán thành công.
 - Cấu hình VNPay chưa có (thiếu mã website hoặc khóa bí mật): không tạo giao dịch, báo "Cổng thanh toán đang tạm thời không khả dụng".
@@ -194,7 +194,7 @@ SRS chưa có thông điệp riêng cho thanh toán; các mã MSG31–MSG37 là 
 
 | Mã | Hiển thị | Dùng cho |
 | --- | --- | --- |
-| `PENDING` (giao dịch) | Chờ thanh toán / Thất bại (quá 15 phút, chỉ hiển thị) | Giao dịch |
+| `PENDING` (giao dịch) | Chờ thanh toán / Thất bại (quá 15 phút, chỉ hiển thị); đã được tiếp tục bằng giao dịch mới thì ẩn khỏi lịch sử | Giao dịch |
 | `SUCCESS` | Thành công | Giao dịch |
 | `FAILED` | Thất bại | Giao dịch |
 | `ACTIVE` (hội viên, đã bắt đầu) | Đang hiệu lực | Hội viên |

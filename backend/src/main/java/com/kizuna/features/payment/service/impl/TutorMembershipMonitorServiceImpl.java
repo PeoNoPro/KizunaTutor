@@ -121,9 +121,19 @@ public class TutorMembershipMonitorServiceImpl implements TutorMembershipMonitor
         boolean paymentsUnavailable = false;
         try {
             OffsetDateTime now = OffsetDateTime.now(VnpayGatewayClient.VIETNAM);
-            payments = transactionRepository
-                    .findByUserUserIdAndPlanIsNotNullOrderByTransactionTimeDesc(tutor.getUser().getUserId())
-                    .stream().map(tx -> mapper.tutorPayment(tx, now)).toList();
+            // Danh sách đủ, mới nhất trước. 2026-12-12: giao dịch còn chờ mà gói đã có giao dịch mới hơn là lần được
+            // "Tiếp tục thanh toán" — cùng một lần thanh toán với giao dịch mới nên không hiện thành dòng riêng
+            // (giống lịch sử của gia sư, PaymentTransactionRepository.findHistoryByUser).
+            var planWithNewer = new java.util.HashSet<UUID>();
+            var rows = new java.util.ArrayList<MembershipViews.TutorPaymentView>();
+            for (var tx : transactionRepository.findByUserUserIdAndPlanIsNotNullOrderByTransactionTimeDesc(tutor.getUser().getUserId())) {
+                UUID planId = tx.getPlan() == null ? null : tx.getPlan().getPlanId();
+                boolean continued = planId != null && planWithNewer.contains(planId)
+                        && tx.getStatus() == com.kizuna.features.payment.entity.PaymentTransactionStatus.PENDING;
+                if (!continued) rows.add(mapper.tutorPayment(tx, now, false));
+                if (planId != null) planWithNewer.add(planId);
+            }
+            payments = List.copyOf(rows);
         } catch (Exception e) {
             log.warn("Không tải được lịch sử thanh toán của gia sư {}: {}", tutorId, e.getMessage());
             paymentsUnavailable = true;

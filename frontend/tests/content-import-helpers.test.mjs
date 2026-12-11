@@ -54,3 +54,42 @@ test('lịch sử: định dạng ngày và tóm tắt số liệu', async () =>
   assert.equal(historySummary({ created: 3, skippedExisting: 6, invalidRows: 4 }), 'Thêm 3 mục mới · 6 mục đã có · 4 dòng lỗi');
   assert.equal(historySummary({ created: 0, skippedExisting: 0, invalidRows: 0 }), 'Thêm 0 mục mới');
 });
+
+// ===== FE-19: sửa / xóa từng mục =====
+
+test('FE-19: biểu mẫu sửa kiểm tra bắt buộc, độ dài, JLPT, số nét', async () => {
+  const { validateEditForm } = await import('../js/content-import-helpers.js');
+  assert.deepEqual(validateEditForm('vocabulary', { word: '会う', meaning: 'Gặp', jlpt: 'N5' }), {});
+  const missing = validateEditForm('vocabulary', { word: '  ', meaning: '' });
+  assert.equal(missing.word, 'Vui lòng nhập từ vựng.');
+  assert.equal(missing.meaning, 'Vui lòng nhập nghĩa tiếng Việt.');
+  assert.match(validateEditForm('vocabulary', { word: '会う', meaning: 'Gặp', jlpt: 'N6' }).jlpt, /N1 – N5/);
+  assert.match(validateEditForm('grammar', { code: 'x'.repeat(51), pattern: 'a', meaning: 'b' }).code, /tối đa 50 ký tự/);
+  assert.match(validateEditForm('kanji', { meaning: 'Gặp', strokes: '85' }).strokes, /1 đến 84/);
+  assert.match(validateEditForm('kanji', { meaning: 'Gặp', strokes: '6.5' }).strokes, /số nguyên/);
+  assert.match(validateEditForm('kanji', { meaning: 'Gặp', strokes: '7' }, { strokes: 6, hasStrokeData: true }).strokes, /nét viết/);
+  assert.deepEqual(validateEditForm('kanji', { meaning: 'Gặp', strokes: '6' }, { strokes: 6, hasStrokeData: true }), {});
+});
+
+test('FE-19: chỉ Kanji có nét viết bị khóa xóa; nhãn mục; dữ liệu gửi bỏ chữ Kanji', async () => {
+  const { deleteConfirmText, itemLabel, editPayload } = await import('../js/content-import-helpers.js');
+  assert.match(deleteConfirmText('kanji', { character: '会', hasStrokeData: true }), /^Cảnh báo: chữ 会 có dữ liệu nét viết.*bản sao lưu/s);
+  assert.doesNotMatch(deleteConfirmText('kanji', { character: '丂', hasStrokeData: false }), /Cảnh báo/);
+  assert.match(deleteConfirmText('vocabulary', { word: '会う', reading: 'あう' }), /^Xóa 会う \(あう\) khỏi kho học liệu\?/);
+  assert.equal(itemLabel('vocabulary', { word: '会う', reading: 'あう' }), '会う (あう)');
+  assert.equal(itemLabel('vocabulary', { word: 'あう', reading: 'あう' }), 'あう');
+  assert.equal(itemLabel('grammar', { code: 'N5-1', pattern: '〜です' }), 'N5-1 · 〜です');
+  const payload = editPayload('kanji', { character: '会', meaning: ' Gặp ', hanViet: '', strokes: '6' });
+  assert.equal('character' in payload, false);
+  assert.equal(payload.meaning, 'Gặp');
+  assert.equal(payload.hanViet, null);
+});
+
+test('FE-19: số mục còn trong kho sau khi xóa', async () => {
+  const { remainingNote, historySummary } = await import('../js/content-import-helpers.js');
+  assert.equal(remainingNote(5, 5), '');
+  assert.equal(remainingNote(5, 3), 'Lúc nhập 5 · đã xóa 2');
+  assert.equal(historySummary({ created: 5, remaining: 5 }), 'Thêm 5 mục mới');
+  assert.equal(historySummary({ created: 5, remaining: 3, invalidRows: 1 }), 'Thêm 5 mục mới (đã xóa 2, còn 3) · 1 dòng lỗi');
+  assert.equal(historySummary({ created: 5 }), 'Thêm 5 mục mới', 'phản hồi cũ chưa có remaining');
+});

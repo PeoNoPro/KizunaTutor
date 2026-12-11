@@ -83,6 +83,123 @@ public class LearningContentServiceImpl implements LearningContentService {
         return browse.historyDetail(id).orElseThrow(BusinessException::missing);
     }
 
+    // ===== FE-19: sửa / xóa từng mục (specs/019-learning-content-edit) =====
+
+    static final String ACTION_UPDATE = "LEARNING_CONTENT_UPDATE";
+    static final String ACTION_DELETE = "LEARNING_CONTENT_DELETE";
+    static final String MSG_SAVED = "Đã lưu thay đổi.";
+    static final String MSG_ITEM_NOT_FOUND = "Không tìm thấy mục học liệu này. Có thể mục đã bị xóa.";
+    static final String MSG_KANJI_FIXED = "Không đổi được chữ Kanji. Hãy xóa và nhập lại chữ đúng.";
+    static final String MSG_STROKES_FIXED = "Chữ này có dữ liệu nét viết nên không đổi được số nét.";
+    static final String MSG_STROKES_REQUIRED = "Thiếu Số nét.";
+
+    @Override
+    public Map<String, Object> updateItem(String typePath, String idText, Map<String, String> fields, UUID officerId) {
+        ContentType type = requireType(typePath);
+        Object id = parseId(type, idText);
+        Map<String, String> input = fields == null ? Map.of() : fields;
+        transaction.executeWithoutResult(status -> {
+            // Cùng khóa với lượt nhập Excel cùng loại: không chạy chồng nên không tạo trùng (FR-008)
+            store.lock(type);
+            Map<String, String> before = store.lockItem(type, id)
+                    .orElseThrow(() -> new BusinessException(404, MSG_ITEM_NOT_FOUND));
+            Map<String, String> values = new HashMap<>();
+            for (Field field : type.fields()) {
+                String value = ContentWorkbookReader.clean(input.get(field.name()));
+                if (value != null) values.put(field.name(), value);
+            }
+            boolean strokeData = Boolean.parseBoolean(before.get("hasStrokeData"));
+            if (type == ContentType.KANJI) {
+                String sent = values.get("character");
+                if (sent != null && !sent.equals(before.get("character"))) throw new BusinessException(400, MSG_KANJI_FIXED);
+                values.put("character", before.get("character"));
+            }
+            // Cùng quy tắc với lúc nhập Excel (FR-001)
+            String error = ContentWorkbookReader.validate(type, values);
+            if (error != null) throw new BusinessException(400, error);
+            switch (type) {
+                case KANJI -> {
+                    if (values.get("strokes") == null) throw new BusinessException(400, MSG_STROKES_REQUIRED);
+                    if (strokeData && !values.get("strokes").equals(before.get("strokes"))) {
+                        throw new BusinessException(400, MSG_STROKES_FIXED);
+                    }
+                }
+                case VOCABULARY -> {
+                    if (store.vocabularyExists(values.get("word"), values.get("reading"), (Long) id)) {
+                        throw new BusinessException(409, "Từ " + label(type, values) + " đã có trong kho học liệu.");
+                    }
+                }
+                case GRAMMAR -> {
+                    if (store.grammarCodeExists(values.get("code"), (Long) id)) {
+                        throw new BusinessException(409, "Mã ngữ pháp " + values.get("code") + " đã có trong kho học liệu.");
+                    }
+                }
+            }
+            store.update(type, id, values);
+            Map<String, Object> details = changeDetails(type, id, label(type, values), before);
+            details.put("after", new TreeMap<>(values));
+            browse.logChange(officerId, ACTION_UPDATE, type, type == ContentType.KANJI ? (UUID) id : null, details);
+        });
+        return browse.findItem(type, id).orElseThrow(() -> new BusinessException(404, MSG_ITEM_NOT_FOUND));
+    }
+
+    @Override
+    public String deleteItem(String typePath, String idText, UUID officerId) {
+        ContentType type = requireType(typePath);
+        Object id = parseId(type, idText);
+        return transaction.execute(status -> {
+            store.lock(type);
+            Map<String, String> before = store.lockItem(type, id)
+                    .orElseThrow(() -> new BusinessException(404, MSG_ITEM_NOT_FOUND));
+            String label = label(type, before);
+            // 2026-12-12: người phụ trách cho xóa cả Kanji có dữ liệu nét viết KanjiVG (giao diện cảnh báo trước khi xóa).
+            // Nhật ký ghi rõ để biết cần khôi phục từ bản sao lưu / seeder nếu xóa nhầm.
+            Map<String, Object> details = changeDetails(type, id, label, before);
+            if (type == ContentType.KANJI && Boolean.parseBoolean(before.get("hasStrokeData"))) {
+                details.put("hadStrokeData", true);
+            }
+            store.delete(type, id);
+            browse.logChange(officerId, ACTION_DELETE, type, type == ContentType.KANJI ? (UUID) id : null, details);
+            return label;
+        });
+    }
+
+    @Override
+    public PageResponse<Map<String, Object>> historyItems(UUID historyId, int page, int size) {
+        return browse.importItems(historyId, Math.max(0, page), pageSize(size)).orElseThrow(BusinessException::missing);
+    }
+
+    /** Khóa chính theo loại: Kanji UUID, từ vựng / ngữ pháp số. Sai định dạng coi như không tìm thấy. */
+    static Object parseId(ContentType type, String idText) {
+        try {
+            String text = idText == null ? "" : idText.trim();
+            return type == ContentType.KANJI ? UUID.fromString(text) : (Object) Long.parseLong(text);
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(404, MSG_ITEM_NOT_FOUND);
+        }
+    }
+
+    /** Tên hiển thị của một mục: chữ Kanji; "từ (cách đọc)"; "mã · mẫu". */
+    static String label(ContentType type, Map<String, String> v) {
+        return switch (type) {
+            case KANJI -> v.get("character");
+            case VOCABULARY -> v.get("reading") == null || v.get("reading").equals(v.get("word"))
+                    ? v.get("word") : v.get("word") + " (" + v.get("reading") + ")";
+            case GRAMMAR -> v.get("code") + " · " + v.get("pattern");
+        };
+    }
+
+    private static Map<String, Object> changeDetails(ContentType type, Object id, String label, Map<String, String> before) {
+        Map<String, String> old = new TreeMap<>();
+        before.forEach((k, v) -> { if (v != null && !"hasStrokeData".equals(k)) old.put(k, v); });
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("type", type.name());
+        details.put("id", String.valueOf(id));
+        details.put("item", label);
+        details.put("before", old);
+        return details;
+    }
+
     private static int pageSize(int size) {
         return PAGE_SIZES.contains(size) ? size : 10;
     }

@@ -130,7 +130,7 @@ public final class ContentWorkbookReader {
     }
 
     /** Kiểm tra và chuẩn hóa một dòng (sửa trực tiếp map). Trả về thông báo lỗi hoặc null. */
-    static String validate(ContentType type, Map<String, String> values) {
+    public static String validate(ContentType type, Map<String, String> values) {
         for (Field field : type.requiredFields()) {
             if (!values.containsKey(field.name())) {
                 return "Thiếu " + field.header() + ".";
@@ -177,7 +177,7 @@ public final class ContentWorkbookReader {
     }
 
     /** Bỏ khoảng trắng đầu/cuối và ký tự điều khiển (giữ xuống dòng); chuỗi rỗng → null. */
-    static String clean(String value) {
+    public static String clean(String value) {
         if (value == null) return null;
         String text = value.replace("\r\n", "\n").replaceAll("[\\p{Cc}&&[^\\n\\t]]", "").strip();
         return text.isEmpty() ? null : text;

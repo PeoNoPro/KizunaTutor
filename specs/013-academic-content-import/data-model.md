@@ -22,6 +22,8 @@
 
 ### 1.2 `kanjis` — Kanji dùng để liên kết từ vựng
 
+> **Đã bỏ từ 2026-12 (migration 049)** vì không chức năng nào đọc bảng này.
+
 Thêm cùng lúc với Kanji mới: `character`, `han_viet`, `onyomi`, `kunyomi`, `meaning`, `jlpt_level`. `ON CONFLICT ("character") DO NOTHING` — chữ đã có giữ nguyên.
 
 ### 1.3 `vocabularies` — Mục từ vựng
@@ -39,6 +41,8 @@ Thêm cùng lúc với Kanji mới: `character`, `han_viet`, `onyomi`, `kunyomi`
 | `jlpt_level` | "Cấp độ JLPT" | N1–N5 hoặc trống |
 
 ### 1.4 `vocabulary_kanjis` — Liên kết từ vựng ↔ Kanji
+
+> **Đã bỏ từ 2026-12 (migration 049)** vì không chức năng nào đọc bảng này.
 
 Sau khi thêm từ mới: với mỗi ký tự của `word` có trong `kanjis.character`, thêm (`vocabulary_id`, `kanji_id`), `ON CONFLICT DO NOTHING`. Chỉ áp dụng cho đúng các cặp (`word`, `reading`) vừa thêm (ghép theo từng dòng, không ghép chéo từ của dòng này với cách đọc của dòng khác).
 

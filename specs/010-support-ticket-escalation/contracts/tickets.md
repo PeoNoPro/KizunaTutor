@@ -147,7 +147,7 @@ Thời hạn phản hồi (`SupportTicketSla`, bổ sung 2026-11-12): khẩn c�
 
 ### Ghi chú nội bộ — `/api/v1/tickets/{id}/notes` (bổ sung 2026-11-12, hợp đồng viết 2026-11-22 từ mã)
 
-Bảng `ticket_internal_notes`, tách hẳn khỏi `ticket_messages` nên không lộ cho người gửi qua danh sách tin nhắn, xem trước, thông báo, email hay tính thời hạn phản hồi.
+Lưu ở `ticket_audit_events` (`event_type = 'INTERNAL_NOTE'`), tách hẳn khỏi `ticket_messages` nên không lộ cho người gửi qua danh sách tin nhắn, xem trước, thông báo, email hay tính thời hạn phản hồi.
 
 | Method | Quyền | Request | Kết quả / lỗi |
 | --- | --- | --- | --- |

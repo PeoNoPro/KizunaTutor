@@ -561,84 +561,11 @@ CREATE INDEX idx_kanji_jlpt ON kanji_dictionary(jlpt_level);
 CREATE INDEX idx_kanji_han_viet ON kanji_dictionary(han_viet);
 CREATE TRIGGER trg_kanji_updated_at BEFORE UPDATE ON kanji_dictionary FOR EACH ROW EXECUTE FUNCTION update_timestamp_column();
 
--- 16. Bảng Mục Kanji Trong Bài Tập (Assignment Kanji Items)
-DROP TABLE IF EXISTS assignment_kanji_items CASCADE;
-CREATE TABLE assignment_kanji_items (
-    item_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    assignment_id UUID NOT NULL REFERENCES assignments(assignment_id) ON DELETE CASCADE ON UPDATE CASCADE,
-    kanji_id UUID NOT NULL REFERENCES kanji_dictionary(kanji_id) ON DELETE CASCADE ON UPDATE CASCADE,
-    target_accuracy NUMERIC(4, 1) NOT NULL DEFAULT 80.0,
-    min_practice_times SMALLINT NOT NULL DEFAULT 3 CHECK (min_practice_times >= 0),
-    order_index INTEGER NOT NULL DEFAULT 0,
-    CONSTRAINT uq_assign_kanji UNIQUE (assignment_id, kanji_id)
-);
-
--- 17. Bảng Bài Thực Hành Luyện Chữ Hán Của Học Viên (Kanji Practice Submissions)
-DROP TABLE IF EXISTS kanji_practice_submissions CASCADE;
-CREATE TABLE kanji_practice_submissions (
-    practice_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    learner_id UUID NOT NULL REFERENCES learners(learner_id) ON DELETE CASCADE ON UPDATE CASCADE,
-    assignment_item_id UUID REFERENCES assignment_kanji_items(item_id) ON DELETE SET NULL ON UPDATE CASCADE,
-    kanji_id UUID REFERENCES kanji_dictionary(kanji_id) ON DELETE SET NULL ON UPDATE CASCADE,
-    kanji_character CHAR(1) NOT NULL,
-    canvas_vector_data JSONB,
-    drawing_image_url VARCHAR(500),
-    ai_accuracy_score NUMERIC(4, 1) CHECK (ai_accuracy_score BETWEEN 0.0 AND 100.0),
-    ai_analysis_result JSONB,
-    status practice_submission_status_enum NOT NULL DEFAULT 'PENDING',
-    practiced_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX idx_practice_learner ON kanji_practice_submissions(learner_id);
-CREATE INDEX idx_practice_status ON kanji_practice_submissions(status);
-
--- 18. Bảng Ghi Nhận Tiến Độ Học Chữ Hán (Learning Progress Records)
-DROP TABLE IF EXISTS learning_progress_records CASCADE;
-CREATE TABLE learning_progress_records (
-    progress_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    learner_id UUID NOT NULL REFERENCES learners(learner_id) ON DELETE CASCADE ON UPDATE CASCADE,
-    kanji_id UUID NOT NULL REFERENCES kanji_dictionary(kanji_id) ON DELETE CASCADE ON UPDATE CASCADE,
-    total_practices INTEGER NOT NULL DEFAULT 0 CHECK (total_practices >= 0),
-    highest_score NUMERIC(4, 1) NOT NULL DEFAULT 0.0,
-    is_mastered BOOLEAN NOT NULL DEFAULT FALSE,
-    last_practiced_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_learner_kanji_progress UNIQUE (learner_id, kanji_id)
-);
-
--- 19. Bảng Thư Mục / Bộ Thẻ Kanji Cá Nhân Của Người Dùng (Kanji Folders)
-DROP TABLE IF EXISTS kanji_folders CASCADE;
-CREATE TABLE kanji_folders (
-    folder_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID REFERENCES users(user_id) ON DELETE CASCADE ON UPDATE CASCADE,
-    folder_name VARCHAR(100) NOT NULL,
-    description VARCHAR(500),
-    color VARCHAR(30) DEFAULT '#EF4444',
-    is_default BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX idx_kanji_folders_user ON kanji_folders(user_id);
-CREATE TRIGGER trg_kanji_folders_updated_at BEFORE UPDATE ON kanji_folders FOR EACH ROW EXECUTE FUNCTION update_timestamp_column();
-
--- 20. Bảng Liên Kết Chữ Kanji Thuộc Bộ Thẻ (Kanji Folder Items)
-DROP TABLE IF EXISTS kanji_folder_items CASCADE;
-CREATE TABLE kanji_folder_items (
-    item_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    folder_id UUID NOT NULL REFERENCES kanji_folders(folder_id) ON DELETE CASCADE ON UPDATE CASCADE,
-    kanji_id UUID NOT NULL REFERENCES kanji_dictionary(kanji_id) ON DELETE CASCADE ON UPDATE CASCADE,
-    order_index INTEGER NOT NULL DEFAULT 0,
-    notes VARCHAR(255),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_folder_kanji UNIQUE (folder_id, kanji_id)
-);
-CREATE INDEX idx_folder_items_folder ON kanji_folder_items(folder_id);
-CREATE INDEX idx_folder_items_kanji ON kanji_folder_items(kanji_id);
-
 -- 21. Bảng Phiên Chơi Minigame Bắn Chữ Kanji (Minigame Sessions)
 DROP TABLE IF EXISTS minigame_sessions CASCADE;
 CREATE TABLE minigame_sessions (
     session_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID REFERENCES users(user_id) ON DELETE SET NULL ON UPDATE CASCADE,
-    folder_id UUID REFERENCES kanji_folders(folder_id) ON DELETE SET NULL ON UPDATE CASCADE,
     folder_name VARCHAR(100),
     duration_seconds INTEGER NOT NULL,
     target_duration_seconds INTEGER,
@@ -730,17 +657,6 @@ CREATE TABLE payment_transactions (
 CREATE INDEX idx_payment_user ON payment_transactions(user_id);
 CREATE INDEX idx_payment_status ON payment_transactions(status);
 CREATE INDEX idx_payment_gateway_ref ON payment_transactions(gateway_transaction_id);
-
--- 27. Bảng Nhật Ký Xử Lý Cổng Thanh Toán (Payment Processing Logs)
-DROP TABLE IF EXISTS payment_processing_logs CASCADE;
-CREATE TABLE payment_processing_logs (
-    log_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    transaction_id UUID NOT NULL REFERENCES payment_transactions(transaction_id) ON DELETE CASCADE ON UPDATE CASCADE,
-    request_payload JSONB,
-    response_payload JSONB,
-    http_status_code INTEGER,
-    logged_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
 
 -- ====================================================================================================
 -- PHÂN HỆ 6: CHĂM SÓC KHÁCH HÀNG & THÔNG BÁO (SUPPORT & NOTIFICATIONS)
@@ -935,16 +851,4 @@ INSERT INTO ai_feature_quotas (quota_id, user_id, daily_ai_drawing_limit, used_t
 ON CONFLICT (user_id) DO UPDATE SET
     daily_ai_drawing_limit = EXCLUDED.daily_ai_drawing_limit;
 
--- 9. Tạo Bộ thẻ Kanji mặc định cho Học viên để dùng ngay cho Flashcard & Minigame
-INSERT INTO kanji_folders (folder_id, user_id, folder_name, description, color, is_default) VALUES
-('00000000-0000-0000-0006-000000000001', '00000000-0000-0000-0000-000000000006', '🌸 Kanji N5 Căn Bản (Khởi Động)', 'Bộ thẻ các chữ Hán căn bản trình độ N5 để luyện viết và chơi minigame gõ chữ', '#EF4444', TRUE)
-ON CONFLICT (folder_id) DO UPDATE SET
-    folder_name = EXCLUDED.folder_name,
-    description = EXCLUDED.description;
 
--- 10. Nạp các chữ Kanji N5 mẫu vào Bộ thẻ (nếu bảng kanji_dictionary đã có dữ liệu)
-INSERT INTO kanji_folder_items (folder_id, kanji_id, order_index, notes)
-SELECT '00000000-0000-0000-0006-000000000001', kd.kanji_id, row_number() over (), kd.meaning
-FROM kanji_dictionary kd
-WHERE kd.unicode_hex IN ('065e5', '06708', '06728', '05c71', '05ddd', '07530', '04eba', '053e3', '08eca', '09580')
-ON CONFLICT (folder_id, kanji_id) DO NOTHING;

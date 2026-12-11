@@ -28,7 +28,6 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/classrooms/{spaceId}/assignments")
 @RequiredArgsConstructor
-@CrossOrigin(origins = {"http://localhost:3000", "http://127.0.0.1:3000"})
 public class AssignmentController extends ClassroomExceptionHandler {
 
     private final CurrentUserResolver currentUserResolver;

@@ -21,7 +21,6 @@ import java.util.UUID;
  * Chỉ ROLE_TUTOR truy cập được (SecurityConfig); dữ liệu luôn là của người dùng đang đăng nhập.
  */
 @RestController
-@CrossOrigin(origins = {"http://localhost:3000", "http://127.0.0.1:3000"})
 @RequestMapping("/api/tutor/verification")
 @RequiredArgsConstructor
 public class TutorVerificationController extends VerificationErrorResponses {

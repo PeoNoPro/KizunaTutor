@@ -53,3 +53,4 @@
 .learner-frame #learnerSidebar .material-symbols-outlined{font-family:'Material Symbols Outlined';font-weight:normal;font-style:normal;line-height:1;letter-spacing:normal;text-transform:none;white-space:nowrap;-webkit-font-smoothing:antialiased}
 /* Mục "Yêu cầu hỗ trợ" mở rộng thành nhóm con (FE-10): không đóng khung, chỉ thụt lề như sidebar. */
 .learner-frame #learnerSidebar .support-nav-group{border:0;background:none;box-shadow:none}
+@media (min-width:1024px){.learner-frame.lg\:overflow-auto{overflow:auto}}

@@ -26,7 +26,6 @@ import java.util.concurrent.TimeUnit;
 @RestController
 @RequestMapping("/api/classrooms/{spaceId}/exercise-images")
 @RequiredArgsConstructor
-@CrossOrigin(origins = {"http://localhost:3000", "http://127.0.0.1:3000"})
 public class ExerciseImageController extends ClassroomExceptionHandler {
 
     private final CurrentUserResolver currentUserResolver;

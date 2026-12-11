@@ -26,7 +26,6 @@ import java.util.UUID;
 /** Kết nối gia sư trực tiếp (không cần học thử). */
 @RestController
 @RequestMapping({"/api/v1/connection-requests", "/api/connection-requests"})
-@CrossOrigin(origins = {"http://localhost:3000", "http://127.0.0.1:3000"})
 @RequiredArgsConstructor
 public class ConnectionRequestController {
 

@@ -4,7 +4,10 @@
  */
 
 const BACKEND_MEMORY_URL = 'http://localhost:8085/memory/append';
-const MEMORY_ENDPOINT = typeof window !== 'undefined' && window.location.port === '3000'
+const USE_SAME_ORIGIN_PROXY = typeof window !== 'undefined'
+  && window.location.protocol !== 'file:'
+  && !['5500', '5501'].includes(window.location.port);
+const MEMORY_ENDPOINT = USE_SAME_ORIGIN_PROXY
   ? '/memory/append'
   : BACKEND_MEMORY_URL;
 

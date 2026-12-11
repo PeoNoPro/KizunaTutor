@@ -1,5 +1,6 @@
 package com.kizuna.features.learning_support.controller;
 
+import com.kizuna.core.entity.User;
 import com.kizuna.features.learning_support.dto.ReadingAnalysisRequest;
 import com.kizuna.features.learning_support.dto.ReadingAnalysisResponse;
 import com.kizuna.features.learning_support.service.ReadingAssistantService;
@@ -7,6 +8,8 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 @Slf4j
@@ -28,7 +31,11 @@ public class ReadingAssistantController {
                 request.getText() != null ? request.getText().length() : 0,
                 request.getTargetJlpt());
 
-        ReadingAnalysisResponse response = readingService.analyzeReading(request);
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        User user = authentication != null && authentication.getPrincipal() instanceof User u ? u : null;
+        ReadingAnalysisResponse response = user != null
+                ? readingService.analyzeReading(request, user)
+                : readingService.analyzeReading(request);
         return ResponseEntity.ok(response);
     }
 }

@@ -384,7 +384,8 @@ function renderGrammarCards() {
     g.pattern.toLowerCase().includes(q) ||
     g.romaji.toLowerCase().includes(q) ||
     g.meaning.toLowerCase().includes(q) ||
-    (g.formation && g.formation.toLowerCase().includes(q))
+    (g.formation && g.formation.toLowerCase().includes(q)) ||
+    (g.notes && g.notes.toLowerCase().includes(q))
   );
 
   // 3. Cập nhật số lượng mẫu câu hiển thị
@@ -1031,6 +1032,34 @@ document.addEventListener('DOMContentLoaded', () => {
         if (clearBtn) clearBtn.classList.remove('hidden');
         currentSearchKeyword = val;
         currentGrammarPage = 0;
+
+        // Tự động chuyển sang cấp độ phù hợp nếu cấp độ/khối hiện tại không chứa từ khóa gợi ý
+        const qLower = val.trim().toLowerCase();
+        const matchesItem = g =>
+          g.pattern.toLowerCase().includes(qLower) ||
+          g.romaji.toLowerCase().includes(qLower) ||
+          g.meaning.toLowerCase().includes(qLower) ||
+          (g.formation && g.formation.toLowerCase().includes(qLower)) ||
+          (g.notes && g.notes.toLowerCase().includes(qLower));
+
+        const hasInCurrentLevel = currentFilterMode === 'jlpt'
+          && masterGrammarList.some(g => g.level === currentLevel && matchesItem(g));
+        if (!hasInCurrentLevel) {
+          const firstMatch = masterGrammarList.find(matchesItem);
+          if (firstMatch) {
+            currentFilterMode = 'jlpt';
+            currentLevel = firstMatch.level;
+            modeSwitcherBtns.forEach(b => {
+              b.className = b.dataset.mode === 'jlpt'
+                ? 'px-4 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer bg-[#831843] text-white shadow-xs'
+                : 'px-4 py-1.5 rounded-lg text-xs font-semibold text-[#64748B] hover:text-[#0F172A] transition flex items-center gap-1.5 cursor-pointer';
+            });
+            jlptTabsContainer?.classList.remove('hidden');
+            domainTabsContainer?.classList.add('hidden');
+            domainJlptSubFilter?.classList.add('hidden');
+            if (grammarJlptSelect) grammarJlptSelect.value = currentLevel;
+          }
+        }
       }
 
       updateUrlParams();

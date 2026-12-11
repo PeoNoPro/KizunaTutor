@@ -5,6 +5,7 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.mail.MailProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -32,8 +33,14 @@ public class AdminMailConfiguration {
 
     @Bean
     @Primary
-    public JavaMailSender javaMailSender(MailProperties properties, SystemSettingService settings) {
-        return new SwitchingMailSender(serverSender(properties), settings);
+    public JavaMailSender javaMailSender(
+            MailProperties properties,
+            SystemSettingService settings,
+            @Value("${app.mail.brevo-api-key:}") String brevoApiKey,
+            @Value("${app.mail.sender-email:${spring.mail.username:}}") String senderEmail,
+            @Value("${app.mail.sender-name:KizunaTutor}") String senderName) {
+        var brevoClient = new BrevoHttpMailClient(brevoApiKey, senderEmail, SwitchingMailSender.repairName(senderName));
+        return new SwitchingMailSender(serverSender(properties), settings, brevoClient);
     }
 
     /** Dựng bộ gửi theo spring.mail.* giống cách Spring Boot tự tạo (Spring Boot không tự tạo khi đã có bean này). */
@@ -52,10 +59,20 @@ public class AdminMailConfiguration {
     static final class SwitchingMailSender implements JavaMailSender {
         private final JavaMailSenderImpl server;
         private final SystemSettingService settings;
+        private final BrevoHttpMailClient brevoClient;
 
         SwitchingMailSender(JavaMailSenderImpl server, SystemSettingService settings) {
+            this(server, settings, null);
+        }
+
+        SwitchingMailSender(JavaMailSenderImpl server, SystemSettingService settings, BrevoHttpMailClient brevoClient) {
             this.server = server;
             this.settings = settings;
+            this.brevoClient = brevoClient;
+        }
+
+        private boolean hasBrevoApi() {
+            return brevoClient != null && brevoClient.isConfigured();
         }
 
         /** Tài khoản Admin cấu hình (nếu có); lỗi đọc cấu hình thì vẫn gửi bằng tài khoản server. */
@@ -111,7 +128,11 @@ public class AdminMailConfiguration {
             var account = account();
             if (account == null) {
                 for (var message : mimeMessages) prepareSender(message, null);
-                server.send(mimeMessages);
+                if (hasBrevoApi()) {
+                    brevoClient.send(mimeMessages);
+                } else {
+                    server.send(mimeMessages);
+                }
                 return;
             }
             var originalFrom = new jakarta.mail.Address[mimeMessages.length][];
@@ -122,12 +143,16 @@ public class AdminMailConfiguration {
             try {
                 current(account).send(mimeMessages);
             } catch (MailAuthenticationException | MailSendException exception) {
-                log.warn("[MAIL] Tài khoản gửi thư do Admin cấu hình lỗi ({}), chuyển sang tài khoản SMTP của server.", exception.getClass().getSimpleName());
+                log.warn("[MAIL] Tài khoản gửi thư do Admin cấu hình lỗi ({}), chuyển sang kênh dự phòng.", exception.getClass().getSimpleName());
                 for (int i = 0; i < mimeMessages.length; i++) {
                     restoreFrom(mimeMessages[i], originalFrom[i]);
                     prepareSender(mimeMessages[i], null);
                 }
-                server.send(mimeMessages);
+                if (hasBrevoApi()) {
+                    brevoClient.send(mimeMessages);
+                } else {
+                    server.send(mimeMessages);
+                }
             }
         }
 
@@ -158,7 +183,14 @@ public class AdminMailConfiguration {
         @Override
         public void send(SimpleMailMessage... simpleMessages) throws MailException {
             var account = account();
-            if (account == null) { server.send(simpleMessages); return; }
+            if (account == null) {
+                if (hasBrevoApi()) {
+                    brevoClient.send(simpleMessages);
+                } else {
+                    server.send(simpleMessages);
+                }
+                return;
+            }
             var originalFrom = new String[simpleMessages.length];
             for (int i = 0; i < simpleMessages.length; i++) {
                 originalFrom[i] = simpleMessages[i].getFrom();
@@ -167,9 +199,13 @@ public class AdminMailConfiguration {
             try {
                 current(account).send(simpleMessages);
             } catch (MailAuthenticationException | MailSendException exception) {
-                log.warn("[MAIL] Tài khoản gửi thư do Admin cấu hình lỗi ({}), chuyển sang tài khoản SMTP của server.", exception.getClass().getSimpleName());
+                log.warn("[MAIL] Tài khoản gửi thư do Admin cấu hình lỗi ({}), chuyển sang kênh dự phòng.", exception.getClass().getSimpleName());
                 for (int i = 0; i < simpleMessages.length; i++) simpleMessages[i].setFrom(originalFrom[i]);
-                server.send(simpleMessages);
+                if (hasBrevoApi()) {
+                    brevoClient.send(simpleMessages);
+                } else {
+                    server.send(simpleMessages);
+                }
             }
         }
     }

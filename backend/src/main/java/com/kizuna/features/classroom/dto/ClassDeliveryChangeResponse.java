@@ -15,5 +15,7 @@ public record ClassDeliveryChangeResponse(
         String declineReason,
         OffsetDateTime expiresAt,
         OffsetDateTime respondedAt,
-        OffsetDateTime createdAt) {
+        OffsetDateTime createdAt,
+        /** Link phòng học khi đề nghị chuyển sang online; null với đề nghị học trực tiếp. */
+        String meetingLink) {
 }

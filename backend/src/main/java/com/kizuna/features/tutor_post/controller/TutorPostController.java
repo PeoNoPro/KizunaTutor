@@ -14,7 +14,6 @@ import java.util.Map;
 
 /** Gia sư xem và gửi bài đăng của mình. Chỉ ROLE_TUTOR (SecurityConfig). */
 @RestController
-@CrossOrigin(origins = {"http://localhost:3000", "http://127.0.0.1:3000"})
 @RequestMapping("/api/tutor/post")
 @RequiredArgsConstructor
 public class TutorPostController {

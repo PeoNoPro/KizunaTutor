@@ -49,7 +49,9 @@ public final class MembershipViews {
                                    MembershipItemView current, List<MembershipItemView> upcoming, LocalDate expiresOn,
                                    List<MembershipItemView> history,
                                    /* Thời hạn (tháng) của gói cao nhất còn hiệu lực; null nếu chưa có. Chỉ gói dài hơn mới mua được. */
-                                   Integer ownedDurationMonths) {
+                                   Integer ownedDurationMonths,
+                                   /* Mã gói cao nhất còn hiệu lực (gói gắn nhãn "Gói của bạn"); null nếu chưa có. */
+                                   UUID ownedPlanId) {
     }
 
     public record PeriodView(LocalDate startDate, LocalDate endDate) {

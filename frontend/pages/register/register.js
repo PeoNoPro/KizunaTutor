@@ -8,6 +8,7 @@ import { setAuthSession } from '/pages/login/login.js';
 import { initPasswordVisibilityToggles } from '/js/auth-features.js';
 import { buildGoogleOAuthUrl } from '/js/auth-oauth-helpers.js';
 import { validatePassword, validateFullName } from '/js/auth-validation.js';
+import { showFloatingAuthAlert, hideFloatingAuthAlert } from '/js/auth-alert.js';
 
 // =========================================================================
 // 1. TRẠNG THÁI QUẢN LÝ LUỒNG OTP
@@ -145,27 +146,13 @@ function initRegistrationForm() {
 }
 
 function showRegisterAlert(message, type = 'danger') {
-  const alertBox = document.getElementById('registerAlertBox');
-  if (!alertBox) return;
-
-  alertBox.classList.remove('hidden', 'bg-rose-50', 'text-rose-800', 'border-rose-200', 'bg-emerald-50', 'text-emerald-800', 'border-emerald-200');
-
-  if (type === 'success') {
-    alertBox.className = 'mb-4 p-3.5 rounded-xl text-xs sm:text-sm font-medium border bg-emerald-50 text-emerald-800 border-emerald-200 flex items-center gap-2';
-    alertBox.innerHTML = `<span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">check_circle</span><span class="min-w-0"></span>`;
-  } else {
-    alertBox.className = 'mb-4 p-3.5 rounded-xl text-xs sm:text-sm font-medium border bg-rose-50 text-rose-800 border-rose-200 flex items-center gap-2';
-    alertBox.innerHTML = `<span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">warning</span><span class="min-w-0"></span>`;
-  }
-  alertBox.lastElementChild.textContent = message;
+  document.getElementById('registerAlertBox')?.classList.add('hidden');
+  showFloatingAuthAlert(message, type);
 }
 
 function hideRegisterAlert() {
-  const alertBox = document.getElementById('registerAlertBox');
-  if (alertBox) {
-    alertBox.classList.add('hidden');
-    alertBox.innerHTML = '';
-  }
+  document.getElementById('registerAlertBox')?.classList.add('hidden');
+  hideFloatingAuthAlert();
 }
 
 // =========================================================================
@@ -375,27 +362,13 @@ function disableOtpInputs(disabled) {
 }
 
 function showOtpAlert(message, type = 'danger') {
-  const alertBox = document.getElementById('otpModalAlertBox');
-  if (!alertBox) return;
-
-  alertBox.classList.remove('hidden', 'bg-rose-50', 'text-rose-800', 'border-rose-200', 'bg-emerald-50', 'text-emerald-800', 'border-emerald-200');
-
-  if (type === 'success') {
-    alertBox.className = 'mb-4 p-3 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-2';
-    alertBox.innerHTML = `<span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">check_circle</span><span class="min-w-0"></span>`;
-  } else {
-    alertBox.className = 'mb-4 p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200 flex items-center gap-2';
-    alertBox.innerHTML = `<span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">warning</span><span class="min-w-0"></span>`;
-  }
-  alertBox.lastElementChild.textContent = message;
+  document.getElementById('otpModalAlertBox')?.classList.add('hidden');
+  showFloatingAuthAlert(message, type);
 }
 
 function hideOtpAlert() {
-  const alertBox = document.getElementById('otpModalAlertBox');
-  if (alertBox) {
-    alertBox.classList.add('hidden');
-    alertBox.innerHTML = '';
-  }
+  document.getElementById('otpModalAlertBox')?.classList.add('hidden');
+  hideFloatingAuthAlert();
 }
 
 // =========================================================================

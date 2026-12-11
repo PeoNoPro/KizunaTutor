@@ -41,8 +41,10 @@ Dùng `tutor_id`, `learner_id`, `status = 'ACCEPTED'`. Không map entity mới.
 
 - Lớp "có thể quản lý" ⇔ `space.status = ACTIVE` ∧ `tutor.membershipStatus ≠ EXPIRED`.
 - Ngược lại: chế độ chỉ xem (`readOnly = true` trong response).
-- Chặn trùng: không tạo nếu tồn tại space cùng tutor+learner với status ∈ {ACTIVE, PAUSED}.
+- Chặn trùng: không tạo nếu tồn tại space cùng tutor+learner với status ∈ {ACTIVE, PENDING_CONFIRM (chưa quá hạn xác nhận)}.
 
 ## Nhãn trạng thái tiếng Việt (UI)
 
-ACTIVE → "Đang hoạt động", PAUSED → "Tạm dừng", COMPLETED → "Đã hoàn thành", CLOSED → "Đã đóng".
+PENDING_CONFIRM → "Chờ học viên xác nhận", ACTIVE → "Đang hoạt động", COMPLETED → "Đã hoàn thành", CLOSED → "Đã đóng".
+
+`PAUSED` còn trong kiểu enum `learning_space_status_enum` trên DB (không xóa để không phải tạo lại kiểu dữ liệu của DB chung) nhưng **không dùng**: nghiệp vụ không có trạng thái tạm dừng lớp, không chỗ nào đặt hay liệt kê giá trị này.

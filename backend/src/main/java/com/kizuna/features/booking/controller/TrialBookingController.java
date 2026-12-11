@@ -28,7 +28,6 @@ import java.util.UUID;
 @Slf4j
 @RestController
 @RequestMapping({"/api/v1/trial-bookings", "/api/trial-bookings"})
-@CrossOrigin(origins = {"http://localhost:3000", "http://127.0.0.1:3000"})
 @RequiredArgsConstructor
 public class TrialBookingController {
 

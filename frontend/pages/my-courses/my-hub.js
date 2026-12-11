@@ -6,7 +6,7 @@
  */
 
 import { API } from '../../js/api.js';
-import { escapeHtml, formatDateVi, friendlyErrorMessage } from '../../js/classroom-helpers.js';
+import { escapeHtml, formatDateVi, friendlyErrorMessage, isOpenedClass } from '../../js/classroom-helpers.js';
 import { formatDateTime, formatScore } from '../../js/exercise-helpers.js';
 import { submissionStateLabel, formatDueDate, formatPoints } from '../../js/assignment-helpers.js';
 import {
@@ -30,9 +30,9 @@ const $ = (id) => document.getElementById(id);
 const PAGE = 10;
 
 const CLASS_STATUSES = [
-  { key: 'active', label: 'Đang hoạt động' },
-  { key: 'ended', label: 'Đã hoàn thành' },
-  { key: 'all', label: 'Tất cả' }
+  { key: 'active', label: 'Lớp đang hoạt động' },
+  { key: 'ended', label: 'Lớp đã hoàn thành' },
+  { key: 'all', label: 'Mọi trạng thái lớp' }
 ];
 const matchesClassStatus = (c, s) => s === 'all' || (s === 'active' ? c.status === 'ACTIVE' : c.status !== 'ACTIVE');
 
@@ -73,13 +73,27 @@ async function load() {
   $('myHubState').classList.add('hidden');
   list.innerHTML = '<p class="text-on-surface-variant">Đang tải...</p>';
   try {
-    const classes = await API.classrooms.list() || [];
-    const perClass = await Promise.all(classes.map((c) => (hub.view === 'materials'
-      ? API.classrooms.materials(c.spaceId).then((ms) => (ms || []).map((m) => ({ kind: 'material', spaceId: c.spaceId, at: m.createdAt, m })))
-      : Promise.all([API.assignments.list(c.spaceId), API.exercises.list(c.spaceId).catch(() => [])]).then(([as, es]) => [
-        ...(as || []).map((a) => ({ kind: 'file', spaceId: c.spaceId, at: a.createdAt, title: a.title, a })),
-        ...(es || []).map((e) => ({ kind: 'online', spaceId: c.spaceId, at: e.createdAt, title: e.title, e }))
-      ])).catch(() => null)));
+    // Chỉ lớp đã mở: lớp chờ xác nhận / đã đóng chưa từng có tài liệu, bài tập
+    // Bài tập: lấy của mọi lớp trong MỘT lần gọi; tài liệu vẫn tải theo từng lớp
+    const [list, homework] = await Promise.all([
+      API.classrooms.list(),
+      hub.view === 'materials' ? Promise.resolve(null) : API.assignments.allClasses()
+    ]);
+    const classes = (list || []).filter(isOpenedClass);
+    const bySpace = new Map((homework || []).map((h) => [h.spaceId, h]));
+    const perClass = await Promise.all(classes.map((c) => {
+      if (hub.view === 'materials') {
+        return API.classrooms.materials(c.spaceId)
+          .then((ms) => (ms || []).map((m) => ({ kind: 'material', spaceId: c.spaceId, at: m.createdAt, m })))
+          .catch(() => null);
+      }
+      const h = bySpace.get(c.spaceId);
+      if (!h || h.error) return null;
+      return [
+        ...(h.assignments || []).map((a) => ({ kind: 'file', spaceId: c.spaceId, at: a.createdAt, title: a.title, a })),
+        ...(h.exercises || []).map((e) => ({ kind: 'online', spaceId: c.spaceId, at: e.createdAt, title: e.title, e }))
+      ];
+    }));
     hub.classes = classes;
     hub.items = perClass.filter(Boolean).flat();
     const failed = perClass.filter((r) => r === null).length;

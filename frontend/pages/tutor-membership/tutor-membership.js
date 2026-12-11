@@ -32,39 +32,52 @@ function renderEligibility() {
 
 function renderPlans() {
   const grid = $('plansGrid');
-  // Chỉ nâng cấp: gói cùng thời hạn (đang có) hoặc ngắn hơn gói đang sở hữu được hiển thị mờ và không bấm được.
+  // Chỉ nâng cấp: gói cùng thời hạn (đang có) hoặc ngắn hơn gói đang sở hữu không bấm được; gói ngắn hơn bị làm mờ.
   const hasValid = Boolean(state.mine.expiresOn);
   const owned = state.mine.ownedDurationMonths;
+  // "Gói của bạn" so theo mã gói (2 gói cùng thời hạn không cùng gắn nhãn); quy tắc chỉ nâng cấp vẫn theo thời hạn (GBR-53)
+  const ownedPlanId = state.mine.ownedPlanId;
   const lockReason = (plan) => {
     if (owned == null) return '';
-    if (plan.durationMonths === owned) return 'Bạn đang có gói này';
+    if (plan.planId === ownedPlanId) return 'Bạn đang có gói này';
+    if (plan.durationMonths === owned) return 'Không cao hơn gói hiện tại';
     if (plan.durationMonths < owned) return 'Thấp hơn gói hiện tại';
     return '';
   };
   $('plansEmpty').classList.toggle('hidden', state.plans.length > 0);
-  $('plansTitle').textContent = hasValid ? 'Nâng cấp gói' : 'Chọn gói';
   grid.innerHTML = state.plans.map((plan) => {
     const locked = lockReason(plan);
+    // Gói đang dùng: nổi bật (viền + nhãn), không làm mờ; chỉ gói thấp hơn gói hiện tại mới mờ
+    const current = ownedPlanId != null && plan.planId === ownedPlanId;
+    const dimmed = Boolean(locked) && !current;
     // FE-18: lượt AI / ngày tự sinh từ thông số của gói, đứng đầu danh sách mô tả (luôn khớp số Quản lý đã đặt)
     const ai = aiLimitLines(plan.aiLimits);
     const aiItems = ai ? [['auto_awesome', ai.tutor], ['group', ai.learner]] : [];
     return `
-    <article class="tv-card p-6 flex flex-col ${locked ? 'opacity-50 grayscale' : ''}" ${locked ? 'aria-disabled="true"' : ''}>
-      <h3 class="text-title-md font-semibold">${escapeHtml(plan.planName)}</h3>
-      <p class="text-body-sm text-on-surface-variant mt-1">${plan.durationMonths} tháng</p>
-      <p class="text-headline-sm text-primary mt-3">${formatMoney(plan.price)}</p>
-      <ul class="mt-4 flex flex-col gap-2 flex-1">
-        ${aiItems.map(([icon, line]) => `
-          <li class="flex items-start gap-2 text-body-sm font-semibold"><span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">${icon}</span><span>${escapeHtml(line)}</span></li>`).join('')}
-        ${(plan.benefits || []).map((b) => `
-          <li class="flex items-start gap-2 text-body-sm"><span class="material-symbols-outlined text-[18px] text-primary">check_circle</span><span>${escapeHtml(b)}</span></li>`).join('')
-        || '<li class="text-body-sm text-on-surface-variant">Chưa có mô tả quyền lợi.</li>'}
-      </ul>
-      ${locked
-        ? `<button type="button" class="tv-btn mt-6 w-full" disabled>${locked}</button>`
-        : `<button type="button" class="tv-btn tv-btn-primary mt-6 w-full" data-plan-id="${plan.planId}" ${state.mine.eligible ? '' : 'disabled'}>
-        ${hasValid ? 'Nâng cấp lên gói này' : 'Đăng ký gói'}
-      </button>`}
+    <article class="tv-card relative w-full md:w-[calc((100%-1rem)/2)] xl:w-[calc((100%-2rem)/3)] min-h-[540px] flex flex-col ${current ? 'ring-2 ring-primary' : ''} ${dimmed ? 'opacity-50 grayscale' : ''}" ${locked ? 'aria-disabled="true"' : ''}>
+      ${current ? '<span class="absolute -top-3 left-6 rounded-full bg-primary px-3 py-0.5 text-label-sm text-on-primary">Gói của bạn</span>' : ''}
+      <!-- Phần trên: tên, thời hạn, giá, nút -->
+      <div class="px-6 pt-8 pb-7">
+        <h3 class="text-title-md font-semibold">${escapeHtml(plan.planName)}</h3>
+        <p class="text-body-sm text-on-surface-variant mt-1">${plan.durationMonths} tháng</p>
+        <p class="text-headline-sm text-primary mt-5">${formatMoney(plan.price)}</p>
+        ${locked
+          ? `<button type="button" class="tv-btn mt-6 w-full" disabled>${locked}</button>`
+          : `<button type="button" class="tv-btn tv-btn-primary mt-6 w-full" data-plan-id="${plan.planId}" ${state.mine.eligible ? '' : 'disabled'}>
+          ${hasValid ? 'Nâng cấp lên gói này' : 'Đăng ký gói'}
+        </button>`}
+      </div>
+      <!-- Phần dưới (sau đường kẻ): quyền lợi -->
+      <div class="border-t border-outline-variant px-6 pt-6 pb-8 flex-1">
+        <p class="text-body-sm text-on-surface-variant mb-4">Gói bao gồm:</p>
+        <ul class="flex flex-col gap-3">
+          ${aiItems.map(([icon, line]) => `
+            <li class="flex items-start gap-2 text-body-sm font-semibold"><span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">${icon}</span><span>${escapeHtml(line)}</span></li>`).join('')}
+          ${(plan.benefits || []).map((b) => `
+            <li class="flex items-start gap-2 text-body-sm"><span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">check_circle</span><span>${escapeHtml(b)}</span></li>`).join('')
+          || (aiItems.length ? '' : '<li class="text-body-sm text-on-surface-variant">Chưa có mô tả quyền lợi.</li>')}
+        </ul>
+      </div>
     </article>`;
   }).join('');
 

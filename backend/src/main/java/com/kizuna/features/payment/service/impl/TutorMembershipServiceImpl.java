@@ -166,7 +166,12 @@ public class TutorMembershipServiceImpl implements TutorMembershipService {
         return new MembershipViews.MyMembershipView(eligible, eligible ? null : PaymentMessages.MSG34_NOT_APPROVED,
                 tutor.getTutorState() == null ? null : tutor.getTutorState().name(),
                 MembershipLabels.tutorState(tutor.getTutorState()),
-                current, upcoming, expiresOn, history, ownedDuration(records, today));
+                current, upcoming, expiresOn, history, ownedDuration(records, today), ownedPlanId(records, today));
+    }
+
+    private static UUID ownedPlanId(List<TutorMembership> records, LocalDate today) {
+        MembershipPlan owned = highestOwnedPlan(records, today);
+        return owned == null ? null : owned.getPlanId();
     }
 
     private static Integer ownedDuration(List<TutorMembership> records, LocalDate today) {
@@ -277,17 +282,26 @@ public class TutorMembershipServiceImpl implements TutorMembershipService {
         }
         UUID transactionId = parseId(transactionIdText, PaymentMessages.TRANSACTION_NOT_FOUND);
         PaymentTransaction tx = requireOwnTransaction(user, transactionId);
-        if (tx.getStatus() != PaymentTransactionStatus.PENDING
-                || mapper.isStale(tx, OffsetDateTime.now(VnpayGatewayClient.VIETNAM))) {
+        // 2026-12-10: giao dịch đã có kết quả (Thành công / Thất bại) báo MSG-133; chỉ giao dịch còn chờ mà quá 15 phút
+        // mới báo hết hạn (MSG-132). Trước đây cả hai đều báo hết hạn.
+        if (tx.getStatus() != PaymentTransactionStatus.PENDING) {
+            throw new ConflictException(PaymentMessages.PAYMENT_ALREADY_FINISHED);
+        }
+        if (mapper.isStale(tx, OffsetDateTime.now(VnpayGatewayClient.VIETNAM))) {
             throw new ConflictException(PaymentMessages.PAYMENT_EXPIRED);
         }
         // VNPay không cho mở lại một mã đơn đã từng mở ("Giao dịch đang được xử lý hoặc đã quá thời gian thanh toán"),
         // nên không dựng lại URL cũ. Trước hết hỏi cổng xem giao dịch cũ đã có kết quả chưa (tránh thu tiền hai lần);
         // còn chờ thì tạo giao dịch mới cùng gói. Giao dịch cũ giữ PENDING để nếu vẫn được trả ở tab cũ thì IPN/trang
-        // kết quả vẫn ghi nhận được; quá 15 phút nó tự hiện "Chưa hoàn tất thanh toán".
+        // kết quả vẫn ghi nhận được; quá 15 phút nó tự hiện "Thất bại".
         settleFromGateway(tx, clientIp);
         if (requireOwnTransaction(user, transactionId).getStatus() != PaymentTransactionStatus.PENDING) {
             throw new ConflictException(PaymentMessages.PAYMENT_ALREADY_FINISHED);
+        }
+        // 2026-12-10: chỉ giao dịch mới nhất của gói được tiếp tục (trước đây chỉ giao diện ẩn nút, gọi thẳng API vẫn tạo thêm giao dịch)
+        if (tx.getPlan() != null && transactionRepository.existsByUserUserIdAndPlanPlanIdAndTransactionTimeAfter(
+                user.getUserId(), tx.getPlan().getPlanId(), tx.getTransactionTime())) {
+            throw new ConflictException(PaymentMessages.PAYMENT_SUPERSEDED);
         }
         return createPayment(user, tx.getPlan().getPlanId().toString(), clientIp);
     }
@@ -317,12 +331,16 @@ public class TutorMembershipServiceImpl implements TutorMembershipService {
         String message = switch (tx.getStatus()) {
             case SUCCESS -> period == null
                     ? PaymentMessages.MSG33_PENDING
-                    : String.format(PaymentMessages.MSG31_SUCCESS, planName, period.endDate().format(MembershipLabels.DATE_VN));
+                    : String.format(PaymentMessages.MSG31_SUCCESS, PaymentMessages.planPhrase(planName, true), period.endDate().format(MembershipLabels.DATE_VN));
             case FAILED, REFUNDED -> PaymentMessages.MSG32_FAILED;
             case PENDING -> PaymentMessages.MSG33_PENDING;
         };
-        boolean stale = mapper.isStale(tx, OffsetDateTime.now(VnpayGatewayClient.VIETNAM));
-        return new MembershipViews.PaymentResultView(tx.getTransactionId(), tx.getStatus().name(),
+        OffsetDateTime now = OffsetDateTime.now(VnpayGatewayClient.VIETNAM);
+        boolean stale = mapper.isStale(tx, now);
+        if (stale) {
+            message = PaymentMessages.MSG32_FAILED; // quá 15 phút: hiển thị như thất bại
+        }
+        return new MembershipViews.PaymentResultView(tx.getTransactionId(), mapper.displayStatus(tx, now),
                 MembershipLabels.transactionStatus(tx.getStatus(), stale), message, planName,
                 MembershipViewMapper.money(tx.getAmount()), period);
     }

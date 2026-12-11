@@ -24,4 +24,16 @@ class AssignmentRulesTest {
         assertThat(AssignmentRules.canGrade(null, NOW, true, false, false)).isTrue();
     }
 
+
+    @org.junit.jupiter.api.Test
+    void completedClassOnlyTakesWorkBeforeDue() {
+        java.time.OffsetDateTime now = java.time.OffsetDateTime.parse("2026-12-22T10:00:00+07:00");
+        // Lớp đang học: theo hạn nộp và "Cho phép nộp muộn"; lớp đã đóng (chỉ xem) thì khóa
+        org.assertj.core.api.Assertions.assertThat(AssignmentRules.learnerCanWork(now.minusDays(1), now, true, false, false)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(AssignmentRules.learnerCanWork(now.plusDays(1), now, true, true, false)).isFalse();
+        // Lớp đã hoàn thành: còn hạn thì nhận, quá hạn không nhận nộp muộn, không có hạn thì đóng
+        org.assertj.core.api.Assertions.assertThat(AssignmentRules.learnerCanWork(now.plusDays(1), now, true, true, true)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(AssignmentRules.learnerCanWork(now.minusDays(1), now, true, true, true)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(AssignmentRules.learnerCanWork(null, now, true, true, true)).isFalse();
+    }
 }

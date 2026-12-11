@@ -292,7 +292,8 @@ public class ClassSessionServiceImpl implements ClassSessionService {
     }
 
     private ClassSchedule findSchedule(UUID scheduleId, LearningSpace space) {
-        return scheduleRepository.findByScheduleIdAndSpace_SpaceId(scheduleId, space.getSpaceId())
+        // Lịch cũ vừa đổi vẫn còn chạy đến hết tuần có buổi dời / hủy riêng cuối cùng: các buổi đó vẫn dời / hủy được
+        return scheduleRepository.findRunningSchedule(scheduleId, space.getSpaceId(), java.time.OffsetDateTime.now(VN_ZONE))
                 .orElseThrow(() -> ClassroomException.notFound("Không tìm thấy buổi học trong lớp này."));
     }
 

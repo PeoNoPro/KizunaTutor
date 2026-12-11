@@ -87,8 +87,9 @@ class ClassSessionServiceImplTest {
         thursday = slot(space, 4, 6, 7);
 
         when(classroomService.loadAccessibleSpace(any(), eq(space.getSpaceId()))).thenReturn(space);
-        when(schedules.findByScheduleIdAndSpace_SpaceId(any(), any())).thenAnswer(inv -> slotStore.stream()
+        when(schedules.findRunningSchedule(any(), any(), any())).thenAnswer(inv -> slotStore.stream()
                 .filter(s -> s.getScheduleId().equals(inv.getArgument(0)) && s.getSpace().getSpaceId().equals(inv.getArgument(1)))
+                .filter(s -> s.getActiveUntil() == null || s.getActiveUntil().isAfter(inv.getArgument(2)))
                 .findFirst());
         when(schedules.findBySpace_SpaceIdIn(any())).thenAnswer(inv -> List.copyOf(slotStore));
         when(schedules.findOpenSchedulesOfParticipants(any(), any(), any())).thenAnswer(inv -> List.copyOf(slotStore));

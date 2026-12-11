@@ -11,7 +11,6 @@ import com.kizuna.features.user_management.service.UserManagementService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -27,7 +26,6 @@ import java.util.UUID;
  * Chỉ ROLE_MANAGER (SecurityConfig). Hợp đồng: specs/014-manager-user-management/contracts/manager-users-api.md.
  */
 @RestController
-@CrossOrigin(origins = {"http://localhost:3000", "http://127.0.0.1:3000"})
 @RequestMapping("/api/manager/users")
 @RequiredArgsConstructor
 public class ManagerUserController {

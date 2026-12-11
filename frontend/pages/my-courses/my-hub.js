@@ -74,13 +74,26 @@ async function load() {
   list.innerHTML = '<p class="text-on-surface-variant">Đang tải...</p>';
   try {
     // Chỉ lớp đã mở: lớp chờ xác nhận / đã đóng chưa từng có tài liệu, bài tập
-    const classes = (await API.classrooms.list() || []).filter(isOpenedClass);
-    const perClass = await Promise.all(classes.map((c) => (hub.view === 'materials'
-      ? API.classrooms.materials(c.spaceId).then((ms) => (ms || []).map((m) => ({ kind: 'material', spaceId: c.spaceId, at: m.createdAt, m })))
-      : Promise.all([API.assignments.list(c.spaceId), API.exercises.list(c.spaceId).catch(() => [])]).then(([as, es]) => [
-        ...(as || []).map((a) => ({ kind: 'file', spaceId: c.spaceId, at: a.createdAt, title: a.title, a })),
-        ...(es || []).map((e) => ({ kind: 'online', spaceId: c.spaceId, at: e.createdAt, title: e.title, e }))
-      ])).catch(() => null)));
+    // Bài tập: lấy của mọi lớp trong MỘT lần gọi; tài liệu vẫn tải theo từng lớp
+    const [list, homework] = await Promise.all([
+      API.classrooms.list(),
+      hub.view === 'materials' ? Promise.resolve(null) : API.assignments.allClasses()
+    ]);
+    const classes = (list || []).filter(isOpenedClass);
+    const bySpace = new Map((homework || []).map((h) => [h.spaceId, h]));
+    const perClass = await Promise.all(classes.map((c) => {
+      if (hub.view === 'materials') {
+        return API.classrooms.materials(c.spaceId)
+          .then((ms) => (ms || []).map((m) => ({ kind: 'material', spaceId: c.spaceId, at: m.createdAt, m })))
+          .catch(() => null);
+      }
+      const h = bySpace.get(c.spaceId);
+      if (!h || h.error) return null;
+      return [
+        ...(h.assignments || []).map((a) => ({ kind: 'file', spaceId: c.spaceId, at: a.createdAt, title: a.title, a })),
+        ...(h.exercises || []).map((e) => ({ kind: 'online', spaceId: c.spaceId, at: e.createdAt, title: e.title, e }))
+      ];
+    }));
     hub.classes = classes;
     hub.items = perClass.filter(Boolean).flat();
     const failed = perClass.filter((r) => r === null).length;

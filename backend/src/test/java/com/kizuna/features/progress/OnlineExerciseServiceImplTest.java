@@ -290,6 +290,21 @@ class OnlineExerciseServiceImplTest {
     }
 
     @Test
+    void listForSpacesGivesSameSummariesAsPerClassList() {
+        when(exercises.findBySpace_SpaceIdInOrderByCreatedAtDesc(any())).thenAnswer(inv -> List.copyOf(exStore));
+        publishAuto(null, 2, true);
+        service.create(tutorActor, space.getSpaceId(), request("AUTO", null, 1, true, false,
+                List.of(q(ExerciseQuestionType.SINGLE_CHOICE, "", "1", "{'options':['a']}")))); // nháp
+
+        // Gia sư thấy cả nháp, học viên chỉ thấy đề đã giao — giống hệt API theo lớp
+        assertThat(service.listForSpaces(tutorActor, List.of(space)).get(space.getSpaceId()))
+                .isEqualTo(service.list(tutorActor, space.getSpaceId())).hasSize(2);
+        assertThat(service.listForSpaces(learnerActor, List.of(space)).get(space.getSpaceId()))
+                .isEqualTo(service.list(learnerActor, space.getSpaceId())).hasSize(1);
+        assertThat(service.listForSpaces(tutorActor, List.of())).isEmpty();
+    }
+
+    @Test
     void notOpenYetIsHiddenFromLearner() {
         service.create(tutorActor, space.getSpaceId(), new ExerciseRequest("Ngày mai", null, NOW.plusDays(1), null, null, 1,
                 "AUTO", true, true, autoQuestions()));

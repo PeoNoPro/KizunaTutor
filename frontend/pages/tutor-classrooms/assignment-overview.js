@@ -93,14 +93,17 @@ async function load() {
   ov.loading = true;
   try {
     // Chỉ lớp đã mở (đang hoạt động / đã hoàn thành): lớp bị từ chối, hủy, quá hạn xác nhận chưa từng có bài tập
-    const classes = ((await API.classrooms.list()) || []).filter(isOpenedClass);
+    // Hai lần gọi cho cả trang: danh sách lớp + bài tập của mọi lớp (trước đây mỗi lớp thêm hai lần gọi)
+    const [list, homework] = await Promise.all([API.classrooms.list(), API.assignments.allClasses()]);
+    const classes = (list || []).filter(isOpenedClass);
     ov.classes = classes;
-    const data = await Promise.all(classes.map(async (cls) => {
-      const [files, exercises] = await Promise.all([
-        API.assignments.list(cls.spaceId).catch(() => []),
-        API.exercises.list(cls.spaceId).catch(() => [])
-      ]);
-      return { cls, files: files || [], exercises: exercises || [] };
+    const bySpace = new Map((homework || []).map((h) => [h.spaceId, h]));
+    const failed = classes.filter((cls) => bySpace.get(cls.spaceId)?.error).length;
+    if (failed) ov.toast(`Không tải được bài tập của ${failed} lớp. Vui lòng tải lại trang.`, 'error');
+    const data = classes.map((cls) => ({
+      cls,
+      files: bySpace.get(cls.spaceId)?.assignments || [],
+      exercises: bySpace.get(cls.spaceId)?.exercises || []
     }));
     ov.rows = [];
     ov.drafts = [];

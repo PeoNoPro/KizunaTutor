@@ -14,8 +14,6 @@ import java.nio.charset.StandardCharsets;
 @RestController @RequestMapping("/api/v1/tickets") @RequiredArgsConstructor
 public class SupportTicketController {
  private final SupportTicketService service;
- @org.springframework.beans.factory.annotation.Autowired private com.kizuna.features.ticket.service.TicketAttachmentValidator attachments;
- @GetMapping("/attachment-limit") public ApiResponse<?> attachmentLimit(){service.me();return ApiResponse.ok(Map.of("maxBytes",attachments.maxBytes()));}
  @GetMapping("/me") public ApiResponse<?> me(){return ApiResponse.ok(service.me());}
  @GetMapping("/counts") public ApiResponse<?> counts(@RequestParam(required=false) String category,@RequestParam(required=false) String priority,@RequestParam(required=false) UUID assignedTo,@RequestParam(required=false) String q,@RequestParam(defaultValue="false") boolean overdue){return ApiResponse.ok(service.counts(category,priority,assignedTo,q,overdue));}
  @GetMapping("/overview") public ApiResponse<?> overview(){return ApiResponse.ok(service.overview());}

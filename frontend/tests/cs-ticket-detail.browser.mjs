@@ -16,7 +16,6 @@ async function intercept(event){const {requestId,request}=event;const url=new UR
  if(request.method==='OPTIONS'){await fulfill(requestId,200,{});return;}
  if(path==='/api/admin/operations/me'){await fulfill(requestId,200,{displayName:'Lê Chăm Sóc',roleLabel:'Chăm sóc khách hàng',canAdmin:false,canReport:false,canSupport:true,avatarUrl:''});return;}
  if(path==='/api/v1/tickets/me'){await fulfill(requestId,200,{displayName:'Lê Chăm Sóc',viewRole:role,canCreate:false,canHandle:role==='cs',canDecide:role==='manager'});return;}
- if(path==='/api/v1/tickets/attachment-limit'){await fulfill(requestId,200,{maxBytes:10000000});return;}
  if(path==='/api/v1/tickets/csrf'){await fulfill(requestId,200,{token:'ui-test-only',headerName:'X-CSRF-TOKEN'});return;}
  if(path==='/api/v1/tickets/assignees'){await fulfill(requestId,200,[{userId:'cs-test',displayName:'Lê Chăm Sóc'},{userId:'other-cs',displayName:'Đỗ Hỗ Trợ'}]);return;}
  if(path==='/api/v1/tickets/managers'){await fulfill(requestId,200,[{userId:'manager-test',displayName:'Trần Quản Lý'}]);return;}

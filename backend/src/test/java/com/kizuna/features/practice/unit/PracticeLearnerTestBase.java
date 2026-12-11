@@ -46,6 +46,12 @@ abstract class PracticeLearnerTestBase {
 
     {
         when(jdbc.update(anyString(), any(Object[].class))).thenAnswer(call -> { updates.add(call.getArguments()); return 1; });
+        examOpen(true);
+    }
+
+    /** Đề EXAM đang mở (PUBLISHED) hay đã bị học vụ ẩn. */
+    void examOpen(boolean open) {
+        when(jdbc.queryForObject(contains("status='PUBLISHED')"), eq(Boolean.class), eq(EXAM))).thenReturn(open);
     }
 
     static OffsetDateTime now() { return OffsetDateTime.now(ZoneOffset.UTC); }

@@ -34,9 +34,9 @@ export function validatePrices(prices) {
   }
   const badRate = prices.some((p) => {
     const rate = p.pricePerSession === '' || p.pricePerSession == null ? NaN : Number(p.pricePerSession);
-    return !(rate >= POST_LIMITS.rateMin && rate <= POST_LIMITS.rateMax);
+    return !(Number.isInteger(rate) && rate >= POST_LIMITS.rateMin && rate <= POST_LIMITS.rateMax);
   });
-  if (badRate) errors.push('Học phí mỗi buổi từ 10.000 đ đến 10.000.000 đ');
+  if (badRate) errors.push('Học phí mỗi buổi là số nguyên từ 10.000 đ đến 10.000.000 đ');
   return errors;
 }
 

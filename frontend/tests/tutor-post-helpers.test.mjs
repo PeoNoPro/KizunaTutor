@@ -25,7 +25,7 @@ test('báo lỗi tiếng Việt cho tiêu đề, giới thiệu, hình thức v�
   assert.ok(errors.includes('Tiêu đề tối thiểu 10 ký tự'));
   assert.ok(errors.includes('Giới thiệu tối thiểu 50 ký tự'));
   assert.ok(errors.includes('Chọn hình thức dạy'));
-  assert.ok(errors.includes('Học phí mỗi buổi từ 10.000 đ đến 10.000.000 đ'));
+  assert.ok(errors.includes('Học phí mỗi buổi là số nguyên từ 10.000 đ đến 10.000.000 đ'));
   errors.forEach((e) => assert.notEqual(e, e.toUpperCase(), 'không viết in hoa toàn bộ'));
 });
 
@@ -45,7 +45,7 @@ test('bảng học phí: bắt buộc, chọn môn cho từng dòng, không trù
     { level: 'JLPT_N3', sessionMinutes: 90, pricePerSession: 250000 }
   ]).includes('Mỗi môn học hoặc cấp độ chỉ được đặt một mức học phí'));
   assert.ok(validatePrices([{ level: 'KAIWA', sessionMinutes: 60, pricePerSession: '' }])
-    .includes('Học phí mỗi buổi từ 10.000 đ đến 10.000.000 đ'));
+    .includes('Học phí mỗi buổi là số nguyên từ 10.000 đ đến 10.000.000 đ'));
 });
 
 test('thời lượng mỗi buổi chỉ nhận 60 / 90 / 120 phút', () => {
@@ -100,4 +100,11 @@ test('FE-16: lời nhắc bài đầu tiên bị từ chối nêu thời điểm
   assert.match(rejectedFirstPostHint(true, at), /gửi lại bài đăng mới/);
   assert.equal(formatResubmitTime(null), '—');
   assert.equal(formatResubmitTime('không phải ngày'), '—');
+});
+
+test('học phí mỗi buổi phải là số nguyên đồng (200000.5 bị từ chối)', () => {
+  const draft = (rate) => validatePostDraft({ title: 'Luyện thi JLPT N3 cấp tốc', description: 'x'.repeat(60), teachingFormat: 'ONLINE',
+    prices: [{ level: 'JLPT_N3', sessionMinutes: 60, pricePerSession: rate }] });
+  assert.ok(draft(200000.5).includes('Học phí mỗi buổi là số nguyên từ 10.000 đ đến 10.000.000 đ'));
+  assert.ok(!draft(200000).some((e) => e.startsWith('Học phí mỗi buổi')));
 });

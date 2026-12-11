@@ -14,10 +14,10 @@ function showSection() {
     document.title = label + ' - KizunaTutor';
 }
 
-const state = {historyPage: 0, dirty: false, senderDirty: false, aiDirty: false, version: null, current: null, senderVersion: null, sender: null, ai: null};
-const PATH = base + '/settings/attachment-limit';
+const state = {historyPage: 0, senderDirty: false, aiDirty: false, senderVersion: null, sender: null, ai: null, booking: null, bookingDirty: false};
 const SENDER_PATH = base + '/settings/mail-sender';
 const AI_PATH = base + '/settings/ai';
+const BOOKING_PATH = base + '/booking-policy';
 
 function renderAi(ai) {
     state.ai = ai;
@@ -46,13 +46,10 @@ function syncAiNote() {
 
 async function load() {
     showSection();
-    const [data, sender, ai, history, storage, copy] = await Promise.all([api(PATH), api(SENDER_PATH), api(AI_PATH), api(base + '/settings/history?page=' + state.historyPage), api(STORAGE_PATH), api(STORAGE_PATH + '/copy')]);
-    state.version = data.version; state.current = data.maxMegabytes;
-    byId('attachmentLimit').max = data.ceilingMegabytes;
-    byId('attachmentCeiling').textContent = 'Từ 1 đến ' + data.ceilingMegabytes + ' MB.';
-    if (!state.dirty) byId('attachmentLimit').value = data.maxMegabytes;
-    byId('attachmentCurrent').textContent = 'Hiện hành: ' + data.maxMegabytes + ' MB mỗi tệp.';
-
+    // Ô "Lịch sử thay đổi cấu hình" dùng chung: phần Đặt học thử có lịch sử riêng (API booking-policy), các phần khác dùng lịch sử cấu hình hệ thống.
+    const bookingSection = currentConfigSection() === 'booking';
+    const historyPath = bookingSection ? BOOKING_PATH + '/history?page=' + state.historyPage : base + '/settings/history?page=' + state.historyPage;
+    const [sender, ai, history, storage, copy, booking] = await Promise.all([api(SENDER_PATH), api(AI_PATH), api(historyPath), api(STORAGE_PATH), api(STORAGE_PATH + '/copy'), api(BOOKING_PATH)]);
     state.senderVersion = sender.version; state.sender = sender.senderEmail;
     state.mail = sender;
     if (!state.senderDirty) {
@@ -67,21 +64,39 @@ async function load() {
         : 'Đang gửi bằng tài khoản thư của server' + (sender.senderEmail ? ' (' + sender.senderEmail + ')' : '') + '. Nhập email và mật khẩu ứng dụng để gửi bằng email của bạn.';
     renderAi(ai);
     renderStorage(storage); renderCopy(copy);
+    renderBooking(booking);
 
     byId('configHistory').replaceChildren();
     if (!history.items.length) byId('configHistory').append(emptyState('Chưa có thay đổi cấu hình', 'Lịch sử sẽ hiện ở đây sau lần lưu đầu tiên.'));
     const unit = row => row.unit ? ' ' + row.unit : '';
-    history.items.forEach(row => byId('configHistory').append(text('p', row.settingLabel + '\n' + row.actorDisplayName + ' · ' + date(row.occurredAt) + '\n' + row.before + unit(row) + ' → ' + row.after + unit(row) + '\nLý do: ' + row.reason)));
+    if (bookingSection) history.items.forEach(row => byId('configHistory').append(text('p', 'Đặt học thử\n' + row.actorDisplayName + ' · ' + date(row.occurredAt)
+        + '\nThời lượng ' + row.before.durationMinutes + ' → ' + row.after.durationMinutes + ' phút, đặt trước ' + row.before.minAdvanceHours + ' → ' + row.after.minAdvanceHours + ' giờ\nLý do: ' + row.reason)));
+    else history.items.forEach(row => byId('configHistory').append(text('p', row.settingLabel + '\n' + row.actorDisplayName + ' · ' + date(row.occurredAt) + '\n' + row.before + unit(row) + ' → ' + row.after + unit(row) + '\nLý do: ' + row.reason)));
     paging('configHistory', history, state.historyPage);
     notice('');
 }
 
-async function save() {
-    const maxMegabytes = Number(byId('attachmentLimit').value);
-    if (!confirm('Đổi giới hạn tệp đính kèm hỗ trợ từ ' + state.current + ' MB thành ' + maxMegabytes + ' MB? Chỉ áp dụng cho lần tải mới, tệp đã lưu giữ nguyên.')) return;
-    await api(PATH, 'PUT', {maxMegabytes, expectedVersion: state.version, reason: byId('configReason').value});
-    state.dirty = false; byId('configReason').value = '';
-    await load(); notice('Đã lưu giới hạn tệp đính kèm.');
+/** Cấu hình đặt học thử: thời lượng mặc định và thời gian tối thiểu đặt trước; mỗi lần lưu tạo một phiên bản mới kèm lý do. */
+function renderBooking(booking) {
+    state.booking = booking;
+    const editable = booking.editable !== false;
+    byId('bookingForm').querySelectorAll('input, textarea, button[type="submit"]').forEach(field => { field.disabled = !editable; });
+    if (!editable) {
+        byId('bookingCurrent').textContent = booking.message || 'Chưa đọc được cấu hình đặt học thử.';
+    } else {
+        byId('bookingCurrent').textContent = 'Hiện hành: học thử ' + booking.durationMinutes + ' phút, phải đặt trước ít nhất ' + booking.minAdvanceHours + ' giờ (phiên bản ' + booking.revision + ', từ ' + date(booking.effectiveAt) + ').';
+        if (!state.bookingDirty) { byId('bookingDuration').value = booking.durationMinutes; byId('bookingAdvance').value = booking.minAdvanceHours; }
+    }
+}
+
+async function saveBooking() {
+    const durationMinutes = Number(byId('bookingDuration').value), minAdvanceHours = Number(byId('bookingAdvance').value);
+    if (durationMinutes === state.booking.durationMinutes && minAdvanceHours === state.booking.minAdvanceHours) { showToast('Giá trị mới trùng với cấu hình hiện hành.', 'info'); return; }
+    if (!confirm('Lưu cấu hình đặt học thử: ' + durationMinutes + ' phút, đặt trước ít nhất ' + minAdvanceHours + ' giờ?')) return;
+    await api(BOOKING_PATH, 'PUT', {expectedVersion: state.booking.version, durationMinutes, minAdvanceHours, reason: byId('bookingReason').value});
+    state.bookingDirty = false; state.historyPage = 0; byId('bookingReason').value = '';
+    notice('Đã lưu cấu hình đặt học thử.');
+    refreshAfterSave();
 }
 
 /** Mật khẩu cũ không bao giờ hiện lại; chỉ báo đã có (4 ký tự cuối). Để trống = giữ mật khẩu cũ. */
@@ -285,8 +300,9 @@ async function startCopy() {
 }
 
 const page = createOperationsPage(load);
-page.bind('configForm', 'submit', save);
 page.bind('senderForm', 'submit', saveSender);
+page.bind('bookingForm', 'submit', saveBooking);
+byId('bookingForm').addEventListener('input', () => { state.bookingDirty = true; });
 page.bind('aiForm', 'submit', saveAi);
 byId('testAi').addEventListener('click', testAi);
 page.bind('storageForm', 'submit', saveStorage);
@@ -304,7 +320,6 @@ byId('storageProvider').addEventListener('change', () => {
     if (byId('storageProvider').value !== state.storage?.provider) { byId('storageEndpoint').value = ''; byId('storageRegion').value = hint.region; }
     syncStorageNote();
 });
-byId('configForm').addEventListener('input', () => { state.dirty = true; });
 byId('senderForm').addEventListener('input', () => { state.senderDirty = true; byId('senderResult').hidden = true; });
 // Gõ email Gmail/Outlook thì tự điền máy chủ SMTP tương ứng.
 byId('senderEmail').addEventListener('change', () => {

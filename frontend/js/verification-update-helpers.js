@@ -12,7 +12,9 @@ export const APPROVED_EDITABLE_FIELDS = ['experienceYears', 'bio'];
 export const MSG_NO_CHANGES =
   'Chưa có thay đổi cần thẩm định. Hãy chọn trình độ JLPT mới, tải lên giấy tờ mới hoặc chọn giấy tờ cần gỡ.';
 export const MSG_REMOVE_KEEPS_REQUIRED =
-  'Hồ sơ cần giữ ít nhất một giấy tờ tùy thân và một chứng chỉ năng lực tiếng Nhật. Hãy tải lên giấy tờ thay thế trước khi gỡ.';
+  'Hồ sơ cần giữ đủ căn cước công dân (mặt trước và mặt sau) và ít nhất một chứng chỉ năng lực tiếng Nhật. Hãy tải lên giấy tờ thay thế trước khi gỡ.';
+/** Căn cước công dân gồm mặt trước + mặt sau (như điều kiện nộp hồ sơ ở máy chủ). */
+const MIN_IDENTITY_DOCUMENTS = 2;
 
 /** FE-16: "HH:mm ngày dd/MM/yyyy" theo giờ máy người dùng; giá trị rỗng hoặc sai trả "—". */
 export function formatResubmitTime(value) {
@@ -77,14 +79,19 @@ export function newDocumentCount(data) {
 /**
  * Sau khi gỡ các giấy tờ removedIds, hồ sơ (giấy tờ đã xác minh còn lại + giấy tờ mới) còn đủ
  * giấy tờ tùy thân và chứng chỉ năng lực tiếng Nhật không. Trả về thông báo lỗi hoặc null.
+ * Có gỡ giấy tờ tùy thân thì phải còn đủ mặt trước + mặt sau; không gỡ thì chỉ cần còn ít nhất một
+ * (hồ sơ duyệt trước FE-17 có thể chỉ có một tệp CCCD).
  */
 export function removalError(data, removedIds) {
   const removed = new Set(removedIds || []);
   if (removed.size === 0) return null;
-  const remaining = ((data && data.documents) || []).filter((d) => !removed.has(d.id) && d.fileAvailable
+  const docs = (data && data.documents) || [];
+  const remaining = docs.filter((d) => !removed.has(d.id) && d.fileAvailable
     && (d.status === 'VERIFIED' || d.status === 'PENDING'));
-  const has = (types) => remaining.some((d) => types.includes(d.type));
-  return has(IDENTITY_TYPES) && has(JAPANESE_TYPES) ? null : MSG_REMOVE_KEEPS_REQUIRED;
+  const count = (types) => remaining.filter((d) => types.includes(d.type)).length;
+  const removingIdentity = docs.some((d) => removed.has(d.id) && IDENTITY_TYPES.includes(d.type));
+  const identityOk = count(IDENTITY_TYPES) >= (removingIdentity ? MIN_IDENTITY_DOCUMENTS : 1);
+  return identityOk && count(JAPANESE_TYPES) > 0 ? null : MSG_REMOVE_KEEPS_REQUIRED;
 }
 
 /**

@@ -18,8 +18,6 @@ public class SystemSettingController {
     @PostMapping("/cloud-storage/reset") public ApiResponse<?> resetCloudStorage(@Valid @RequestBody CloudStorageSettingService.StorageReset request){return ApiResponse.ok(storage.resetToServer(request));}
     @GetMapping("/cloud-storage/copy") public ApiResponse<?> copyStatus(){return ApiResponse.ok(storageCopy.status());}
     @PostMapping("/cloud-storage/copy") public ApiResponse<?> startCopy(){return ApiResponse.ok(storageCopy.start());}
-    @GetMapping("/attachment-limit") public ApiResponse<?> attachmentLimit(){return ApiResponse.ok(settings.attachmentLimit());}
-    @PutMapping("/attachment-limit") public ApiResponse<?> update(@Valid @RequestBody SystemSettingService.AttachmentLimitUpdate request){return ApiResponse.ok(settings.updateAttachmentLimit(request));}
     @GetMapping("/mail-sender") public ApiResponse<?> mailSender(){return ApiResponse.ok(settings.mailSender());}
     @PutMapping("/mail-sender") public ApiResponse<?> updateMailSender(@Valid @RequestBody SystemSettingService.MailSenderUpdate request){return ApiResponse.ok(settings.updateMailSender(request));}
     @GetMapping("/ai") public ApiResponse<?> ai(){return ApiResponse.ok(settings.ai());}

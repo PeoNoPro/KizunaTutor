@@ -64,6 +64,16 @@ test("sau khi gỡ vẫn phải còn giấy tờ tùy thân và chứng chỉ ti
   assert.equal(removalError(withDocs([idDoc, oldJlpt]), []), null);
 });
 
+test("gỡ một mặt CCCD: phải còn đủ mặt trước + mặt sau", () => {
+  const front = { ...idDoc, id: "front" };
+  const back = { ...idDoc, id: "back" };
+  const newBack = { ...idDoc, id: "back2", status: "PENDING" };
+  assert.equal(removalError(withDocs([front, back, oldJlpt]), ["front"]), MSG_REMOVE_KEEPS_REQUIRED, "chỉ còn mặt sau");
+  assert.equal(removalError(withDocs([front, back, newBack, oldJlpt]), ["back"]), null, "đã tải mặt sau thay thế");
+  assert.equal(removalError(withDocs([front, back, oldJlpt, newJlpt]), ["j1"]), null, "không gỡ CCCD thì không đổi");
+  assert.equal(removalError(withDocs([idDoc, oldJlpt, newJlpt]), ["j1"]), null, "hồ sơ cũ chỉ 1 tệp CCCD vẫn gỡ được giấy khác");
+});
+
 test('FE-16: hồ sơ bị từ chối còn thời gian chờ nêu thời điểm nộp lại; hết chờ thì mời nộp lại với giấy tờ mới', () => {
   const at = new Date(2026, 11, 3, 9, 30).toISOString();
   assert.equal(formatResubmitTime(at), '09:30 ngày 03/12/2026');

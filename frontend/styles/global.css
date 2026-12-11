@@ -14,7 +14,7 @@ html {
   flex-shrink: 0;
   height: 100vh;
 }
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   #learnerSidebarContainer {
     display: none;
   }
@@ -22,7 +22,6 @@ html {
 
 /* 3. Ép trình duyệt tối ưu vẽ đồ họa GPU cho Sidebar */
 #learnerSidebar {
-  transform: translateZ(0);
   backface-visibility: hidden;
   will-change: transform;
 }

@@ -314,5 +314,98 @@ class FlashcardDeckControllerTest {
             assertThrows(ResourceNotFoundException.class,
                     () -> controller.addCards("deck-not-exist", Map.of("cards", List.of()), "Bearer user-jwt", null));
         }
+
+        @Test
+        @DisplayName("Happy Path: Gộp bộ thẻ nguồn vào bộ thẻ đích và xóa bộ nguồn khi deleteSource=true")
+        void mergeDecks_happyPath_mergesCardsAndDeletesSourceWhenRequested() {
+            mockAuth("user-jwt", "user@kizuna.vn");
+
+            Map<String, Object> sourceRow = Map.of(
+                    "id", "deck-src",
+                    "owner_key", "user@kizuna.vn",
+                    "title", "Bộ A",
+                    "description", "",
+                    "color", "blue",
+                    "cards_json", "[{\"char\":\"日\",\"meaning\":\"Mặt trời\"}]"
+            );
+            Map<String, Object> targetRow = Map.of(
+                    "id", "deck-dst",
+                    "owner_key", "user@kizuna.vn",
+                    "title", "Bộ B",
+                    "description", "",
+                    "color", "emerald",
+                    "cards_json", "[{\"char\":\"月\",\"meaning\":\"Mặt trăng\"}]"
+            );
+            when(jdbcTemplate.queryForList(anyString(), eq("deck-src"))).thenReturn(List.of(sourceRow));
+            when(jdbcTemplate.queryForList(anyString(), eq("deck-dst"))).thenReturn(List.of(targetRow));
+
+            ResponseEntity<Map<String, Object>> response = controller.mergeDecks(
+                    Map.of("sourceId", "deck-src", "targetId", "deck-dst", "deleteSource", true),
+                    "Bearer user-jwt",
+                    null
+            );
+
+            assertNotNull(response.getBody());
+            assertEquals("Bộ B", response.getBody().get("title"));
+            List<?> mergedCards = (List<?>) response.getBody().get("cards");
+            assertEquals(2, mergedCards.size());
+            verify(jdbcTemplate, times(1)).update(
+                    contains("UPDATE learner_flashcard_decks SET cards_json = ?, updated_at = NOW() WHERE id = ? AND owner_key = ?"),
+                    anyString(),
+                    eq("deck-dst"),
+                    eq("user@kizuna.vn")
+            );
+            verify(jdbcTemplate, times(1)).update(
+                    contains("DELETE FROM learner_flashcard_decks WHERE id = ? AND owner_key = ?"),
+                    eq("deck-src"),
+                    eq("user@kizuna.vn")
+            );
+        }
+
+        @Test
+        @DisplayName("Security: Gộp vào bộ thẻ của người khác -> Chặn HTTP 403")
+        void mergeDecks_whenTargetOwnedByAnotherUser_shouldThrow403() {
+            mockAuth("alice-jwt", "alice@kizuna.vn");
+
+            Map<String, Object> sourceRow = Map.of(
+                    "id", "deck-alice",
+                    "owner_key", "alice@kizuna.vn",
+                    "title", "Bộ Alice",
+                    "cards_json", "[]"
+            );
+            Map<String, Object> targetRow = Map.of(
+                    "id", "deck-bob",
+                    "owner_key", "bob@kizuna.vn",
+                    "title", "Bộ Bob",
+                    "cards_json", "[]"
+            );
+            when(jdbcTemplate.queryForList(anyString(), eq("deck-alice"))).thenReturn(List.of(sourceRow));
+            when(jdbcTemplate.queryForList(anyString(), eq("deck-bob"))).thenReturn(List.of(targetRow));
+
+            BusinessException ex = assertThrows(BusinessException.class, () ->
+                    controller.mergeDecks(
+                            Map.of("sourceId", "deck-alice", "targetId", "deck-bob", "deleteSource", true),
+                            "Bearer alice-jwt",
+                            null
+                    )
+            );
+            assertEquals(403, ex.status());
+            verify(jdbcTemplate, never()).update(contains("DELETE"), any(), any());
+        }
+
+        @Test
+        @DisplayName("Abnormal Case: Gộp bộ thẻ vào chính nó -> Ném BusinessException 400")
+        void mergeDecks_whenSourceEqualsTarget_shouldThrow400() {
+            mockAuth("user-jwt", "user@kizuna.vn");
+
+            BusinessException ex = assertThrows(BusinessException.class, () ->
+                    controller.mergeDecks(
+                            Map.of("sourceId", "deck-1", "targetId", "deck-1"),
+                            "Bearer user-jwt",
+                            null
+                    )
+            );
+            assertEquals(400, ex.status());
+        }
     }
 }

@@ -30,6 +30,7 @@ import {
   msUntilNextConfirmDeadline,
   deliveryProposalPhrase
 } from '../../js/classroom-helpers.js';
+import { renderClassListControls, classListEmptyHtml, bindClassListEmpty } from '../../js/class-list-ui.js';
 import { fileChipHtml, RETRY_BUTTON_HTML } from './my-courses-ui.js';
 import {
   normalizeTab,
@@ -113,35 +114,24 @@ function closedReasonText(note) {
 }
 
 /** Mục "Lớp đã đóng (n)" ở cuối danh sách: bấm tiêu đề để thu gọn / mở; mỗi lớp chỉ có tên, gia sư, nhãn, lý do. */
-function closedCoursesHtml(list) {
-  if (!list.length) return '';
-  const cards = list.map((c) => {
-    const fixed = closedReasonText(c.statusNote);
-    const reason = fixed !== null
-      ? escapeHtml(fixed)
-      : `Bạn đã từ chối lớp này. Lý do: <em>${escapeHtml(c.statusNote)}</em>`;
-    const expired = String(c.statusNote || '').startsWith('Học viên chưa xác nhận trong');
-    return `
-      <li class="kz-item p-4 flex items-start gap-3">
-        <span class="w-10 h-10 shrink-0 rounded-xl bg-surface-container-high text-on-surface-variant flex items-center justify-center" aria-hidden="true">
-          <span class="material-symbols-outlined text-[22px]">${expired ? 'schedule' : 'block'}</span></span>
-        <div class="min-w-0 space-y-0.5">
-          <p class="flex flex-wrap items-center gap-2"><span class="font-semibold text-on-surface [overflow-wrap:anywhere]">${escapeHtml(c.title)}</span>
-            <span class="kz-badge" data-tone="${classroomStatusTone(c.status)}">${escapeHtml(classroomStatusLabel(c.status))}</span></p>
-          <p class="font-body-sm text-body-sm text-on-surface-variant">Gia sư ${escapeHtml(c.tutorName || '')}</p>
-          <p class="font-body-sm text-body-sm text-on-surface-variant [overflow-wrap:anywhere]">${reason}</p>
-        </div>
-      </li>`;
-  }).join('');
+/** Thẻ gọn của lớp đã đóng (chưa từng học): tên lớp, gia sư và lý do đóng. */
+function closedCourseCard(c) {
+  const fixed = closedReasonText(c.statusNote);
+  const reason = fixed !== null
+    ? escapeHtml(fixed)
+    : `Bạn đã từ chối lớp này. Lý do: <em>${escapeHtml(c.statusNote)}</em>`;
+  const expired = String(c.statusNote || '').startsWith('Học viên chưa xác nhận trong');
   return `
-    <details class="col-span-full group border-t border-outline-variant pt-4 mt-2" open>
-      <summary class="flex items-center gap-2 cursor-pointer select-none list-none font-title-sm text-title-sm text-on-surface [&::-webkit-details-marker]:hidden">
-        <span class="material-symbols-outlined text-[22px] transition-transform group-open:rotate-180" aria-hidden="true">expand_more</span>
-        Lớp đã đóng <span class="kz-badge" data-tone="neutral">${list.length}</span>
-      </summary>
-      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1 ml-8">Lớp chưa bắt đầu học và đã đóng. Bạn không cần làm gì thêm.</p>
-      <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 mt-3">${cards}</ul>
-    </details>`;
+    <article class="kz-item p-4 flex items-start gap-3 self-start">
+      <span class="w-10 h-10 shrink-0 rounded-xl bg-surface-container-high text-on-surface-variant flex items-center justify-center" aria-hidden="true">
+        <span class="material-symbols-outlined text-[22px]">${expired ? 'schedule' : 'block'}</span></span>
+      <div class="min-w-0 space-y-0.5">
+        <p class="flex flex-wrap items-center gap-2"><span class="font-semibold text-on-surface [overflow-wrap:anywhere]">${escapeHtml(c.title)}</span>
+          <span class="kz-badge" data-tone="${classroomStatusTone(c.status)}">${escapeHtml(classroomStatusLabel(c.status))}</span></p>
+        <p class="font-body-sm text-body-sm text-on-surface-variant">Gia sư ${escapeHtml(c.tutorName || '')}</p>
+        <p class="font-body-sm text-body-sm text-on-surface-variant [overflow-wrap:anywhere]">${reason}</p>
+      </div>
+    </article>`;
 }
 
 function showError(message) {
@@ -158,6 +148,9 @@ function showError(message) {
 // ----------------------------------------------------------------------------
 /** Hẹn tải lại danh sách đúng lúc lớp chờ xác nhận hết hạn (backend đóng lớp khi tải). */
 let confirmDeadlineTimer = null;
+/** Lớp vừa tải và bộ lọc danh sách lớp: giữ nguyên khi vào lớp rồi quay lại; mở trang mới (từ thanh bên) thì về mặc định. */
+let listCourses = [];
+const courseFilter = { status: null, keyword: '', page: 0 };
 
 async function loadCourses() {
   clearTimeout(confirmDeadlineTimer);
@@ -166,137 +159,165 @@ async function loadCourses() {
   stateBox.classList.add('hidden');
   grid.innerHTML = '<p class="text-on-surface-variant">Đang tải danh sách lớp học...</p>';
   try {
-    const courses = await API.classrooms.list() || [];
-    if (!courses.length) {
-      grid.innerHTML = '';
-      renderStateBox(stateBox, 'Bạn chưa tham gia lớp học nào. Sau khi gia sư chấp nhận kết nối và mở lớp, lớp học sẽ hiển thị tại đây.');
-      return;
-    }
-    // Lớp đã đóng (từ chối / gia sư hủy / quá hạn xác nhận) chưa từng học: gom xuống mục riêng ở cuối, thẻ gọn
-    const openCourses = courses.filter((c) => c.status !== 'CLOSED');
-    const closedCourses = courses.filter((c) => c.status === 'CLOSED');
-    grid.innerHTML = openCourses.map((c) => {
-      const lines = courseCardLines(c);
-      const active = c.status === 'ACTIVE';
-      // Lớp chờ xác nhận: chỉ thông tin cần để quyết định (bỏ tiến độ, tài liệu); chi tiết đầy đủ trong hộp "Xem chi tiết lớp"
-      const pending = c.status === 'PENDING_CONFIRM';
-      return `
-      <article class="kz-card p-5 flex flex-col gap-4">
-        <div class="flex items-start gap-3">
-          <div class="mc-icon shrink-0 ${active ? 'bg-primary-fixed text-on-primary-fixed-variant' : 'bg-surface-container-high text-on-surface-variant'}" aria-hidden="true">
-            <span class="material-symbols-outlined text-[24px]">${active ? 'school' : 'pause_circle'}</span></div>
-          <!-- Nhãn trạng thái nằm dưới tên gia sư (không chung hàng) để tên lớp có đủ chiều ngang -->
-          <div class="flex-1 min-w-0 space-y-1">
-            <h3 class="font-title-sm text-title-sm text-on-surface [overflow-wrap:break-word]">${escapeHtml(c.title)}</h3>
-            <p class="font-body-sm text-body-sm text-on-surface-variant">Gia sư ${escapeHtml(c.tutorName || '')}</p>
-            <span class="kz-badge inline-flex" data-tone="${classroomStatusTone(c.status)}">${escapeHtml(classroomStatusLabel(c.status))}</span>
-          </div>
-        </div>
-        <ul class="space-y-1.5 text-on-surface-variant">
-          <li class="flex items-start gap-2"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">date_range</span><span class="min-w-0">${escapeHtml(lines.period)}</span></li>
-          ${lines.progress && !pending ? `<li class="flex items-start gap-2"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">trending_up</span><span class="min-w-0">Tiến độ: ${escapeHtml(lines.progress)}</span></li>` : ''}
-          <li class="flex items-start gap-2"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">calendar_month</span><span class="min-w-0 flex flex-col">${c.schedules?.length ? scheduleLines(c.schedules).map((t) => `<span>${escapeHtml(t)}</span>`).join('') : 'Chưa có lịch học'}</span></li>
-          ${pending ? `<li class="flex items-start gap-2"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">${c.learningMode === 'OFFLINE' ? 'home_pin' : 'videocam'}</span><span class="min-w-0 [overflow-wrap:anywhere]">${escapeHtml(deliveryText(c))}</span></li>`
-            : `<li class="flex items-start gap-2"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_open</span><span class="min-w-0">${Number(c.materialCount) || 0} tài liệu</span></li>`}
-          ${c.deliveryChange?.status === 'PENDING' ? `<li class="flex items-start gap-2 font-semibold text-sky-900"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">${c.deliveryChange.learningMode === 'OFFLINE' ? 'home_pin' : 'videocam'}</span><span class="min-w-0">Gia sư đề nghị đổi hình thức học, vào lớp để trả lời</span></li>` : ''}
-        </ul>
-        ${isConfirmExpired(c) ? `
-        <div class="rounded-xl border border-surface-container-high bg-surface-container-low p-3">
-          <p class="flex items-start gap-2 font-body-sm text-body-sm text-on-surface-variant">
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">schedule</span>
-            <span class="min-w-0">Đã quá hạn xác nhận${c.confirmDeadline ? ` (${escapeHtml(formatDeadline(c.confirmDeadline))})` : ''} nên lớp đã đóng. Nếu vẫn muốn học, hãy liên hệ gia sư để được tạo lại lớp.</span>
-          </p>
-        </div>` : c.status === 'PENDING_CONFIRM' ? `
-        <div class="rounded-xl border border-sky-200 bg-sky-50/60 p-3 space-y-2.5">
-          <p class="font-body-sm text-body-sm text-sky-900">
-            Gia sư đã tạo lớp <strong>${Number(c.totalSessions) || 0} buổi</strong>. Hãy xem lại thông tin lớp rồi xác nhận${c.confirmDeadline ? ` trước <strong>${escapeHtml(formatDeadline(c.confirmDeadline))}</strong>` : ''}.
-          </p>
-          ${c.connectionChanges?.length ? `
-          <p class="flex items-start gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 font-body-sm text-body-sm font-semibold text-amber-900">
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">info</span>
-            <span class="min-w-0">Lớp có chỗ khác với yêu cầu kết nối của bạn. Bấm "Xem chi tiết lớp" để xem.</span></p>` : ''}
-          <button type="button" class="kz-btn w-full" data-detail-course="${escapeHtml(c.spaceId)}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>Xem chi tiết lớp</button>
-          <div class="flex flex-wrap gap-2">
-            <button type="button" class="kz-btn kz-btn-primary" data-confirm-course="${escapeHtml(c.spaceId)}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span>Đồng ý lớp học</button>
-            <button type="button" class="kz-btn" data-decline-course="${escapeHtml(c.spaceId)}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>Từ chối</button>
-          </div>
-        </div>` : `
-        <button type="button" class="kz-btn ${active ? 'kz-btn-primary' : ''} mt-auto h-11" data-open-course="${escapeHtml(c.spaceId)}">${active ? 'Vào lớp học<span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>' : 'Xem lớp học'}</button>
-        ${c.status !== 'COMPLETED' ? '' : c.reviewed
-          ? `<div class="h-11 flex items-center justify-center gap-2 font-body-sm text-body-sm text-on-surface-variant">
-              <span class="text-amber-500 tracking-tight" aria-label="${Number(c.reviewRating) || 0} sao">${'★'.repeat(Number(c.reviewRating) || 0)}<span class="text-slate-300">${'★'.repeat(5 - (Number(c.reviewRating) || 0))}</span></span>
-              <span>Bạn đã đánh giá gia sư</span>
-              <button type="button" class="font-semibold text-primary hover:underline cursor-pointer" data-review-course="${escapeHtml(c.spaceId)}">Sửa đánh giá</button>
-            </div>`
-          : `<button type="button" class="kz-btn kz-btn-primary h-11" data-review-course="${escapeHtml(c.spaceId)}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">star</span>Đánh giá gia sư</button>`}`}
-      </article>`;
-    }).join('') + closedCoursesHtml(closedCourses);
-    // Trang đang mở lúc hết hạn: tải lại để lớp chuyển sang "Lớp đã đóng" (không cần người dùng bấm tải lại)
-    const wait = msUntilNextConfirmDeadline(courses);
-    if (wait !== null && wait < 2 ** 31 - 1) confirmDeadlineTimer = setTimeout(loadCourses, wait + 1000);
-    grid.querySelectorAll('[data-open-course]').forEach((btn) => {
-      btn.addEventListener('click', () => showCourse(btn.dataset.openCourse));
-    });
-    // Lớp gia sư vừa tạo: học viên đồng ý (lớp bắt đầu hoạt động) hoặc từ chối kèm lý do (lớp đóng, gia sư được báo)
-    const courseOf = (id) => courses.find((c) => String(c.spaceId) === String(id));
-    grid.querySelectorAll('[data-detail-course]').forEach((btn) => {
-      btn.addEventListener('click', () => showPendingCourseDetail(courseOf(btn.dataset.detailCourse), grid));
-    });
-    grid.querySelectorAll('[data-confirm-course]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const c = courseOf(btn.dataset.confirmCourse);
-        confirmCourseDialog({
-          tone: 'primary',
-          icon: 'check_circle',
-          title: 'Xác nhận lớp học',
-          text: `Bạn đồng ý tham gia lớp "${c?.title || ''}": ${Number(c?.totalSessions) || 0} buổi, lịch ${c?.schedules?.length ? summarizeSchedules(c.schedules) : 'như trên'}, ${deliveryText(c, { lower: true })}.`,
-          noteTitle: 'Sau khi xác nhận',
-          noteText: 'Lớp học bắt đầu hoạt động và các buổi học hiện trong Lịch học của bạn. Muốn đổi lịch về sau, hãy trao đổi với gia sư.',
-          okText: 'Đồng ý',
-          action: () => API.classrooms.confirm(btn.dataset.confirmCourse)
-        });
-      });
-    });
-    grid.querySelectorAll('[data-review-course]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const c = courseOf(btn.dataset.reviewCourse);
-        confirmCourseDialog({
-          tone: 'primary',
-          icon: 'star',
-          title: c?.reviewed ? 'Sửa đánh giá gia sư' : 'Đánh giá gia sư',
-          text: `Bạn thấy gia sư ${c?.tutorName || ''} dạy lớp "${c?.title || ''}" thế nào?`,
-          noteTitle: 'Đánh giá được hiển thị công khai',
-          noteText: 'Tên của bạn, tên lớp, số sao và nhận xét hiện ở trang hồ sơ gia sư. Mỗi gia sư bạn chỉ có một đánh giá; bạn có thể sửa lại bất cứ lúc nào.',
-          okText: c?.reviewed ? 'Lưu đánh giá' : 'Gửi đánh giá',
-          withRating: true,
-          initialRating: c?.reviewed ? Number(c.reviewRating) || 0 : 0,
-          initialText: c?.reviewed ? c.reviewComment || '' : '',
-          reasonPlaceholder: 'Ví dụ: Gia sư dạy dễ hiểu, sửa phát âm kỹ.',
-          action: (comment, _end, rating) => API.classrooms.review(btn.dataset.reviewCourse, rating, comment)
-        });
-      });
-    });
-    grid.querySelectorAll('[data-decline-course]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const c = courseOf(btn.dataset.declineCourse);
-        confirmCourseDialog({
-          tone: 'danger',
-          icon: 'warning',
-          title: 'Từ chối lớp học',
-          text: `Lớp "${c?.title || ''}" sẽ đóng và gia sư nhận được lý do bạn gửi.`,
-          noteTitle: 'Chỉ muốn đổi lịch học, số buổi hay hình thức học?',
-          noteText: 'Chọn "Muốn điều chỉnh lớp" và ghi rõ mong muốn, gia sư có thể tạo lại lớp phù hợp với bạn.',
-          okText: 'Từ chối',
-          withReason: true,
-          withDeclineType: true,
-          action: (reason, type) => API.classrooms.decline(btn.dataset.declineCourse, reason, type)
-        });
-      });
-    });
+    listCourses = await API.classrooms.list() || [];
+    renderCourses();
   } catch (err) {
     grid.innerHTML = '';
     renderStateBox(stateBox, friendlyErrorMessage(err), loadCourses);
   }
+}
+
+/** Vẽ danh sách lớp từ listCourses theo bộ lọc hiện tại (không tải lại). */
+function renderCourses() {
+  clearTimeout(confirmDeadlineTimer);
+  const courses = listCourses;
+  const grid = $('myCoursesGrid');
+  const stateBox = $('myCoursesState');
+  stateBox.classList.add('hidden');
+  if (!courses.length) {
+    grid.innerHTML = '';
+    $('classListTools').classList.add('hidden');
+    $('classListPager').classList.add('hidden');
+    renderStateBox(stateBox, 'Bạn chưa tham gia lớp học nào. Sau khi gia sư chấp nhận kết nối và mở lớp, lớp học sẽ hiển thị tại đây.');
+    return;
+  }
+  // Tìm kiếm + lọc trạng thái (cả lớp đã đóng) + phân trang 6 lớp; có lớp chờ xác nhận thì mở mục đó trước (chỉ có 24 giờ)
+  const view = renderClassListControls({
+    list: courses,
+    filter: courseFilter,
+    nameOf: (c) => c.tutorName,
+    preferPending: true,
+    els: { tools: $('classListTools'), search: $('classListSearch'), chips: $('classListChips'), pager: $('classListPager') },
+    onChange: renderCourses
+  });
+  if (!view.items.length) {
+    grid.innerHTML = classListEmptyHtml(courseFilter);
+    bindClassListEmpty(grid, courseFilter, renderCourses);
+  } else {
+    grid.innerHTML = (courseFilter.status === 'closed'
+      ? '<p class="col-span-full font-body-sm text-body-sm text-on-surface-variant">Lớp chưa bắt đầu học và đã đóng. Bạn không cần làm gì thêm.</p>' : '')
+      + view.items.map((c) => (c.status === 'CLOSED' ? closedCourseCard(c) : openCourseCard(c))).join('');
+  }
+  // Trang đang mở lúc hết hạn: tải lại để lớp chuyển sang "Lớp đã đóng" (không cần người dùng bấm tải lại)
+  const wait = msUntilNextConfirmDeadline(courses);
+  if (wait !== null && wait < 2 ** 31 - 1) confirmDeadlineTimer = setTimeout(loadCourses, wait + 1000);
+  grid.querySelectorAll('[data-open-course]').forEach((btn) => {
+    btn.addEventListener('click', () => showCourse(btn.dataset.openCourse));
+  });
+  // Lớp gia sư vừa tạo: học viên đồng ý (lớp bắt đầu hoạt động) hoặc từ chối kèm lý do (lớp đóng, gia sư được báo)
+  const courseOf = (id) => courses.find((c) => String(c.spaceId) === String(id));
+  grid.querySelectorAll('[data-detail-course]').forEach((btn) => {
+    btn.addEventListener('click', () => showPendingCourseDetail(courseOf(btn.dataset.detailCourse), grid));
+  });
+  grid.querySelectorAll('[data-confirm-course]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const c = courseOf(btn.dataset.confirmCourse);
+      confirmCourseDialog({
+        tone: 'primary',
+        icon: 'check_circle',
+        title: 'Xác nhận lớp học',
+        text: `Bạn đồng ý tham gia lớp "${c?.title || ''}": ${Number(c?.totalSessions) || 0} buổi, lịch ${c?.schedules?.length ? summarizeSchedules(c.schedules) : 'như trên'}, ${deliveryText(c, { lower: true })}.`,
+        noteTitle: 'Sau khi xác nhận',
+        noteText: 'Lớp học bắt đầu hoạt động và các buổi học hiện trong Lịch học của bạn. Muốn đổi lịch về sau, hãy trao đổi với gia sư.',
+        okText: 'Đồng ý',
+        action: () => API.classrooms.confirm(btn.dataset.confirmCourse)
+      });
+    });
+  });
+  grid.querySelectorAll('[data-review-course]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const c = courseOf(btn.dataset.reviewCourse);
+      confirmCourseDialog({
+        tone: 'primary',
+        icon: 'star',
+        title: c?.reviewed ? 'Sửa đánh giá gia sư' : 'Đánh giá gia sư',
+        text: `Bạn thấy gia sư ${c?.tutorName || ''} dạy lớp "${c?.title || ''}" thế nào?`,
+        noteTitle: 'Đánh giá được hiển thị công khai',
+        noteText: 'Tên của bạn, tên lớp, số sao và nhận xét hiện ở trang hồ sơ gia sư. Mỗi gia sư bạn chỉ có một đánh giá; bạn có thể sửa lại bất cứ lúc nào.',
+        okText: c?.reviewed ? 'Lưu đánh giá' : 'Gửi đánh giá',
+        withRating: true,
+        initialRating: c?.reviewed ? Number(c.reviewRating) || 0 : 0,
+        initialText: c?.reviewed ? c.reviewComment || '' : '',
+        reasonPlaceholder: 'Ví dụ: Gia sư dạy dễ hiểu, sửa phát âm kỹ.',
+        action: (comment, _end, rating) => API.classrooms.review(btn.dataset.reviewCourse, rating, comment)
+      });
+    });
+  });
+  grid.querySelectorAll('[data-decline-course]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const c = courseOf(btn.dataset.declineCourse);
+      confirmCourseDialog({
+        tone: 'danger',
+        icon: 'warning',
+        title: 'Từ chối lớp học',
+        text: `Lớp "${c?.title || ''}" sẽ đóng và gia sư nhận được lý do bạn gửi.`,
+        noteTitle: 'Chỉ muốn đổi lịch học, số buổi hay hình thức học?',
+        noteText: 'Chọn "Muốn điều chỉnh lớp" và ghi rõ mong muốn, gia sư có thể tạo lại lớp phù hợp với bạn.',
+        okText: 'Từ chối',
+        withReason: true,
+        withDeclineType: true,
+        action: (reason, type) => API.classrooms.decline(btn.dataset.declineCourse, reason, type)
+      });
+    });
+  });
+}
+
+/** Thẻ lớp chưa đóng (chờ xác nhận / đang hoạt động / đã hoàn thành). */
+function openCourseCard(c) {
+  const lines = courseCardLines(c);
+  const active = c.status === 'ACTIVE';
+  // Lớp chờ xác nhận: chỉ thông tin cần để quyết định (bỏ tiến độ, tài liệu); chi tiết đầy đủ trong hộp "Xem chi tiết lớp"
+  const pending = c.status === 'PENDING_CONFIRM';
+  return `
+  <article class="kz-card p-5 flex flex-col gap-4" data-class-card>
+    <div class="flex items-start gap-3">
+      <div class="mc-icon shrink-0 ${active ? 'bg-primary-fixed text-on-primary-fixed-variant' : 'bg-surface-container-high text-on-surface-variant'}" aria-hidden="true">
+        <span class="material-symbols-outlined text-[24px]">${active ? 'school' : 'pause_circle'}</span></div>
+      <!-- Nhãn trạng thái nằm dưới tên gia sư (không chung hàng) để tên lớp có đủ chiều ngang -->
+      <div class="flex-1 min-w-0 space-y-1">
+        <h3 class="font-title-sm text-title-sm text-on-surface [overflow-wrap:break-word]">${escapeHtml(c.title)}</h3>
+        <p class="font-body-sm text-body-sm text-on-surface-variant">Gia sư ${escapeHtml(c.tutorName || '')}</p>
+        <span class="kz-badge inline-flex" data-tone="${classroomStatusTone(c.status)}">${escapeHtml(classroomStatusLabel(c.status))}</span>
+      </div>
+    </div>
+    <ul class="space-y-1.5 text-on-surface-variant">
+      <li class="flex items-start gap-2"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">date_range</span><span class="min-w-0">${escapeHtml(lines.period)}</span></li>
+      ${lines.progress && !pending ? `<li class="flex items-start gap-2"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">trending_up</span><span class="min-w-0">Tiến độ: ${escapeHtml(lines.progress)}</span></li>` : ''}
+      <li class="flex items-start gap-2"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">calendar_month</span><span class="min-w-0 flex flex-col">${c.schedules?.length ? scheduleLines(c.schedules).map((t) => `<span>${escapeHtml(t)}</span>`).join('') : 'Chưa có lịch học'}</span></li>
+      ${pending ? `<li class="flex items-start gap-2"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">${c.learningMode === 'OFFLINE' ? 'home_pin' : 'videocam'}</span><span class="min-w-0 [overflow-wrap:anywhere]">${escapeHtml(deliveryText(c))}</span></li>`
+        : `<li class="flex items-start gap-2"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_open</span><span class="min-w-0">${Number(c.materialCount) || 0} tài liệu</span></li>`}
+      ${c.deliveryChange?.status === 'PENDING' ? `<li class="flex items-start gap-2 font-semibold text-sky-900"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">${c.deliveryChange.learningMode === 'OFFLINE' ? 'home_pin' : 'videocam'}</span><span class="min-w-0">Gia sư đề nghị đổi hình thức học, vào lớp để trả lời</span></li>` : ''}
+    </ul>
+    ${isConfirmExpired(c) ? `
+    <div class="rounded-xl border border-surface-container-high bg-surface-container-low p-3">
+      <p class="flex items-start gap-2 font-body-sm text-body-sm text-on-surface-variant">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">schedule</span>
+        <span class="min-w-0">Đã quá hạn xác nhận${c.confirmDeadline ? ` (${escapeHtml(formatDeadline(c.confirmDeadline))})` : ''} nên lớp đã đóng. Nếu vẫn muốn học, hãy liên hệ gia sư để được tạo lại lớp.</span>
+      </p>
+    </div>` : c.status === 'PENDING_CONFIRM' ? `
+    <div class="rounded-xl border border-sky-200 bg-sky-50/60 p-3 space-y-2.5">
+      <p class="font-body-sm text-body-sm text-sky-900">
+        Gia sư đã tạo lớp <strong>${Number(c.totalSessions) || 0} buổi</strong>. Hãy xem lại thông tin lớp rồi xác nhận${c.confirmDeadline ? ` trước <strong>${escapeHtml(formatDeadline(c.confirmDeadline))}</strong>` : ''}.
+      </p>
+      ${c.connectionChanges?.length ? `
+      <p class="flex items-start gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 font-body-sm text-body-sm font-semibold text-amber-900">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">info</span>
+        <span class="min-w-0">Lớp có chỗ khác với yêu cầu kết nối của bạn. Bấm "Xem chi tiết lớp" để xem.</span></p>` : ''}
+      <button type="button" class="kz-btn w-full" data-detail-course="${escapeHtml(c.spaceId)}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>Xem chi tiết lớp</button>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="kz-btn kz-btn-primary" data-confirm-course="${escapeHtml(c.spaceId)}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span>Đồng ý lớp học</button>
+        <button type="button" class="kz-btn" data-decline-course="${escapeHtml(c.spaceId)}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>Từ chối</button>
+      </div>
+    </div>` : `
+    <button type="button" class="kz-btn ${active ? 'kz-btn-primary' : ''} mt-auto h-11" data-open-course="${escapeHtml(c.spaceId)}">${active ? 'Vào lớp học<span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>' : 'Xem lớp học'}</button>
+    ${c.status !== 'COMPLETED' ? '' : c.reviewed
+      ? `<div class="h-11 flex items-center justify-center gap-2 font-body-sm text-body-sm text-on-surface-variant">
+          <span class="text-amber-500 tracking-tight" aria-label="${Number(c.reviewRating) || 0} sao">${'★'.repeat(Number(c.reviewRating) || 0)}<span class="text-slate-300">${'★'.repeat(5 - (Number(c.reviewRating) || 0))}</span></span>
+          <span>Bạn đã đánh giá gia sư</span>
+          <button type="button" class="font-semibold text-primary hover:underline cursor-pointer" data-review-course="${escapeHtml(c.spaceId)}">Sửa đánh giá</button>
+        </div>`
+      : `<button type="button" class="kz-btn kz-btn-primary h-11" data-review-course="${escapeHtml(c.spaceId)}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">star</span>Đánh giá gia sư</button>`}`}
+  </article>`;
 }
 
 // ----------------------------------------------------------------------------

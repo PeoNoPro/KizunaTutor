@@ -6,12 +6,20 @@ import com.kizuna.features.progress.dto.AssignmentRequest;
 import com.kizuna.features.progress.dto.AssignmentSummaryResponse;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** FE-07: bài tập (UC-63 View, UC-66 Create & Assign, UC-95 Update). */
 public interface AssignmentService {
 
     List<AssignmentSummaryResponse> list(CurrentActor actor, UUID spaceId);
+
+    /**
+     * Như list nhưng cho nhiều lớp cùng lúc (mỗi loại dữ liệu một truy vấn cho mọi lớp). `spaces` là lớp người gọi
+     * truy cập được (lấy từ ClassroomService.openedSpaces). Kết quả theo spaceId; lớp không có bài → danh sách rỗng.
+     */
+    Map<UUID, List<AssignmentSummaryResponse>> listForSpaces(CurrentActor actor,
+                                                           List<com.kizuna.features.classroom.entity.LearningSpace> spaces);
 
     AssignmentDetailResponse detail(CurrentActor actor, UUID spaceId, UUID assignmentId);
 

@@ -825,6 +825,33 @@ class TutorVerificationServiceTest {
     }
 
     @Test
+    void removingOneIdentitySideLeavesIncompleteIdCardAndIsRejected() {
+        approve();
+        TutorCredential front = identity(TutorCredentialStatus.VERIFIED);
+        identity(TutorCredentialStatus.VERIFIED);
+        credential(TutorCredentialStatus.VERIFIED);
+
+        VerificationException ex = assertThrows(VerificationException.class,
+                () -> service.submitProfileUpdate(removing(front.getCredentialId())));
+
+        assertEquals(TutorVerificationServiceImpl.MSG_REMOVE_KEEPS_REQUIRED, ex.getMessage());
+        verify(historyRepository, never()).save(any());
+    }
+
+    @Test
+    void removingOneIdentitySideWithReplacementUploadedIsAccepted() {
+        approve();
+        TutorCredential back = identity(TutorCredentialStatus.VERIFIED);
+        identity(TutorCredentialStatus.VERIFIED);
+        identity(TutorCredentialStatus.PENDING);
+        credential(TutorCredentialStatus.VERIFIED);
+
+        TutorVerificationResponse response = service.submitProfileUpdate(removing(back.getCredentialId()));
+
+        assertEquals(TutorVerificationServiceImpl.MSG_UPDATE_SUBMITTED, response.getMessage());
+    }
+
+    @Test
     void req08_removingNewDocumentThroughUpdateIsRejected() {
         approve();
         identity(TutorCredentialStatus.VERIFIED);

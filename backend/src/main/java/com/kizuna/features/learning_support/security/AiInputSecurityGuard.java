@@ -67,6 +67,35 @@ public final class AiInputSecurityGuard {
         return text != null && JAPANESE_CHAR_PATTERN.matcher(text).find();
     }
 
+    public static boolean isGibberishOrNonsense(String text) {
+        if (text == null || text.isBlank()) return true;
+        String trimmed = text.trim();
+
+        if (trimmed.matches("^[\\d\\s.,!?_\\-+/*=~@#$%^&()\\[\\]{}|<>:;'\"`~・…！？。、]+$")) {
+            return true;
+        }
+
+        String stripped = java.text.Normalizer.normalize(trimmed, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "");
+
+        if (trimmed.matches("^(.)\\1{3,}$") || stripped.matches("^(.)\\1{3,}$")) {
+            return true;
+        }
+        if (trimmed.matches("^(.{2,4})\\1{2,}$") || stripped.matches("^(.{2,4})\\1{2,}$")) {
+            return true;
+        }
+        if (trimmed.matches("(?i)^[b-df-hj-np-tv-z]{5,}$") || stripped.matches("(?i)^[b-df-hj-np-tv-z]{5,}$")) {
+            return true;
+        }
+
+        String lower = stripped.toLowerCase();
+        if (lower.matches(".*(asdfgh|qwerty|zxcvbn|qazwsx|123456|poiuyt|lkjhgf).*")) {
+            return true;
+        }
+
+        return trimmed.matches("^(あいうえお|かきくけこ|さしすせそ|たちつてと|なにぬねの|はひふへほ|まみむめも|らりるれろ|アイウエオ)+$");
+    }
+
     public static String wrapUntrustedLearnerText(String text) {
         String safe = text == null ? "" : text.replace("<", "&lt;").replace(">", "&gt;");
         return "<learner_text>\n" + safe + "\n</learner_text>";

@@ -401,7 +401,7 @@ export function getLearnerSidebarHtml(activeKey) {
   return `
     <aside id="learnerSidebar"
            class="w-72 bg-white shadow-[0_1px_8px_rgba(0,0,0,0.04)] flex flex-col shrink-0 fixed inset-y-0 left-0 z-40 font-['Plus_Jakarta_Sans',system-ui,sans-serif]
-                  transition-transform duration-200 md:static md:translate-x-0 -translate-x-full"
+                  transition-transform duration-200 lg:static lg:translate-x-0 -translate-x-full"
            aria-label="Thanh điều hướng chính">
       <div class="flex flex-col min-h-0 flex-1">
         <!-- Logo -->
@@ -409,7 +409,7 @@ export function getLearnerSidebarHtml(activeKey) {
           ${brandLogoHtml({ href: '/home', subtitle: 'Không gian học viên', className: 'min-w-0' })}
           <div class="flex items-center gap-1 shrink-0">
             <button type="button" data-notification-bell class="w-10 h-10 p-2 inline-flex items-center justify-center text-[14px] rounded-lg text-[#3f4850] hover:text-[#131b2e] hover:bg-[#eaedff] transition-colors" aria-label="Thông báo"><span class="material-symbols-outlined text-[22px]">notifications</span></button>
-            <button type="button" id="btnCloseSidebarMobile" class="md:hidden p-1.5 rounded-lg text-[#707881] hover:text-[#131b2e] hover:bg-[#eaedff] transition-colors" title="Đóng menu" aria-label="Đóng menu">
+            <button type="button" id="btnCloseSidebarMobile" class="lg:hidden p-1.5 rounded-lg text-[#707881] hover:text-[#131b2e] hover:bg-[#eaedff] transition-colors" title="Đóng menu" aria-label="Đóng menu">
               <span class="material-symbols-outlined text-[20px]">close</span>
             </button>
           </div>
@@ -458,7 +458,7 @@ export function getLearnerSidebarHtml(activeKey) {
       </div>
     </aside>
     <div id="learnerSidebarBackdrop"
-         class="fixed inset-0 bg-black/40 z-30 hidden md:hidden transition-opacity"
+         class="fixed inset-0 bg-black/40 z-30 hidden lg:hidden transition-opacity"
          aria-hidden="true"></div>
   `;
 }
@@ -470,7 +470,7 @@ export function getLearnerHeaderHtml({ pageTitle = '', badge = '', rightContent 
   return `
     <header class="h-16 border-b border-[#d9e3f6] bg-white flex items-center justify-between px-4 sm:px-6 shrink-0 z-10">
       <div class="flex items-center gap-3">
-        <button type="button" id="btnOpenSidebarMobile" class="md:hidden p-2 rounded-lg text-[#3f4850] hover:bg-[#eaedff]" title="Mở menu" aria-label="Mở menu">
+        <button type="button" id="btnOpenSidebarMobile" class="lg:hidden p-2 rounded-lg text-[#3f4850] hover:bg-[#eaedff]" title="Mở menu" aria-label="Mở menu">
           <span class="material-symbols-outlined text-[24px]">menu</span>
         </button>
         <div>
@@ -509,25 +509,52 @@ export function bindLearnerLayoutEvents() {
   const openSidebar = () => {
     sidebar?.classList.remove('-translate-x-full');
     backdrop?.classList.remove('hidden');
-    document.body.classList.add('overflow-hidden', 'md:overflow-auto');
+    document.body.classList.add('overflow-hidden', 'lg:overflow-auto');
   };
 
   const closeSidebar = () => {
     sidebar?.classList.add('-translate-x-full');
     backdrop?.classList.add('hidden');
-    document.body.classList.remove('overflow-hidden', 'md:overflow-auto');
+    document.body.classList.remove('overflow-hidden', 'lg:overflow-auto');
   };
 
-  btnOpen?.addEventListener('click', openSidebar);
-  btnClose?.addEventListener('click', closeSidebar);
-  backdrop?.addEventListener('click', closeSidebar);
+  if (btnOpen && !btnOpen.__kizunaBound) {
+    btnOpen.__kizunaBound = true;
+    btnOpen.addEventListener('click', openSidebar);
+  }
+  if (btnClose && !btnClose.__kizunaBound) {
+    btnClose.__kizunaBound = true;
+    btnClose.addEventListener('click', closeSidebar);
+  }
+  if (backdrop && !backdrop.__kizunaBound) {
+    backdrop.__kizunaBound = true;
+    backdrop.addEventListener('click', closeSidebar);
+  }
 
-  // Xử lý phím ESC để đóng sidebar trên mobile
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !sidebar?.classList.contains('-translate-x-full')) {
-      closeSidebar();
+  // Xử lý phím ESC và tự đóng drawer khi phóng to màn hình qua mốc 1024px
+  if (!document.__kizunaLearnerSidebarGlobalBound) {
+    document.__kizunaLearnerSidebarGlobalBound = true;
+    document.addEventListener('keydown', (e) => {
+      const currentSidebar = document.getElementById('learnerSidebar');
+      if (e.key === 'Escape' && currentSidebar && !currentSidebar.classList.contains('-translate-x-full')) {
+        currentSidebar.classList.add('-translate-x-full');
+        document.getElementById('learnerSidebarBackdrop')?.classList.add('hidden');
+        document.body.classList.remove('overflow-hidden', 'lg:overflow-auto');
+      }
+    });
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      const desktopMq = window.matchMedia('(min-width: 1024px)');
+      const syncDesktopDrawer = (e) => {
+        if (!e.matches) return;
+        document.getElementById('learnerSidebar')?.classList.add('-translate-x-full');
+        document.getElementById('learnerSidebarBackdrop')?.classList.add('hidden');
+        document.body.classList.remove('overflow-hidden', 'lg:overflow-auto');
+      };
+      if (typeof desktopMq.addEventListener === 'function') {
+        desktopMq.addEventListener('change', syncDesktopDrawer);
+      }
     }
-  });
+  }
 
   // Bắt sự kiện click các nút Dropdown Toggle trên Sidebar
   const dropdownToggles = document.querySelectorAll('#learnerSidebar .nav-dropdown-toggle');
@@ -625,14 +652,13 @@ export function injectGlobalLayoutStyles() {
       flex-shrink: 0;
       height: 100vh;
     }
-    @media (max-width: 767px) {
+    @media (max-width: 1023px) {
       #learnerSidebarContainer {
         display: none;
       }
     }
 
     #learnerSidebar {
-      transform: translateZ(0);
       backface-visibility: hidden;
       will-change: transform;
     }

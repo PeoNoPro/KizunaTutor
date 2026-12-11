@@ -8,6 +8,7 @@ import com.kizuna.core.exception.BadRequestException;
 import com.kizuna.core.exception.ResourceNotFoundException;
 import com.kizuna.features.payment.dto.response.MembershipViews;
 import com.kizuna.features.payment.entity.MembershipPlan;
+import com.kizuna.features.payment.service.MembershipLabels;
 import com.kizuna.features.payment.entity.PaymentTransaction;
 import com.kizuna.features.payment.entity.PaymentTransactionStatus;
 import com.kizuna.features.payment.entity.TutorMembership;
@@ -96,6 +97,24 @@ class TutorMembershipMonitorServiceTest {
             assertEquals("ACTIVE", row.status());
             assertEquals("Đang hiệu lực", row.statusLabel());
             assertEquals(today.plusDays(20), row.expiresOn());
+        }
+
+        @Test
+        void renewedTutorShowsCurrentPlanWithFinalExpiryDate() {
+            MembershipPlan sixMonths = MembershipPlan.builder().planId(UUID.randomUUID()).planName("Gói 6 tháng")
+                    .durationMonths(6).price(new BigDecimal("899000.00")).isActive(true).build();
+            TutorMembership upcoming = membership(TutorMembershipState.ACTIVE, today.plusDays(21), today.plusMonths(7));
+            upcoming.setPlan(sixMonths);
+            TutorMembership running = membership(TutorMembershipState.ACTIVE, today.minusDays(10), today.plusDays(20));
+            pageReturns(List.of(upcoming));
+            when(membershipRepository.findCurrentOf(any(), any(), any())).thenReturn(List.of(running));
+
+            MembershipViews.TutorMembershipRowView row = service.listMemberships("", null, null, 0, 10).items().get(0);
+
+            assertEquals("Gói 1 tháng", row.planName(), "gói đang dùng, không phải gói gia hạn chưa bắt đầu");
+            assertEquals("ACTIVE", row.status());
+            assertEquals("Đang hiệu lực, đã gia hạn đến " + today.plusMonths(7).format(MembershipLabels.DATE_VN), row.statusLabel());
+            assertEquals(today.plusMonths(7), row.expiresOn());
         }
 
         @Test

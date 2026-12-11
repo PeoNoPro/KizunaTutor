@@ -1346,6 +1346,14 @@ API.assignments = {
     return classroomRequest(assignmentPath(spaceId));
   },
 
+  /**
+   * Bài tập của MỌI lớp đã mở trong một lần gọi: [{spaceId, assignments, exercises, error}]
+   * (GET /api/classrooms/homework — thay cho gọi list + exercises.list riêng từng lớp).
+   */
+  allClasses() {
+    return classroomRequest('/homework');
+  },
+
   /** Chi tiết bài tập + các lần nộp (UC-63) */
   detail(spaceId, assignmentId) {
     return classroomRequest(assignmentPath(spaceId, `/${encodeURIComponent(assignmentId)}`));

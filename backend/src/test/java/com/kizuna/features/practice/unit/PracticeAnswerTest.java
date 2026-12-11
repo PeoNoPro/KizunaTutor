@@ -101,6 +101,17 @@ class PracticeAnswerTest extends PracticeLearnerTestBase {
         notSaved();
     }
 
+    @Test @DisplayName("UTCID14: Exam hidden while the attempt is in progress -> graded and submitted, returns expired with hidden-exam message, answer not saved")
+    void utcid14_hiddenExam() {
+        attempt(LEARNER, now().plusMinutes(30), null);
+        examOpen(false);
+        var result = service.answer(LEARNER, ATTEMPT, Q1, choose(2, false));
+        assertEquals(true, result.get("expired"));
+        assertEquals("Đề này đã bị ẩn nên không làm tiếp được, hệ thống đã nộp các câu bạn đã làm.", result.get("message"));
+        graded();
+        notSaved();
+    }
+
     // ---------- Bất thường (A) ----------
 
     @Test @DisplayName("UTCID10: Attempt already submitted -> 409 'Bài đã nộp, không sửa đáp án được nữa.'")

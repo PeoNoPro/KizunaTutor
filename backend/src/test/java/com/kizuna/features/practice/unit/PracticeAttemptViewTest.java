@@ -107,6 +107,22 @@ class PracticeAttemptViewTest extends PracticeLearnerTestBase {
         assertTrue(questions(view).get(0).containsKey("correct"));
     }
 
+    @Test @DisplayName("UTCID08: Đề bị học vụ ẩn khi bài còn đang làm -> tự chấm và nộp, trả examOpen=false để trang không cho luyện tiếp")
+    void utcid08_hiddenExamGradedOnOpen() {
+        var open = new HashMap<String, Object>(Map.of("attempt_id", ATTEMPT, "learner_id", LEARNER, "sections", "VOCAB", "exam_id", EXAM));
+        open.put("deadline_at", now().plusMinutes(30));
+        var graded = new HashMap<>(open);
+        graded.put("submitted_at", now());
+        when(jdbc.queryForList(startsWith("SELECT * FROM practice_attempts WHERE attempt_id=?"), eq(ATTEMPT))).thenReturn(List.of(open), List.of(graded));
+        examOpen(false);
+
+        var view = service.attempt(LEARNER, ATTEMPT);
+
+        graded();
+        assertEquals(true, view.get("submitted"));
+        assertEquals(false, view.get("examOpen"));
+    }
+
     // ---------- Bất thường (A) ----------
 
     @Test @DisplayName("UTCID06: Bài làm của học viên khác -> 404 'Không tìm thấy bài làm.', không lộ nội dung")

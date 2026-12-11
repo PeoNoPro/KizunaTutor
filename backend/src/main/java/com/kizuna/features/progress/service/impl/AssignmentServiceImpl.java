@@ -97,10 +97,51 @@ public class AssignmentServiceImpl implements AssignmentService {
                         .stream()
                         .collect(Collectors.groupingBy(AssignmentFile::getAssignmentId, LinkedHashMap::new,
                                 Collectors.mapping(FileAttachmentResponse::of, Collectors.toList())));
+        // Bài nộp của cả lớp lấy MỘT lần (trước đây mỗi bài tập một truy vấn), nhóm theo bài tập, giữ thứ tự cũ → mới
+        Map<UUID, List<AssignmentSubmission>> submissionsByAssignment = assignments.isEmpty() ? Map.of()
+                : submissionRepository.findByAssignment_AssignmentIdInAndLearner_LearnerIdOrderByAttemptNumberAsc(
+                                assignments.stream().map(Assignment::getAssignmentId).toList(), space.getLearner().getLearnerId())
+                        .stream()
+                        .collect(Collectors.groupingBy(s -> s.getAssignment().getAssignmentId()));
         return assignments.stream()
-                .map(a -> toSummary(actor, a, submissionsOf(a, space), now, readOnly, completed(space), gradeLocked,
-                        filesByAssignment.getOrDefault(a.getAssignmentId(), List.of())))
+                .map(a -> toSummary(actor, a, submissionsByAssignment.getOrDefault(a.getAssignmentId(), List.of()), now,
+                        readOnly, completed(space), gradeLocked, filesByAssignment.getOrDefault(a.getAssignmentId(), List.of())))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, List<AssignmentSummaryResponse>> listForSpaces(CurrentActor actor, List<LearningSpace> spaces) {
+        if (spaces.isEmpty()) return Map.of();
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        Map<UUID, LearningSpace> spaceById = spaces.stream()
+                .collect(Collectors.toMap(LearningSpace::getSpaceId, sp -> sp, (x, y) -> x, LinkedHashMap::new));
+        List<Assignment> all = assignmentRepository.findBySpace_SpaceIdInOrderByCreatedAtDesc(spaceById.keySet()).stream()
+                .filter(a -> actor.isTutor() || AssignmentRules.isOpen(a.getOpensAt(), now))
+                .toList();
+        List<UUID> ids = all.stream().map(Assignment::getAssignmentId).toList();
+        Map<UUID, List<FileAttachmentResponse>> filesByAssignment = ids.isEmpty() ? Map.of()
+                : assignmentFileRepository.findByAssignmentIdInOrderByCreatedAtAscFileNameAsc(ids).stream()
+                        .collect(Collectors.groupingBy(AssignmentFile::getAssignmentId, LinkedHashMap::new,
+                                Collectors.mapping(FileAttachmentResponse::of, Collectors.toList())));
+        Map<UUID, List<AssignmentSubmission>> subsByAssignment = ids.isEmpty() ? Map.of()
+                : submissionRepository.findByAssignment_AssignmentIdInOrderByAttemptNumberAsc(ids).stream()
+                        .collect(Collectors.groupingBy(sub -> sub.getAssignment().getAssignmentId()));
+        Map<UUID, List<AssignmentSummaryResponse>> result = new LinkedHashMap<>();
+        spaceById.keySet().forEach(id -> result.put(id, new java.util.ArrayList<>()));
+        for (Assignment a : all) {
+            LearningSpace space = spaceById.get(a.getSpace().getSpaceId());
+            if (space == null) continue;
+            UUID learnerId = space.getLearner().getLearnerId();
+            // Giống submissionsOf: chỉ bài nộp của học viên của lớp đó
+            List<AssignmentSubmission> subs = subsByAssignment.getOrDefault(a.getAssignmentId(), List.of()).stream()
+                    .filter(sub -> sub.getLearner() != null && learnerId.equals(sub.getLearner().getLearnerId()))
+                    .toList();
+            result.get(space.getSpaceId()).add(toSummary(actor, a, subs, now, classroomService.isReadOnly(space),
+                    completed(space), classroomService.isGradeLocked(space),
+                    filesByAssignment.getOrDefault(a.getAssignmentId(), List.of())));
+        }
+        return result;
     }
 
     @Override

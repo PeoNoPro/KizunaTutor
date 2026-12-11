@@ -14,5 +14,8 @@ public interface OnlineExerciseRepository extends JpaRepository<OnlineExercise, 
 
     List<OnlineExercise> findBySpace_SpaceIdOrderByCreatedAtDesc(UUID spaceId);
 
+    /** Đề của nhiều lớp trong MỘT truy vấn (trang tổng hợp mọi lớp), mới nhất trước. */
+    List<OnlineExercise> findBySpace_SpaceIdInOrderByCreatedAtDesc(java.util.Collection<UUID> spaceIds);
+
     Optional<OnlineExercise> findByExerciseIdAndSpace_SpaceId(UUID exerciseId, UUID spaceId);
 }

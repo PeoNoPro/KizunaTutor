@@ -19,7 +19,7 @@ import { initLearningToolsGuard } from '/js/learning-tools-access.js';
 // =========================================================================
 export const LEARNER_MENU_GROUPS = [
   {
-    groupTitle: 'Bàn học tập',
+    groupTitle: '',
     items: [
       {
         key: 'dashboard',
@@ -390,7 +390,7 @@ export function getLearnerSidebarHtml(activeKey) {
 
     return `
       <div class="mb-4">
-        <p class="px-3 mb-1.5 text-xs font-semibold text-[#475569] uppercase tracking-wider select-none">${group.groupTitle}</p>
+        ${group.groupTitle ? `<p class="px-3 mb-1.5 text-xs font-semibold text-[#475569] uppercase tracking-wider select-none">${group.groupTitle}</p>` : ''}
         <div class="space-y-1">
           ${itemsHtml}
         </div>

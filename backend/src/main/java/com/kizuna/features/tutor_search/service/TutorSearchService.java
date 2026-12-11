@@ -17,9 +17,6 @@ public interface TutorSearchService {
      */
     TutorSearchPageResponse searchTutors(TutorSearchCriteriaDTO criteria);
 
-    /**
-     * Lấy danh sách 6 gia sư tiêu biểu (Featured Tutors) có điểm đánh giá cao nhất.
-     */
     List<TutorSummaryResponseDTO> getFeaturedTutors();
 
     /**

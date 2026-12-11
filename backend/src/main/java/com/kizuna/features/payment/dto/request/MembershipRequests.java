@@ -27,13 +27,15 @@ public final class MembershipRequests {
             @NotBlank(message = "Vui lòng nhập tên gói.")
             @Size(max = 100, message = "Tên gói tối đa 100 ký tự.") String planName,
             @NotNull(message = "Vui lòng nhập số tháng.")
-            @Min(value = 1, message = "Số tháng phải từ 1 đến 36.")
-            @Max(value = 36, message = "Số tháng phải từ 1 đến 36.") Integer durationMonths,
-            @NotNull(message = "Vui lòng nhập giá gói.") Long price,
+            @Min(value = 1, message = "Số tháng phải là số nguyên từ 1 đến 36.")
+            @Max(value = 36, message = "Số tháng phải là số nguyên từ 1 đến 36.")
+            @JsonDeserialize(using = StrictWholeNumber.IntDeserializer.class) Integer durationMonths,
+            @NotNull(message = "Vui lòng nhập giá gói.")
+            @JsonDeserialize(using = StrictWholeNumber.LongDeserializer.class) Long price,
             List<String> benefits,
             /* FE-18: lượt AI / ngày; null = không giới hạn, 0 = không có AI. Kiểm tra 0–10.000 ở service. */
-            @JsonDeserialize(using = StrictAiLimitDeserializer.class) Integer tutorDailyAiLimit,
-            @JsonDeserialize(using = StrictAiLimitDeserializer.class) Integer learnerDailyAiLimit) {
+            @JsonDeserialize(using = StrictWholeNumber.IntDeserializer.class) Integer tutorDailyAiLimit,
+            @JsonDeserialize(using = StrictWholeNumber.IntDeserializer.class) Integer learnerDailyAiLimit) {
     }
 
     /**
@@ -47,6 +49,7 @@ public final class MembershipRequests {
         private String planName;
         @NotNull(message = "Vui lòng nhập giá gói.")
         @JsonProperty("price")
+        @JsonDeserialize(using = StrictWholeNumber.LongDeserializer.class)
         private Long price;
         @JsonProperty("benefits")
         private List<String> benefits;
@@ -69,14 +72,14 @@ public final class MembershipRequests {
         }
 
         @JsonSetter("tutorDailyAiLimit")
-        @JsonDeserialize(using = StrictAiLimitDeserializer.class)
+        @JsonDeserialize(using = StrictWholeNumber.IntDeserializer.class)
         public void setTutorDailyAiLimit(Integer value) {
             this.tutorDailyAiLimit = value;
             this.tutorAiSent = true;
         }
 
         @JsonSetter("learnerDailyAiLimit")
-        @JsonDeserialize(using = StrictAiLimitDeserializer.class)
+        @JsonDeserialize(using = StrictWholeNumber.IntDeserializer.class)
         public void setLearnerDailyAiLimit(Integer value) {
             this.learnerDailyAiLimit = value;
             this.learnerAiSent = true;

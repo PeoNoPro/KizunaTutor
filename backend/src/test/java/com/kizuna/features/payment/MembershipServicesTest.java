@@ -449,6 +449,20 @@ class MembershipServicesTest {
         }
 
         @Test
+        void resumeOfOlderTransactionIsRejectedWhenPlanHasNewerOne() {
+            PaymentTransaction older = ownPending(OffsetDateTime.now().minusMinutes(5));
+            freshPlanPurchase(older.getPlan());
+            when(gatewayClient.queryTransaction(any(), any()))
+                    .thenThrow(new ServiceUnavailableException(PaymentMessages.MSG37_GATEWAY_UNAVAILABLE));
+            when(transactionRepository.existsByUserUserIdAndPlanPlanIdAndTransactionTimeAfter(
+                    user.getUserId(), older.getPlan().getPlanId(), older.getTransactionTime())).thenReturn(true);
+
+            assertEquals(PaymentMessages.PAYMENT_SUPERSEDED, assertThrows(ConflictException.class,
+                    () -> service(properties).resumePayment(user, older.getTransactionId().toString(), null)).getMessage());
+            verify(transactionRepository, never()).save(any());
+        }
+
+        @Test
         void resumeProcessesVerifiedGatewayResultAndStopsWhenOldAlreadyFinished() {
             PaymentTransaction fresh = ownPending(OffsetDateTime.now().minusMinutes(3));
             GatewayResult queried = new GatewayResult(fresh.getTxnRef(), "00", "00", "7", 19_900_000L, "NCB");

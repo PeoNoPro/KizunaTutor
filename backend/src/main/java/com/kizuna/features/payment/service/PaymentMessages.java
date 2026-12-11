@@ -48,5 +48,7 @@ public final class PaymentMessages {
     public static final String INVALID_ID = "Mã không hợp lệ.";
     public static final String PAYMENT_EXPIRED = "Giao dịch đã hết hạn thanh toán. Vui lòng chọn gói để tạo giao dịch mới.";
     public static final String PAYMENT_RESUMED = "Đang chuyển tới cổng thanh toán.";
+    /** 2026-12-10: tiếp tục một giao dịch cũ trong khi gói đó đã có giao dịch mới hơn. */
+    public static final String PAYMENT_SUPERSEDED = "Gói này đã có giao dịch thanh toán mới hơn. Vui lòng tải lại trang và tiếp tục ở giao dịch mới nhất.";
     public static final String PAYMENT_ALREADY_FINISHED = "Giao dịch này đã có kết quả từ cổng thanh toán. Vui lòng tải lại trang để xem.";
 }

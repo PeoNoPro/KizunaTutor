@@ -178,7 +178,10 @@ export const MSG_TOO_OLD = 'Ngày sinh không hợp lệ. Gia sư tối đa 80 t
  * @returns {string} câu báo lỗi, '' nếu hợp lệ
  */
 export function experienceError(dateOfBirth, experienceYears, today) {
-  if (!dateOfBirth || experienceYears === null || experienceYears === undefined || experienceYears === '') return '';
+  if (experienceYears === null || experienceYears === undefined || experienceYears === '') return '';
+  // 2026-12-10: 2.5 năm từng bị máy chủ cắt thành 2 mà không báo
+  if (!Number.isInteger(Number(experienceYears))) return 'Số năm kinh nghiệm phải là số nguyên từ 0 đến 60.';
+  if (!dateOfBirth) return '';
   const max = Math.max(0, ageOn(dateOfBirth, today) - 18);
   return Number(experienceYears) > max
     ? `Số năm kinh nghiệm không được vượt quá số năm kể từ khi đủ 18 tuổi (tối đa ${max} năm).` : '';

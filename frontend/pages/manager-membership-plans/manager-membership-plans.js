@@ -5,7 +5,7 @@
  */
 import { byId, text, notice, badge, actionButton, createOperationsPage } from '../../js/pages/operations.js';
 import { API } from '../../js/api.js';
-import { aiLimitLines, aiLimitSummary, parseAiLimit } from '../../js/membership-format.js';
+import { aiLimitLines, aiLimitSummary, parseAiLimit, parseVndAmount } from '../../js/membership-format.js';
 
 const plansApi = API.managerMembership;
 // aiReady: DB đã có thông số lượt AI của gói (FE-18, migration 043) → hiện cột và 2 ô lượt AI
@@ -48,7 +48,6 @@ async function load() {
 
 // ----- Hộp thoại gói hội viên: chọn nhanh thời hạn/giá, giá có dấu chấm ngăn cách, quyền lợi thêm từng dòng. -----
 const planMoney = value => new Intl.NumberFormat('vi-VN').format(value);
-const digits = value => Number(String(value).replace(/\D/g, '')) || 0;
 function planMonths() { return Number(byId('planMonths').value) || 0; }
 function setMonths(value) {
   const preset = ['1', '3', '6', '12'].includes(String(value));
@@ -60,7 +59,7 @@ function setMonths(value) {
 }
 function setPrice(value) { byId('planPrice').value = value ? planMoney(value) : ''; updatePerMonth(); }
 function updatePerMonth() {
-  const price = digits(byId('planPrice').value), months = planMonths();
+  const price = parseVndAmount(byId('planPrice').value) || 0, months = planMonths();
   byId('planPerMonth').textContent = price && months > 1 ? 'Khoảng ' + planMoney(Math.round(price / months)) + ' đ mỗi tháng' : '';
   document.querySelectorAll('[data-price]').forEach(chip => chip.setAttribute('aria-pressed', String(Number(chip.dataset.price) === price)));
 }
@@ -113,12 +112,13 @@ function openPlan(plan = null) {
 async function savePlan(event) {
   event.preventDefault(); if (state.savingPlan) return;
   document.querySelectorAll('.plan-error').forEach(node => { node.textContent = ''; });
-  const name = byId('planName').value.trim(), months = planMonths(), price = digits(byId('planPrice').value);
+  const name = byId('planName').value.trim(), months = planMonths(), price = parseVndAmount(byId('planPrice').value);
   const benefits = [...byId('planBenefitList').querySelectorAll('input')].map(input => input.value.trim()).filter(Boolean);
   let ok = true;
   if (!name) { planError('planName', 'Vui lòng nhập tên gói.'); ok = false; }
   if (!state.plan && (!Number.isInteger(months) || months < 1 || months > 36)) { planError('durationMonths', 'Chọn thời hạn từ 1 đến 36 tháng.'); ok = false; }
-  if (price < 10000 || price > 100000000) { planError('price', 'Giá từ 10.000 đ đến 100.000.000 đ.'); ok = false; }
+  if (!Number.isInteger(price)) { planError('price', 'Giá gói là số nguyên (đồng), ví dụ 199.000.'); ok = false; }
+  else if (price < 10000 || price > 100000000) { planError('price', 'Giá từ 10.000 đ đến 100.000.000 đ.'); ok = false; }
   if (benefits.some(line => line.length > 200)) { planError('benefits', 'Mỗi quyền lợi tối đa 200 ký tự.'); ok = false; }
   const payload = { planName: name, price, benefits };
   if (state.aiReady) {
@@ -160,8 +160,8 @@ byId('planMonths').addEventListener('input', updatePerMonth);
 document.querySelectorAll('[data-price]').forEach(chip => chip.addEventListener('click', () => setPrice(Number(chip.dataset.price))));
 // Đang gõ thì để số thường; rời ô mới thêm dấu chấm, ví dụ 229900 → 229.900.
 byId('planPrice').addEventListener('input', () => { const field = byId('planPrice'), clean = field.value.replace(/[^\d.]/g, ''); if (clean !== field.value) field.value = clean; updatePerMonth(); });
-byId('planPrice').addEventListener('focus', () => { const value = digits(byId('planPrice').value); byId('planPrice').value = value ? String(value) : ''; });
-byId('planPrice').addEventListener('blur', () => { const value = digits(byId('planPrice').value); byId('planPrice').value = value ? planMoney(value) : ''; });
+byId('planPrice').addEventListener('focus', () => { const value = parseVndAmount(byId('planPrice').value); if (Number.isInteger(value)) byId('planPrice').value = value ? String(value) : ''; });
+byId('planPrice').addEventListener('blur', () => { const value = parseVndAmount(byId('planPrice').value); if (Number.isInteger(value)) byId('planPrice').value = value ? planMoney(value) : ''; });
 byId('addBenefit').addEventListener('click', () => { addBenefitRow(); byId('planBenefitList').lastElementChild.querySelector('input').focus(); });
 ['cancelPlan', 'closePlan'].forEach(id => byId(id).addEventListener('click', () => { if (!state.savingPlan) byId('planDialog').close(); }));
 ['planTutorAi', 'planLearnerAi'].forEach(id => byId(id + 'Unlimited').addEventListener('change', event => {

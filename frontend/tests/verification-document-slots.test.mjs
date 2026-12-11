@@ -205,3 +205,9 @@ test('experienceError: chưa có ngày sinh hoặc số năm thì không báo', 
   assert.equal(experienceError('2007-01-01', 1, '2026-12-01'), '');
   assert.match(experienceError('2008-06-01', 1, '2026-12-01'), /tối đa 0 năm/);
 });
+
+test('experienceError: số năm lẻ báo lỗi (2.5 từng bị lưu thành 2)', () => {
+  assert.equal(experienceError('2000-01-01', 2.5, '2026-12-01'), 'Số năm kinh nghiệm phải là số nguyên từ 0 đến 60.');
+  assert.equal(experienceError(null, '1.5', '2026-12-01'), 'Số năm kinh nghiệm phải là số nguyên từ 0 đến 60.');
+  assert.equal(experienceError('2000-01-01', 3, '2026-12-01'), '');
+});

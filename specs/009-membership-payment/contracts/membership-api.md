@@ -50,6 +50,7 @@ Tiếp tục thanh toán cho giao dịch `PENDING` của chính gia sư **còn t
 | --- | --- |
 | Giao dịch đã có kết quả (Thành công / Thất bại), hoặc cổng báo có kết quả lúc tiếp tục | MSG-133 "Giao dịch này đã có kết quả từ cổng thanh toán. Vui lòng tải lại trang để xem." |
 | Giao dịch còn chờ nhưng quá 15 phút | MSG-132 "Giao dịch đã hết hạn thanh toán. Vui lòng chọn gói để tạo giao dịch mới." |
+| Giao dịch còn chờ nhưng gói đó đã có giao dịch mới hơn (kiểm tra sau khi hỏi cổng) | "Gói này đã có giao dịch thanh toán mới hơn. Vui lòng tải lại trang và tiếp tục ở giao dịch mới nhất." (2026-12-10; trước đây chỉ giao diện ẩn nút, máy chủ không chặn) |
 
 A4 `resumable`: chỉ giao dịch **mới nhất của mỗi gói** trong trang danh sách mới có `true`.
 

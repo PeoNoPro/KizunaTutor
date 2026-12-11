@@ -293,10 +293,15 @@ public class TutorMembershipServiceImpl implements TutorMembershipService {
         // VNPay không cho mở lại một mã đơn đã từng mở ("Giao dịch đang được xử lý hoặc đã quá thời gian thanh toán"),
         // nên không dựng lại URL cũ. Trước hết hỏi cổng xem giao dịch cũ đã có kết quả chưa (tránh thu tiền hai lần);
         // còn chờ thì tạo giao dịch mới cùng gói. Giao dịch cũ giữ PENDING để nếu vẫn được trả ở tab cũ thì IPN/trang
-        // kết quả vẫn ghi nhận được; quá 15 phút nó tự hiện "Chưa hoàn tất thanh toán".
+        // kết quả vẫn ghi nhận được; quá 15 phút nó tự hiện "Thất bại".
         settleFromGateway(tx, clientIp);
         if (requireOwnTransaction(user, transactionId).getStatus() != PaymentTransactionStatus.PENDING) {
             throw new ConflictException(PaymentMessages.PAYMENT_ALREADY_FINISHED);
+        }
+        // 2026-12-10: chỉ giao dịch mới nhất của gói được tiếp tục (trước đây chỉ giao diện ẩn nút, gọi thẳng API vẫn tạo thêm giao dịch)
+        if (tx.getPlan() != null && transactionRepository.existsByUserUserIdAndPlanPlanIdAndTransactionTimeAfter(
+                user.getUserId(), tx.getPlan().getPlanId(), tx.getTransactionTime())) {
+            throw new ConflictException(PaymentMessages.PAYMENT_SUPERSEDED);
         }
         return createPayment(user, tx.getPlan().getPlanId().toString(), clientIp);
     }

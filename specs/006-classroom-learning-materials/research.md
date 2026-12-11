@@ -49,7 +49,7 @@ spring.servlet.multipart.max-request-size=13MB
 ## R5. Điều kiện kết nối
 
 - **Decision**: Native query chỉ đọc trong `LearningSpaceRepository` (classroom):
-  - Học viên đủ điều kiện: `SELECT DISTINCT cr.learner_id FROM connection_requests cr WHERE cr.tutor_id = :tutorId AND cr.status = 'ACCEPTED' AND NOT EXISTS (SELECT 1 FROM learning_spaces ls WHERE ls.tutor_id = cr.tutor_id AND ls.learner_id = cr.learner_id AND ls.status IN ('ACTIVE','PAUSED'))`.
+  - Học viên đủ điều kiện: `SELECT DISTINCT cr.learner_id FROM connection_requests cr WHERE cr.tutor_id = :tutorId AND cr.status = 'ACCEPTED' AND NOT EXISTS (SELECT 1 FROM learning_spaces ls WHERE ls.tutor_id = cr.tutor_id AND ls.learner_id = cr.learner_id AND ls.status IN ('ACTIVE','PENDING_CONFIRM'))`.
   - Kiểm một cặp: `SELECT EXISTS (... status = 'ACCEPTED')`.
 - So sánh enum PG với chuỗi literal hợp lệ trong PostgreSQL (ép kiểu ngầm từ literal). Không import entity `ConnectionRequest` của `tutor_search`.
 

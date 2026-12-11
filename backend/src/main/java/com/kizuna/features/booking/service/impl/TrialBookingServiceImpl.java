@@ -118,18 +118,23 @@ public class TrialBookingServiceImpl implements TrialBookingService {
             return "Bạn đang có một yêu cầu học thử với gia sư này. "
                     + "Hãy chờ gia sư phản hồi, đổi lịch hoặc hủy yêu cầu cũ trước khi gửi yêu cầu mới.";
         }
+        // Đã học thử thì nói rõ điều đó trước (kể cả khi đã kết nối / đã học): mỗi gia sư chỉ học thử 1 lần
+        if (trialBookingRepository.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(
+                learnerId, tutorId, List.of(TrialBookingStatus.COMPLETED))) {
+            return "Bạn đã học thử với gia sư này rồi, mỗi gia sư chỉ được học thử 1 lần. Hãy kết nối với gia sư để học chính thức.";
+        }
         if (connectionRequestRepository.existsByLearnerLearnerIdAndTutorTutorIdAndStatus(
                 learnerId, tutorId, ConnectionRequestStatus.ACCEPTED)) {
-            return "Bạn đã kết nối với gia sư này nên không cần học thử. Hãy gửi yêu cầu kết nối để học tiếp.";
+            return "Bạn đã kết nối với gia sư này nên không cần học thử nữa. Gia sư sẽ tạo lớp học cho bạn.";
+        }
+        // Kết nối có thể đã hủy (học viên từ chối lớp sau), nhưng từng học lớp chính thức thì không học thử nữa
+        if (connectionRequestRepository.hasStudiedWith(learnerId, tutorId)) {
+            return "Bạn đã học với gia sư này nên không cần học thử. Hãy gửi yêu cầu kết nối để học tiếp.";
         }
         if (connectionRequestRepository.existsByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(
                 learnerId, tutorId, ConnectionRequestType.DIRECT, ConnectionRequestStatus.PENDING)) {
             return "Bạn đang chờ gia sư này duyệt yêu cầu kết nối nên không đặt học thử được. "
                     + "Hãy chờ gia sư phản hồi, hoặc hủy yêu cầu kết nối nếu muốn học thử trước.";
-        }
-        if (trialBookingRepository.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(
-                learnerId, tutorId, List.of(TrialBookingStatus.COMPLETED))) {
-            return "Bạn đã học thử với gia sư này rồi. Hãy gửi yêu cầu kết nối để học chính thức.";
         }
         if (trialBookingHistoryRepository.existsLearnerCancelAfterAccepted(learnerId, tutorId, TrialBookingStatus.CANCELLED,
                 List.of(TrialBookingStatus.CONFIRMED, TrialBookingStatus.RESCHEDULED))) {

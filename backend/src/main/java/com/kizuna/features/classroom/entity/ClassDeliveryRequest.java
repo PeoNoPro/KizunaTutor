@@ -9,7 +9,7 @@ import java.util.UUID;
 
 /**
  * Đề nghị đổi hình thức học / địa điểm của gia sư, chờ học viên đồng ý (bảng class_delivery_requests, migration 042).
- * Chỉ tạo khi chuyển sang học trực tiếp hoặc đổi địa điểm; lớp giữ hình thức cũ tới khi học viên đồng ý.
+ * Tạo khi đổi online ↔ trực tiếp hoặc đổi địa điểm (đổi link lớp online thì áp dụng ngay); lớp giữ hình thức cũ tới khi học viên đồng ý.
  * status: PENDING → ACCEPTED / DECLINED / EXPIRED / WITHDRAWN / CANCELLED. Mỗi lớp tối đa 1 đề nghị PENDING.
  */
 @Entity
@@ -39,6 +39,10 @@ public class ClassDeliveryRequest extends BaseEntity {
 
     @Column(name = "learning_mode", nullable = false, length = 20)
     private String learningMode;
+
+    /** Link phòng học khi đề nghị chuyển sang online (migration 044); null với đề nghị học trực tiếp. */
+    @Column(name = "meeting_link", length = 500)
+    private String meetingLink;
 
     @Column(name = "location_details", length = 500)
     private String locationDetails;

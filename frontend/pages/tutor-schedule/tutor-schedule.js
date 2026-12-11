@@ -29,6 +29,7 @@ let availabilitiesList = [];
 let weekSessions = []; // Buổi học chính thức của tuần đang xem (FE-06: GET /api/classrooms/sessions/me)
 let weekSessionsToken = 0; // Bỏ kết quả cũ khi chuyển tuần nhanh
 let weekSessionsKey = ''; // Tuần của weekSessions đang vẽ ("yyyy-MM-dd" Thứ Hai)
+let weekPending = true; // tuần đang xem chưa tải xong buổi chính thức → chưa vẽ học thử (tránh học thử hiện trước)
 let manageableClasses = []; // Lớp gia sư đang quản lý được (để thêm buổi học)
 let currentSession = null; // Buổi đang mở trong hộp thoại
 let sessionModalMode = 'edit'; // 'edit' (dời / hủy buổi) hoặc 'add' (thêm buổi)
@@ -149,7 +150,8 @@ function renderWeeklyCalendar() {
   const weekStartTs = currentWeekMonday.getTime();
   const weekEndTs = currentWeekMonday.getTime() + 7 * 86400000;
 
-  const weekLessons = bookingsList.filter(b => {
+  // Tuần mới chưa tải xong buổi chính thức: chưa hiện học thử, để hai loại buổi hiện cùng lúc
+  const weekLessons = weekPending ? [] : bookingsList.filter(b => {
     if (!b.scheduledStartTime) return false;
     const start = new Date(b.scheduledStartTime);
     const ts = start.getTime();
@@ -178,22 +180,26 @@ function renderWeeklyCalendar() {
 // BUỔI HỌC CỤ THỂ CỦA KHÓA (FE-06): dời / hủy / thêm riêng trong MỘT tuần — các tuần khác giữ nguyên,
 // lịch tự sinh cho đủ tổng số buổi của khóa (máy chủ tính sẵn: GET /api/classrooms/sessions/me)
 // ---------------------------------------------------------------------------
-async function loadWeekSessions() {
+async function loadWeekSessions(prefetched = null) {
   const token = ++weekSessionsToken;
   const { from, to } = weekRange(currentWeekMonday);
   // Sang tuần khác: xóa buổi của tuần cũ. Tải lại cùng tuần (sau khi dời / hủy / thêm): giữ lịch đang hiện tới khi có dữ liệu mới.
   if (weekSessionsKey !== from) {
     weekSessions = [];
     weekSessionsKey = from;
+    weekPending = true;
   }
   renderWeeklyCalendar();
   setWeekLoading(true);
   try {
-    const list = await API.classrooms.sessions(from, to);
+    // prefetched: lần tải đầu đã gọi song song với ca rảnh / học thử (cùng tuần đang xem)
+    const list = await (prefetched && prefetched.from === from ? prefetched.promise : API.classrooms.sessions(from, to));
     if (token !== weekSessionsToken) return;
     weekSessions = Array.isArray(list) ? list : [];
+    weekPending = false;
   } catch (err) {
     if (token !== weekSessionsToken) return;
+    weekPending = false;
     console.error('Lỗi tải lịch học của tuần:', err);
     // Gia sư hết gói: thẻ khóa của tutor-layout đã báo, không hiện thêm toast trùng nội dung
     notifyUnlessMembershipGate(err, () => showToast(err.userMessage || 'Không thể tải lịch học của tuần này.', 'error'));
@@ -433,64 +439,38 @@ function renderAvailabilityGrid() {
 
   $('badgeAvailabilityCount').textContent = availabilitiesList.length;
 
+  // Một danh sách phẳng: mỗi ngày một hàng, mỗi ca là một ô giờ (không lồng thẻ trong thẻ)
   grid.innerHTML = WEEKDAYS_DEF.map(day => {
     const daySlots = availabilitiesList.filter(a => Number(a.dayOfWeek) === day.dow);
-    const hasSlots = daySlots.length > 0;
-
-    const slotsHtml = hasSlots
-      ? daySlots.map(slot => {
-          const isActive = slot.isActive !== false;
-          return `
-            <div class="p-3 rounded-xl bg-surface-container-low border ${isActive ? 'border-primary/30' : 'border-outline-variant/60 opacity-60'} space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="text-caption font-bold ${isActive ? 'text-primary' : 'text-on-surface-variant'}">
-                  ${escapeHtml(slot.startTime)} - ${escapeHtml(slot.endTime)}
-                </span>
-                <button type="button" class="btn-delete-slot text-on-surface-variant hover:text-error p-1 rounded-md transition-colors cursor-pointer" data-id="${slot.availabilityId}" title="Xóa ca rảnh này">
-                  <span class="material-symbols-outlined text-[16px]">delete</span>
-                </button>
-              </div>
-
-              <div class="flex items-center justify-between text-caption pt-1 border-t border-outline-variant/30">
-                <span class="${isActive ? 'text-emerald-700 font-semibold' : 'text-slate-500'}">
-                  ${isActive ? 'Đang mở' : 'Tạm ẩn'}
-                </span>
-                <button type="button" class="btn-toggle-slot text-[11px] font-semibold text-primary hover:underline cursor-pointer" data-id="${slot.availabilityId}" data-active="${isActive}">
-                  ${isActive ? 'Tạm tắt' : 'Bật lại'}
-                </button>
-              </div>
-            </div>
-          `;
-        }).join('')
-      : `
-        <div class="py-8 px-2 rounded-xl border border-dashed border-outline-variant/60 text-center space-y-2 bg-surface-container-low/30">
-          <span class="material-symbols-outlined text-outline text-[24px]">event_busy</span>
-          <p class="text-caption text-on-surface-variant">Chưa có ca rảnh</p>
-          <button type="button" class="btn-quick-add text-caption font-bold text-primary hover:underline cursor-pointer" data-dow="${day.dow}">
-            + Thêm ca
+    const chips = daySlots.map(slot => {
+      const isActive = slot.isActive !== false;
+      const time = `${escapeHtml(slot.startTime)} – ${escapeHtml(slot.endTime)}`;
+      return `
+        <div class="inline-flex items-center h-9 rounded-lg ${isActive ? 'bg-primary-fixed/60 text-on-surface' : 'bg-surface-container text-on-surface-variant'}">
+          <span class="pl-3 pr-2 text-body-sm font-semibold tabular-nums ${isActive ? '' : 'line-through'}">${time}</span>
+          ${isActive ? '' : '<span class="pr-2 text-caption">Đang tắt</span>'}
+          <button type="button" class="btn-toggle-slot h-full px-2 text-caption font-semibold text-primary hover:underline cursor-pointer" data-id="${slot.availabilityId}" data-active="${isActive}">
+            ${isActive ? 'Tạm tắt' : 'Bật lại'}
           </button>
-        </div>
-      `;
+          <button type="button" class="btn-delete-slot h-full pl-1 pr-2 text-on-surface-variant hover:text-error cursor-pointer" data-id="${slot.availabilityId}" title="Xóa ca ${time}" aria-label="Xóa ca ${time} ${day.name}">
+            <span class="material-symbols-outlined text-[16px] align-middle">close</span>
+          </button>
+        </div>`;
+    }).join('');
 
     return `
-      <div class="bg-surface-container-lowest rounded-2xl p-4 shadow-sm border border-outline-variant/40 flex flex-col justify-between space-y-3">
-        <!-- Đầu thẻ Thứ -->
-        <div class="flex items-center justify-between pb-2 border-b border-outline-variant/30">
-          <div>
-            <h3 class="text-label-md font-bold text-on-surface">${day.name}</h3>
-            <span class="text-caption text-on-surface-variant">${daySlots.length} ca rảnh</span>
-          </div>
-          <button type="button" class="btn-quick-add w-7 h-7 rounded-lg bg-surface-container hover:bg-primary hover:text-on-primary text-on-surface flex items-center justify-center transition-all cursor-pointer" data-dow="${day.dow}" title="Thêm ca rảnh cho ${day.name}">
-            <span class="material-symbols-outlined text-[18px]">add</span>
+      <div class="flex flex-col sm:flex-row sm:items-center gap-3 px-5 py-4">
+        <div class="sm:w-32 shrink-0">
+          <h3 class="text-label-md font-semibold text-on-surface">${day.name}</h3>
+          <p class="text-caption text-on-surface-variant">${daySlots.length ? `${daySlots.length} ca` : 'Không nhận học'}</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 flex-1">
+          ${chips}
+          <button type="button" class="btn-quick-add inline-flex items-center gap-1 h-9 px-3 rounded-lg text-caption font-semibold text-primary hover:bg-surface-container-low cursor-pointer" data-dow="${day.dow}" aria-label="Thêm ca rảnh cho ${day.name}">
+            <span class="material-symbols-outlined text-[16px]">add</span>Thêm ca
           </button>
         </div>
-
-        <!-- Danh sách ca rảnh -->
-        <div class="space-y-2 flex-1">
-          ${slotsHtml}
-        </div>
-      </div>
-    `;
+      </div>`;
   }).join('');
 
   bindAvailabilityEvents();
@@ -620,6 +600,10 @@ function closeAddSlotModal() {
 // TẢI DỮ LIỆU TỔNG THỂ TỪ MÁY CHỦ
 // ---------------------------------------------------------------------------
 async function loadAllData() {
+  // Buổi chính thức của tuần đang xem gọi cùng lúc với 3 API dưới (trước đây chờ 3 API xong mới gọi)
+  const { from, to } = weekRange(currentWeekMonday);
+  const sessions = { from, promise: API.classrooms.sessions(from, to) };
+  sessions.promise.catch(() => {}); // lỗi được xử lý trong loadWeekSessions
   try {
     const [availData, bookingsData, classesData] = await Promise.allSettled([
       API.tutorSchedule.getMySchedule(),
@@ -645,7 +629,7 @@ async function loadAllData() {
 
     renderAvailabilityGrid();
     // 4. Buổi học chính thức của tuần đang xem (FE-06)
-    await loadWeekSessions();
+    await loadWeekSessions(sessions);
   } catch (err) {
     console.error('Lỗi tải dữ liệu lịch:', err);
     showToast(err.message || 'Không thể tải toàn bộ dữ liệu lịch', 'error');

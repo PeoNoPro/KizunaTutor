@@ -100,7 +100,14 @@ function highlightNav(link) {
 const MEMBERSHIP_CACHE_KEY = 'kizuna_tutor_membership_lock';
 const MEMBERSHIP_CACHE_MS = 5 * 60 * 1000;
 // Chờ API kiểm gói tối đa chừng này rồi hiện trang luôn (backend vẫn chặn API nếu chưa có gói).
-const MEMBERSHIP_MAX_HIDE_MS = 1500;
+// Đủ dài cho API chậm (1,5 giây cũ làm nội dung trang lộ ra trước khi hiện khung "cần gói hội viên").
+const MEMBERSHIP_MAX_HIDE_MS = 10000;
+// Trang có thể tự ẩn <main> ngay từ <head> bằng class này (trước khi tải JS); layout bỏ class khi đã biết kết quả kiểm gói.
+const MEMBERSHIP_PENDING_CLASS = 'kz-membership-pending';
+
+function revealPage() {
+  document.documentElement.classList.remove(MEMBERSHIP_PENDING_CLASS);
+}
 
 function readMembershipCache() {
   // Trang gói hội viên / kết quả thanh toán luôn hỏi lại server: vừa mua gói xong thì mở khóa ngay
@@ -136,10 +143,14 @@ async function applyMembershipLock(activeItem) {
   if (cached !== null) {
     membershipLocked = cached;
     if (membershipLocked) applyLockedUi(main, activeItem, pageLocked);
+    revealPage();
   } else if (pageLocked) {
     // Lần đầu: ẩn nội dung trong lúc chờ, nhưng không quá MEMBERSHIP_MAX_HIDE_MS để tránh trang trắng khi API chậm
     main.classList.add('invisible');
+    revealPage();
     setTimeout(() => main.classList.remove('invisible'), MEMBERSHIP_MAX_HIDE_MS);
+  } else {
+    revealPage();
   }
 
   try {
@@ -210,7 +221,7 @@ export function mountTutorLayout(activeKey) {
           <button id="tutorMenuButton" type="button" class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container" aria-label="Mở menu">
             <span class="material-symbols-outlined">menu</span>
           </button>
-          <div class="flex-1"><span class="text-headline-sm text-brand-navy">Kizuna</span><span class="text-headline-sm text-primary">Tutor</span></div>
+          <div class="flex-1"></div>
           <button type="button" data-notification-bell class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" aria-label="Thông báo"><span class="material-symbols-outlined text-[22px]">notifications</span></button>
         </div>
       </header>`;

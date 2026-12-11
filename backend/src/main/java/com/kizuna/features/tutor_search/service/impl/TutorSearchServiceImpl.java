@@ -132,7 +132,7 @@ public class TutorSearchServiceImpl implements TutorSearchService {
     @Override
     public TutorSummaryResponseDTO getTutorDetail(UUID tutorId) {
         Tutor tutor = tutorSearchRepository.findById(tutorId)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy thông tin gia sư với mã yêu cầu"));
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin gia sư với mã yêu cầu"));
         return mapAll(List.of(tutor), true).get(0);
     }
 
@@ -612,39 +612,25 @@ public class TutorSearchServiceImpl implements TutorSearchService {
                 reviews = jdbcTemplate.query(
                     "SELECT tr.review_id, tr.rating, tr.comment, tr.created_at, " +
                     "COALESCE(u.full_name, 'Học viên ẩn danh') AS learner_name, " +
-                    "u.avatar_url AS learner_avatar_url " +
+                    "u.avatar_url AS learner_avatar_url, ls.title AS course_name " +
                     "FROM tutor_reviews tr " +
                     "LEFT JOIN learners l ON tr.learner_id = l.learner_id " +
                     "LEFT JOIN users u ON l.user_id = u.user_id " +
+                    "LEFT JOIN learning_spaces ls ON ls.space_id = tr.space_id " +
                     "WHERE tr.tutor_id = ? " +
                     "ORDER BY tr.created_at DESC",
                     (rs, rowNum) -> {
                         Timestamp ts = rs.getTimestamp("created_at");
                         String dateStr = ts != null ? new SimpleDateFormat("dd/MM/yyyy").format(ts) : "Mới đây";
                         String comment = rs.getString("comment");
-                        String course = "Học viên lớp Kaiwa N2 - 24 buổi học";
-                        String tag = "all";
-                        if (comment != null) {
-                            if (comment.contains("Dokkai") || comment.contains("N1") || comment.contains("JLPT")) {
-                                course = "Học viên JLPT N1 cấp tốc - 16 buổi học";
-                                tag = "jlpt";
-                            } else if (comment.contains("IT") || comment.contains("Doanh nghiệp")) {
-                                course = "Học viên Tiếng Nhật Doanh nghiệp IT - 12 buổi học";
-                                tag = "business";
-                            } else {
-                                course = "Học viên lớp Kaiwa N2 - 24 buổi học";
-                                tag = "kaiwa";
-                            }
-                        }
                         return TutorReviewDTO.builder()
                             .reviewId(rs.getObject("review_id", UUID.class))
                             .learnerName(rs.getString("learner_name"))
                             .learnerAvatarUrl(rs.getString("learner_avatar_url"))
-                            .courseName(course)
+                            .courseName(rs.getString("course_name"))
                             .rating(rs.getBigDecimal("rating"))
                             .comment(comment)
                             .createdAt(dateStr)
-                            .tag(tag)
                             .build();
                     },
                     tutor.getTutorId()

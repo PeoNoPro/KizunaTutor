@@ -9,7 +9,7 @@ import java.util.UUID;
 public interface LearnerClassMembershipService {
 
     /**
-     * Số lớp học còn mở (ACTIVE hoặc PAUSED) của học viên có user_id cho trước.
+     * Số lớp học còn mở (ACTIVE) của học viên có user_id cho trước.
      * Lớp COMPLETED/CLOSED không được tính.
      */
     long countOpenClasses(UUID learnerUserId);

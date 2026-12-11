@@ -39,6 +39,22 @@ public final class AssignmentRules {
         return allowLate || !dueOver(dueDate, now);
     }
 
+    /**
+     * Như trên, có xét lớp đã hoàn thành: khóa học kết thúc thì học viên chỉ còn nộp / sửa bài trong hạn nộp
+     * (không nhận nộp muộn nữa, bài không đặt hạn thì đóng luôn) — để bài không mở mãi sau khi khóa đã xong.
+     */
+    public static boolean acceptsWork(OffsetDateTime dueDate, OffsetDateTime now, boolean allowLate, boolean classCompleted) {
+        if (classCompleted) return dueDate != null && !dueOver(dueDate, now);
+        return acceptsWork(dueDate, now, allowLate);
+    }
+
+    /** Học viên còn nộp / sửa bài được ở lớp này lúc này không (lớp đang học, hoặc đã hoàn thành mà bài còn hạn). */
+    public static boolean learnerCanWork(OffsetDateTime dueDate, OffsetDateTime now, boolean allowLate,
+                                         boolean readOnly, boolean classCompleted) {
+        if (classCompleted) return acceptsWork(dueDate, now, allowLate, true);
+        return !readOnly && acceptsWork(dueDate, now, allowLate);
+    }
+
     /** Nộp lần đầu: chưa có bài nộp, chưa chấm, và còn nhận bài (quá hạn chỉ khi cho nộp muộn). */
     public static boolean canSubmit(OffsetDateTime dueDate, OffsetDateTime now, int attempts, boolean graded,
                                     boolean readOnly, boolean allowLate) {

@@ -31,7 +31,7 @@ public class Tutor {
     private UUID tutorId;
 
     /**
-     * Mã gia sư tự động tăng (bắt đầu từ 10001) phục vụ URL rút gọn /gs/:tutorCode
+     * Mã gia sư tự động tăng (bắt đầu từ 10001) dùng cho link hồ sơ ?code=:tutorCode
      */
     @Column(name = "tutor_code", unique = true, insertable = false, updatable = false)
     private Long tutorCode;

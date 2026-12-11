@@ -1133,9 +1133,17 @@ API.classrooms = {
     return classroomRequest(`/${encodeURIComponent(spaceId)}/confirm`, { method: 'PUT' });
   },
 
-  /** Học viên từ chối lớp gia sư vừa tạo, kèm lý do (bắt buộc) */
-  decline(spaceId, reason) {
-    return classroomRequest(`/${encodeURIComponent(spaceId)}/decline`, { method: 'PUT', body: { reason } });
+  /**
+   * Học viên từ chối lớp gia sư vừa tạo. type 'ADJUST' (mặc định, lý do bắt buộc) = muốn điều chỉnh lớp;
+   * 'STOP' (lý do không bắt buộc) = không muốn học với gia sư này nữa.
+   */
+  decline(spaceId, reason, type = 'ADJUST') {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/decline`, { method: 'PUT', body: { reason, type } });
+  },
+
+  /** Học viên đánh giá gia sư (1–5 sao, nhận xét không bắt buộc) sau khi khóa học kết thúc */
+  review(spaceId, rating, comment) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/review`, { method: 'POST', body: { rating, comment } });
   },
 
   /** Gia sư hủy lớp vừa tạo khi học viên chưa xác nhận (Chờ học viên xác nhận → Đã đóng) */
@@ -1186,7 +1194,15 @@ API.classrooms = {
     return classroomRequest(`/${encodeURIComponent(spaceId)}/schedules/${encodeURIComponent(scheduleId)}`, { method: 'DELETE' });
   },
 
-  /** Gia sư sửa thứ/giờ của một buổi học */
+  /**
+   * Trước khi gia sư đổi lịch cố định: các buổi sắp tới của khung này đã dời / hủy riêng (được giữ nguyên) và
+   * tuần lịch mới bắt đầu áp dụng. {applyFrom: "yyyy-MM-dd" (Thứ Hai) | null, changes: [{originalDate, newDate, startTime, endTime, cancelled}]}
+   */
+  keptScheduleChanges(spaceId, scheduleId) {
+    return classroomRequest(`/${encodeURIComponent(spaceId)}/schedules/${encodeURIComponent(scheduleId)}/kept-changes`);
+  },
+
+  /** Gia sư sửa thứ/giờ của một buổi học (buổi đã dời / hủy riêng được giữ, xem keptScheduleChanges) */
   updateSchedule(spaceId, scheduleId, slot) {
     return classroomRequest(`/${encodeURIComponent(spaceId)}/schedules/${encodeURIComponent(scheduleId)}`,
       { method: 'PUT', body: slot });

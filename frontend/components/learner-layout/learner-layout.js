@@ -390,7 +390,7 @@ export function getLearnerSidebarHtml(activeKey) {
 
     return `
       <div class="mb-4">
-        <p class="px-3 mb-1.5 text-[11px] font-semibold text-[#707881] uppercase tracking-wider select-none">${group.groupTitle}</p>
+        <p class="px-3 mb-1.5 text-xs font-semibold text-[#475569] uppercase tracking-wider select-none">${group.groupTitle}</p>
         <div class="space-y-1">
           ${itemsHtml}
         </div>

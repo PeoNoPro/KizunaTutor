@@ -5,8 +5,9 @@
  */
 
 import { API } from '../../js/api.js';
-import { debounce } from '../../js/main.js';
-import { isLoggedIn } from '../../js/booking-form.js';
+import { debounce, showToast } from '../../js/main.js';
+import { isLoggedIn, buildBookingQuery, nonLearnerBookingMessage } from '../../js/booking-form.js';
+import { createBookingPickers } from '../../js/booking-pickers.js';
 import {
   escapeHtml,
   getTutorProfileUrl,
@@ -37,7 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
     selectedDays: new Set(),
     sortBy: 'rating',
     currentPage: 1,
-    pageSize: 6
+    pageSize: 10
   };
 
   // Whitelist các tham số hợp lệ
@@ -206,7 +207,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (labelEl) labelEl.textContent = labelText;
     if (triggerBtn) {
       triggerBtn.className = isActive
-        ? 'filter-pill-btn w-full h-10 px-4 rounded-full bg-[#EAF4FA] border border-[#006194] text-[#006194] text-[13.5px] font-semibold inline-flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap'
+        ? 'filter-pill-btn w-full h-10 px-4 rounded-full bg-[#EAF4FA] border border-[#006194] text-[#0F172A] text-[13.5px] font-semibold inline-flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap'
         : 'filter-pill-btn w-full h-10 px-4 rounded-full bg-white border border-[#E5EAF0] hover:border-[#006194] text-[#1F2937] text-[13.5px] font-medium inline-flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap';
     }
   }
@@ -215,7 +216,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll(`.filter-option-btn[data-filter-type="${filterType}"]`).forEach(btn => {
       const isSelected = String(btn.getAttribute('data-value') || '') === String(activeValue || '');
       btn.classList.toggle('bg-[#EAF4FA]', isSelected);
-      btn.classList.toggle('text-[#006194]', isSelected);
+      btn.classList.toggle('text-[#0F172A]', isSelected);
       btn.classList.toggle('font-semibold', isSelected);
       btn.classList.toggle('text-[#1F2937]', !isSelected);
     });
@@ -391,9 +392,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const isCurrent = cardEl.getAttribute('data-tutor-id') === String(matched.id);
         cardEl.setAttribute('aria-selected', isCurrent ? 'true' : 'false');
         cardEl.classList.toggle('tutor-card-selected', isCurrent);
-        cardEl.classList.toggle('border-[#006194]', isCurrent);
+        cardEl.classList.toggle('border-[#0F172A]', isCurrent);
         cardEl.classList.toggle('ring-1', isCurrent);
-        cardEl.classList.toggle('ring-[#006194]/20', isCurrent);
+        cardEl.classList.toggle('ring-[#0F172A]', isCurrent);
         cardEl.classList.toggle('shadow-[0_10px_28px_rgba(0,97,148,0.12)]', isCurrent);
         cardEl.classList.toggle('border-[#E5EAF0]', !isCurrent);
       });
@@ -548,12 +549,77 @@ document.addEventListener('DOMContentLoaded', () => {
     renderActiveChips();
   }
 
-  function openConnectForTutor(tutorId) {
+  /**
+   * Mở popup đặt lịch ngay trên trang (type 'trial' = học thử, 'direct' = kết nối trực tiếp).
+   * Chưa đăng nhập: sang trang hồ sơ gia sư, trang đó hỏi đăng nhập rồi tự mở popup.
+   */
+  async function openConnectForTutor(tutorId, type, btn) {
     const tutor = currentLoadedTutors.find(t => String(t.id) === String(tutorId));
     if (!tutor) return;
-    const baseUrl = getTutorProfileUrl(tutor);
-    const separator = baseUrl.includes('?') ? '&' : '?';
-    window.location.href = `${baseUrl}${separator}connect=true`;
+    // Gia sư / tài khoản quản trị không đặt lịch được: báo ngay, không mở popup
+    const denied = nonLearnerBookingMessage();
+    if (denied) { showToast(denied, 'error'); return; }
+    if (!isLoggedIn()) {
+      const baseUrl = getTutorProfileUrl(tutor);
+      const separator = baseUrl.includes('?') ? '&' : '?';
+      window.location.href = `${baseUrl}${separator}connect=${type === 'trial' ? 'true' : 'direct'}`;
+      return;
+    }
+    if (btn.disabled) return;
+    btn.disabled = true;
+    // Phủ mờ cả màn hình cho tới khi popup hiện
+    setPageLoading(true);
+    try {
+      // Gọi song song: luật đặt lịch (luôn hỏi mới, vì đổi sau mỗi lần đặt) + hồ sơ gia sư (nhớ lại cho lần bấm sau)
+      const [eligibility, detail] = await Promise.all([
+        API.connectionRequests.eligibility(tutorId).catch(() => ({})),
+        getTutorDetailCached(tutorId)
+      ]);
+      // Học thử 1 lần, học thử xong mới kết nối...: báo ngay, backend vẫn chặn khi gửi
+      const reason = type === 'trial' ? eligibility.trialBlockedReason : eligibility.directBlockedReason;
+      if (reason) { showToast(reason, 'error'); return; }
+      // Mỗi lần mở có thể là gia sư khác: bỏ popup cũ để không trùng id
+      document.getElementById('connect-modal')?.remove();
+      document.getElementById('direct-connect-modal')?.remove();
+      const pickers = createBookingPickers(detail, {
+        onContinue: (sel) => { window.location.href = `/pages/booking-confirm/?${buildBookingQuery(sel)}`; },
+        onWeekError: (err) => showToast(err?.message || 'Không tải được lịch rảnh của gia sư. Vui lòng thử lại.', 'error')
+      });
+      if (type === 'trial') pickers.openTrialModal();
+      else pickers.openDirectModal();
+    } catch (err) {
+      showToast(err?.message || 'Không tải được lịch rảnh của gia sư. Vui lòng thử lại.', 'error');
+    } finally {
+      btn.disabled = false;
+      setPageLoading(false);
+    }
+  }
+
+  // Hồ sơ gia sư đã tải trong lần mở trang này (lịch rảnh theo tuần vẫn tải mới khi mở popup).
+  // shortcut: nhớ tới khi tải lại trang, nếu gia sư sửa bảng giá thì phải F5 mới thấy.
+  const tutorDetailCache = new Map();
+  function getTutorDetailCached(tutorId) {
+    const key = String(tutorId);
+    if (!tutorDetailCache.has(key)) {
+      const p = API.tutors.getDetail(tutorId);
+      tutorDetailCache.set(key, p);
+      p.catch(() => tutorDetailCache.delete(key)); // lỗi thì lần sau thử lại
+    }
+    return tutorDetailCache.get(key);
+  }
+
+  /** Lớp phủ mờ toàn màn hình kèm vòng quay, chặn bấm trong lúc tải. */
+  function setPageLoading(on) {
+    let overlay = document.getElementById('page-loading-overlay');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'page-loading-overlay';
+      overlay.className = 'hidden fixed inset-0 z-50 bg-black/30 flex items-center justify-center cursor-wait';
+      overlay.setAttribute('role', 'status');
+      overlay.innerHTML = '<span class="material-symbols-outlined text-white text-[44px] animate-spin">progress_activity</span><span class="sr-only">Đang tải lịch rảnh...</span>';
+      document.body.appendChild(overlay);
+    }
+    overlay.classList.toggle('hidden', !on);
   }
 
   if (tutorGrid) {
@@ -576,10 +642,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     tutorGrid.addEventListener('click', (e) => {
-      const connectBtn = e.target.closest('[data-action="connect"]');
+      const connectBtn = e.target.closest('[data-action="connect"], [data-action="connect-direct"]');
       if (connectBtn) {
         e.preventDefault();
-        openConnectForTutor(connectBtn.getAttribute('data-tutor-id'));
+        const type = connectBtn.dataset.action === 'connect' ? 'trial' : 'direct';
+        openConnectForTutor(connectBtn.getAttribute('data-tutor-id'), type, connectBtn);
         return;
       }
 
@@ -729,7 +796,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     activeChipsContainer.innerHTML = chips.map(chip => `
-      <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#EAF4FA] text-[#006194] text-xs font-semibold border border-[#E5EAF0]">
+      <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#EAF4FA] text-[#0F172A] text-xs font-semibold border border-[#E5EAF0]">
         <span>${escapeHtml(chip.label)}</span>
         <button type="button" class="hover:text-[#BA1A1A] ml-1 text-[14px] leading-none cursor-pointer" data-remove-filter="${escapeHtml(chip.key)}" aria-label="Bỏ lọc ${escapeHtml(chip.label)}">×</button>
       </span>

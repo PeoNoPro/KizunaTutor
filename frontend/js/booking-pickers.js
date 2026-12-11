@@ -71,7 +71,7 @@ function groupedTimesHtml(starts, renderItem) {
   }).join('');
 }
 const TIME_BTN = 'w-full py-1.5 px-1 border-solid rounded-lg text-xs text-center transition-all';
-const TIME_BTN_IDLE = `${TIME_BTN} border border-slate-200 bg-white hover:border-[#006194] hover:bg-sky-50 text-slate-800 font-medium cursor-pointer`;
+const TIME_BTN_IDLE = `${TIME_BTN} border border-slate-200 bg-white hover:border-[#006194] hover:bg-sky-50 text-[#0F2545] font-medium cursor-pointer`;
 const TIME_BTN_ACTIVE = `${TIME_BTN} border-2 border-[#006194] bg-[#006194] text-white font-bold cursor-pointer`;
 const TIME_BTN_DISABLED = `${TIME_BTN} border border-slate-100 bg-slate-50 text-slate-300 cursor-not-allowed`;
 // Giờ trùng lịch bận của học viên: xám, không chọn được; bấm thì hiện lý do
@@ -81,8 +81,8 @@ const busyBtn = (t, reason) =>
 
 const MODALS_HTML = `
   <!-- Popup chọn giờ học thử -->
-  <div id="connect-modal" class="modal-overlay fixed inset-0 z-50 hidden overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 md:p-4">
-    <div class="relative w-full max-w-[500px] bg-white rounded-3xl border border-[#E5DECB] shadow-2xl overflow-hidden flex flex-col h-[min(760px,92vh)]">
+  <div id="connect-modal" class="modal-overlay fixed inset-0 z-50 hidden overflow-y-auto bg-black/50 flex items-center justify-center p-3 md:p-4">
+    <div class="relative w-full max-w-[500px] bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col h-[min(760px,92vh)]">
       <div class="flex items-center justify-between px-5 py-3.5 border-b border-[#ECE8DE] bg-white flex-shrink-0">
         <div class="flex items-center gap-3">
           <div id="booking-modal-avatar-container" class="relative shrink-0"></div>
@@ -98,21 +98,21 @@ const MODALS_HTML = `
 
       <div class="overflow-y-auto flex-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div class="px-5 pt-3 pb-2 space-y-2.5">
-          <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-[#0F2545]">
+          <div class="flex items-center justify-between text-sm text-[#0F2545]">
             <div class="flex items-center gap-2 font-semibold text-slate-700">
               <span class="material-symbols-outlined text-[#006194] text-[18px]">schedule</span>
               <span>Thời lượng buổi học thử</span>
             </div>
-            <span class="px-3 py-1 rounded-xl bg-white border border-slate-200 font-bold text-[#006194]">30 phút</span>
+            <span class="font-bold text-[#0F2545]">30 phút</span>
           </div>
 
           <!-- Cách chính: chọn giờ trống trong lịch rảnh của gia sư -->
           <div id="trial-pick-calendar" class="space-y-3">
-            <div class="flex items-center justify-between gap-2 px-2 py-1 rounded-xl bg-sky-50 border border-sky-100">
+            <div class="flex items-center justify-between gap-2">
               <button type="button" id="trial-week-prev" class="w-7 h-7 rounded-lg flex items-center justify-center text-[#006194] hover:bg-white disabled:text-slate-300 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer" aria-label="Tuần trước">
                 <span class="material-symbols-outlined text-[18px]">chevron_left</span>
               </button>
-              <div id="trial-week-label" class="text-xs font-bold text-[#0F2545] text-center">Tuần này</div>
+              <div id="trial-week-label" class="text-sm font-bold text-[#0F2545] text-center">Tuần này</div>
               <button type="button" id="trial-week-next" class="w-7 h-7 rounded-lg flex items-center justify-center text-[#006194] hover:bg-white disabled:text-slate-300 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer" aria-label="Tuần sau">
                 <span class="material-symbols-outlined text-[18px]">chevron_right</span>
               </button>
@@ -147,7 +147,7 @@ const MODALS_HTML = `
             </button>
           </div>
 
-          <p id="trial-time-summary" class="text-[11px] text-slate-500 leading-relaxed">Chọn một giờ trống trong lịch rảnh của gia sư.</p>
+          <p id="trial-time-summary" class="text-xs text-slate-600 leading-relaxed">Chọn một giờ trống trong lịch rảnh của gia sư.</p>
         </div>
 
         <div class="px-5 pb-1">
@@ -159,7 +159,7 @@ const MODALS_HTML = `
       </div>
 
       <div class="px-5 py-3 border-t border-[#ECE8DE] bg-white flex-shrink-0">
-        <button type="button" id="btn-booking-continue" class="w-full py-3 px-4 rounded-2xl text-sm font-bold transition-all flex items-center justify-center gap-2 bg-[#006194] text-white shadow-md hover:bg-[#004b73] active:scale-[0.99] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+        <button type="button" id="btn-booking-continue" class="w-full py-3 px-4 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 bg-[#006194] text-white hover:bg-[#004b73] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
           <span data-continue-label>Tiếp tục</span>
           <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
         </button>
@@ -168,8 +168,8 @@ const MODALS_HTML = `
   </div>
 
   <!-- Popup chọn ca kết nối hằng tuần + môn học -->
-  <div id="direct-connect-modal" class="modal-overlay fixed inset-0 z-50 hidden overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 md:p-4">
-    <div class="relative w-full max-w-[560px] bg-white rounded-3xl border border-[#E5DECB] shadow-2xl overflow-hidden flex flex-col h-[min(760px,92vh)]">
+  <div id="direct-connect-modal" class="modal-overlay fixed inset-0 z-50 hidden overflow-y-auto bg-black/50 flex items-center justify-center p-3 md:p-4">
+    <div class="relative w-full max-w-[560px] bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col h-[min(760px,92vh)]">
       <div class="flex items-center justify-between px-5 py-3.5 border-b border-[#ECE8DE] bg-white flex-shrink-0">
         <div class="flex items-center gap-3">
           <div id="direct-modal-avatar-container" class="relative shrink-0"></div>
@@ -211,7 +211,7 @@ const MODALS_HTML = `
       </div>
 
       <div class="px-5 py-3 border-t border-[#ECE8DE] bg-white flex-shrink-0">
-        <button type="button" id="btn-direct-submit" class="w-full py-3 px-4 rounded-2xl text-sm font-bold transition-all flex items-center justify-center gap-2 bg-[#006194] text-white shadow-md hover:bg-[#004b73] active:scale-[0.99] cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none disabled:cursor-not-allowed">
+        <button type="button" id="btn-direct-submit" class="w-full py-3 px-4 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 bg-[#006194] text-white hover:bg-[#004b73] cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none disabled:cursor-not-allowed">
           <span data-continue-label>Tiếp tục</span>
           <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
         </button>
@@ -619,13 +619,16 @@ export function createBookingPickers(tutor, options = {}) {
       const active = d.date === trialDay;
       const col = WEEKDAY_COLUMNS.find(c => c.dow === Number(d.dayOfWeek));
       const short = col ? (col.shortName === 'Chủ nhật' ? 'CN' : col.shortName.replace('Thứ ', 'T')) : '';
-      const cls = active
+      // Kiểu lịch: thứ ở trên, số ngày ở dưới (tháng đã có ở dòng tuần); chỉ ô số ngày có khung khi chọn
+      const labelCls = active ? 'text-[#006194] font-bold' : count ? 'text-slate-600 font-medium' : 'text-slate-400 font-medium';
+      const numCls = active
         ? 'border-2 border-[#006194] bg-sky-50 text-[#006194] font-bold'
-        : count ? 'border border-slate-200 hover:bg-slate-50 text-slate-800 font-semibold' : 'border border-transparent text-slate-300';
+        : count ? 'border-2 border-transparent group-hover:bg-slate-100 text-[#0F2545] font-semibold' : 'border-2 border-transparent text-slate-400';
       return `
-        <button type="button" data-trial-day="${d.date}" ${count ? '' : 'disabled'}
-          class="py-1.5 border-solid rounded-xl text-[11px] leading-tight transition-all ${count ? 'cursor-pointer' : 'cursor-not-allowed'} ${cls}">
-          <span class="block">${short}</span><span class="block text-[10px] font-medium">${fmtDM(d.date)}</span>
+        <button type="button" data-trial-day="${d.date}" ${count ? '' : 'disabled'} aria-label="${short} ${fmtDM(d.date)}"
+          class="group flex flex-col items-center gap-1 py-1 ${count ? 'cursor-pointer' : 'cursor-not-allowed'}">
+          <span class="text-xs ${labelCls}">${short}</span>
+          <span class="w-10 h-10 rounded-xl flex items-center justify-center text-base transition-all ${numCls}">${Number(String(d.date).slice(8, 10))}</span>
         </button>`;
     }).join('');
     daysEl.querySelectorAll('[data-trial-day]').forEach(btn => btn.addEventListener('click', () => {
@@ -667,6 +670,8 @@ export function createBookingPickers(tutor, options = {}) {
   function updateTrialSummary() {
     const start = getTrialStart();
     continueBtn.disabled = !start;
+    // Chọn trên lịch thì ô giờ đã tô sẵn, không cần dòng tóm tắt; chỉ giữ khi đề xuất giờ ngoài lịch rảnh
+    trialSummary.classList.toggle('hidden', trialMode !== 'propose');
     if (!start) {
       trialSummary.textContent = trialMode === 'propose'
         ? 'Chọn ngày và giờ bạn muốn đề xuất. Gia sư sẽ xem và đồng ý hoặc từ chối.'

@@ -134,25 +134,23 @@
   <div id="header-placeholder"></div>
 
   <!-- Main Content -->
-  <main class="w-full pt-20 bg-white flex-1">
+  <main class="w-full pt-20 flex-1">
     <div class="flex flex-col w-full">
       <!-- Top Background Ambient Elements -->
       <div class="relative w-full overflow-x-clip pb-space-xl">
-        <div class="absolute -top-32 left-1/2 -translate-x-1/2 w-[980px] h-[340px] bg-gradient-to-b from-[#EAF4FA]/50 via-white to-transparent blur-3xl pointer-events-none -z-10"></div>
-        <div class="max-w-[1200px] mx-auto px-margin-mobile md:px-margin">
+        <div class="max-w-[1440px] mx-auto px-margin-mobile md:px-margin">
           
           <!-- 1. Page Heading -->
           <section class="pt-space-lg pb-space-md">
             <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-space-md">
               <div class="max-w-3xl space-y-space-xs">
-                <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#EAF4FA] text-[#006194] text-xs font-semibold border border-[#E5EAF0]">
-                  <span class="w-2 h-2 rounded-full bg-[#006194] animate-pulse"></span>
+                <div class="inline-flex items-center px-2 py-1 rounded-md bg-[#D3E4FD] text-[#0F172A] text-xs font-bold">
                   <span class="tracking-wide">Kết nối tận tâm chuẩn sư phạm</span>
                 </div>
-                <h1 class="font-headline-lg text-headline-lg md:text-display-hero text-[#1F2937] tracking-tight font-bold">
+                <h1 class="text-3xl md:text-4xl leading-tight text-[#0F172A] tracking-tight font-bold">
                   Tìm gia sư tiếng Nhật
                 </h1>
-                <p class="font-body-lg text-body-lg text-[#64748B] max-w-2xl leading-relaxed">
+                <p class="text-base md:text-lg text-[#475569] max-w-2xl leading-relaxed">
                   Kết nối trực tiếp 1-1 với đội ngũ Sensei bản xứ và gia sư chuyên môn cao tại Việt Nam &amp; Nhật Bản. Lộ trình cá nhân hóa, học thử linh hoạt.
                 </p>
               </div>
@@ -161,7 +159,7 @@
 
           <!-- 2. Search & Single-Row Pill Filter Section -->
           <section class="mt-space-md relative z-30">
-            <div class="bg-[#F6F9FB] border border-[#E5EAF0] rounded-2xl p-4 md:p-5 shadow-sm space-y-3">
+            <div class="space-y-3">
               
               <!-- Main Search Bar -->
               <div class="flex flex-col sm:flex-row items-center gap-space-xs p-1 bg-white border border-[#E5EAF0] rounded-xl shadow-xs">
@@ -215,7 +213,7 @@
                     </button>
                     <div id="popover-schedule" data-dropdown-panel="schedule" class="hidden absolute left-0 top-full mt-2 w-72 rounded-2xl bg-white border border-[#E5EAF0] shadow-xl p-4 z-40 space-y-4">
                       <div class="flex items-center justify-between">
-                        <h3 class="text-[15px] font-bold text-[#1F2937]">Thời gian học</h3>
+                        <p class="text-[15px] font-bold text-[#1F2937]">Thời gian học</p>
                         <button type="button" id="btn-clear-schedule-slots" class="hidden text-[12px] font-medium text-[#006194] hover:underline cursor-pointer">Bỏ chọn</button>
                       </div>
 
@@ -329,7 +327,7 @@
 
               <!-- Chip bộ lọc đang chọn (chỉ hiện khi có bộ lọc được chọn) -->
               <div id="active-chips-row" class="hidden flex-wrap items-center gap-2 pt-1 border-t border-[#E5EAF0]">
-                <span class="text-[#64748B] text-caption font-caption font-semibold">Đang áp dụng:</span>
+                <span class="text-[#0F172A] text-sm font-semibold">Đang áp dụng:</span>
                 <div id="active-filter-chips" class="inline-flex flex-wrap items-center gap-1.5"></div>
               </div>
 
@@ -341,22 +339,21 @@
             <!-- Results Header Status & Sort -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm pb-space-xs">
               <div class="flex items-center gap-2">
-                <h2 class="font-title-md text-title-md text-[#1F2937] font-bold">
+                <h2 class="text-xl text-[#1F2937] font-bold">
                   Tìm thấy <span class="text-[#006194] font-bold" id="total-tutors-count">0</span> gia sư phù hợp
                 </h2>
-                <span class="px-2.5 py-0.5 rounded-full bg-[#EAF4FA] border border-[#E5EAF0] text-[#006194] font-caption text-caption font-semibold">Sẵn sàng nhận học viên</span>
+                <span class="px-2 py-1 rounded-md bg-[#D3E4FD] text-[#0F172A] text-xs font-bold">Sẵn sàng nhận học viên</span>
               </div>
               <div class="flex items-center gap-space-sm">
                 <span class="font-body-sm text-body-sm text-[#64748B] shrink-0">Sắp xếp:</span>
                 <div class="relative">
-                  <select id="sort-select" class="h-9 pl-3 pr-8 rounded-lg bg-white border border-[#E5EAF0] text-body-sm font-body-sm text-[#1F2937] font-medium appearance-none shadow-sm focus:outline-none focus:border-[#006194] cursor-pointer">
+                  <select id="sort-select" class="h-9 pl-3 pr-2 rounded-lg bg-white border border-[#E5EAF0] text-sm text-[#1F2937] font-medium shadow-sm focus:outline-none focus:border-[#006194] cursor-pointer">
                     <option value="rating">Được đánh giá cao nhất</option>
                     <option value="exp">Kinh nghiệm giảng dạy</option>
                     <option value="price_asc">Mức học phí: Thấp đến cao</option>
                     <option value="price_desc">Mức học phí: Cao đến thấp</option>
                     <option value="newest">Gia sư mới tham gia</option>
                   </select>
-                  <span class="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-[#94A3B8] text-[16px]">unfold_more</span>
                 </div>
               </div>
             </div>

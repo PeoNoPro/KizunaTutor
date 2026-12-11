@@ -1,13 +1,13 @@
 /**
  * KizunaTutor - Tutor Profile Detail Page Logic (UC-31)
- * Hỗ trợ URL ngắn /gs/:tutorCode (ví dụ: /gs/10001), ?code=10001 hoặc ?id=<UUID>.
+ * Hỗ trợ ?code=10001 hoặc ?id=<UUID>.
  * Lấy thông tin chi tiết từ Database Supabase qua REST API.
  */
 
 import { API } from '../../js/api.js';
 import { formatVND, showToast } from '../../js/main.js';
 import { containsDetailedAddressOrGps, escapeHtml } from '../../js/profile-utils.js';
-import { isLoggedIn, friendlyError, buildBookingQuery } from '../../js/booking-form.js';
+import { isLoggedIn, friendlyError, buildBookingQuery, nonLearnerBookingMessage } from '../../js/booking-form.js';
 import {
   createBookingPickers, WEEKDAY_COLUMNS, TRIAL_DURATION_MINUTES, toHHMM, fmtDM, fmtDMY, todayIsoVN
 } from '../../js/booking-pickers.js';
@@ -54,11 +54,8 @@ function getAvatarStyle(name) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-  // Trích xuất mã gia sư (tutor_code) từ pathname /gs/:code hoặc query param
-  const pathname = window.location.pathname;
-  const gsMatch = pathname.match(/\/gs\/(\d+)/);
   const urlParams = new URLSearchParams(window.location.search);
-  const tutorCode = gsMatch ? gsMatch[1] : urlParams.get('code');
+  const tutorCode = urlParams.get('code');
   const tutorId = urlParams.get('id');
 
   if (!tutorCode && !tutorId) {
@@ -108,6 +105,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     const totalReviews = reviewList.length > 0 ? reviewList.length : (tutor.totalReviews || 0);
     const avgRating = tutor.avgRating != null ? Number(tutor.avgRating).toFixed(1) : '5.0';
 
+    function starsHtml(value) {
+      const n = Math.round(Number(value) || 0);
+      return `<span role="img" aria-label="${n} trên 5 sao">${'★'.repeat(n)}<span class="text-slate-300">${'★'.repeat(5 - n)}</span></span>`;
+    }
+
     function renderSingleReview(r, index) {
       const style = getAvatarStyle(r.learnerName);
       const initials = getInitials(r.learnerName);
@@ -118,23 +120,23 @@ document.addEventListener('DOMContentLoaded', async () => {
           <div class="flex items-start justify-between gap-3">
             <div class="flex items-center gap-3">
               <div class="w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold ${style.bg} ${style.text} flex-shrink-0">
-                ${initials}
+                ${escapeHtml(initials)}
               </div>
               <div>
                 <div class="flex items-center gap-2">
-                  <h4 class="text-sm font-bold text-[#0F2545]">${r.learnerName}</h4>
+                  <h3 class="text-sm font-bold text-[#0F2545]">${escapeHtml(r.learnerName)}</h3>
                   <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200/60">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                     Đã học
                   </span>
                 </div>
-                <p class="text-xs text-slate-500 font-medium">${r.courseName || 'Học viên lớp Kaiwa 1-1'}</p>
+                ${r.courseName ? `<p class="text-xs text-slate-500 font-medium [overflow-wrap:anywhere]">${escapeHtml(r.courseName)}</p>` : ''}
               </div>
             </div>
 
             <div class="text-right flex-shrink-0 space-y-1">
               <div class="flex items-center justify-end text-amber-500 text-xs tracking-tighter">
-                ★★★★★
+                ${starsHtml(r.rating)}
               </div>
               <div class="text-[11px] text-slate-400 font-medium">
                 ${r.createdAt || 'Gần đây'}
@@ -144,8 +146,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
           <!-- Lời nhận xét -->
           ${r.comment ? `
-            <p class="text-xs md:text-sm text-[#2D3748] leading-relaxed italic bg-[#F3F4F6] p-3.5 rounded-xl border border-[#F3F4F6]">
-              “${r.comment}”
+            <p class="text-xs md:text-sm text-[#2D3748] leading-relaxed italic bg-[#F3F4F6] p-3.5 rounded-xl border border-[#F3F4F6] [overflow-wrap:anywhere]">
+              “${escapeHtml(r.comment)}”
             </p>
           ` : ''}
         </div>
@@ -240,10 +242,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       return `
         <!-- Môn dạy & học phí -->
         <div class="bg-white border border-[#E5E7EB] rounded-2xl p-6 md:p-8 shadow-sm space-y-5">
-          <h3 class="text-lg font-bold text-[#0F2545] flex items-center gap-2">
+          <h2 class="text-lg font-bold text-[#0F2545] flex items-center gap-2">
             <span class="material-symbols-outlined text-primary">menu_book</span>
             Môn dạy & học phí
-          </h3>
+          </h2>
 
           <!-- Danh sách các nhóm môn học -->
           <div class="space-y-4">
@@ -294,7 +296,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               <div class="relative shrink-0">
                 ${tutorAvatarImgHtml}
                 <span class="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold shadow-sm flex items-center gap-1">
-                  <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span> Trực tuyến
+                  <span class="w-1.5 h-1.5 rounded-full bg-white"></span> Trực tuyến
                 </span>
               </div>
 
@@ -342,10 +344,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
           <!-- Bio / Giới thiệu chi tiết -->
           <div class="bg-white border border-[#E5E7EB] rounded-2xl p-6 md:p-8 shadow-sm space-y-4">
-            <h3 class="text-lg font-bold text-[#0F2545] flex items-center gap-2">
+            <h2 class="text-lg font-bold text-[#0F2545] flex items-center gap-2">
               <span class="material-symbols-outlined text-primary">person</span>
               Giới thiệu bản thân
-            </h3>
+            </h2>
             <div class="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
               ${tutor.bio || 'Chào mừng các bạn đến với lớp học tiếng Nhật! Với kinh nghiệm giảng dạy và tình yêu dành cho ngôn ngữ cùng văn hóa xứ sở hoa anh đào, tôi luôn đồng hành sát sao cùng từng học viên để chinh phục mục tiêu ngôn ngữ vững chắc nhất.'}
             </div>
@@ -359,10 +361,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             <div class="flex items-start justify-between flex-wrap gap-3 pb-3 border-b border-slate-100">
               <div class="space-y-1">
-                <h3 class="text-lg font-bold text-[#0F2545] flex items-center gap-2">
+                <h2 class="text-lg font-bold text-[#0F2545] flex items-center gap-2">
                   <span class="material-symbols-outlined text-primary">calendar_month</span>
                   Lịch rảnh giảng dạy
-                </h3>
+                </h2>
                 <p class="text-xs text-on-surface-variant leading-relaxed">
                   Giờ còn trống trong 2 tuần tới. Bấm vào một giờ để đặt học thử 30 phút. Muốn học lâu dài theo lịch cố định, bấm "Kết nối với gia sư".
                 </p>
@@ -401,10 +403,10 @@ document.addEventListener('DOMContentLoaded', async () => {
           <div class="bg-white border border-[#E5E7EB] rounded-2xl p-6 md:p-8 shadow-sm space-y-6">
             <!-- Header khối đánh giá -->
             <div class="flex items-center justify-between flex-wrap gap-2 pb-1">
-              <h3 class="text-lg font-bold text-[#0F2545] flex items-center gap-2">
+              <h2 class="text-lg font-bold text-[#0F2545] flex items-center gap-2">
                 <span class="text-amber-500 text-xl font-black">★</span>
                 <span>Đánh giá từ học viên (${totalReviews})</span>
-              </h3>
+              </h2>
             </div>
 
             <!-- Hộp tổng quan điểm đánh giá & Biểu đồ sao: chỉ hiện khi đã có đánh giá -->
@@ -416,54 +418,26 @@ document.addEventListener('DOMContentLoaded', async () => {
                   ${avgRating}
                 </div>
                 <div class="flex items-center gap-1 text-amber-500 text-lg">
-                  ★★★★★
+                  ${starsHtml(avgRating)}
                 </div>
                 <p class="text-xs text-[#5C5F62] font-medium leading-relaxed">
-                  100% học viên hài lòng trên ${totalReviews} lượt đánh giá
+                  ${totalReviews} lượt đánh giá
                 </p>
-                <div class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[11px] font-semibold">
-                  <span class="material-symbols-outlined text-[13px] text-emerald-600">shield_with_heart</span>
-                  <span>Gia sư tiêu biểu - 0 phản hồi tiêu cực</span>
-                </div>
               </div>
 
               <!-- Cột phải: Phân bổ số sao (5 sao -> 1 sao) -->
               <div class="md:col-span-8 space-y-2 pl-0 md:pl-2">
+                ${[5, 4, 3, 2, 1].map((n) => {
+                  const count = reviewList.filter((r) => Math.round(Number(r.rating)) === n).length;
+                  return `
                 <div class="flex items-center gap-3 text-xs">
-                  <span class="w-8 font-bold text-slate-700 flex items-center gap-0.5">5 <span class="text-amber-500">★</span></span>
+                  <span class="w-8 font-bold text-slate-700 flex items-center gap-0.5">${n} <span class="text-amber-500">★</span></span>
                   <div class="flex-1 h-2 rounded-full bg-slate-200 overflow-hidden">
-                    <div class="h-full bg-amber-500 rounded-full" style="width: 100%;"></div>
+                    <div class="h-full bg-amber-500 rounded-full" style="width: ${count / totalReviews * 100}%;"></div>
                   </div>
-                  <span class="w-6 text-right font-semibold text-slate-600">${totalReviews}</span>
-                </div>
-                <div class="flex items-center gap-3 text-xs opacity-60">
-                  <span class="w-8 font-semibold text-slate-600 flex items-center gap-0.5">4 <span class="text-slate-400">★</span></span>
-                  <div class="flex-1 h-2 rounded-full bg-slate-200 overflow-hidden">
-                    <div class="h-full bg-amber-500 rounded-full" style="width: 0%;"></div>
-                  </div>
-                  <span class="w-6 text-right font-medium text-slate-400">0</span>
-                </div>
-                <div class="flex items-center gap-3 text-xs opacity-60">
-                  <span class="w-8 font-semibold text-slate-600 flex items-center gap-0.5">3 <span class="text-slate-400">★</span></span>
-                  <div class="flex-1 h-2 rounded-full bg-slate-200 overflow-hidden">
-                    <div class="h-full bg-amber-500 rounded-full" style="width: 0%;"></div>
-                  </div>
-                  <span class="w-6 text-right font-medium text-slate-400">0</span>
-                </div>
-                <div class="flex items-center gap-3 text-xs opacity-60">
-                  <span class="w-8 font-semibold text-slate-600 flex items-center gap-0.5">2 <span class="text-slate-400">★</span></span>
-                  <div class="flex-1 h-2 rounded-full bg-slate-200 overflow-hidden">
-                    <div class="h-full bg-amber-500 rounded-full" style="width: 0%;"></div>
-                  </div>
-                  <span class="w-6 text-right font-medium text-slate-400">0</span>
-                </div>
-                <div class="flex items-center gap-3 text-xs opacity-60">
-                  <span class="w-8 font-semibold text-slate-600 flex items-center gap-0.5">1 <span class="text-slate-400">★</span></span>
-                  <div class="flex-1 h-2 rounded-full bg-slate-200 overflow-hidden">
-                    <div class="h-full bg-amber-500 rounded-full" style="width: 0%;"></div>
-                  </div>
-                  <span class="w-6 text-right font-medium text-slate-400">0</span>
-                </div>
+                  <span class="w-6 text-right font-semibold text-slate-600">${count}</span>
+                </div>`;
+                }).join('')}
               </div>
             </div>` : ''}
 
@@ -543,13 +517,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     /** Chạy onReady khi đã đăng nhập; nếu chưa thì mở hộp đăng nhập (hoặc chuyển trang đăng nhập). */
     function requireLogin(onReady, redirectFlag = '') {
+      // Gia sư / tài khoản quản trị không đặt lịch được: báo ngay, không mở popup
+      const denied = nonLearnerBookingMessage();
+      if (denied) { showToast(denied, 'error'); return; }
       if (isLoggedIn()) {
         onReady();
         return;
       }
       const tutorDisplay = tutor.fullName ? `Sensei ${tutor.fullName}` : 'gia sư';
       if (typeof window.openLoginModal === 'function') {
-        window.openLoginModal({ tutorName: tutorDisplay, onSuccess: onReady });
+        window.openLoginModal({ tutorName: tutorDisplay, onSuccess: () => requireLogin(onReady, redirectFlag) });
         return;
       }
       let returnUrl = window.location.pathname + window.location.search;
@@ -624,10 +601,42 @@ document.addEventListener('DOMContentLoaded', async () => {
       TRIAL_OPEN: { icon: 'event_available', text: 'Bạn đang có buổi học thử với gia sư này.',
         link: '/pages/learner-requests/?tab=trial', label: 'Xem buổi học thử' }
     };
+    // Không được học thử nữa (đã học thử, đang chờ…): nút học thử xám + lý do ngay dưới, thay vì bấm mới báo
+    let trialBlockedText = null;
+    function applyTrialBlockToSlots() {
+      if (!trialBlockedText) return;
+      document.querySelectorAll('#weekly-calendar-grid .weekly-slot-btn').forEach(btn => {
+        btn.disabled = true;
+        btn.title = trialBlockedText;
+        btn.classList.add('opacity-50', 'cursor-not-allowed', 'pointer-events-none');
+      });
+    }
+    function applyTrialBlock(e) {
+      const trialBtn = document.getElementById('open-booking-btn');
+      if (!e?.trialBlockedReason || !trialBtn) return;
+      trialBlockedText = e.trialBlockedReason;
+      trialBtn.disabled = true;
+      trialBtn.setAttribute('aria-describedby', 'trial-blocked-note');
+      trialBtn.className = 'w-full h-12 px-4 rounded-xl bg-slate-100 text-slate-400 font-semibold text-[15px] flex items-center justify-center cursor-not-allowed';
+      trialBtn.insertAdjacentHTML('afterend', `
+        <p id="trial-blocked-note" class="flex items-start gap-1.5 text-xs text-slate-600 -mt-1">
+          <span class="material-symbols-outlined text-[16px] text-slate-500 shrink-0">info</span>
+          <span>${escapeHtml(e.trialBlockedReason)}</span>
+        </p>`);
+      // Còn kết nối được thì đó là bước tiếp theo: đưa nút kết nối lên làm nút chính
+      const connectBtn = document.getElementById('open-connect-btn');
+      if (connectBtn && !e.directBlockedReason) {
+        connectBtn.className = 'w-full h-12 px-4 rounded-xl bg-[#006194] hover:bg-[#004b73] border border-[#004b73] text-white font-semibold text-[15px] transition-all active:scale-[0.98] flex items-center justify-center cursor-pointer';
+        trialBtn.parentElement.prepend(connectBtn);
+      }
+      applyTrialBlockToSlots();
+    }
+
     function applyRelationCta(e) {
       const cta = RELATION_CTA[e?.status];
       const box = document.getElementById('tutor-cta');
-      if (!cta || !box) return;
+      if (!cta) { applyTrialBlock(e); return; }
+      if (!box) return;
       box.innerHTML = `
         <div class="flex items-start gap-2 p-3 rounded-xl bg-sky-50 border border-sky-200 text-sm text-sky-900">
           <span class="material-symbols-outlined text-[20px] text-sky-700 shrink-0">${cta.icon}</span>
@@ -719,6 +728,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           requireLogin(() => pickers.openTrialModal({ date, start }), 'connect=true');
         });
       });
+      applyTrialBlockToSlots(); // lịch vẽ lại (đổi tuần, mở rộng) vẫn giữ khóa ô giờ
       gridEl.querySelectorAll('.weekly-busy-btn').forEach(btn => {
         btn.addEventListener('click', () => showToast(btn.dataset.busy, 'error'));
       });

@@ -224,6 +224,32 @@ class SubmissionServiceImplTest {
         verifyNothingSaved();
     }
 
+    @Test
+    void completedClassStillTakesWorkUntilDueButNoLateWork() {
+        // Khóa học vừa kết thúc: bài còn hạn vẫn nộp được; quá hạn thì không nhận nộp muộn nữa; bài không có hạn thì đóng
+        space.setStatus(com.kizuna.features.classroom.entity.LearningSpaceStatus.COMPLETED);
+        when(classrooms.isReadOnly(space)).thenReturn(true);
+        Assignment open = stored(NOW.plusDays(2));
+        assertThat(service.submit(learnerActor, space.getSpaceId(), open.getAssignmentId(), "Bài cuối khóa", null).onTime()).isTrue();
+
+        Assignment late = stored(NOW.minusDays(1)); // gia sư cho nộp muộn (mặc định)
+        assertThatThrownBy(() -> service.submit(learnerActor, space.getSpaceId(), late.getAssignmentId(), "x", null))
+                .hasMessageContaining("Khóa học đã kết thúc");
+        Assignment noDue = stored(null);
+        assertThatThrownBy(() -> service.submit(learnerActor, space.getSpaceId(), noDue.getAssignmentId(), "x", null))
+                .hasMessageContaining("Khóa học đã kết thúc");
+    }
+
+    @Test
+    void completedClassStillLetsLearnerEditBeforeDue() {
+        space.setStatus(com.kizuna.features.classroom.entity.LearningSpaceStatus.COMPLETED);
+        when(classrooms.isReadOnly(space)).thenReturn(true);
+        Assignment a = stored(NOW.plusDays(1));
+        AssignmentSubmission s = previous(a, 1, NOW.minusHours(2), false);
+        assertThat(service.update(learnerActor, space.getSpaceId(), a.getAssignmentId(), s.getSubmissionId(),
+                "Bản sửa", null, null).content()).isEqualTo("Bản sửa");
+    }
+
     // ----- UC-96 Sửa bài đã nộp -----
 
     @Test

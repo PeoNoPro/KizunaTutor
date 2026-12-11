@@ -359,7 +359,11 @@ function lockedReason(a, submission) {
     return submission ? 'Đã hết hạn nộp. Bài tập này không nhận nộp muộn nên không thể chỉnh sửa bài nộp.'
       : 'Đã hết hạn nộp. Bài tập này không nhận nộp muộn.';
   }
-  if (!a.canSubmit && !a.canEditSubmission) return 'Lớp học đang ở chế độ chỉ xem nên không thể nộp hoặc sửa bài.';
+  if (!a.canSubmit && !a.canEditSubmission) {
+    // Lớp đã kết thúc: bài quá hạn (hoặc không đặt hạn) không nhận nộp nữa, kể cả bài cho nộp muộn
+    if (ctx.space?.status === 'COMPLETED') return 'Khóa học đã kết thúc và bài tập này đã hết hạn nộp nên không thể nộp hoặc sửa bài.';
+    return 'Lớp học đang ở chế độ chỉ xem nên không thể nộp hoặc sửa bài.';
+  }
   return '';
 }
 
@@ -383,11 +387,11 @@ function submissionFormHtml(a, submission) {
     : 'Đã quá hạn nộp. Bài nộp bây giờ sẽ mang nhãn "Nộp muộn". Bạn vẫn sửa được tới khi gia sư chấm.', 'warn') : ''}
       ${editing && a.dueDate && !a.dueOver ? `<p class="font-body-sm text-body-sm text-on-surface-variant">Bạn có thể chỉnh sửa tới khi gia sư chấm điểm. Sửa sau ${escapeHtml(formatDueDate(a.dueDate))} bài sẽ thành "Nộp muộn"${a.allowLate === false ? ' – bài này không nhận nộp muộn nên sau hạn sẽ khóa' : ''}.</p>` : ''}
       <div>
-        <label for="mySubmissionContent" class="kz-label">Nội dung trả lời <span class="font-normal text-on-surface-variant">(không bắt buộc nếu có tệp)</span></label>
+        <label for="mySubmissionContent" class="kz-label">Nội dung trả lời <span class="text-error" title="Bắt buộc">*</span> <span class="font-normal text-on-surface-variant">(không bắt buộc nếu có tệp)</span></label>
         <textarea id="mySubmissionContent" rows="5" maxlength="5000" class="kz-input resize-y">${escapeHtml(submission?.content || '')}</textarea>
       </div>
       <div>
-        <p class="kz-label">Tệp bài làm <span class="font-normal text-on-surface-variant">(không bắt buộc nếu có nội dung)</span></p>
+        <p class="kz-label">Tệp bài làm <span class="text-error" title="Bắt buộc">*</span> <span class="font-normal text-on-surface-variant">(không bắt buộc nếu có nội dung)</span></p>
         <div id="mySubmissionFileList"></div>
         <p class="font-body-sm text-[12px] text-on-surface-variant mt-1.5">${escapeHtml(FILE_RULES_TEXT)}${editing ? ' Bấm "Thay" để đổi đúng tệp đó, "Xóa" để bỏ tệp.' : ''}</p>
       </div>

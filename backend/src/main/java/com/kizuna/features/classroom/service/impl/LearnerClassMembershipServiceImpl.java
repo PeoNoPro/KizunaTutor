@@ -15,9 +15,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class LearnerClassMembershipServiceImpl implements LearnerClassMembershipService {
 
-    /** Lớp tạm dừng vẫn tính là đang học: học viên vẫn thuộc lớp nên vẫn được dùng công cụ. */
-    static final Set<LearningSpaceStatus> OPEN_STATUSES =
-            EnumSet.of(LearningSpaceStatus.ACTIVE, LearningSpaceStatus.PAUSED);
+    /** Lớp đang học (ACTIVE) mới mở khóa công cụ học. */
+    static final Set<LearningSpaceStatus> OPEN_STATUSES = EnumSet.of(LearningSpaceStatus.ACTIVE);
 
     private final LearningSpaceRepository learningSpaceRepository;
 

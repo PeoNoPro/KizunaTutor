@@ -6,7 +6,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Tác vụ nền (mỗi 5 phút): lớp gia sư tạo mà học viên chưa xác nhận quá 24 giờ → đóng, báo gia sư;
+ * Tác vụ nền (mỗi 5 phút): lớp gia sư tạo mà học viên chưa xác nhận quá 24 giờ → đóng, báo cả gia sư và học viên
+ * (lớp có người mở trang thì đã được đóng ngay lúc mở, xem ClassroomServiceImpl.closeExpiredOf);
  * đề nghị đổi hình thức học quá 24 giờ chưa trả lời → hết hạn, báo gia sư; lớp đã kết thúc / đóng → hủy đề nghị đang chờ.
  */
 @Slf4j

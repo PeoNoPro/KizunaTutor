@@ -2,6 +2,11 @@
 <html lang="vi">
 <head>
   <meta charset="utf-8">
+  <!-- Chưa đăng nhập: chuyển sang trang đăng nhập ngay, không hiện khung trang trống trong lúc tải JS -->
+  <script>try{if(!localStorage.getItem('kizuna_token'))location.replace('/login');}catch(e){location.replace('/login');}</script>
+  <!-- Gia sư: ẩn nội dung tới khi tutor-layout biết có gói hội viên hay không (tránh lộ trang trước khung "cần gói"); tối đa 10 giây -->
+  <style>html.kz-membership-pending main{visibility:hidden}</style>
+  <script>(function(){try{var c=JSON.parse(sessionStorage.getItem('kizuna_tutor_membership_lock')||'null');if(c&&!c.locked&&Date.now()-c.at<300000)return;}catch(e){}var h=document.documentElement;h.classList.add('kz-membership-pending');setTimeout(function(){h.classList.remove('kz-membership-pending');},10000);})();</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="shell-type" content="web_dashboard">
   <title>Quản lý lớp học - KizunaTutor</title>
@@ -206,6 +211,7 @@
                 <div class="min-w-0">
                   <p class="font-label-md text-label-md text-on-surface">Hình thức học</p>
                   <p id="deliverySummary" class="font-body-sm text-body-sm text-on-surface-variant [overflow-wrap:anywhere]"></p>
+                  <a id="deliveryMapLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden inline-flex items-center gap-1 font-label-md text-label-md text-primary hover:underline mt-1">Mở bản đồ<span class="material-symbols-outlined text-[16px]" aria-hidden="true">open_in_new</span></a>
                   <p id="deliveryMissingNote" class="hidden mt-1 font-body-sm text-body-sm font-semibold text-error">Lớp học online chưa có link phòng học. Hãy thêm link để học viên vào học.</p>
                   <div id="deliveryChangeNote" class="hidden mt-1 flex flex-wrap items-center gap-2">
                     <p id="deliveryChangeText" class="font-body-sm text-body-sm text-on-surface [overflow-wrap:anywhere]"></p>
@@ -303,7 +309,7 @@
           </div>
         </div>
         <div class="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 font-caption text-caption text-outline-variant">
-          <p>© 2025 KizunaTutor Inc. Giữ toàn bộ bản quyền. Phát triển cho cộng đồng giáo dục Việt - Nhật.</p>
+          <p>© 2026 KizunaTutor Inc. Giữ toàn bộ bản quyền. Phát triển cho cộng đồng giáo dục Việt - Nhật.</p>
           <div class="flex items-center gap-6"><span>Hà Nội: Tòa nhà Keangnam Landmark 72</span><span>Tokyo: Shibuya Mark City 16F</span></div>
         </div>
       </div>
@@ -317,42 +323,46 @@
       <div id="eligibleState" class="kz-item text-on-surface-variant hidden"></div>
       <div id="addLearnerFields" class="space-y-4">
         <div>
-          <label for="learnerSelect" class="kz-label">Học viên đã kết nối</label>
+          <label for="learnerSelect" class="kz-label">Học viên đã kết nối <span class="text-error" title="Bắt buộc">*</span></label>
           <select id="learnerSelect" class="kz-input"></select>
+          <p id="learnerExpiredNote" class="hidden mt-1.5 rounded-xl bg-amber-50 px-3 py-2 font-body-sm text-body-sm text-amber-900"></p>
           <p id="learnerSelectError" class="field-error hidden"></p>
         </div>
         <div>
-          <label for="classroomTitleInput" class="kz-label">Tên lớp học</label>
+          <label for="classroomTitleInput" class="kz-label">Tên lớp học <span class="text-error" title="Bắt buộc">*</span></label>
           <input id="classroomTitleInput" type="text" maxlength="150" class="kz-input" placeholder="Ví dụ: Luyện thi N4 cấp tốc">
           <p id="classroomTitleError" class="field-error hidden"></p>
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
           <div>
-            <label for="courseStartInput" class="kz-label">Ngày bắt đầu khóa học</label>
+            <label for="courseStartInput" class="kz-label">Ngày bắt đầu khóa học <span class="text-error" title="Bắt buộc">*</span></label>
             <input id="courseStartInput" type="date" class="kz-input">
             <p id="courseStartError" class="field-error hidden"></p>
           </div>
           <div>
-            <label for="courseTotalInput" class="kz-label">Tổng số buổi của khóa</label>
+            <label for="courseTotalInput" class="kz-label">Tổng số buổi của khóa <span class="text-error" title="Bắt buộc">*</span></label>
             <input id="courseTotalInput" type="number" min="1" max="500" step="1" inputmode="numeric" class="kz-input" placeholder="Ví dụ: 24">
             <p id="courseTotalError" class="field-error hidden"></p>
           </div>
         </div>
         <div>
           <div class="flex items-center justify-between gap-3 mb-1.5">
-            <span class="kz-label mb-0">Lịch học hằng tuần</span>
+            <span class="kz-label mb-0">Lịch học hằng tuần <span class="text-error" title="Bắt buộc">*</span></span>
             <button type="button" id="addScheduleRowBtn" class="kz-btn"><span class="material-symbols-outlined text-[16px]">add</span>Thêm buổi</button>
           </div>
+          <p id="scheduleFromConnectionNote" class="hidden mb-1.5 flex items-start gap-2 rounded-xl bg-surface-container-low px-3 py-2 font-body-sm text-body-sm text-on-surface-variant">
+            <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">info</span>
+            <span>Điền sẵn theo các ca học viên chọn khi kết nối. Bạn vẫn sửa được; học viên sẽ thấy rõ chỗ khác khi xác nhận lớp.</span></p>
           <div id="scheduleRows" class="flex flex-col gap-2"></div>
           <p class="font-caption text-caption text-on-surface-variant mt-1.5">Mỗi buổi dài từ 60 phút đến 120 phút. Lịch tự sinh từ ngày bắt đầu cho đủ tổng số buổi của khóa rồi dừng.</p>
           <p id="scheduleRowsError" class="field-error hidden"></p>
         </div>
-        <!-- Hình thức học: điền sẵn theo yêu cầu kết nối của học viên -->
+        <!-- Hình thức học: điền sẵn theo yêu cầu kết nối, gia sư được đổi (không phụ thuộc bài đăng) -->
         <fieldset class="rounded-2xl border border-surface-container-high p-4 space-y-4">
-          <legend class="px-1.5 font-title-sm text-title-sm text-on-surface">Hình thức học</legend>
+          <legend class="px-1.5 font-title-sm text-title-sm text-on-surface">Hình thức học <span class="text-error" title="Bắt buộc">*</span></legend>
           <p id="createModeNote" class="hidden flex items-start gap-2 rounded-xl bg-surface-container-low px-3 py-2 font-body-sm text-body-sm text-on-surface-variant">
             <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">info</span><span data-text></span></p>
-          <div class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Hình thức học">
+          <div id="createModeGroup" class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Hình thức học">
             <label class="mc-mode"><input type="radio" name="createMode" value="ONLINE" class="sr-only">
               <span class="material-symbols-outlined" aria-hidden="true">videocam</span>
               <span><b class="block">Học online</b><span class="font-caption text-caption text-on-surface-variant">Qua link phòng học</span></span></label>
@@ -361,7 +371,7 @@
               <span><b class="block">Học trực tiếp</b><span class="font-caption text-caption text-on-surface-variant">Tại địa chỉ cụ thể</span></span></label>
           </div>
           <div id="createLinkBox">
-            <label for="createLinkInput" class="kz-label">Link phòng học <span class="font-normal text-on-surface-variant">(không bắt buộc, thêm sau được)</span></label>
+            <label for="createLinkInput" class="kz-label">Link phòng học <span class="text-error" title="Bắt buộc">*</span></label>
             <input id="createLinkInput" type="url" maxlength="500" placeholder="https://meet.google.com/xxx-xxxx-xxx" class="kz-input">
             <p class="font-caption text-caption text-on-surface-variant mt-1">Google Meet, Zoom, Teams… Link phải bắt đầu bằng https://</p>
             <p id="createLinkError" class="field-error hidden"></p>
@@ -382,7 +392,7 @@
     <form id="renameForm" class="kz-card shadow-xl w-full max-w-[480px] p-6 space-y-4" novalidate>
       <h2 id="renameModalTitle" class="font-title-md text-title-md text-on-surface">Đổi tên lớp học</h2>
       <div>
-        <label for="renameInput" class="kz-label">Tên lớp học</label>
+        <label for="renameInput" class="kz-label">Tên lớp học <span class="text-error" title="Bắt buộc">*</span></label>
         <input id="renameInput" type="text" maxlength="150" class="kz-input">
         <p id="renameError" class="field-error hidden"></p>
       </div>
@@ -398,13 +408,13 @@
     <form id="courseForm" class="kz-card shadow-xl w-full max-w-[480px] p-6 space-y-4" novalidate>
       <h2 id="courseModalTitle" class="font-title-md text-title-md text-on-surface">Sửa khóa học</h2>
       <div>
-        <label for="courseEditStartInput" class="kz-label">Ngày bắt đầu khóa học</label>
+        <label for="courseEditStartInput" class="kz-label">Ngày bắt đầu khóa học <span class="text-error" title="Bắt buộc">*</span></label>
         <input id="courseEditStartInput" type="date" class="kz-input">
         <p id="courseEditStartHint" class="font-caption text-caption text-on-surface-variant mt-1 hidden">Khóa học đã có buổi diễn ra nên không thể đổi ngày bắt đầu.</p>
         <p id="courseEditStartError" class="field-error hidden"></p>
       </div>
       <div>
-        <label for="courseEditTotalInput" class="kz-label">Tổng số buổi của khóa</label>
+        <label for="courseEditTotalInput" class="kz-label">Tổng số buổi của khóa <span class="text-error" title="Bắt buộc">*</span></label>
         <input id="courseEditTotalInput" type="number" min="1" max="500" step="1" inputmode="numeric" class="kz-input">
         <p id="courseEditTotalHint" class="font-caption text-caption text-on-surface-variant mt-1"></p>
         <p id="courseEditTotalError" class="field-error hidden"></p>
@@ -421,7 +431,7 @@
   <div id="deliveryModal" class="fixed inset-0 z-50 hidden kz-modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="deliveryModalTitle">
     <form id="deliveryForm" class="kz-card shadow-xl w-full max-w-[600px] p-6 space-y-4 max-h-[90vh] overflow-y-auto" novalidate>
       <h2 id="deliveryModalTitle" class="font-title-md text-title-md text-on-surface">Hình thức học</h2>
-      <div class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Hình thức học">
+      <div id="deliveryModeGroup" class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Hình thức học">
         <label class="mc-mode"><input type="radio" name="deliveryMode" value="ONLINE" class="sr-only">
           <span class="material-symbols-outlined" aria-hidden="true">videocam</span>
           <span><b class="block">Học online</b><span class="font-caption text-caption text-on-surface-variant">Qua link phòng học</span></span></label>
@@ -430,13 +440,13 @@
           <span><b class="block">Học trực tiếp</b><span class="font-caption text-caption text-on-surface-variant">Tại địa chỉ cụ thể</span></span></label>
       </div>
       <div id="deliveryLinkBox">
-        <label for="deliveryLinkInput" class="kz-label">Link phòng học (Google Meet / Zoom)</label>
+        <label for="deliveryLinkInput" class="kz-label">Link phòng học (Google Meet / Zoom) <span class="text-error" title="Bắt buộc">*</span></label>
         <input id="deliveryLinkInput" type="url" maxlength="500" placeholder="https://meet.google.com/xxx-xxxx-xxx" class="kz-input">
         <p id="deliveryLinkError" class="field-error hidden"></p>
       </div>
       <div id="deliveryLocationBox" class="hidden"></div>
       <p id="deliveryLocationError" class="field-error hidden"></p>
-      <p class="font-caption text-caption text-on-surface-variant">Đổi sang online hoặc đổi link: áp dụng ngay, học viên nhận thông báo. Chuyển sang học trực tiếp hoặc đổi địa điểm: gửi đề nghị, học viên có 24 giờ để đồng ý; trong lúc chờ lớp vẫn học theo hình thức hiện tại.</p>
+      <p class="font-caption text-caption text-on-surface-variant">Lớp đang online, chỉ đổi link: áp dụng ngay, học viên nhận thông báo. Đổi online ↔ trực tiếp hoặc đổi địa điểm: gửi đề nghị, học viên có 24 giờ để đồng ý; trong lúc chờ lớp vẫn học theo hình thức hiện tại.</p>
       <p id="deliveryFormError" class="field-error hidden"></p>
       <div class="flex justify-end gap-3 pt-1">
         <button type="button" class="kz-btn" data-close-modal="deliveryModal">Hủy</button>
@@ -450,20 +460,26 @@
     <form id="scheduleForm" class="kz-card shadow-xl w-full max-w-[480px] p-6 space-y-4" novalidate>
       <h2 id="scheduleModalTitle" class="font-title-md text-title-md text-on-surface">Sửa buổi học</h2>
       <div>
-        <label for="scheduleDayInput" class="kz-label">Thứ trong tuần</label>
+        <label for="scheduleDayInput" class="kz-label">Thứ trong tuần <span class="text-error" title="Bắt buộc">*</span></label>
         <select id="scheduleDayInput" class="kz-input"></select>
       </div>
       <div class="grid gap-4 grid-cols-2">
         <div>
-          <label for="scheduleStartInput" class="kz-label">Giờ bắt đầu</label>
+          <label for="scheduleStartInput" class="kz-label">Giờ bắt đầu <span class="text-error" title="Bắt buộc">*</span></label>
           <select id="scheduleStartInput" class="kz-input"></select>
         </div>
         <div>
-          <label for="scheduleEndInput" class="kz-label">Giờ kết thúc</label>
+          <label for="scheduleEndInput" class="kz-label">Giờ kết thúc <span class="text-error" title="Bắt buộc">*</span></label>
           <select id="scheduleEndInput" class="kz-input"></select>
         </div>
       </div>
       <p class="font-caption text-caption text-on-surface-variant">Mỗi buổi dài từ 60 phút đến 120 phút và không trùng với lịch các lớp khác của bạn hoặc của học viên.</p>
+      <!-- Chỉ hiện khi sửa buổi có buổi sắp tới đã dời / hủy riêng: các buổi đó giữ nguyên, lịch mới áp dụng từ tuần sau -->
+      <div id="scheduleKeptBox" class="hidden rounded-xl border border-amber-200 bg-amber-50 text-amber-900 p-3 space-y-1.5">
+        <p class="font-label-md text-label-md">Các buổi đã dời / hủy riêng được giữ nguyên:</p>
+        <ul id="scheduleKeptList" class="list-disc pl-5 font-caption text-caption space-y-0.5"></ul>
+        <p id="scheduleKeptApply" class="font-caption text-caption"></p>
+      </div>
       <p id="scheduleFormError" class="field-error hidden"></p>
       <div class="flex justify-end gap-3 pt-1">
         <button type="button" class="kz-btn" data-close-modal="scheduleModal">Hủy</button>
@@ -478,12 +494,12 @@
       <h2 id="materialModalTitle" class="font-title-md text-title-md text-on-surface">Tải lên tài liệu</h2>
       <!-- Chỉ hiện khi tải lên từ trang Tài liệu học tập chung: chọn lớp nhận tài liệu -->
       <div id="materialClassBox" class="hidden">
-        <label for="materialClassSelect" class="kz-label">Lớp học</label>
+        <label for="materialClassSelect" class="kz-label">Lớp học <span class="text-error" title="Bắt buộc">*</span></label>
         <select id="materialClassSelect" class="kz-input"></select>
         <p id="materialClassError" class="field-error hidden"></p>
       </div>
       <div>
-        <label for="materialTitleInput" class="kz-label">Tiêu đề tài liệu</label>
+        <label for="materialTitleInput" class="kz-label">Tiêu đề tài liệu <span class="text-error" title="Bắt buộc">*</span></label>
         <input id="materialTitleInput" type="text" maxlength="150" class="kz-input">
         <p id="materialTitleError" class="field-error hidden"></p>
       </div>
@@ -493,7 +509,7 @@
         <p id="materialDescriptionError" class="field-error hidden"></p>
       </div>
       <div>
-        <p class="kz-label">Tệp tài liệu</p>
+        <p class="kz-label">Tệp tài liệu <span class="text-error" title="Bắt buộc">*</span></p>
         <div id="materialFileList"></div>
         <p id="materialFileHint" class="font-caption text-caption text-on-surface-variant mt-1.5"></p>
         <p id="materialFileError" class="field-error hidden"></p>
@@ -511,6 +527,11 @@
     <div class="kz-card shadow-xl w-full max-w-[440px] p-6 space-y-4">
       <h2 id="deleteScheduleTitle" class="font-title-md text-title-md text-on-surface">Xóa buổi học</h2>
       <p class="text-on-surface-variant">Bạn có chắc muốn xóa buổi <strong id="deleteScheduleName" class="text-on-surface"></strong> khỏi lịch học hằng tuần? Buổi này bị bỏ ở mọi tuần từ bây giờ (các buổi đã học vẫn được giữ). Khóa học tự kéo dài thêm tuần để đủ tổng số buổi.</p>
+      <!-- Chỉ hiện khi khung này có buổi sắp tới đã dời sang ngày khác: các buổi đó vẫn giữ (thành buổi học thêm) -->
+      <div id="deleteScheduleKeptBox" class="hidden rounded-xl border border-amber-200 bg-amber-50 text-amber-900 p-3 space-y-1.5">
+        <p class="font-label-md text-label-md">Các buổi đã dời vẫn giữ nguyên (thành buổi học thêm):</p>
+        <ul id="deleteScheduleKeptList" class="list-disc pl-5 font-caption text-caption space-y-0.5"></ul>
+      </div>
       <p id="deleteScheduleError" class="field-error hidden"></p>
       <div class="flex justify-end gap-3 pt-1">
         <button type="button" class="kz-btn" data-close-modal="deleteScheduleModal">Hủy</button>
@@ -570,12 +591,12 @@
     <form id="assignmentForm" class="kz-card shadow-xl w-full max-w-[560px] p-6 space-y-4 max-h-[90vh] overflow-y-auto" novalidate>
       <h2 id="assignmentModalTitle" class="font-title-md text-title-md text-on-surface">Giao bài tập</h2>
       <div>
-        <label for="assignmentTitleInput" class="kz-label">Tiêu đề bài tập</label>
+        <label for="assignmentTitleInput" class="kz-label">Tiêu đề bài tập <span class="text-error" title="Bắt buộc">*</span></label>
         <input id="assignmentTitleInput" type="text" maxlength="150" class="kz-input">
         <p id="assignmentTitleError" class="field-error hidden"></p>
       </div>
       <div>
-        <label for="assignmentDescriptionInput" class="kz-label">Nội dung bài tập <span class="font-normal text-on-surface-variant">(nhập nội dung hoặc tải tệp đề bài, ít nhất một trong hai)</span></label>
+        <label for="assignmentDescriptionInput" class="kz-label">Nội dung bài tập <span class="text-error" title="Bắt buộc">*</span> <span class="font-normal text-on-surface-variant">(nhập nội dung hoặc tải tệp đề bài, ít nhất một trong hai)</span></label>
         <textarea id="assignmentDescriptionInput" rows="4" maxlength="5000" class="kz-input" placeholder="Ví dụ: Viết 10 câu dùng ～ている. Xem tài liệu Ngữ pháp bài 5 trong mục Tài liệu học tập."></textarea>
         <p id="assignmentDescriptionError" class="field-error hidden"></p>
       </div>
@@ -634,7 +655,7 @@
       <form id="gradeForm" class="hidden rounded-xl bg-surface-container-low p-4 space-y-3" novalidate>
         <h3 class="font-title-sm text-title-sm text-on-surface">Chấm điểm lần nộp mới nhất</h3>
         <div>
-          <label for="gradeInput" class="kz-label">Điểm <span id="gradeMaxLabel" class="font-normal text-on-surface-variant"></span></label>
+          <label for="gradeInput" class="kz-label">Điểm <span class="text-error" title="Bắt buộc">*</span> <span id="gradeMaxLabel" class="font-normal text-on-surface-variant"></span></label>
           <input id="gradeInput" type="text" inputmode="decimal" class="kz-input bg-surface-container-lowest">
           <p id="gradeError" class="field-error hidden"></p>
         </div>

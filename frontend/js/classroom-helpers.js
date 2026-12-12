@@ -743,3 +743,54 @@ export function classListView(list, { status = 'all', keyword = '', page = 0, si
   const current = Math.min(Math.max(0, Number(page) || 0), totalPages - 1);
   return { counts, total: filtered.length, page: current, totalPages, size, items: filtered.slice(current * size, (current + 1) * size) };
 }
+
+// ----------------------------------------------------------------------------
+// Mở tệp của lớp (tài liệu, đề bài, bài nộp): xem trong tab mới hay tải về
+// ----------------------------------------------------------------------------
+const VIEWABLE_EXTENSIONS = new Set(['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'mp3', 'wav', 'ogg', 'm4a', 'txt']);
+
+/** Trình duyệt xem trực tiếp được (PDF, ảnh, âm thanh); tệp Word… thì chỉ tải về. Không rõ tên tệp → coi như xem được. */
+export function canViewInBrowser(fileName) {
+  const m = /\.([a-z0-9]+)$/i.exec(String(fileName || '').trim());
+  return !m || VIEWABLE_EXTENSIONS.has(m[1].toLowerCase());
+}
+
+/** Phần thêm vào nút tệp: thuộc tính tên tệp + biểu tượng tải xuống cho tệp trình duyệt không xem được. */
+export function fileOpenAttrs(fileName) {
+  return `data-file-name="${escapeHtml(fileName || '')}"`;
+}
+export function downloadBadgeHtml(fileName) {
+  return canViewInBrowser(fileName) ? ''
+    : '<span class="material-symbols-outlined text-[16px] shrink-0 text-on-surface-variant" title="Tải về" aria-label="Tải về">download</span>';
+}
+
+/**
+ * Mở tệp lấy qua API (có token): tệp xem được → tab mới (mở tab ngay khi bấm để không bị chặn cửa sổ bật lên);
+ * tệp Word… → tải thẳng về máy với đúng tên, không mở tab trống.
+ */
+export async function openFileBlob(load, { button = null, fileName = '', onError = () => {} } = {}) {
+  const view = canViewInBrowser(fileName);
+  const tab = view ? window.open('', '_blank') : null;
+  if (button) button.disabled = true;
+  try {
+    const blob = await load();
+    const url = URL.createObjectURL(blob);
+    if (view) {
+      if (tab) tab.location.href = url;
+      else window.location.href = url;
+    } else {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName || 'tep-tai-ve';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (err) {
+    if (tab) tab.close();
+    onError(err);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}

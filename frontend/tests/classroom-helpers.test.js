@@ -474,3 +474,12 @@ test('isTitleChanged: tên giống tên cũ (kể cả khác khoảng trắng đ
   assert.equal(isTitleChanged('Lớp N5', 'Lớp N4'), true);
   assert.equal(isTitleChanged('Lớp N5', ''), true);
 });
+
+test('canViewInBrowser: PDF, ảnh, âm thanh xem được; tệp Word tải về', async () => {
+  const { canViewInBrowser, downloadBadgeHtml } = await import('../js/classroom-helpers.js');
+  for (const name of ['a.pdf', 'B.PNG', 'c.jpg', 'd.mp3', 'e.webp']) assert.equal(canViewInBrowser(name), true, name);
+  for (const name of ['Lý thuyết JPD (1).docx', 'x.DOC']) assert.equal(canViewInBrowser(name), false, name);
+  assert.equal(canViewInBrowser(''), true, 'không rõ tên → mở như cũ');
+  assert.match(downloadBadgeHtml('a.docx'), />download</);
+  assert.equal(downloadBadgeHtml('a.pdf'), '');
+});

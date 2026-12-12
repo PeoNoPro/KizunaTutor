@@ -51,7 +51,10 @@ import {
   ymdToVi,
   firstNewSessionDate,
   keptChangeLine,
-  isOpenedClass
+  isOpenedClass,
+  fileOpenAttrs,
+  downloadBadgeHtml,
+  openFileBlob
 } from '../../js/classroom-helpers.js';
 import { renderClassListControls, classListEmptyHtml, bindClassListEmpty } from '../../js/class-list-ui.js';
 import {
@@ -1125,8 +1128,8 @@ async function loadMaterials() {
 /** Nút mở một tệp: biểu tượng theo loại, tên tệp. */
 function materialFileButton(m, f) {
   return `<button type="button" class="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-surface-container-lowest hover:bg-surface-container text-on-surface font-label-md text-[13px] text-left max-w-full"
-    data-open-material="${escapeHtml(m.materialId)}" data-file="${escapeHtml(f.fileId)}" title="${escapeHtml(fileTypeLabel(f.fileType))} · ${escapeHtml(formatFileSize(f.fileSize))}">
-    <span class="material-symbols-outlined text-[18px] text-primary shrink-0" aria-hidden="true">${fileKindIcon(f)}</span><span class="min-w-0 truncate">${escapeHtml(f.fileName)}</span></button>`;
+    data-open-material="${escapeHtml(m.materialId)}" data-file="${escapeHtml(f.fileId)}" ${fileOpenAttrs(f.fileName)} title="${escapeHtml(fileTypeLabel(f.fileType))} · ${escapeHtml(formatFileSize(f.fileSize))}">
+    <span class="material-symbols-outlined text-[18px] text-primary shrink-0" aria-hidden="true">${fileKindIcon(f)}</span><span class="min-w-0 truncate">${escapeHtml(f.fileName)}</span>${downloadBadgeHtml(f.fileName)}</button>`;
 }
 
 function materialItemHtml(m, canManage, cls = null) {
@@ -1430,22 +1433,12 @@ async function confirmDeleteMaterial() {
   }
 }
 
-async function openMaterial(materialId, fileId, button) {
-  // Mở tab trước (đồng bộ với thao tác bấm) để trình duyệt không chặn cửa sổ bật lên.
-  const tab = window.open('', '_blank');
-  button.disabled = true;
-  try {
-    const blob = await API.classrooms.materialFile(state.currentSpace.spaceId, materialId, fileId);
-    const url = URL.createObjectURL(blob);
-    if (tab) tab.location.href = url;
-    else window.location.href = url;
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (err) {
-    if (tab) tab.close();
-    showToast(friendlyErrorMessage(err), 'error');
-  } finally {
-    button.disabled = false; // giữ nguyên biểu tượng + tên tệp (setBusy ghi đè textContent làm vỡ nút)
-  }
+/** PDF / ảnh / MP3 mở xem trong tab mới; tệp Word tải thẳng về máy (không mở tab trống). */
+function openMaterial(materialId, fileId, button) {
+  const spaceId = state.currentSpace.spaceId;
+  return openFileBlob(() => API.classrooms.materialFile(spaceId, materialId, fileId), {
+    button, fileName: button.dataset.fileName, onError: (err) => showToast(friendlyErrorMessage(err), 'error')
+  });
 }
 
 // ----------------------------------------------------------------------------

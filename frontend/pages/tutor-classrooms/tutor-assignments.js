@@ -14,7 +14,10 @@ import {
   validateMaterialFiles,
   MATERIAL_ACCEPT_ATTR,
   MAX_FILES_PER_UPLOAD,
-  FILE_RULES_TEXT
+  FILE_RULES_TEXT,
+  fileOpenAttrs,
+  downloadBadgeHtml,
+  openFileBlob
 } from '../../js/classroom-helpers.js';
 import {
   submissionStateLabel,
@@ -94,8 +97,8 @@ function stateBox(message, retry) {
 function fileLinksHtml(files, dataAttr) {
   if (!files || !files.length) return '';
   return `<div class="flex flex-wrap gap-1.5">${files.map((f) => `
-    <button type="button" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-surface-container-lowest text-primary font-semibold hover:underline text-left max-w-full" ${dataAttr}="${escapeHtml(f.fileId)}" title="${escapeHtml(fileTypeLabel(f.fileType))} · ${escapeHtml(formatFileSize(f.fileSize))}">
-      <span class="material-symbols-outlined text-[16px] shrink-0">attach_file</span><span class="min-w-0 [overflow-wrap:anywhere]">${escapeHtml(f.fileName)}</span>
+    <button type="button" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-surface-container-lowest text-primary font-semibold hover:underline text-left max-w-full" ${dataAttr}="${escapeHtml(f.fileId)}" ${fileOpenAttrs(f.fileName)} title="${escapeHtml(fileTypeLabel(f.fileType))} · ${escapeHtml(formatFileSize(f.fileSize))}">
+      <span class="material-symbols-outlined text-[16px] shrink-0">attach_file</span><span class="min-w-0 [overflow-wrap:anywhere]">${escapeHtml(f.fileName)}</span>${downloadBadgeHtml(f.fileName)}
     </button>`).join('')}</div>`;
 }
 
@@ -554,22 +557,9 @@ function renderSubmissions() {
   }
 }
 
-/** Mở tệp (Blob có kiểm quyền bằng token) trong tab mới; tệp Word trình duyệt sẽ tải về máy. */
-async function openBlob(load, button) {
-  const tab = window.open('', '_blank');
-  button.disabled = true;
-  try {
-    const blob = await load();
-    const url = URL.createObjectURL(blob);
-    if (tab) tab.location.href = url;
-    else window.location.href = url;
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (err) {
-    if (tab) tab.close();
-    ctx.toast(friendlyErrorMessage(err), 'error');
-  } finally {
-    button.disabled = false;
-  }
+/** Mở tệp (Blob có kiểm quyền bằng token): PDF / ảnh / MP3 xem trong tab mới, tệp Word tải thẳng về máy. */
+function openBlob(load, button) {
+  return openFileBlob(load, { button, fileName: button.dataset.fileName, onError: (err) => ctx.toast(friendlyErrorMessage(err), 'error') });
 }
 
 async function submitGrade(event) {

@@ -12,7 +12,8 @@ import {
   escapeHtml,
   MATERIAL_ACCEPT_ATTR,
   MAX_FILES_PER_UPLOAD,
-  FILE_RULES_TEXT
+  FILE_RULES_TEXT,
+  openFileBlob
 } from '../../js/classroom-helpers.js';
 import {
   submissionStateLabel,
@@ -500,22 +501,9 @@ function renderDetail({ editMode = false, message = '' } = {}) {
   $('mySubmissionForm')?.addEventListener('submit', (e) => submitWork(e, submission));
 }
 
-/** Mở tệp (Blob có kiểm quyền bằng token) trong tab mới. */
-async function openBlob(load, button) {
-  const tab = window.open('', '_blank');
-  button.disabled = true;
-  try {
-    const blob = await load();
-    const url = URL.createObjectURL(blob);
-    if (tab) tab.location.href = url;
-    else window.location.href = url;
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (err) {
-    if (tab) tab.close();
-    ctx.notify(friendlyErrorMessage(err));
-  } finally {
-    button.disabled = false;
-  }
+/** Mở tệp (Blob có kiểm quyền bằng token): PDF / ảnh / MP3 xem trong tab mới, tệp Word tải thẳng về máy. */
+function openBlob(load, button) {
+  return openFileBlob(load, { button, fileName: button.dataset.fileName, onError: (err) => ctx.notify(friendlyErrorMessage(err)) });
 }
 
 async function submitWork(event, submission) {

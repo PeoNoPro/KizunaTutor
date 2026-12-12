@@ -144,7 +144,9 @@ public final class ExerciseDtos {
                               boolean answersVisible,
                               /** Gia sư cho xem đáp án nhưng học viên còn làm lại được: đáp án hiện khi hết lượt hoặc đề đóng. */
                               boolean answersLater,
-                              String learnerName, List<AttemptQuestion> questions) {
+                              String learnerName, List<AttemptQuestion> questions,
+                              /** Hạn gia sư sửa điểm lượt đã có điểm (null: chưa có điểm, hoặc lượt cũ không giới hạn). */
+                              OffsetDateTime regradeDeadline) {
     }
 
     /** Gia sư chấm / sửa điểm một lượt: mỗi phần tử là một câu (score null = bỏ điểm sửa, dùng lại điểm máy chấm). */

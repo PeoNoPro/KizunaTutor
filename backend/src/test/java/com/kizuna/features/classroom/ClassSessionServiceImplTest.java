@@ -381,6 +381,26 @@ class ClassSessionServiceImplTest {
     }
 
     @Test
+    void cancellingTellsTheLearnerTheNewCourseEndDate() {
+        LocalDate before = endDate();
+        var events = attachNotifier();
+        service.cancel(asTutor(tutor), space.getSpaceId(), thursday.getScheduleId(), THU);
+        String newEnd = before.plusWeeks(1).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        verify(events).publish(anyString(), eq("CONNECTION"), eq("Buổi học đã bị hủy"),
+                contains("nên sẽ kết thúc vào ngày " + newEnd), anyString(), anyList());
+    }
+
+    @Test
+    void extraSessionThatShortensTheCourseTellsTheNewEndDate() {
+        LocalDate before = endDate();
+        var events = attachNotifier();
+        service.addExtra(asTutor(tutor), space.getSpaceId(), to(SAT, 10, 11));
+        String newEnd = before.minusWeeks(1).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        verify(events).publish(anyString(), eq("CONNECTION"), eq("Có buổi học thêm"),
+                contains("kết thúc sớm hơn, vào ngày " + newEnd), anyString(), anyList());
+    }
+
+    @Test
     void rejectedChangeSendsNoNotification() {
         var events = attachNotifier();
         assertStatus(() -> service.move(asTutor(tutor), space.getSpaceId(), thursday.getScheduleId(), THU, to(LocalDate.of(2026, 11, 17), 10, 11)),

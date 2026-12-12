@@ -390,3 +390,14 @@ export function validateExerciseSettings(f, { now = new Date(), checkCloseFuture
   if (!Number.isInteger(m) || m < 1 || m > 20) errors.maxAttempts = 'Số lượt làm bài phải từ 1 đến 20.';
   return errors;
 }
+
+/**
+ * Hạn gia sư sửa điểm một lượt làm bài (3 ngày kể từ lúc lượt có điểm lần đầu, máy chủ tính sẵn).
+ * @returns {{ open: boolean, deadline: string|null }} open = còn sửa điểm được; deadline null = chưa có điểm / không giới hạn
+ */
+export function regradeState(deadline, now = new Date()) {
+  if (!deadline) return { open: true, deadline: null };
+  const at = new Date(deadline);
+  if (Number.isNaN(at.getTime())) return { open: true, deadline: null };
+  return { open: now.getTime() <= at.getTime(), deadline };
+}

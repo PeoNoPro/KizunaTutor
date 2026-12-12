@@ -136,3 +136,12 @@ test('câu tự luận cũ còn đáp án: báo để gia sư biết đáp án s
   assert.deepEqual(legacyWrittenAnswers({ type: 'WRITTEN', data: {} }), []);
   assert.deepEqual(legacyWrittenAnswers({ type: 'FILL_BLANK', data: { accepted: ['x'] } }), []);
 });
+
+test('regradeState: còn hạn, quá hạn, chưa có điểm', async () => {
+  const { regradeState } = await import('../js/exercise-helpers.js');
+  const now = new Date('2026-12-12T10:00:00Z');
+  assert.deepEqual(regradeState(null, now), { open: true, deadline: null });
+  assert.deepEqual(regradeState('nope', now), { open: true, deadline: null });
+  assert.equal(regradeState('2026-12-13T10:00:00Z', now).open, true);
+  assert.equal(regradeState('2026-12-12T09:59:59Z', now).open, false);
+});

@@ -108,6 +108,16 @@ public class ExerciseImageServiceImpl implements ExerciseImageService {
         return new ImageContent(data, image.getContentType(), image.getFileName());
     }
 
+    @Override
+    @Transactional
+    public void deleteImages(java.util.Collection<UUID> imageIds) {
+        if (imageIds == null || imageIds.isEmpty()) return;
+        List<ExerciseImage> found = images.findAllById(imageIds);
+        if (found.isEmpty()) return;
+        images.deleteAll(found);
+        r2.deleteAfterCommit(found.stream().map(i -> r2Key(i.getImageId())).toList());
+    }
+
     /** Xóa ảnh không gắn với bài nào quá 1 ngày của lớp (trong DB, và trên R2 sau khi commit). */
     void cleanUp(UUID spaceId) {
         List<ExerciseImage> stale = images.findUnlinkedBefore(spaceId, OffsetDateTime.now(clock).minusDays(1));

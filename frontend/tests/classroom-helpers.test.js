@@ -466,3 +466,11 @@ test('danh sách lớp: tìm không dấu theo tên lớp / tên người, đế
   // Học viên tìm theo tên gia sư
   assert.equal(classListView([{ title: 'A', status: 'ACTIVE', tutorName: 'Sensei Yamada' }], { keyword: 'yamada', nameOf: (c) => c.tutorName }).total, 1);
 });
+
+test('isTitleChanged: tên giống tên cũ (kể cả khác khoảng trắng đầu/cuối) thì không cho lưu', async () => {
+  const { isTitleChanged } = await import('../js/classroom-helpers.js');
+  assert.equal(isTitleChanged('Lớp N5', 'Lớp N5'), false);
+  assert.equal(isTitleChanged('Lớp N5', '  Lớp N5 '), false);
+  assert.equal(isTitleChanged('Lớp N5', 'Lớp N4'), true);
+  assert.equal(isTitleChanged('Lớp N5', ''), true);
+});

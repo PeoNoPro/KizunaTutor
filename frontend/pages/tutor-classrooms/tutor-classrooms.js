@@ -17,6 +17,7 @@ import {
   FILE_RULES_TEXT,
   MAX_FILES_PER_UPLOAD,
   validateClassroomTitle,
+  isTitleChanged,
   validateCourseFields,
   minSessionsHint,
   courseSummaryText,
@@ -960,13 +961,20 @@ function renderSchedules() {
 function openRename() {
   $('renameInput').value = state.currentSpace?.title || '';
   setFieldError('renameError', '');
+  syncRenameSubmit();
   openModal('renameModal');
   $('renameInput').focus();
+}
+
+/** Tên giống tên hiện tại thì nút "Lưu tên lớp" mờ, không bấm được. */
+function syncRenameSubmit() {
+  $('renameSubmit').disabled = !isTitleChanged(state.currentSpace?.title, $('renameInput').value);
 }
 
 async function submitRename(event) {
   event.preventDefault();
   const title = $('renameInput').value;
+  if (!isTitleChanged(state.currentSpace?.title, title)) return;
   const error = validateClassroomTitle(title);
   setFieldError('renameError', error);
   if (error) return;
@@ -1627,6 +1635,7 @@ function init() {
   $('deleteScheduleConfirm').addEventListener('click', confirmDeleteSchedule);
   $('withdrawClassConfirm').addEventListener('click', confirmWithdrawClass);
   $('renameForm').addEventListener('submit', submitRename);
+  $('renameInput').addEventListener('input', syncRenameSubmit);
   $('backToListBtn').addEventListener('click', navigateToList);
   $('openUploadBtn').addEventListener('click', () => openMaterialForm(null));
   $('overviewUploadBtn').addEventListener('click', () => openMaterialForm(null));

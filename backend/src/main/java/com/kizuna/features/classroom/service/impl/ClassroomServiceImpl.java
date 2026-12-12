@@ -502,6 +502,14 @@ public class ClassroomServiceImpl implements ClassroomService {
         return stale.size();
     }
 
+    @Override
+    @Transactional
+    public int completeFinishedClasses() {
+        List<LearningSpace> active = spaceRepository.findByStatusAndTotalSessionsIsNotNull(LearningSpaceStatus.ACTIVE);
+        if (active == null || active.isEmpty()) return 0;
+        return calendar.completeFinished(active, LocalDateTime.now(clock));
+    }
+
     /** Ghi chú của lớp tự đóng vì học viên không xác nhận kịp (dùng để nhận ra lớp quá hạn). */
     public static final String UNCONFIRMED_NOTE = "Học viên chưa xác nhận trong " + CONFIRM_HOURS + " giờ";
 
@@ -591,8 +599,12 @@ public class ClassroomServiceImpl implements ClassroomService {
     @Transactional
     public ClassroomSummaryResponse rename(CurrentActor actor, UUID spaceId, String rawTitle) {
         LearningSpace space = loadManageableSpace(actor, spaceId);
-        space.setTitle(normalizeTitle(rawTitle));
-        return toSummary(spaceRepository.save(space), actor);
+        String oldTitle = space.getTitle();
+        String newTitle = normalizeTitle(rawTitle);
+        space.setTitle(newTitle);
+        LearningSpace saved = spaceRepository.save(space);
+        if (notifier != null && !Objects.equals(oldTitle, newTitle)) notifier.classRenamed(saved, oldTitle, newTitle);
+        return toSummary(saved, actor);
     }
 
     @Override

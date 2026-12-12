@@ -296,6 +296,7 @@ function fileItemHtml(a) {
       <div class="flex gap-2 shrink-0">
         <button type="button" class="kz-btn" data-view-assignment="${escapeHtml(a.assignmentId)}">${a.canGrade ? 'Xem và chấm' : 'Xem bài nộp'}</button>
         ${a.canEdit ? `<button type="button" class="kz-btn" data-edit-assignment="${escapeHtml(a.assignmentId)}">Chỉnh sửa</button>` : ''}
+        ${canDeleteAssignment(a) ? `<button type="button" class="kz-btn text-error" data-delete-assignment="${escapeHtml(a.assignmentId)}">Xóa</button>` : ''}
       </div>
     </li>`;
 }
@@ -307,11 +308,36 @@ function bindFileItems(list) {
   list.querySelectorAll('[data-edit-assignment]').forEach((btn) => {
     btn.addEventListener('click', () => openForm(ctx.assignments.find((a) => a.assignmentId === btn.dataset.editAssignment)));
   });
+  list.querySelectorAll('[data-delete-assignment]').forEach((btn) => {
+    btn.addEventListener('click', () => deleteAssignment(ctx.assignments.find((a) => a.assignmentId === btn.dataset.deleteAssignment), btn));
+  });
   list.querySelectorAll('[data-open-attachment]').forEach((btn) => {
     const assignmentId = btn.closest('[data-assignment]').dataset.assignment;
     btn.addEventListener('click', () => openBlob(
       () => API.assignments.attachmentFile(ctx.space.spaceId, assignmentId, btn.dataset.openAttachment), btn));
   });
+}
+
+/** Chỉ xóa được bài tập khi lớp còn sửa được và học viên chưa nộp bài (máy chủ cũng chặn). */
+export function canDeleteAssignment(a) {
+  return Boolean(a && a.canEdit && !(Number(a.attemptCount) > 0));
+}
+
+async function deleteAssignment(a, button) {
+  if (!a) return;
+  const seen = a.opened !== false;
+  const ok = window.confirm(`Xóa bài tập "${a.title}"? Bài và tệp đề bài sẽ bị xóa, không khôi phục được.`
+    + (seen ? ' Học viên sẽ nhận thông báo bài đã bị gỡ.' : ''));
+  if (!ok) return;
+  button.disabled = true;
+  try {
+    await API.assignments.remove(ctx.space.spaceId, a.assignmentId);
+    ctx.toast('Đã xóa bài tập.');
+    await loadTutorAssignments(ctx.space);
+  } catch (err) {
+    button.disabled = false;
+    ctx.toast(friendlyErrorMessage(err), 'error');
+  }
 }
 
 // ----------------------------------------------------------------------------

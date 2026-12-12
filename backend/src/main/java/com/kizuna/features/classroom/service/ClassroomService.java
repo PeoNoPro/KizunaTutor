@@ -48,6 +48,9 @@ public interface ClassroomService {
     /** Đóng các lớp chờ xác nhận đã quá hạn (tác vụ nền). @return số lớp vừa đóng */
     int closeUnconfirmed();
 
+    /** Lớp đang hoạt động đã học xong buổi cuối → "Đã hoàn thành" và báo hai bên (tác vụ nền). @return số lớp vừa chuyển */
+    int completeFinishedClasses();
+
     ClassroomSummaryResponse getDetail(CurrentActor actor, UUID spaceId);
 
     /** Gia sư của lớp đổi tên lớp (lớp đang hoạt động, gói hội viên còn hiệu lực). */

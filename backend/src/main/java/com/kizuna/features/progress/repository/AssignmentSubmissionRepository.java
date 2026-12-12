@@ -29,6 +29,9 @@ public interface AssignmentSubmissionRepository extends JpaRepository<Assignment
 
     boolean existsByAssignment_AssignmentIdAndFinalizedTrue(UUID assignmentId);
 
+    /** Bài tập đã có học viên nộp bài chưa (đã nộp thì không xóa được bài tập). */
+    boolean existsByAssignment_AssignmentId(UUID assignmentId);
+
     /*
      * Nội dung tệp (cột file_data BYTEA) không ánh xạ vào entity; chỉ đọc/ghi qua hai truy vấn dưới đây.
      */

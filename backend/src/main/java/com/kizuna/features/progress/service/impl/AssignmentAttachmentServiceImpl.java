@@ -73,6 +73,12 @@ public class AssignmentAttachmentServiceImpl implements AssignmentAttachmentServ
     }
 
     @Override
+    public void deleteAllOf(UUID assignmentId) {
+        r2.deleteAfterCommit(fileRepository.findByAssignmentIdOrderByCreatedAtAscFileNameAsc(assignmentId).stream()
+                .map(f -> r2Key(f.getFileId())).toList());
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<FileAttachmentResponse> list(UUID assignmentId) {
         return fileRepository.findByAssignmentIdOrderByCreatedAtAscFileNameAsc(assignmentId).stream()

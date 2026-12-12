@@ -208,6 +208,19 @@ class LearningMaterialServiceImplTest {
         assertThat(m.getFileUrl()).isEqualTo("b.pdf");
     }
 
+    @Test
+    void learnerIsNotifiedOnlyWhenMaterialFilesChange() {
+        var notifier = mock(com.kizuna.features.classroom.service.ClassroomNotifier.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "notifier", notifier);
+        LearningMaterial m = existing("a.pdf");
+
+        service.update(tutorActor, space.getSpaceId(), m.getMaterialId(), "Tiêu đề mới", "Mô tả mới", List.of(), List.of());
+        verifyNoInteractions(notifier);   // chỉ sửa tiêu đề, mô tả: không báo
+
+        service.update(tutorActor, space.getSpaceId(), m.getMaterialId(), "Tiêu đề mới", null, List.of(pdf("b.pdf")), List.of());
+        verify(notifier).materialFilesChanged(eq(space), eq(m.getMaterialId()), eq("Tiêu đề mới"), anyString());
+    }
+
     // ----- Delete Learning Material -----
 
     @Test

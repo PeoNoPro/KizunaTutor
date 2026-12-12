@@ -232,7 +232,7 @@ public class SubmissionServiceImpl implements SubmissionService {
         AssignmentSubmission saved = submissionRepository.save(submission);
         if (notificationEvents != null) {
             notificationEvents.publish("assignment:" + saved.getSubmissionId() + ":graded", "ASSIGNMENT", "Bài tập đã được chấm điểm",
-                    "Bài \"" + assignment.getTitle() + "\" đã có điểm: " + grade.stripTrailingZeros().toPlainString() + "/" + assignment.getTotalPoints().stripTrailingZeros().toPlainString() + ".",
+                    "Gia sư đã chấm bài \"" + assignment.getTitle() + "\". Vào lớp học để xem điểm và nhận xét.",
                     "/learner/my-courses", java.util.List.of(space.getLearner().getUser().getUserId()));
         }
         return toResponse(saved, assignment);
@@ -256,11 +256,9 @@ public class SubmissionServiceImpl implements SubmissionService {
         AssignmentSubmission saved = submissionRepository.save(submission);
         boolean gradeChanged = oldGrade == null || oldGrade.compareTo(grade) != 0;
         if (notificationEvents != null) {
-            String max = assignment.getTotalPoints().stripTrailingZeros().toPlainString();
+            // Không ghi điểm trong thông báo: học viên vào lớp học để xem điểm và nhận xét
             String content = gradeChanged
-                    ? "Gia sư đã sửa điểm bài \"" + assignment.getTitle() + "\": "
-                            + (oldGrade == null ? "" : oldGrade.stripTrailingZeros().toPlainString() + "/" + max + " → ")
-                            + grade.stripTrailingZeros().toPlainString() + "/" + max + "."
+                    ? "Gia sư đã sửa điểm bài \"" + assignment.getTitle() + "\". Vào lớp học để xem điểm mới."
                     : "Gia sư đã cập nhật nhận xét bài \"" + assignment.getTitle() + "\".";
             // Mỗi lần sửa là một sự kiện riêng (khóa có thời điểm) để học viên nhận đủ thông báo
             notificationEvents.publish("assignment:" + saved.getSubmissionId() + ":regraded:" + now.toInstant().toEpochMilli(),

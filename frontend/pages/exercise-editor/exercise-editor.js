@@ -42,7 +42,8 @@ import {
   toLocalInput,
   fromLocalInput,
   validateExerciseSettings,
-  legacyWrittenAnswers
+  legacyWrittenAnswers,
+  regradeState
 } from '../../js/exercise-helpers.js';
 import { renderInteractive } from '../../js/exercise-player.js';
 import { attachAiSuggestions } from '../../js/exercise-ai-review.js'; // FE-15 (Hân): gợi ý chấm của AI
@@ -1332,14 +1333,21 @@ function renderAttemptDetail(a) {
   if (state.gradeFilter === 'wrong' && !count('wrong')) state.gradeFilter = 'all';
   const nextPending = state.attempts.find((x) => x.status === 'SUBMITTED' && x.attemptId !== a.attemptId);
   const chip = (key, label, n) => `<button type="button" class="ex-chip" data-filter="${key}" data-active="${state.gradeFilter === key}">${label} (${n})</button>`;
+  const regrade = regradeState(a.regradeDeadline);
+  const regradeLine = regrade.deadline
+    ? `<p class="font-caption text-caption ${regrade.open ? 'text-on-surface-variant' : 'text-error'}">${regrade.open
+      ? `Sửa điểm được đến ${escapeHtml(formatDateTime(regrade.deadline))}.`
+      : `Đã quá hạn sửa điểm (${escapeHtml(formatDateTime(regrade.deadline))}).`}</p>`
+    : '';
   box.innerHTML = `
     <div class="kz-card p-5 flex flex-wrap items-center gap-3">
       <div class="flex-1 min-w-[240px]">
         <p class="font-title-md text-title-md">Lượt ${a.attemptNumber} · ${escapeHtml(attemptStatusLabel(a.status))}</p>
         <p class="font-body-sm text-body-sm text-on-surface-variant">Máy chấm: ${formatScore(a.autoScore)} điểm${a.finalScore !== null && a.finalScore !== undefined ? ` · Điểm cuối: ${formatScore(a.finalScore)} / ${formatScore(a.maxScore)}` : ` · còn ${count('pending')} câu chờ chấm`}${a.submitReason === 'TIMEOUT' ? ' · tự nộp khi hết giờ' : ''}${a.submitReason === 'CLOSED' ? ' · tự nộp khi đóng đề' : ''}</p>
+        ${regradeLine}
       </div>
-      <button type="button" id="saveGradeBtn" class="kz-btn ${nextPending ? '' : 'kz-btn-primary'}">Lưu điểm</button>
-      ${nextPending ? `<button type="button" id="saveNextBtn" class="kz-btn kz-btn-primary">Lưu &amp; chấm lượt ${nextPending.attemptNumber}<span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span></button>` : ''}
+      <button type="button" id="saveGradeBtn" class="kz-btn ${nextPending ? '' : 'kz-btn-primary'}"${regrade.open ? '' : ' disabled'}>Lưu điểm</button>
+      ${nextPending && regrade.open ? `<button type="button" id="saveNextBtn" class="kz-btn kz-btn-primary">Lưu &amp; chấm lượt ${nextPending.attemptNumber}<span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span></button>` : ''}
     </div>
     <p id="gradeError" class="field-error hidden"></p>
     <div class="flex flex-wrap gap-2" role="group" aria-label="Lọc câu">

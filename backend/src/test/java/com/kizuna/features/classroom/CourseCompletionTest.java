@@ -100,6 +100,36 @@ class CourseCompletionTest {
     }
 
     @Test
+    void finishedClassNotifiesTutorAndLearnerOnce() {
+        var notifier = mock(com.kizuna.features.classroom.service.ClassroomNotifier.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(calendar, "notifier", notifier);
+        LearningSpace done = course(10, 3);
+        LearningSpace ongoing = course(10, 50);
+        when(spaces.findByTutor_TutorIdOrderByCreatedAtDesc(tutor.getTutorId())).thenReturn(List.of(done, ongoing));
+
+        service.listMine(asTutor(tutor));
+        service.listMine(asTutor(tutor));   // lần sau lớp đã "Đã hoàn thành": không báo lại
+
+        verify(notifier, times(1)).classCompleted(done, 3);
+        verify(notifier, never()).classCompleted(eq(ongoing), anyInt());
+    }
+
+    @Test
+    void backgroundJobCompletesFinishedClassesWithoutAnyoneOpeningThePage() {
+        var notifier = mock(com.kizuna.features.classroom.service.ClassroomNotifier.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(calendar, "notifier", notifier);
+        LearningSpace done = course(10, 3);
+        LearningSpace ongoing = course(10, 50);
+        when(spaces.findByStatusAndTotalSessionsIsNotNull(LearningSpaceStatus.ACTIVE)).thenReturn(List.of(done, ongoing));
+
+        assertThat(service.completeFinishedClasses()).isEqualTo(1);
+
+        assertThat(done.getStatus()).isEqualTo(LearningSpaceStatus.COMPLETED);
+        assertThat(ongoing.getStatus()).isEqualTo(LearningSpaceStatus.ACTIVE);
+        verify(notifier, times(1)).classCompleted(done, 3);
+    }
+
+    @Test
     void detailCompletesFinishedClassForLearnerToo() {
         LearningSpace done = course(10, 3);
         when(spaces.findWithParticipantsBySpaceId(done.getSpaceId())).thenReturn(Optional.of(done));

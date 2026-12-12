@@ -118,6 +118,11 @@ export function validateClassroomTitle(title) {
   return null;
 }
 
+/** Tên mới khác tên hiện tại (bỏ khoảng trắng đầu/cuối như máy chủ) → mới cho bấm "Lưu tên lớp". */
+export function isTitleChanged(current, next) {
+  return (next || '').trim() !== (current || '').trim();
+}
+
 // ----------------------------------------------------------------------------
 // Khóa học: ngày bắt đầu + tổng số buổi (lịch tự sinh cho đủ số buổi rồi dừng) — khớp quy tắc máy chủ
 // ----------------------------------------------------------------------------

@@ -28,7 +28,8 @@ import {
   isConfirmExpired,
   stoppedReason,
   msUntilNextConfirmDeadline,
-  deliveryProposalPhrase
+  deliveryProposalPhrase,
+  openFileBlob
 } from '../../js/classroom-helpers.js';
 import { renderClassListControls, classListEmptyHtml, bindClassListEmpty } from '../../js/class-list-ui.js';
 import { fileChipHtml, RETRY_BUTTON_HTML } from './my-courses-ui.js';
@@ -821,21 +822,12 @@ async function loadMaterials() {
   }
 }
 
-async function openMaterial(materialId, fileId, button) {
-  const tab = window.open('', '_blank');
-  button.disabled = true;
-  try {
-    const blob = await API.classrooms.materialFile(currentSpace.spaceId, materialId, fileId);
-    const url = URL.createObjectURL(blob);
-    if (tab) tab.location.href = url;
-    else window.location.href = url;
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (err) {
-    if (tab) tab.close();
-    showError(friendlyErrorMessage(err));
-  } finally {
-    button.disabled = false;
-  }
+/** PDF / ảnh / MP3 mở xem trong tab mới; tệp Word tải thẳng về máy (không mở tab trống). */
+function openMaterial(materialId, fileId, button) {
+  const spaceId = currentSpace.spaceId;
+  return openFileBlob(() => API.classrooms.materialFile(spaceId, materialId, fileId), {
+    button, fileName: button.dataset.fileName, onError: (err) => showError(friendlyErrorMessage(err))
+  });
 }
 
 // ----------------------------------------------------------------------------

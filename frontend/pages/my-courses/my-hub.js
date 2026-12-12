@@ -6,7 +6,7 @@
  */
 
 import { API } from '../../js/api.js';
-import { escapeHtml, formatDateVi, friendlyErrorMessage, isOpenedClass } from '../../js/classroom-helpers.js';
+import { escapeHtml, formatDateVi, friendlyErrorMessage, isOpenedClass, openFileBlob } from '../../js/classroom-helpers.js';
 import { formatDateTime, formatScore } from '../../js/exercise-helpers.js';
 import { submissionStateLabel, formatDueDate, formatPoints } from '../../js/assignment-helpers.js';
 import {
@@ -300,19 +300,9 @@ function bind() {
   });
 }
 
-async function openFile(spaceId, materialId, fileId, button) {
-  const tab = window.open('', '_blank');
-  button.disabled = true;
-  try {
-    const blob = await API.classrooms.materialFile(spaceId, materialId, fileId);
-    const url = URL.createObjectURL(blob);
-    if (tab) tab.location.href = url;
-    else window.location.href = url;
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (err) {
-    if (tab) tab.close();
-    hub.notify(friendlyErrorMessage(err));
-  } finally {
-    button.disabled = false;
-  }
+/** PDF / ảnh / MP3 mở xem trong tab mới; tệp Word tải thẳng về máy (không mở tab trống). */
+function openFile(spaceId, materialId, fileId, button) {
+  return openFileBlob(() => API.classrooms.materialFile(spaceId, materialId, fileId), {
+    button, fileName: button.dataset.fileName, onError: (err) => hub.notify(friendlyErrorMessage(err))
+  });
 }

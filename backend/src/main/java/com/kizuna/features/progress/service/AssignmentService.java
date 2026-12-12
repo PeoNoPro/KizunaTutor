@@ -42,4 +42,13 @@ public interface AssignmentService {
     default AssignmentSummaryResponse update(CurrentActor actor, UUID spaceId, UUID assignmentId, AssignmentRequest request) {
         return update(actor, spaceId, assignmentId, request, null, null);
     }
+
+    /** Xóa bài tập khi chưa có học viên nộp bài (xóa luôn tệp đề bài). */
+    void delete(CurrentActor actor, UUID spaceId, UUID assignmentId);
+
+    /**
+     * Tác vụ nền: bài tập hẹn giờ mở vừa tới giờ mở → gửi thông báo "Có bài tập mới" cho học viên (mỗi bài một lần).
+     * @return số bài vừa được báo
+     */
+    int notifyOpened();
 }

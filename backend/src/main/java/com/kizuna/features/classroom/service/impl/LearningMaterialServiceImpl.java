@@ -118,7 +118,7 @@ public class LearningMaterialServiceImpl implements LearningMaterialService {
     @Transactional
     public LearningMaterialResponse update(CurrentActor actor, UUID spaceId, UUID materialId, String title,
                                            String description, List<MultipartFile> files, List<UUID> removeFileIds) {
-        classroomService.loadManageableSpace(actor, spaceId);
+        LearningSpace space = classroomService.loadManageableSpace(actor, spaceId);
         LearningMaterial material = findInSpace(materialId, spaceId);
         String cleanTitle = normalizeTitle(title);
         String cleanDescription = normalizeDescription(description);
@@ -150,7 +150,13 @@ public class LearningMaterialServiceImpl implements LearningMaterialService {
             String type = typeName(after.get(0).getFileName());
             if (type != null) material.setFileType(type);
         }
-        return toResponse(materialRepository.save(material), after);
+        LearningMaterial saved = materialRepository.save(material);
+        // Học viên chỉ được báo khi tệp thay đổi (thêm / gỡ / thay tệp); sửa tiêu đề, mô tả thì không báo
+        if (notifier != null && (!chosen.isEmpty() || !removed.isEmpty())) {
+            String fileState = Integer.toHexString(after.stream().map(LearningMaterialFile::getFileId).toList().hashCode());
+            notifier.materialFilesChanged(space, materialId, cleanTitle, fileState);
+        }
+        return toResponse(saved, after);
     }
 
     @Override

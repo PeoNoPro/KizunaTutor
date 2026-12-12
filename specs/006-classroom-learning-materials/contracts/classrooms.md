@@ -175,3 +175,10 @@ Body `{ "type": "ADJUST|STOP", "reason": "string ≤ 1000" }` → 200, message "
 Lỗi: 400 `fieldErrors.reason` (ADJUST thiếu lý do, quá 1000 ký tự) / `fieldErrors.type` (kiểu không hợp lệ);
 403 không phải học viên của lớp; 409 lớp không còn chờ xác nhận / đã quá hạn xác nhận.
 
+
+## Thông báo lớp học (FE-06)
+- Sửa **tệp** của tài liệu (thêm/gỡ tệp) → học viên nhận "Tài liệu học tập được cập nhật". Chỉ đổi tiêu đề/mô tả thì không báo.
+- Đổi tên lớp → học viên nhận "Lớp học được đổi tên" (chỉ khi tên thật sự khác).
+- Lớp hoàn thành (học hết số buổi) → học viên và gia sư mỗi người nhận một thông báo "đã kết thúc (N/N buổi)", nhắc bài còn hạn vẫn nộp / chấm được.
+- Lớp học xong buổi cuối được chuyển "Đã hoàn thành" khi có người mở trang **hoặc** bởi tác vụ nền mỗi 5 phút (`ClassCompletionScheduler`), nên thông báo kết thúc đến đúng lúc.
+- Nội dung thông báo lớp học viết gọn, mở đầu bằng `Lớp "<tên lớp>": …` (khung chuông chỉ hiện 2 dòng), ví dụ `Lớp "N3": hủy buổi Thứ Ba 15/12 18:00–19:30. Khóa kết thúc vào 20/01/2027 (bù 1 buổi).`; lớp kết thúc: học viên `… Bài còn hạn vẫn nộp được đến hết hạn.`, gia sư `… Bạn vẫn chấm được bài học viên nộp đến hết hạn.`

@@ -110,3 +110,31 @@ export function parsePoints(value) {
   if (value === null || value === undefined || String(value).trim() === '') return null;
   return Number(String(value).replace(',', '.'));
 }
+
+/**
+ * Giới hạn giờ mở / hạn nộp / giờ đóng đề: không sau ngày kết thúc khóa (tới 23:59 ngày học buổi cuối).
+ * courseEndDate "YYYY-MM-DD" (null = khóa không giới hạn số buổi → không giới hạn).
+ * @returns {{ max: string, label: string } | null} max dùng cho thuộc tính max của ô datetime-local
+ */
+export function courseEndLimit(courseEndDate) {
+  if (!courseEndDate || !/^\d{4}-\d{2}-\d{2}$/.test(courseEndDate)) return null;
+  const [y, m, d] = courseEndDate.split('-');
+  return { max: `${courseEndDate}T23:59`, label: `${d}/${m}/${y}` };
+}
+
+/**
+ * Giá trị ô datetime-local ("YYYY-MM-DDTHH:mm", giờ máy người dùng) nằm sau ngày kết thúc khóa.
+ * So theo thời điểm thật với 23:59:59 giờ Việt Nam ngày kết thúc — khớp máy chủ dù máy người dùng ở múi giờ khác.
+ */
+export function isAfterCourseEnd(localValue, courseEndDate) {
+  const limit = courseEndLimit(courseEndDate);
+  if (!limit || !localValue) return false;
+  const chosen = new Date(localValue);
+  if (Number.isNaN(chosen.getTime())) return false;
+  return chosen.getTime() > new Date(`${courseEndDate}T23:59:59+07:00`).getTime();
+}
+
+/** Form nộp / sửa bài của học viên có thay đổi chưa gửi không (nội dung khác bản đã nộp, có tệp mới hoặc tệp bị gỡ). */
+export function hasUnsavedSubmission({ content = '', originalContent = '', newFiles = [], removeIds = [] } = {}) {
+  return (content || '').trim() !== (originalContent || '').trim() || newFiles.length > 0 || removeIds.length > 0;
+}

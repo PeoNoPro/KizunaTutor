@@ -80,6 +80,10 @@ public class ClassSessionCalendar {
     private final ClassSessionChangeRepository changeRepository;
     private final ClassExtraSessionRepository extraRepository;
 
+    /** Không bắt buộc (test dựng bằng tay không có): báo cả hai bên khi lớp tự chuyển "Đã hoàn thành". */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.kizuna.features.classroom.service.ClassroomNotifier notifier;
+
     // ------------------------------------------------------------------ nạp dữ liệu
 
     public List<SpaceData> load(Collection<LearningSpace> spaces) {
@@ -111,7 +115,7 @@ public class ClassSessionCalendar {
     }
 
     /**
-     * Lớp đang hoạt động đã học xong buổi cuối → chuyển "Đã hoàn thành" (kiểm tra khi có người truy cập, không dùng tác vụ nền).
+     * Lớp đang hoạt động đã học xong buổi cuối → chuyển "Đã hoàn thành" (kiểm tra khi có người truy cập, và tác vụ nền mỗi 5 phút: ClassCompletionScheduler).
      * Lớp chưa đặt tổng số buổi (lịch lặp hằng tuần) không bao giờ tự hoàn thành.
      * @return số lớp vừa được chuyển trạng thái
      */
@@ -127,17 +131,21 @@ public class ClassSessionCalendar {
         if (!done.isEmpty()) {
             spaceRepository.saveAllAndFlush(done); // flush trước: câu dưới đọc trạng thái lớp trong DB
             spaceRepository.completeConnectionsOf(done.stream().map(LearningSpace::getSpaceId).toList());
+            if (notifier != null) {
+                done.forEach(space -> notifier.classCompleted(space,
+                        space.getTotalSessions() == null ? 0 : space.getTotalSessions()));
+            }
         }
         return done.size();
     }
 
     /** Kiểm tra và hoàn thành các lớp đang hoạt động trong danh sách (nạp lịch rồi tính tiến độ). */
-    public void completeFinished(Collection<LearningSpace> spaces, LocalDateTime now) {
+    public int completeFinished(Collection<LearningSpace> spaces, LocalDateTime now) {
         List<LearningSpace> candidates = spaces.stream()
                 .filter(sp -> sp.getStatus() == LearningSpaceStatus.ACTIVE && sp.getTotalSessions() != null)
                 .toList();
-        if (candidates.isEmpty()) return;
-        completeFinished(candidates, progressOf(load(candidates), now));
+        if (candidates.isEmpty()) return 0;
+        return completeFinished(candidates, progressOf(load(candidates), now));
     }
 
     /** Các buổi trong khoảng [from, to] của mọi lớp đang mở mà gia sư HOẶC học viên tham gia. */

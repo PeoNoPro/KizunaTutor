@@ -118,6 +118,11 @@ export function validateClassroomTitle(title) {
   return null;
 }
 
+/** Tên mới khác tên hiện tại (bỏ khoảng trắng đầu/cuối như máy chủ) → mới cho bấm "Lưu tên lớp". */
+export function isTitleChanged(current, next) {
+  return (next || '').trim() !== (current || '').trim();
+}
+
 // ----------------------------------------------------------------------------
 // Khóa học: ngày bắt đầu + tổng số buổi (lịch tự sinh cho đủ số buổi rồi dừng) — khớp quy tắc máy chủ
 // ----------------------------------------------------------------------------
@@ -737,4 +742,105 @@ export function classListView(list, { status = 'all', keyword = '', page = 0, si
   const totalPages = Math.max(1, Math.ceil(filtered.length / size));
   const current = Math.min(Math.max(0, Number(page) || 0), totalPages - 1);
   return { counts, total: filtered.length, page: current, totalPages, size, items: filtered.slice(current * size, (current + 1) * size) };
+}
+
+// ----------------------------------------------------------------------------
+// Mở tệp của lớp (tài liệu, đề bài, bài nộp): xem trong tab mới hay tải về
+// ----------------------------------------------------------------------------
+const VIEWABLE_EXTENSIONS = new Set(['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'mp3', 'wav', 'ogg', 'm4a', 'txt']);
+
+/** Trình duyệt xem trực tiếp được (PDF, ảnh, âm thanh); tệp Word… thì chỉ tải về. Không rõ tên tệp → coi như xem được. */
+export function canViewInBrowser(fileName) {
+  const m = /\.([a-z0-9]+)$/i.exec(String(fileName || '').trim());
+  return !m || VIEWABLE_EXTENSIONS.has(m[1].toLowerCase());
+}
+
+/** Phần thêm vào nút tệp: thuộc tính tên tệp + biểu tượng tải xuống cho tệp trình duyệt không xem được. */
+export function fileOpenAttrs(fileName) {
+  return `data-file-name="${escapeHtml(fileName || '')}"`;
+}
+export function downloadBadgeHtml(fileName) {
+  return canViewInBrowser(fileName) ? ''
+    : '<span class="material-symbols-outlined text-[16px] shrink-0 text-on-surface-variant" title="Tải về" aria-label="Tải về">download</span>';
+}
+
+/**
+ * Mở tệp lấy qua API (có token): tệp xem được → tab mới (mở tab ngay khi bấm để không bị chặn cửa sổ bật lên);
+ * tệp Word… → tải thẳng về máy với đúng tên, không mở tab trống.
+ */
+export async function openFileBlob(load, { button = null, fileName = '', onError = () => {} } = {}) {
+  const view = canViewInBrowser(fileName);
+  const tab = view ? window.open('', '_blank') : null;
+  if (button) button.disabled = true;
+  try {
+    const blob = await load();
+    const url = URL.createObjectURL(blob);
+    if (view) {
+      if (tab) tab.location.href = url;
+      else window.location.href = url;
+    } else {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName || 'tep-tai-ve';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (err) {
+    if (tab) tab.close();
+    onError(err);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+/**
+ * Hộp xác nhận dùng chung (thay confirm() của trình duyệt): trả Promise<boolean>.
+ * Esc / bấm nền / "Ở lại" = false. Mở lại khi đang mở thì hộp cũ trả false.
+ */
+export function confirmDialog({ title, text, okText = 'Đồng ý', cancelText = 'Ở lại', danger = false } = {}) {
+  let modal = document.getElementById('kzConfirmDialog');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'kzConfirmDialog';
+    modal.className = 'fixed inset-0 z-[70] hidden items-center justify-center bg-black/40 p-4';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.innerHTML = `
+      <div class="kz-card w-full max-w-md p-6 space-y-3 bg-surface-container-lowest rounded-2xl shadow-xl">
+        <h2 data-title class="font-title-md text-title-md text-on-surface"></h2>
+        <p data-text class="text-on-surface-variant [overflow-wrap:anywhere]"></p>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-cancel class="kz-btn h-10 px-4"></button>
+          <button type="button" data-ok class="kz-btn kz-btn-primary h-10 px-4"></button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+  }
+  modal._resolve?.(false);
+  modal.querySelector('[data-title]').textContent = title || '';
+  modal.querySelector('[data-text]').textContent = text || '';
+  const ok = modal.querySelector('[data-ok]');
+  ok.textContent = okText;
+  ok.classList.toggle('!bg-error', danger);
+  modal.querySelector('[data-cancel]').textContent = cancelText;
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  return new Promise((resolve) => {
+    const done = (v) => {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      document.removeEventListener('keydown', onKey);
+      modal._resolve = null;
+      resolve(v);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') done(false); };
+    modal._resolve = done;
+    document.addEventListener('keydown', onKey);
+    ok.onclick = () => done(true);
+    modal.querySelector('[data-cancel]').onclick = () => done(false);
+    modal.onclick = (e) => { if (e.target === modal) done(false); };
+    ok.focus();
+  });
 }

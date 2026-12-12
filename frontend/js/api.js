@@ -1341,6 +1341,11 @@ function assignmentPath(spaceId, rest = '') {
 }
 
 API.assignments = {
+  /** Xóa bài tập khi học viên chưa nộp bài (xóa luôn tệp đề bài). */
+  remove(spaceId, assignmentId) {
+    return classroomRequest(assignmentPath(spaceId, `/${encodeURIComponent(assignmentId)}`), { method: 'DELETE' });
+  },
+
   /** Danh sách bài tập của lớp (UC-63) */
   list(spaceId) {
     return classroomRequest(assignmentPath(spaceId));

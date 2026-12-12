@@ -25,7 +25,9 @@ import {
   formatCountdown,
   isAnswered,
   describeResponse,
-  describeCorrect
+  describeCorrect,
+  createSaveQueue,
+  submitBlockedMessage
 } from '../../js/exercise-helpers.js';
 import { renderInteractive } from '../../js/exercise-player.js';
 import { mountAudioPlayer } from '../../js/exercise-audio.js';
@@ -250,11 +252,18 @@ async function startAttempt() {
     const ok = await confirmBox('Bắt đầu làm bài?', message, 'Bắt đầu');
     if (!ok) return;
   }
+  // Chặn bấm hai lần khi đang chờ máy chủ tạo lượt
+  if (startAttempt.busy) return;
+  startAttempt.busy = true;
+  ['startBtn', 'againBtn'].forEach((id) => { if ($(id)) $(id).disabled = true; });
   try {
     const attempt = await API.exercises.start(spaceId, exerciseId);
     enterAttempt(attempt);
   } catch (err) {
     showToast(friendlyErrorMessage(err), 'error');
+  } finally {
+    startAttempt.busy = false;
+    ['startBtn', 'againBtn'].forEach((id) => { if ($(id)) $(id).disabled = false; });
   }
 }
 
@@ -282,6 +291,10 @@ function enterAttempt(attempt) {
 function startTaking() {
   const a = state.attempt;
   state.responses = {};
+  // Lượt mới: bỏ trạng thái lưu của lượt trước (tránh chặn nộp nhầm)
+  Object.values(state.timers).forEach(clearTimeout);
+  state.timers = {};
+  state.failed = new Set();
   a.questions.forEach((q) => { if (q.response) state.responses[q.questionId] = q.response; });
   state.current = Math.max(0, a.questions.findIndex((q) => !isAnswered(q.type, state.responses[q.questionId])));
   if (state.current < 0) state.current = 0;
@@ -375,9 +388,17 @@ function onAnswer(q, response) {
   state.timers[q.questionId] = setTimeout(() => saveNow(q.questionId), 500);
 }
 
-async function saveNow(questionId) {
+/** Mỗi câu chỉ một lần lưu chạy tại một thời điểm (không để đáp án cũ ghi đè đáp án mới). */
+const saveQueue = createSaveQueue((questionId) => sendAnswer(questionId));
+
+function saveNow(questionId) {
   clearTimeout(state.timers[questionId]);
   delete state.timers[questionId];
+  return saveQueue.save(questionId);
+}
+
+async function sendAnswer(questionId) {
+  if (!state.attempt || state.attempt.status !== 'IN_PROGRESS') return;
   state.saving.add(questionId);
   try {
     await API.exercises.saveAnswer(spaceId, exerciseId, state.attempt.attemptId, questionId, state.responses[questionId] || null);
@@ -405,6 +426,7 @@ async function saveNow(questionId) {
 async function flushSaves() {
   const pending = [...new Set([...Object.keys(state.timers), ...state.failed])];
   await Promise.all(pending.map((id) => saveNow(id)));
+  await saveQueue.idle();
 }
 
 async function confirmSubmit() {
@@ -416,32 +438,55 @@ async function confirmSubmit() {
 }
 
 async function submitNow(autoMessage = '') {
-  if (state.submitting || !state.attempt) return;
+  // Đã nộp (tự nộp khi hết giờ, nộp ở tab khác) thì không gửi lại
+  if (state.submitting || !state.attempt || state.attempt.status !== 'IN_PROGRESS') return;
   state.submitting = true;
-  $('submitBtn').disabled = true;
+  ['submitBtn', 'lastSubmitBtn'].forEach((id) => { if ($(id)) $(id).disabled = true; });
   setSaveState('Đang nộp bài...');
+  let retry = false;
   try {
     await flushSaves();
+    if (state.attempt.status !== 'IN_PROGRESS') return;
+    // Nộp tay mà còn câu chưa lưu được: dừng lại, không để mất đáp án
+    const blocked = submitBlockedMessage(state.failed.size, Boolean(autoMessage));
+    if (blocked) {
+      showToast(blocked, 'error');
+      setSaveState(blocked, 'error');
+      return;
+    }
     state.attempt = await API.exercises.submit(spaceId, exerciseId, state.attempt.attemptId);
     stopTimer();
     renderResult();
     showToast(autoMessage || 'Nộp bài thành công.');
   } catch (err) {
-    showToast(friendlyErrorMessage(err), 'error');
-    setSaveState('Chưa nộp được, vui lòng thử lại.', 'error');
+    if (err.status === 409) {
+      // Máy chủ đã nộp lượt này (hết giờ / đóng đề / nộp ở nơi khác): hiện kết quả
+      await reloadAttempt(friendlyErrorMessage(err));
+    } else if (autoMessage) {
+      // Hết giờ mà mất mạng: thử nộp lại sau vài giây thay vì để học viên kẹt ở màn làm bài
+      setSaveState('Mất kết nối, đang thử nộp lại...', 'error');
+      retry = true;
+    } else {
+      showToast(friendlyErrorMessage(err), 'error');
+      setSaveState('Chưa nộp được, vui lòng thử lại.', 'error');
+    }
   } finally {
     state.submitting = false;
-    $('submitBtn').disabled = false;
+    ['submitBtn', 'lastSubmitBtn'].forEach((id) => { if ($(id)) $(id).disabled = false; });
   }
+  if (retry) setTimeout(() => submitNow(autoMessage), 5000);
 }
 
 async function reloadAttempt(message) {
+  if (state.reloading) return;
+  state.reloading = true;
   stopTimer();
   try {
     state.attempt = await API.exercises.attempt(spaceId, exerciseId, state.attempt.attemptId);
   } catch (err) {
     /* giữ dữ liệu cũ */
   }
+  state.reloading = false;
   if (state.attempt.status === 'IN_PROGRESS') startTaking();
   else renderResult();
   if (message) showToast(message, 'error');
@@ -477,6 +522,8 @@ function segmentsText(view) {
 
 async function renderResult() {
   stopTimer();
+  // Hộp "Nộp bài?" còn mở khi bài đã tự nộp: đóng lại
+  $('confirmModal')?.classList.add('hidden');
   const a = state.attempt;
   setHeader({ sub: `Lượt ${a.attemptNumber}/${a.maxAttempts} · ${attemptStatusLabel(a.status)}` });
   let summary = state.summary;
@@ -531,6 +578,7 @@ async function renderResult() {
       <div class="flex flex-wrap gap-2" role="group" aria-label="Lọc câu">
         <button type="button" class="ex-chip" data-filter="all" data-active="true">Tất cả (${a.questions.length})</button>
         ${n('wrong') ? `<button type="button" class="ex-chip" data-filter="wrong" data-active="false">Câu sai (${n('wrong')})</button>` : ''}
+        ${n('pending') ? `<button type="button" class="ex-chip" data-filter="pending" data-active="false">Chờ chấm (${n('pending')})</button>` : ''}
         ${commented ? `<button type="button" class="ex-chip" data-filter="comment" data-active="false">Có nhận xét (${commented})</button>` : ''}
       </div>
       <ol class="flex flex-col gap-3">
@@ -576,7 +624,7 @@ async function renderResult() {
     const f = b.dataset.filter;
     main.querySelectorAll('[data-filter]').forEach((x) => { x.dataset.active = String(x === b); });
     main.querySelectorAll('[data-kind]').forEach((li) => {
-      const show = f === 'all' || (f === 'wrong' && li.dataset.kind === 'wrong') || (f === 'comment' && li.dataset.comment === 'true');
+      const show = f === 'all' || (f === 'wrong' && li.dataset.kind === 'wrong') || (f === 'pending' && li.dataset.kind === 'pending') || (f === 'comment' && li.dataset.comment === 'true');
       li.classList.toggle('hidden', !show);
     });
   }));
@@ -648,7 +696,7 @@ function init() {
   });
   $('submitBtn').addEventListener('click', confirmSubmit);
   window.addEventListener('beforeunload', (e) => {
-    if (state.attempt?.status === 'IN_PROGRESS' && (Object.keys(state.timers).length || state.failed.size)) {
+    if (state.attempt?.status === 'IN_PROGRESS' && (Object.keys(state.timers).length || state.failed.size || saveQueue.busy())) {
       e.preventDefault();
       e.returnValue = '';
     }

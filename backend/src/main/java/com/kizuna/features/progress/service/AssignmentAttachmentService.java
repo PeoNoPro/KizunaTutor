@@ -21,6 +21,12 @@ public interface AssignmentAttachmentService {
      */
     List<FileAttachmentResponse> applyChanges(Assignment assignment, List<MultipartFile> files, List<UUID> removeFileIds);
 
+    /**
+     * Bài tập sắp bị xóa: hẹn xóa nội dung tệp đề bài trên R2 sau khi giao dịch xóa thành công
+     * (dòng trong DB tự xóa theo ON DELETE CASCADE). Gọi trong giao dịch xóa bài tập.
+     */
+    void deleteAllOf(UUID assignmentId);
+
     /** Danh sách tệp đề bài của một bài tập. */
     List<FileAttachmentResponse> list(UUID assignmentId);
 

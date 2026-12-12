@@ -11,6 +11,7 @@ import { API } from '../../js/api.js';
 import { renderPagination } from '../../components/pagination/pagination.js';
 import { escapeHtml, friendlyErrorMessage, isOpenedClass } from '../../js/classroom-helpers.js';
 import { formatDateTime, toLocalInput, fromLocalInput } from '../../js/exercise-helpers.js';
+import { courseEndLimit, isAfterCourseEnd } from '../../js/assignment-helpers.js';
 import {
   BUCKETS,
   fileAssignmentRow,
@@ -279,6 +280,24 @@ function draftItem({ cls, e }) {
 
 // ============================================================ hộp thoại "Tất cả bài nháp"
 
+const DRAFT_PAGE = 10;
+
+/** Danh sách trong hộp "Bài nháp": tìm theo tên bài / tên lớp, hiện 10 bài một lần ("Xem thêm"), cuộn trong hộp. */
+function renderDraftList() {
+  const q = String(ov.draftQuery || '').trim().toLowerCase();
+  const found = q
+    ? ov.drafts.filter(({ cls, e }) => `${e.title} ${cls.title}`.toLowerCase().includes(q))
+    : ov.drafts;
+  const limit = ov.draftLimit || DRAFT_PAGE;
+  const visible = found.slice(0, limit);
+  $('ddList').innerHTML = found.length
+    ? visible.map((d) => `<div class="kz-item">${draftItem(d)}</div>`).join('')
+      + (found.length > visible.length
+        ? `<div class="flex justify-center"><button type="button" class="kz-btn" data-dd-more>Xem thêm ${Math.min(DRAFT_PAGE, found.length - visible.length)} bài (còn ${found.length - visible.length})</button></div>`
+        : '')
+    : '<p class="text-center text-on-surface-variant py-4">Không tìm thấy bài nháp phù hợp.</p>';
+}
+
 function openDraftsDialog() {
   let el = $('draftsDialog');
   if (!el) {
@@ -294,16 +313,30 @@ function openDraftsDialog() {
           <h2 id="ddTitle" class="flex-1 font-headline-sm text-headline-sm">Bài nháp</h2>
           <button type="button" data-dd-close class="kz-btn w-11 h-11 p-0" aria-label="Đóng"><span class="material-symbols-outlined">close</span></button>
         </div>
-        <div id="ddList" class="px-6 py-5 space-y-3"></div>
+        <div class="px-6 pt-4">
+          <label class="relative block">
+            <span class="sr-only">Tìm bài nháp</span>
+            <span class="material-symbols-outlined text-[20px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true">search</span>
+            <input id="ddSearch" type="search" class="kz-input pl-10" placeholder="Tìm theo tên bài hoặc tên lớp">
+          </label>
+        </div>
+        <div id="ddList" class="px-6 py-4 space-y-3 max-h-[60vh] overflow-y-auto"></div>
       </div>`;
     document.body.appendChild(el);
     const close = () => el.classList.add('hidden');
     el.querySelector('[data-dd-close]').addEventListener('click', close);
+    el.querySelector('#ddSearch').addEventListener('input', (e) => { ov.draftQuery = e.target.value; ov.draftLimit = DRAFT_PAGE; renderDraftList(); });
+    el.querySelector('#ddList').addEventListener('click', (e) => {
+      if (e.target.closest('[data-dd-more]')) { ov.draftLimit += DRAFT_PAGE; renderDraftList(); }
+    });
     el.addEventListener('click', (e) => { if (e.target === el) close(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.classList.contains('hidden')) close(); });
   }
   $('ddTitle').textContent = `Bài nháp (${ov.drafts.length})`;
-  $('ddList').innerHTML = ov.drafts.map((d) => `<div class="kz-item">${draftItem(d)}</div>`).join('');
+  ov.draftQuery = '';
+  ov.draftLimit = DRAFT_PAGE;
+  $('ddSearch').value = '';
+  renderDraftList();
   el.classList.remove('hidden');
   el.querySelector('[data-dd-close]').focus();
 }
@@ -492,6 +525,12 @@ function submitDialog() {
   }
   if (due && due.getTime() <= Date.now()) {
     setFieldError('Hạn nộp phải ở tương lai.');
+    return;
+  }
+  // Hạn nộp / giờ đóng đề không quá ngày kết thúc khóa của lớp
+  const endDate = ov.classes.find((c) => c.spaceId === d.spaceId)?.courseEndDate;
+  if (due && isAfterCourseEnd(toLocalInput(due.toISOString()), endDate)) {
+    setFieldError(`Hạn nộp không được sau ngày kết thúc khóa học (${courseEndLimit(endDate).label}). Hãy chọn ngày sớm hơn.`);
     return;
   }
   if (d.kind === 'file') {

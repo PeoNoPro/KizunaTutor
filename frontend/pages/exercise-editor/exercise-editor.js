@@ -45,6 +45,7 @@ import {
   legacyWrittenAnswers,
   regradeState
 } from '../../js/exercise-helpers.js';
+import { courseEndLimit, isAfterCourseEnd } from '../../js/assignment-helpers.js';
 import { renderInteractive } from '../../js/exercise-player.js';
 import { attachAiSuggestions } from '../../js/exercise-ai-review.js'; // FE-15 (Hân): gợi ý chấm của AI
 import { mountTutorLayout } from '/components/tutor-layout/tutor-layout.js';
@@ -132,9 +133,19 @@ async function fillClassCrumb() {
   try {
     const c = await API.classrooms.detail(spaceId);
     if (c?.title) $('backLink').textContent = c.title;
+    applyCourseEnd(c?.courseEndDate);
   } catch (e) {
     // giữ chữ "Lớp học"
   }
+}
+
+/** Giờ mở / đóng đề không quá ngày kết thúc khóa: đặt max cho 2 ô và ghi gợi ý. */
+function applyCourseEnd(courseEndDate) {
+  state.courseEndDate = courseEndDate || null;
+  const limit = courseEndLimit(state.courseEndDate);
+  ['exOpens', 'exCloses'].forEach((id) => { $(id).max = limit ? limit.max : ''; });
+  $('exCourseEndHint').textContent = limit ? `Giờ mở và giờ đóng đề không quá ${limit.label} (ngày kết thúc khóa học).` : '';
+  $('exCourseEndHint').classList.toggle('hidden', !limit);
 }
 
 function showToast(message, tone = 'success') {
@@ -893,6 +904,7 @@ function collectSettings() {
 function showSettingErrors(errors) {
   setFieldError('exTitleError', errors.title);
   setFieldError('exInstructionsError', errors.instructions);
+  setFieldError('exOpensError', errors.opensAt);
   setFieldError('exClosesError', errors.closesAt);
   setFieldError('exTimeLimitError', errors.timeLimitMinutes);
   setFieldError('exAttemptsError', errors.maxAttempts);
@@ -917,6 +929,17 @@ async function save(publish) {
   const closesChanged = (state.detail?.summary?.closesAt ? toLocalInput(state.detail.summary.closesAt) : '') !== f.closesLocal;
   const strict = publish || state.status === 'PUBLISHED';
   const errors = validateExerciseSettings(f, { checkCloseFuture: strict && closesChanged });
+  // Không quá ngày kết thúc khóa; chỉ kiểm tra ô vừa đổi (khớp máy chủ)
+  const endLimit = courseEndLimit(state.courseEndDate);
+  if (endLimit) {
+    const opensChanged = (state.detail?.summary?.opensAt ? toLocalInput(state.detail.summary.opensAt) : '') !== f.opensLocal;
+    if (opensChanged && isAfterCourseEnd(f.opensLocal, state.courseEndDate)) {
+      errors.opensAt = `Thời gian mở đề không được sau ngày kết thúc khóa học (${endLimit.label}).`;
+    }
+    if (!errors.closesAt && closesChanged && isAfterCourseEnd(f.closesLocal, state.courseEndDate)) {
+      errors.closesAt = `Thời gian đóng đề không được sau ngày kết thúc khóa học (${endLimit.label}).`;
+    }
+  }
   showSettingErrors(errors);
   setFieldError('formError', '');
   clearQuestionErrors();
@@ -991,14 +1014,14 @@ async function save(publish) {
     await load();
   } catch (err) {
     const fe = err.fieldErrors || {};
-    showSettingErrors({ title: fe.title, instructions: fe.instructions, closesAt: fe.closesAt,
+    showSettingErrors({ title: fe.title, instructions: fe.instructions, opensAt: fe.opensAt, closesAt: fe.closesAt,
       timeLimitMinutes: fe.timeLimitMinutes, maxAttempts: fe.maxAttempts });
     const qErr = fe.questions;
     const m = /^Câu (\d+):/.exec(qErr || '');
     if (m) {
       if (state.tab !== 'questions') switchTab('questions');
       showQuestionError(Number(m[1]) - 1, qErr);
-    } else if (fe.title || fe.instructions || fe.closesAt || fe.timeLimitMinutes || fe.maxAttempts) {
+    } else if (fe.title || fe.instructions || fe.opensAt || fe.closesAt || fe.timeLimitMinutes || fe.maxAttempts) {
       if (state.tab !== 'settings') switchTab('settings');
     }
     setFieldError('formError', qErr || friendlyErrorMessage(err));

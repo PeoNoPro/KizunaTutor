@@ -25,7 +25,9 @@ import {
   fromDateTimeLocalValue,
   validateAssignmentForm,
   validateGrade,
-  parsePoints
+  parsePoints,
+  courseEndLimit,
+  isAfterCourseEnd
 } from '../../js/assignment-helpers.js';
 import {
   exerciseStateLabel,
@@ -352,6 +354,11 @@ function openForm(assignment = null) {
   $('assignmentDescriptionInput').value = assignment?.description || '';
   $('assignmentDueInput').value = toDateTimeLocalValue(assignment?.dueDate);
   $('assignmentOpensInput').value = toDateTimeLocalValue(assignment?.opensAt);
+  // Giờ mở và hạn nộp không quá ngày kết thúc khóa
+  const limit = courseEndLimit(ctx.space?.courseEndDate);
+  ['assignmentOpensInput', 'assignmentDueInput'].forEach((id) => { $(id).max = limit ? limit.max : ''; });
+  $('assignmentCourseEndHint').textContent = limit ? `Giờ mở và hạn nộp không quá ${limit.label} (ngày kết thúc khóa học).` : '';
+  $('assignmentCourseEndHint').classList.toggle('hidden', !limit);
   $('assignmentPointsInput').value = assignment ? formatPoints(assignment.totalPoints) : '';
   $('assignmentAllowLateInput').checked = assignment ? assignment.allowLate !== false : true;
   syncAllowLate();
@@ -393,6 +400,20 @@ async function submitForm(event) {
   const opensLocal = $('assignmentOpensInput').value;
   if (opensLocal && form.dueLocal && !(new Date(opensLocal) < new Date(form.dueLocal))) {
     errors.opensAt = 'Thời gian mở bài phải trước hạn nộp.';
+  }
+  // Chỉ kiểm tra ô vừa đổi (khóa bị kéo kết thúc sớm sau khi giao thì bài cũ vẫn sửa được phần khác) — khớp máy chủ
+  const endDate = ctx.space?.courseEndDate;
+  const endLimit = courseEndLimit(endDate);
+  if (endLimit) {
+    const opensChanged = !isEdit || toDateTimeLocalValue(ctx.editing.opensAt) !== opensLocal;
+    const dueChanged = !isEdit || toDateTimeLocalValue(ctx.editing.dueDate) !== form.dueLocal;
+    if (!errors.opensAt && opensChanged && isAfterCourseEnd(opensLocal, endDate)) {
+      errors.opensAt = `Thời gian mở bài không được sau ngày kết thúc khóa học (${endLimit.label}).`;
+    }
+    if (!errors.dueDate && dueChanged && isAfterCourseEnd(form.dueLocal, endDate)) {
+      errors.dueDate = `Hạn nộp không được sau ngày kết thúc khóa học (${endLimit.label}).`;
+      setFieldError('assignmentDueError', errors.dueDate);
+    }
   }
   setFieldError('assignmentOpensError', errors.opensAt);
   setFieldError('assignmentPointsError', errors.totalPoints);

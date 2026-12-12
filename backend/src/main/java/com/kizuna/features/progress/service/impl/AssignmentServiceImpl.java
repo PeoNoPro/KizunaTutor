@@ -181,6 +181,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         String description = normalizeDescription(req.description());
         if (req.dueDate() != null) requireFuture(req.dueDate(), now);
         requireOpensBeforeDue(req.opensAt(), req.dueDate());
+        requireWithinCourse(space, req.opensAt(), req.dueDate());
         BigDecimal points = normalizePoints(req.totalPoints());
 
         Assignment saved = assignmentRepository.save(Assignment.builder()
@@ -220,6 +221,9 @@ public class AssignmentServiceImpl implements AssignmentService {
         boolean dueChanged = !sameInstant(req.dueDate(), assignment.getDueDate());
         if (dueChanged && req.dueDate() != null) requireFuture(req.dueDate(), now);
         requireOpensBeforeDue(req.opensAt(), req.dueDate());
+        // Chỉ kiểm tra giá trị gia sư vừa đổi: khóa bị kéo kết thúc sớm sau khi giao thì bài cũ vẫn sửa được phần khác
+        requireWithinCourse(space, sameInstant(req.opensAt(), assignment.getOpensAt()) ? null : req.opensAt(),
+                dueChanged ? req.dueDate() : null);
         // Ghi nhớ giá trị cũ để biết lần sửa này có đổi gì mà học viên cần biết không (FE-12).
         boolean contentChanged = !Objects.equals(title, assignment.getTitle())
                 || !Objects.equals(description, assignment.getDescription())
@@ -373,6 +377,20 @@ public class AssignmentServiceImpl implements AssignmentService {
     }
 
     /** Thời gian mở bài (nếu có) phải trước hạn nộp (nếu có). */
+    /** Giờ mở và hạn nộp không được sau ngày kết thúc khóa (null = không kiểm tra). */
+    private void requireWithinCourse(LearningSpace space, OffsetDateTime opensAt, OffsetDateTime dueDate) {
+        if (opensAt == null && dueDate == null) return;
+        java.time.LocalDate end = classroomService.courseEndDate(space);
+        if (end == null) return;
+        String date = AssignmentRules.courseEndLabel(end);
+        if (AssignmentRules.afterCourseEnd(opensAt, end)) {
+            throw ClassroomException.field("opensAt", "Thời gian mở bài không được sau ngày kết thúc khóa học (" + date + ").");
+        }
+        if (AssignmentRules.afterCourseEnd(dueDate, end)) {
+            throw ClassroomException.field("dueDate", "Hạn nộp không được sau ngày kết thúc khóa học (" + date + ").");
+        }
+    }
+
     private static void requireOpensBeforeDue(OffsetDateTime opensAt, OffsetDateTime dueDate) {
         if (opensAt != null && dueDate != null && !opensAt.isBefore(dueDate)) {
             throw ClassroomException.field("opensAt", "Thời gian mở bài phải trước hạn nộp.");

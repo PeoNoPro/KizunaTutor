@@ -503,6 +503,12 @@ public class ClassroomServiceImpl implements ClassroomService {
     }
 
     @Override
+    public LocalDate courseEndDate(LearningSpace space) {
+        if (space == null || space.getTotalSessions() == null) return null;
+        return calendar.progress(space, LocalDateTime.now(clock)).endDate();
+    }
+
+    @Override
     @Transactional
     public int completeFinishedClasses() {
         List<LearningSpace> active = spaceRepository.findByStatusAndTotalSessionsIsNotNull(LearningSpaceStatus.ACTIVE);

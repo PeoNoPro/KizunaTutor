@@ -48,6 +48,9 @@ public interface ClassroomService {
     /** Đóng các lớp chờ xác nhận đã quá hạn (tác vụ nền). @return số lớp vừa đóng */
     int closeUnconfirmed();
 
+    /** Ngày học buổi cuối của khóa theo lịch hiện tại; null nếu khóa không giới hạn số buổi. Dùng giới hạn hạn bài tập / đề. */
+    java.time.LocalDate courseEndDate(LearningSpace space);
+
     /** Lớp đang hoạt động đã học xong buổi cuối → "Đã hoàn thành" và báo hai bên (tác vụ nền). @return số lớp vừa chuyển */
     int completeFinishedClasses();
 

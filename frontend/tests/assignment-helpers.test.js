@@ -82,3 +82,13 @@ test('bài nộp nhiều tệp và khi sửa bài nộp', () => {
   assert.equal(validateSubmission({ content: '', files: [], keptFiles: 1 }), null);
   assert.ok(validateSubmission({ content: 'x', files: [{ name: 'a.pdf', size: 10 }], keptFiles: 5 }));
 });
+
+test('courseEndLimit / isAfterCourseEnd: không quá 23:59 ngày kết thúc khóa', async () => {
+  const { courseEndLimit, isAfterCourseEnd } = await import('../js/assignment-helpers.js');
+  assert.deepEqual(courseEndLimit('2026-12-20'), { max: '2026-12-20T23:59', label: '20/12/2026' });
+  assert.equal(courseEndLimit(null), null);
+  assert.equal(isAfterCourseEnd('2026-12-20T23:59', '2026-12-20'), false);
+  assert.equal(isAfterCourseEnd('2026-12-21T00:00', '2026-12-20'), true);
+  assert.equal(isAfterCourseEnd('2027-01-05T08:00', null), false, 'khóa không giới hạn số buổi');
+  assert.equal(isAfterCourseEnd('', '2026-12-20'), false, 'không đặt hạn');
+});

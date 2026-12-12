@@ -11,6 +11,7 @@ import { API } from '../../js/api.js';
 import { renderPagination } from '../../components/pagination/pagination.js';
 import { escapeHtml, friendlyErrorMessage, isOpenedClass } from '../../js/classroom-helpers.js';
 import { formatDateTime, toLocalInput, fromLocalInput } from '../../js/exercise-helpers.js';
+import { courseEndLimit, isAfterCourseEnd } from '../../js/assignment-helpers.js';
 import {
   BUCKETS,
   fileAssignmentRow,
@@ -492,6 +493,12 @@ function submitDialog() {
   }
   if (due && due.getTime() <= Date.now()) {
     setFieldError('Hạn nộp phải ở tương lai.');
+    return;
+  }
+  // Hạn nộp / giờ đóng đề không quá ngày kết thúc khóa của lớp
+  const endDate = ov.classes.find((c) => c.spaceId === d.spaceId)?.courseEndDate;
+  if (due && isAfterCourseEnd(toLocalInput(due.toISOString()), endDate)) {
+    setFieldError(`Hạn nộp không được sau ngày kết thúc khóa học (${courseEndLimit(endDate).label}). Hãy chọn ngày sớm hơn.`);
     return;
   }
   if (d.kind === 'file') {

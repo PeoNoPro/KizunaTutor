@@ -652,6 +652,21 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         if (strict && closesChanged && req.closesAt() != null && !req.closesAt().isAfter(now)) {
             throw ClassroomException.field("closesAt", "Thời gian đóng đề phải ở tương lai.");
         }
+        // Giờ mở / đóng đề không được sau ngày kết thúc khóa; chỉ kiểm tra giá trị vừa đổi (khóa bị kéo kết thúc sớm sau khi giao
+        // thì đề cũ vẫn sửa được phần khác)
+        boolean opensChanged = !sameInstant(req.opensAt(), e.getOpensAt());
+        if ((opensChanged && req.opensAt() != null) || (closesChanged && req.closesAt() != null)) {
+            java.time.LocalDate end = classroomService.courseEndDate(e.getSpace());
+            if (end != null) {
+                String date = AssignmentRules.courseEndLabel(end);
+                if (opensChanged && AssignmentRules.afterCourseEnd(req.opensAt(), end)) {
+                    throw ClassroomException.field("opensAt", "Thời gian mở đề không được sau ngày kết thúc khóa học (" + date + ").");
+                }
+                if (closesChanged && AssignmentRules.afterCourseEnd(req.closesAt(), end)) {
+                    throw ClassroomException.field("closesAt", "Thời gian đóng đề không được sau ngày kết thúc khóa học (" + date + ").");
+                }
+            }
+        }
         int maxAttempts = req.maxAttempts() == null ? 1 : req.maxAttempts();
         if (maxAttempts < 1 || maxAttempts > MAX_ATTEMPTS) {
             throw ClassroomException.field("maxAttempts", "Số lượt làm bài phải từ 1 đến " + MAX_ATTEMPTS + ".");
@@ -855,7 +870,10 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         List<UUID> stale = previousImages.stream().filter(id -> !usedIds.contains(id)).toList();
         if (stale.isEmpty()) return;
         if (imageService != null) {
-            imageService.deleteImages(stale);
+            // Chỉ xóa ảnh đang gắn với chính bài này (không đụng ảnh của bài khác dù cùng lớp)
+            imageService.deleteImages(images.findAllById(stale).stream()
+                    .filter(i -> Objects.equals(i.getExerciseId(), e.getExerciseId()))
+                    .map(ExerciseImage::getImageId).toList());
             return;
         }
         List<ExerciseImage> unlink = images.findAllById(stale);

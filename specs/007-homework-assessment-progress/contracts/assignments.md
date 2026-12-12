@@ -77,3 +77,9 @@ Một lớp lỗi không làm hỏng cả phản hồi: lớp đó có `assignme
 
 ## Câu tự luận của đề cũ còn đáp án (`accepted`)
 Viết khớp đáp án → đúng; viết khác → chờ chấm (AI gợi ý, gia sư duyệt) như điền khuyết, không còn cho 0 điểm tự động; bỏ trống → 0 điểm.
+
+## Giờ mở / hạn nộp / giờ đóng đề không quá ngày kết thúc khóa
+- Bài nộp file (`opensAt`, `dueDate`) và đề làm trực tiếp (`opensAt`, `closesAt`): không được sau 23:59 ngày học buổi cuối của khóa (`courseEndDate`). Vi phạm → 400, `fieldErrors.<ô>` = "… không được sau ngày kết thúc khóa học (dd/MM/yyyy)." Khóa không giới hạn số buổi → không giới hạn.
+- Chỉ kiểm tra ô vừa đổi: khóa bị kéo kết thúc sớm sau khi đã giao thì bài cũ giữ nguyên hạn (học viên vẫn nộp tới hạn), sửa phần khác vẫn được.
+- Xóa đề làm trực tiếp học viên đã thấy (đã giao, đã tới giờ mở) → thông báo "Bài làm trực tiếp đã bị gỡ".
+- Không có hạn chấm cho gia sư; chỉ có hạn sửa điểm 3 ngày.

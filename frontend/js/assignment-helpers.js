@@ -110,3 +110,20 @@ export function parsePoints(value) {
   if (value === null || value === undefined || String(value).trim() === '') return null;
   return Number(String(value).replace(',', '.'));
 }
+
+/**
+ * Giới hạn giờ mở / hạn nộp / giờ đóng đề: không sau ngày kết thúc khóa (tới 23:59 ngày học buổi cuối).
+ * courseEndDate "YYYY-MM-DD" (null = khóa không giới hạn số buổi → không giới hạn).
+ * @returns {{ max: string, label: string } | null} max dùng cho thuộc tính max của ô datetime-local
+ */
+export function courseEndLimit(courseEndDate) {
+  if (!courseEndDate || !/^\d{4}-\d{2}-\d{2}$/.test(courseEndDate)) return null;
+  const [y, m, d] = courseEndDate.split('-');
+  return { max: `${courseEndDate}T23:59`, label: `${d}/${m}/${y}` };
+}
+
+/** Giá trị ô datetime-local ("YYYY-MM-DDTHH:mm") nằm sau ngày kết thúc khóa. */
+export function isAfterCourseEnd(localValue, courseEndDate) {
+  const limit = courseEndLimit(courseEndDate);
+  return Boolean(limit && localValue && String(localValue).slice(0, 16) > limit.max);
+}

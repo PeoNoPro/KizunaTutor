@@ -180,3 +180,4 @@ Lỗi: 400 `fieldErrors.reason` (ADJUST thiếu lý do, quá 1000 ký tự) / `f
 - Sửa **tệp** của tài liệu (thêm/gỡ tệp) → học viên nhận "Tài liệu học tập được cập nhật". Chỉ đổi tiêu đề/mô tả thì không báo.
 - Đổi tên lớp → học viên nhận "Lớp học được đổi tên" (chỉ khi tên thật sự khác).
 - Lớp hoàn thành (học hết số buổi) → học viên và gia sư mỗi người nhận một thông báo "đã kết thúc (N/N buổi)", nhắc bài còn hạn vẫn nộp / chấm được.
+- Lớp học xong buổi cuối được chuyển "Đã hoàn thành" khi có người mở trang **hoặc** bởi tác vụ nền mỗi 5 phút (`ClassCompletionScheduler`), nên thông báo kết thúc đến đúng lúc.

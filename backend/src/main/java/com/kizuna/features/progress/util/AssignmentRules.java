@@ -86,6 +86,24 @@ public final class AssignmentRules {
     }
 
     /** Gia sư được sửa điểm bài đã chấm trong chừng này ngày kể từ lần chấm đầu (kể cả khi khóa đã hoàn thành). */
+    /**
+     * Mốc cuối cho giờ mở / hạn nộp / giờ đóng đề: hết ngày học buổi cuối của khóa (23:59:59 giờ Việt Nam).
+     * courseEnd null (khóa không giới hạn số buổi) → không giới hạn.
+     */
+    public static OffsetDateTime courseDeadline(java.time.LocalDate courseEnd) {
+        return courseEnd == null ? null
+                : courseEnd.atTime(23, 59, 59).atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toOffsetDateTime();
+    }
+
+    /** time nằm sau ngày kết thúc khóa (null = không đặt / khóa không giới hạn → không vi phạm). */
+    public static boolean afterCourseEnd(OffsetDateTime time, java.time.LocalDate courseEnd) {
+        return time != null && courseEnd != null && time.isAfter(courseDeadline(courseEnd));
+    }
+
+    public static String courseEndLabel(java.time.LocalDate courseEnd) {
+        return courseEnd.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+    }
+
     public static final int REGRADE_DAYS = 3;
 
     /** Hạn sửa điểm: lần chấm đầu + {@value #REGRADE_DAYS} ngày; null nếu chưa chấm. */

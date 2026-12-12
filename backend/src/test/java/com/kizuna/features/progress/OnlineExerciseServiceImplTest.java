@@ -668,6 +668,15 @@ class OnlineExerciseServiceImplTest {
                 contains("Bạn không cần làm bài này nữa"), eq("/learner/my-courses"), any());
     }
 
+    @Test
+    void closeTimeMustNotBeAfterTheCourseEndDate() {
+        when(classrooms.courseEndDate(space)).thenReturn(NOW.toLocalDate().plusDays(1));   // request() đóng đề NOW + 3 ngày
+        assertFieldError(() -> service.create(tutorActor, space.getSpaceId(), request("AUTO", null, 1, true, true, autoQuestions())),
+                "closesAt");
+        when(classrooms.courseEndDate(space)).thenReturn(NOW.toLocalDate().plusDays(3));
+        assertThat(service.create(tutorActor, space.getSpaceId(), request("AUTO", null, 1, true, true, autoQuestions()))).isNotNull();
+    }
+
     // ---------------------------------------------------------------- ảnh của câu
 
     private QuestionInput withImage(UUID imageId) {

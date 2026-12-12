@@ -134,7 +134,7 @@
           <p id="exCourseEndHint" class="font-caption text-caption text-on-surface-variant hidden"></p>
           <div class="grid gap-4 sm:grid-cols-2">
             <div>
-              <label for="exTimeLimit" class="kz-label">Thời gian làm bài (phút) <span class="text-error" title="Bắt buộc">*</span> <span class="font-normal text-on-surface-variant">(hoặc tích Không giới hạn)</span></label>
+              <label for="exTimeLimit" class="kz-label">Thời gian làm bài (phút) <span class="font-normal text-on-surface-variant">(nhập số phút hoặc tích Không giới hạn)</span></label>
               <div class="flex items-center gap-3">
                 <input id="exTimeLimit" type="number" min="1" max="600" step="1" class="kz-input w-32">
                 <label class="flex items-center gap-2"><input id="exUnlimited" type="checkbox" class="w-5 h-5 accent-[#006194]">Không giới hạn</label>
@@ -206,7 +206,7 @@
           <span class="material-symbols-outlined text-[30px] text-[#1b6b3a]" aria-hidden="true">table_view</span>
           <div class="flex-1 min-w-[200px]">
             <p id="importFileName" class="font-semibold [overflow-wrap:anywhere]">Chưa chọn file</p>
-            <p id="importFileMeta" class="font-caption text-caption text-on-surface-variant">File .xlsx theo mẫu, tối đa 2 MB và 200 câu.</p>
+            <p id="importFileMeta" class="font-caption text-caption text-on-surface-variant">File .xlsx theo mẫu (chưa có thì bấm "Tải file mẫu"), tối đa 2 MB và 200 câu.</p>
           </div>
           <button type="button" id="importTemplateBtn" class="kz-btn"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>Tải file mẫu</button>
           <label class="kz-btn kz-btn-primary cursor-pointer"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">upload_file</span><span id="importPickLabel">Chọn file Excel</span>

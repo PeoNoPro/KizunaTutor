@@ -1060,7 +1060,7 @@ function openImport() {
   importState.filter = 'all';
   $('importFile').value = '';
   $('importFileName').textContent = 'Chưa chọn file';
-  $('importFileMeta').textContent = 'File .xlsx theo mẫu, tối đa 2 MB và 200 câu.';
+  $('importFileMeta').textContent = 'File .xlsx theo mẫu (chưa có thì bấm "Tải file mẫu"), tối đa 2 MB và 200 câu.';
   $('importPickLabel').textContent = 'Chọn file Excel';
   setImportError('');
   renderImport();
@@ -1078,13 +1078,9 @@ function setImportError(message) {
 
 function renderImportSteps() {
   const p = importState.preview;
-  const steps = [
-    ['Tải file mẫu', true],
-    ['Chọn file', !!p || importState.busy],
-    ['Kiểm tra & xem trước', !!p],
-    ['Thêm vào bài', false]
-  ];
-  const current = p ? 3 : (importState.busy ? 2 : 1);
+  // Tải file mẫu không phải một bước bắt buộc (gia sư có thể dùng file đã có) → chỉ là nút bên cạnh "Chọn file"
+  const steps = [['Chọn file'], ['Kiểm tra & xem trước'], ['Thêm vào bài']];
+  const current = p ? 2 : (importState.busy ? 1 : 0);
   $('importSteps').innerHTML = steps.map(([label], i) => {
     const done = i < current;
     const now = i === current;

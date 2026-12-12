@@ -614,8 +614,9 @@
         <input id="assignmentTitleInput" type="text" maxlength="150" class="kz-input">
         <p id="assignmentTitleError" class="field-error hidden"></p>
       </div>
+      <p class="font-body-sm text-body-sm text-on-surface-variant -mb-1">Bài tập cần có nội dung hoặc ít nhất 1 tệp đề bài.</p>
       <div>
-        <label for="assignmentDescriptionInput" class="kz-label">Nội dung bài tập <span class="text-error" title="Bắt buộc">*</span> <span class="font-normal text-on-surface-variant">(nhập nội dung hoặc tải tệp đề bài, ít nhất một trong hai)</span></label>
+        <label for="assignmentDescriptionInput" class="kz-label">Nội dung bài tập <span class="font-normal text-on-surface-variant">(không bắt buộc nếu có tệp đề bài)</span></label>
         <textarea id="assignmentDescriptionInput" rows="4" maxlength="5000" class="kz-input" placeholder="Ví dụ: Viết 10 câu dùng ～ている. Xem tài liệu Ngữ pháp bài 5 trong mục Tài liệu học tập."></textarea>
         <p id="assignmentDescriptionError" class="field-error hidden"></p>
       </div>
@@ -632,7 +633,7 @@
           <p id="assignmentDueError" class="field-error hidden"></p>
         </div>
         <div>
-          <label for="assignmentPointsInput" class="kz-label">Điểm tối đa</label>
+          <label for="assignmentPointsInput" class="kz-label">Điểm tối đa <span class="font-normal text-on-surface-variant">(để trống = 100)</span></label>
           <input id="assignmentPointsInput" type="text" inputmode="decimal" class="kz-input" placeholder="100">
           <p id="assignmentPointsError" class="field-error hidden"></p>
         </div>
@@ -646,7 +647,7 @@
         </span>
       </label>
       <div>
-        <p class="kz-label">Tệp đề bài <span class="font-normal text-on-surface-variant">(không bắt buộc, tối đa 5 tệp)</span></p>
+        <p class="kz-label">Tệp đề bài <span class="font-normal text-on-surface-variant">(không bắt buộc nếu có nội dung, tối đa 5 tệp)</span></p>
         <div id="assignmentFileList"></div>
         <p id="assignmentFileHint" class="font-caption text-caption text-on-surface-variant mt-1.5"></p>
         <p id="assignmentFileError" class="field-error hidden"></p>

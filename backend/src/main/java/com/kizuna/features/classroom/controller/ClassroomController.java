@@ -55,6 +55,14 @@ public class ClassroomController extends ClassroomExceptionHandler {
                 classroomService.listEligibleLearners(actor));
     }
 
+    /** Gia sư xem đánh giá học viên dành cho mình (trang Tổng quan gia sư). */
+    @GetMapping("/reviews")
+    public ClassroomApiResponse<TutorReviewsResponse> myReviews(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+        CurrentActor actor = currentUserResolver.resolve(auth);
+        return ClassroomApiResponse.ok("Tải đánh giá thành công.", classroomService.myReviews(actor));
+    }
+
     @PostMapping
     public ResponseEntity<ClassroomApiResponse<ClassroomSummaryResponse>> create(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,

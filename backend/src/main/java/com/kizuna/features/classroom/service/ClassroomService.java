@@ -3,6 +3,7 @@ package com.kizuna.features.classroom.service;
 import com.kizuna.features.classroom.dto.ClassroomCreateRequest;
 import com.kizuna.features.classroom.dto.ClassroomSummaryResponse;
 import com.kizuna.features.classroom.dto.EligibleLearnerResponse;
+import com.kizuna.features.classroom.dto.TutorReviewsResponse;
 import com.kizuna.features.classroom.entity.LearningSpace;
 import com.kizuna.features.classroom.util.CurrentActor;
 
@@ -41,6 +42,9 @@ public interface ClassroomService {
 
     /** Học viên đánh giá gia sư (1–5 sao, nhận xét không bắt buộc) khi lớp đã hoàn thành; mỗi lớp một lần. */
     void review(CurrentActor actor, UUID spaceId, Integer rating, String comment);
+
+    /** Gia sư xem đánh giá học viên dành cho mình. */
+    TutorReviewsResponse myReviews(CurrentActor actor);
 
     /** Gia sư hủy lớp mình vừa tạo khi học viên chưa xác nhận (PENDING_CONFIRM → CLOSED), để tạo lại lớp khác. */
     ClassroomSummaryResponse withdraw(CurrentActor actor, UUID spaceId);

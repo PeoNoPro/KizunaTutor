@@ -1146,6 +1146,11 @@ API.classrooms = {
     return classroomRequest(`/${encodeURIComponent(spaceId)}/review`, { method: 'POST', body: { rating, comment } });
   },
 
+  /** Gia sư: đánh giá học viên dành cho mình { avgRating, totalReviews, items } */
+  myReviews() {
+    return classroomRequest('/reviews');
+  },
+
   /** Gia sư hủy lớp vừa tạo khi học viên chưa xác nhận (Chờ học viên xác nhận → Đã đóng) */
   withdraw(spaceId) {
     return classroomRequest(`/${encodeURIComponent(spaceId)}/withdraw`, { method: 'PUT' });

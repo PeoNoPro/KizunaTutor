@@ -10,6 +10,7 @@ import com.kizuna.features.classroom.dto.ClassroomCourseRequest;
 import com.kizuna.features.classroom.dto.ClassroomCreateRequest;
 import com.kizuna.features.classroom.dto.ClassroomSummaryResponse;
 import com.kizuna.features.classroom.dto.EligibleLearnerResponse;
+import com.kizuna.features.classroom.dto.TutorReviewsResponse;
 import com.kizuna.features.classroom.entity.ClassSchedule;
 import com.kizuna.features.classroom.entity.LearningSpace;
 import com.kizuna.features.classroom.entity.LearningSpaceStatus;
@@ -467,6 +468,28 @@ public class ClassroomServiceImpl implements ClassroomService {
         UUID tutorId = space.getTutor().getTutorId();
         spaceRepository.upsertReview(space.getLearner().getLearnerId(), tutorId, spaceId, rating, comment);
         spaceRepository.refreshTutorRating(tutorId);
+        if (notificationEvents != null && space.getTutor().getUser() != null) {
+            // Mã theo nội dung: bấm gửi lặp lại không tạo thông báo trùng; sửa sao/nhận xét thì gia sư nhận thông báo mới.
+            String key = "review:" + space.getLearner().getLearnerId() + ":" + tutorId + ":" + rating + ":" + Objects.hashCode(comment);
+            notificationEvents.publish(key, "CONNECTION",
+                    learnerName(space) + " đã đánh giá bạn " + rating + " sao",
+                    "Lớp \"" + space.getTitle() + "\"" + (comment != null ? ": " + comment : "."),
+                    "/tutor/dashboard#reviewsSection", List.of(space.getTutor().getUser().getUserId()));
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TutorReviewsResponse myReviews(CurrentActor actor) {
+        Tutor tutor = requireTutor(actor);
+        List<TutorReviewsResponse.Item> items = spaceRepository.findReviewsOfTutor(tutor.getTutorId()).stream()
+                .map(r -> new TutorReviewsResponse.Item((String) r[0], (String) r[1], (String) r[2],
+                        (java.math.BigDecimal) r[3], (String) r[4], toInstant(r[5])))
+                .toList();
+        java.math.BigDecimal avg = items.isEmpty() ? null : items.stream()
+                .map(TutorReviewsResponse.Item::rating).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add)
+                .divide(java.math.BigDecimal.valueOf(items.size()), 1, java.math.RoundingMode.HALF_UP);
+        return new TutorReviewsResponse(avg, items.size(), items);
     }
 
     @Override

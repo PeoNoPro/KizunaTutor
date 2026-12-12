@@ -401,3 +401,26 @@ export function regradeState(deadline, now = new Date()) {
   if (Number.isNaN(at.getTime())) return { open: true, deadline: null };
   return { open: now.getTime() <= at.getTime(), deadline };
 }
+
+/**
+ * Hàng đợi lưu theo từng câu: mỗi câu chỉ có một lần lưu chạy tại một thời điểm, lần sau chờ lần trước xong
+ * (tránh hai lần lưu chạy song song làm đáp án cũ ghi đè đáp án mới). send(key) luôn gửi giá trị mới nhất.
+ */
+export function createSaveQueue(send) {
+  const inflight = new Map();
+  const save = (key) => {
+    const prev = inflight.get(key) || Promise.resolve();
+    const p = prev.catch(() => {}).then(() => send(key));
+    inflight.set(key, p);
+    p.catch(() => {}).finally(() => { if (inflight.get(key) === p) inflight.delete(key); });
+    return p;
+  };
+  const idle = () => Promise.all([...inflight.values()].map((p) => p.catch(() => {})));
+  return { save, idle, busy: () => inflight.size > 0 };
+}
+
+/** Nộp tay mà còn câu chưa lưu được thì chặn (tránh mất đáp án); hết giờ tự nộp thì vẫn nộp. */
+export function submitBlockedMessage(unsavedCount, auto = false) {
+  if (auto || !unsavedCount) return '';
+  return `Còn ${unsavedCount} câu chưa lưu được lên máy chủ. Kiểm tra kết nối mạng rồi bấm "Nộp bài" lại.`;
+}

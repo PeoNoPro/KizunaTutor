@@ -1034,12 +1034,14 @@ async function save(publish) {
 
 async function removeExercise() {
   const ok = await confirmBox('Xóa bài làm trực tiếp?', 'Bài và toàn bộ câu hỏi sẽ bị xóa, không khôi phục được.', 'Xóa bài', true);
-  if (!ok) return;
+  if (!ok || state.removing) return;
+  state.removing = true;   // chặn bấm hai lần khi đang xóa
   try {
     await API.exercises.remove(spaceId, state.exerciseId);
     state.dirty = false;
     window.location.href = classLink();
   } catch (err) {
+    state.removing = false;
     showToast(friendlyErrorMessage(err), 'error');
   }
 }
@@ -1332,7 +1334,9 @@ function renderAttempts() {
       </aside>
       <section id="attemptDetail" class="flex-1 min-w-0 w-full space-y-3"></section>
     </div>`;
-  panel.querySelectorAll('[data-attempt]').forEach((b) => b.addEventListener('click', () => {
+  panel.querySelectorAll('[data-attempt]').forEach((b) => b.addEventListener('click', async () => {
+    if (b.dataset.attempt === state.selectedAttempt) return;
+    if (!(await confirmLeaveGrades())) return;
     state.selectedAttempt = b.dataset.attempt;
     renderAttempts();
   }));
@@ -1404,7 +1408,7 @@ function renderAttemptDetail(a) {
               <input type="number" min="0" max="${escapeHtml(q.points)}" step="0.25" data-score class="kz-input" value="${scoreValue === null || scoreValue === undefined ? '' : escapeHtml(scoreValue)}" placeholder="${q.needsManualGrading ? 'Chưa chấm' : `Máy chấm ${formatScore(q.autoScore)}`}">
             </label>
             <label class="font-caption text-caption">Nhận xét
-              <input type="text" maxlength="5000" data-comment class="kz-input" value="${escapeHtml(q.tutorComment || '')}">
+              <textarea rows="2" maxlength="5000" data-comment class="kz-input resize-y">${escapeHtml(q.tutorComment || '')}</textarea>
             </label>
           </div>
         </li>`;
@@ -1428,6 +1432,19 @@ function renderAttemptDetail(a) {
   $('saveGradeBtn').addEventListener('click', () => saveGrades(a));
   $('saveNextBtn')?.addEventListener('click', () => saveGrades(a, nextPending?.attemptId));
   attachAiSuggestions(box, spaceId, state.exerciseId, a); // FE-15 (Hân): gợi ý chấm của AI cho câu chờ chấm
+  // Theo dõi điểm / nhận xét chưa lưu (gõ tay hoặc bấm áp dụng gợi ý AI) để hỏi lại trước khi rời
+  state.gradeDirty = false;
+  box.addEventListener('input', (e) => { if (e.target.closest('[data-score], [data-comment]')) state.gradeDirty = true; });
+  box.addEventListener('click', (e) => { if (e.target.closest('[data-ai-apply]')) state.gradeDirty = true; });
+}
+
+/** Còn điểm / nhận xét chưa lưu ở lượt đang chấm: hỏi lại trước khi bỏ (true = được rời). */
+async function confirmLeaveGrades() {
+  if (!state.gradeDirty) return true;
+  const ok = await confirmBox('Bỏ điểm chưa lưu?',
+    'Điểm và nhận xét bạn vừa nhập ở lượt này chưa được lưu sẽ bị mất. Bấm "Lưu điểm" để giữ lại.', 'Bỏ thay đổi', true);
+  if (ok) state.gradeDirty = false;
+  return ok;
 }
 
 /** Lưu điểm lượt a; nextAttemptId: chuyển sang chấm lượt đó sau khi lưu xong. */
@@ -1445,9 +1462,14 @@ async function saveGrades(a, nextAttemptId = null) {
     setFieldError('gradeError', 'Có câu có điểm không hợp lệ (phải từ 0 đến điểm tối đa của câu).');
     return;
   }
-  $('saveGradeBtn').disabled = true;
+  // Chặn lưu hai lần (bấm nhanh "Lưu điểm" / "Lưu & chấm lượt tiếp")
+  if (state.gradeSaving) return;
+  state.gradeSaving = true;
+  const gradeButtons = ['saveGradeBtn', 'saveNextBtn'].map((id) => $(id)).filter(Boolean);
+  gradeButtons.forEach((b) => { b.disabled = true; });
   try {
     const updated = await API.exercises.grade(spaceId, state.exerciseId, a.attemptId, items);
+    state.gradeDirty = false;
     state.attempts = state.attempts.map((x) => (x.attemptId === updated.attemptId ? updated : x));
     showToast(updated.status === 'GRADED' ? 'Đã lưu điểm. Học viên đã thấy điểm.' : 'Đã lưu. Còn câu tự luận chưa chấm.');
     if (nextAttemptId) {
@@ -1458,7 +1480,9 @@ async function saveGrades(a, nextAttemptId = null) {
     renderAttempts();
   } catch (err) {
     setFieldError('gradeError', err.fieldErrors?.grade || friendlyErrorMessage(err));
-    $('saveGradeBtn').disabled = false;
+    gradeButtons.forEach((b) => { b.disabled = false; });
+  } finally {
+    state.gradeSaving = false;
   }
 }
 
@@ -1535,14 +1559,19 @@ function init() {
   $('previewBtn').addEventListener('click', openPreview);
   $('previewClose').addEventListener('click', () => $('previewModal').classList.add('hidden'));
   $('deleteBtn').addEventListener('click', removeExercise);
-  $('tabQuestions').addEventListener('click', () => switchTab('questions'));
-  $('tabSettings').addEventListener('click', () => switchTab('settings'));
+  // Rời tab chấm bài khi còn điểm chưa lưu: hỏi lại trước
+  $('tabQuestions').addEventListener('click', async () => { if (state.tab !== 'attempts' || await confirmLeaveGrades()) switchTab('questions'); });
+  $('tabSettings').addEventListener('click', async () => { if (state.tab !== 'attempts' || await confirmLeaveGrades()) switchTab('settings'); });
   $('tabAttempts').addEventListener('click', () => switchTab('attempts'));
   ['exTitle', 'exInstructions', 'exOpens', 'exCloses', 'exTimeLimit', 'exAttempts'].forEach((id) => $(id).addEventListener('input', () => { state.dirty = true; }));
   // Rời trang khi còn thay đổi chưa lưu (nút Quay lại, đường dẫn): hỏi lại trước
   document.querySelectorAll('#prevLink, #editorRoot header nav a').forEach((link) => link.addEventListener('click', async (e) => {
-    if (!state.dirty) return;
+    if (!state.dirty && !state.gradeDirty) return;
     e.preventDefault();
+    if (!state.dirty) {
+      if (await confirmLeaveGrades()) window.location.href = link.getAttribute('href');
+      return;
+    }
     if (await confirmBox('Rời trang?', state.status === 'PUBLISHED'
       ? 'Các thay đổi chưa gửi cho học viên sẽ bị mất. Bấm "Cập nhật cho học viên" để giữ lại.'
       : 'Các thay đổi chưa lưu sẽ bị mất. Bấm "Lưu nháp" để giữ lại.', 'Rời trang')) {
@@ -1551,7 +1580,7 @@ function init() {
     }
   }));
   window.addEventListener('beforeunload', (e) => {
-    if (state.dirty) {
+    if (state.dirty || state.gradeDirty) {
       e.preventDefault();
       e.returnValue = '';
     }

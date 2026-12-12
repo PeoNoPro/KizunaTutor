@@ -1693,6 +1693,8 @@ function init() {
       closeModal('renameModal');
       closeModal('deleteScheduleModal');
       closeModal('withdrawClassModal');
+      // Hộp xóa tài liệu: không đóng khi đang xóa
+      if (!$('deleteMaterialConfirm')?.disabled) closeModal('deleteMaterialModal');
     }
   });
   window.addEventListener('popstate', renderRoute);

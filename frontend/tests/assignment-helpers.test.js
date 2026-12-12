@@ -92,3 +92,13 @@ test('courseEndLimit / isAfterCourseEnd: không quá 23:59 ngày kết thúc kh�
   assert.equal(isAfterCourseEnd('2027-01-05T08:00', null), false, 'khóa không giới hạn số buổi');
   assert.equal(isAfterCourseEnd('', '2026-12-20'), false, 'không đặt hạn');
 });
+
+import { hasUnsavedSubmission } from '../js/assignment-helpers.js';
+
+test('form nộp bài: phát hiện thay đổi chưa gửi', () => {
+  assert.equal(hasUnsavedSubmission({ content: '', originalContent: '' }), false);
+  assert.equal(hasUnsavedSubmission({ content: ' bài cũ ', originalContent: 'bài cũ' }), false);
+  assert.equal(hasUnsavedSubmission({ content: 'bài mới', originalContent: 'bài cũ' }), true);
+  assert.equal(hasUnsavedSubmission({ newFiles: [{}] }), true);
+  assert.equal(hasUnsavedSubmission({ removeIds: ['f1'] }), true);
+});

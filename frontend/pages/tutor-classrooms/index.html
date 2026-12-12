@@ -572,6 +572,19 @@
     </div>
   </div>
 
+  <!-- ===== FE-07: XÁC NHẬN XÓA BÀI TẬP NỘP TỆP (chỉ khi chưa có ai nộp) ===== -->
+  <div id="deleteAssignmentModal" class="fixed inset-0 z-50 hidden kz-modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="deleteAssignmentTitle">
+    <div class="kz-card shadow-xl w-full max-w-[440px] p-6 space-y-4">
+      <h2 id="deleteAssignmentTitle" class="font-title-md text-title-md text-on-surface">Xóa bài tập</h2>
+      <p class="text-on-surface-variant">Bạn có chắc muốn xóa bài tập <strong id="deleteAssignmentName" class="text-on-surface break-words"></strong>? Bài và tệp đề bài sẽ bị xóa, không thể khôi phục.<span id="deleteAssignmentNotice"></span></p>
+      <p id="deleteAssignmentError" class="field-error hidden"></p>
+      <div class="flex justify-end gap-3 pt-1">
+        <button type="button" class="kz-btn" data-close-modal="deleteAssignmentModal">Hủy</button>
+        <button type="button" id="deleteAssignmentConfirm" class="kz-btn kz-btn-danger">Xóa bài tập</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===== FE-07: HỘP THOẠI GIAO / SỬA BÀI TẬP ===== -->
   <!-- ===== CHỌN LOẠI BÀI TẬP KHI GIAO ===== -->
   <div id="assignmentTypeModal" class="fixed inset-0 z-50 hidden kz-modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="assignmentTypeTitle">

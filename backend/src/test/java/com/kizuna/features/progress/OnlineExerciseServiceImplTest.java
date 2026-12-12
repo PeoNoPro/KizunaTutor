@@ -665,7 +665,7 @@ class OnlineExerciseServiceImplTest {
 
         service.delete(tutorActor, space.getSpaceId(), seen);
         verify(events).publish(eq("exercise:" + seen + ":deleted"), eq("ASSIGNMENT"), eq("Bài làm trực tiếp đã bị gỡ"),
-                contains("Bạn không cần làm bài này nữa"), eq("/learner/my-courses"), any());
+                contains("bạn không cần làm nữa"), eq("/learner/my-courses"), any());
     }
 
     @Test

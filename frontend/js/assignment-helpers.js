@@ -122,8 +122,19 @@ export function courseEndLimit(courseEndDate) {
   return { max: `${courseEndDate}T23:59`, label: `${d}/${m}/${y}` };
 }
 
-/** Giá trị ô datetime-local ("YYYY-MM-DDTHH:mm") nằm sau ngày kết thúc khóa. */
+/**
+ * Giá trị ô datetime-local ("YYYY-MM-DDTHH:mm", giờ máy người dùng) nằm sau ngày kết thúc khóa.
+ * So theo thời điểm thật với 23:59:59 giờ Việt Nam ngày kết thúc — khớp máy chủ dù máy người dùng ở múi giờ khác.
+ */
 export function isAfterCourseEnd(localValue, courseEndDate) {
   const limit = courseEndLimit(courseEndDate);
-  return Boolean(limit && localValue && String(localValue).slice(0, 16) > limit.max);
+  if (!limit || !localValue) return false;
+  const chosen = new Date(localValue);
+  if (Number.isNaN(chosen.getTime())) return false;
+  return chosen.getTime() > new Date(`${courseEndDate}T23:59:59+07:00`).getTime();
+}
+
+/** Form nộp / sửa bài của học viên có thay đổi chưa gửi không (nội dung khác bản đã nộp, có tệp mới hoặc tệp bị gỡ). */
+export function hasUnsavedSubmission({ content = '', originalContent = '', newFiles = [], removeIds = [] } = {}) {
+  return (content || '').trim() !== (originalContent || '').trim() || newFiles.length > 0 || removeIds.length > 0;
 }

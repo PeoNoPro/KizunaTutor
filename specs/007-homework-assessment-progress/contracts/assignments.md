@@ -31,7 +31,8 @@ Chỉ kiểm tra **kết quả cuối** (≤ 5 tệp; nội dung hoặc ≥ 1 t�
 ## Thông báo bài mới / đề mới (gửi lúc MỞ, không phải lúc tạo)
 - Bài tập / đề online có giờ mở (`opensAt`) ở tương lai: học viên **chưa** nhận thông báo khi gia sư tạo; đúng giờ mở (bộ hẹn giờ quét mỗi 1 phút, nhìn lại 7 ngày) mới gửi "bài mới / đề mới". Mỗi bài chỉ báo một lần (khóa `assignment:<id>:published` / `exercise:<id>:published`).
 - Sửa bài khi chưa mở: không báo; sửa làm bài mở ngay: báo "bài mới"; sửa bài đã mở: báo "cập nhật" như cũ.
-- Thông báo chấm điểm / sửa điểm **không kèm điểm**: "Gia sư đã chấm bài "X". Vào lớp học để xem điểm và nhận xét." / "Gia sư đã sửa điểm bài "X". Vào lớp học để xem điểm mới."
+- Thông báo chấm điểm / sửa điểm **không kèm điểm**: `Lớp "L": bài "X" đã được chấm. Vào lớp để xem điểm.` / `Lớp "L": bài "X" được sửa điểm. Vào lớp để xem điểm mới.` (đề làm trực tiếp: `… lượt N đã được chấm…`; gia sư sửa đáp án làm lượt đã có điểm đổi điểm → `… được chấm lại do gia sư sửa đáp án…`).
+- Mọi thông báo bài tập / đề mở đầu bằng `Lớp "<tên lớp>": …` rồi tới việc và ngày giờ, để khung chuông (2 dòng) đọc đủ ý chính. Gia sư nhận `Lớp "L": học viên vừa nộp bài "X"` (+ `, chấm được sau hạn nộp.` khi chưa hết hạn).
 
 ## Hạn sửa điểm đề làm trực tiếp (migration `050_exercise_attempt_graded_at.sql`)
 `exercise_attempts.graded_at` = lúc lượt làm có điểm lần đầu (trở lại chờ chấm thì xóa). Gia sư sửa điểm được trong **3 ngày** kể từ `graded_at`; quá hạn → 409 "Đã quá 3 ngày kể từ lúc lượt làm bài có điểm nên không thể sửa điểm nữa."

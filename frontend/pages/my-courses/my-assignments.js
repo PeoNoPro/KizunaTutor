@@ -13,14 +13,16 @@ import {
   MATERIAL_ACCEPT_ATTR,
   MAX_FILES_PER_UPLOAD,
   FILE_RULES_TEXT,
-  openFileBlob
+  openFileBlob,
+  confirmDialog
 } from '../../js/classroom-helpers.js';
 import {
   submissionStateLabel,
   submissionStateTone,
   formatDueDate,
   formatPoints,
-  validateSubmission
+  validateSubmission,
+  hasUnsavedSubmission
 } from '../../js/assignment-helpers.js';
 import { fileChipHtml, RETRY_BUTTON_HTML } from './my-courses-ui.js';
 import {
@@ -101,8 +103,42 @@ function bindCrumb() {
   const crumbClass = $('myCourseCrumbClass');
   if (crumbClass && !crumbClass.dataset.bound) {
     crumbClass.dataset.bound = 'true';
-    crumbClass.addEventListener('click', () => closeDetail({ scroll: true }));
+    crumbClass.addEventListener('click', async () => { if (await confirmLeaveForm()) closeDetail({ scroll: true }); });
   }
+  if (!ctx.unloadBound) {
+    ctx.unloadBound = true;
+    // Đóng tab / tải lại trang khi đang có bài chưa gửi: trình duyệt hỏi lại
+    window.addEventListener('beforeunload', (e) => {
+      if (submissionDirty()) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+  }
+}
+
+/** Form nộp / sửa bài đang mở và có thay đổi chưa gửi. */
+function submissionDirty() {
+  if (!$('mySubmissionForm') || ctx.submitting) return false;
+  const changes = ctx.picker ? ctx.picker.getChanges() : { newFiles: [], removeIds: [] };
+  return hasUnsavedSubmission({
+    content: $('mySubmissionContent')?.value || '',
+    originalContent: ctx.formOriginal || '',
+    newFiles: changes.newFiles,
+    removeIds: changes.removeIds
+  });
+}
+
+/** Rời form khi còn bài chưa gửi: hỏi lại trước (true = được rời). */
+async function confirmLeaveForm() {
+  if (!submissionDirty()) return true;
+  return confirmDialog({
+    title: 'Bỏ bài đang làm?',
+    text: 'Nội dung và tệp bạn vừa nhập chưa được gửi cho gia sư sẽ bị mất.',
+    okText: 'Bỏ thay đổi',
+    cancelText: 'Ở lại',
+    danger: true
+  });
 }
 
 export async function loadLearnerAssignments(space, { notify } = {}) {
@@ -381,6 +417,7 @@ function submissionFormHtml(a, submission) {
   return `
     <form id="mySubmissionForm" class="space-y-4" novalidate>
       <h2 class="mc-section-title">${editing ? 'Chỉnh sửa bài nộp' : 'Nộp bài làm'}</h2>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">Cần có nội dung trả lời hoặc ít nhất 1 tệp bài làm.</p>
       ${a.dueOver ? noticeHtml('schedule', editing
     ? (submission.onTime
       ? 'Đã quá hạn nộp. Bài của bạn đang được tính đúng hạn; lưu chỉnh sửa bây giờ sẽ chuyển thành "Nộp muộn".'
@@ -388,11 +425,11 @@ function submissionFormHtml(a, submission) {
     : 'Đã quá hạn nộp. Bài nộp bây giờ sẽ mang nhãn "Nộp muộn". Bạn vẫn sửa được tới khi gia sư chấm.', 'warn') : ''}
       ${editing && a.dueDate && !a.dueOver ? `<p class="font-body-sm text-body-sm text-on-surface-variant">Bạn có thể chỉnh sửa tới khi gia sư chấm điểm. Sửa sau ${escapeHtml(formatDueDate(a.dueDate))} bài sẽ thành "Nộp muộn"${a.allowLate === false ? ' – bài này không nhận nộp muộn nên sau hạn sẽ khóa' : ''}.</p>` : ''}
       <div>
-        <label for="mySubmissionContent" class="kz-label">Nội dung trả lời <span class="text-error" title="Bắt buộc">*</span> <span class="font-normal text-on-surface-variant">(không bắt buộc nếu có tệp)</span></label>
+        <label for="mySubmissionContent" class="kz-label">Nội dung trả lời</label>
         <textarea id="mySubmissionContent" rows="5" maxlength="5000" class="kz-input resize-y">${escapeHtml(submission?.content || '')}</textarea>
       </div>
       <div>
-        <p class="kz-label">Tệp bài làm <span class="text-error" title="Bắt buộc">*</span> <span class="font-normal text-on-surface-variant">(không bắt buộc nếu có nội dung)</span></p>
+        <p class="kz-label">Tệp bài làm</p>
         <div id="mySubmissionFileList"></div>
         <p class="font-body-sm text-[12px] text-on-surface-variant mt-1.5">${escapeHtml(FILE_RULES_TEXT)}${editing ? ' Bấm "Thay" để đổi đúng tệp đó, "Xóa" để bỏ tệp.' : ''}</p>
       </div>
@@ -482,7 +519,9 @@ function renderDetail({ editMode = false, message = '' } = {}) {
     </div>
   `;
 
-  panel.querySelector('[data-close-detail]').addEventListener('click', () => closeDetail({ scroll: true }));
+  panel.querySelector('[data-close-detail]').addEventListener('click', async () => {
+    if (await confirmLeaveForm()) closeDetail({ scroll: true });
+  });
   panel.querySelectorAll('[data-open-attachment]').forEach((btn) => {
     btn.addEventListener('click', () => openBlob(
       () => API.assignments.attachmentFile(ctx.space.spaceId, a.assignmentId, btn.dataset.openAttachment), btn));
@@ -492,8 +531,11 @@ function renderDetail({ editMode = false, message = '' } = {}) {
       ctx.space.spaceId, a.assignmentId, submission.submissionId, btn.dataset.openSubmissionFile), btn));
   });
   panel.querySelector('[data-edit-submission]')?.addEventListener('click', () => renderDetail({ editMode: true }));
-  panel.querySelector('[data-cancel-edit]')?.addEventListener('click', () => renderDetail());
+  panel.querySelector('[data-cancel-edit]')?.addEventListener('click', async () => {
+    if (await confirmLeaveForm()) renderDetail();
+  });
   ctx.picker = null;
+  ctx.formOriginal = editMode && submission ? (submission.content || '') : '';
   if ($('mySubmissionFileList')) {
     ctx.picker = createFileList($('mySubmissionFileList'), { accept: MATERIAL_ACCEPT_ATTR, addLabel: 'Thêm tệp bài làm' });
     ctx.picker.reset(editMode && submission ? submission.files : [], { max: MAX_FILES_PER_UPLOAD });
@@ -520,24 +562,43 @@ async function submitWork(event, submission) {
   if (error) return;
 
   const button = $('mySubmissionSubmit');
+  if (ctx.submitting) return;   // chặn gửi hai lần (bấm nhanh / Enter)
+  ctx.submitting = true;
   button.disabled = true;
   const label = button.textContent;
   button.textContent = files.length ? `Đang tải ${files.length} tệp...` : 'Đang lưu...';
+  const assignmentId = ctx.detail.assignment.assignmentId;
   try {
-    const assignmentId = ctx.detail.assignment.assignmentId;
     if (submission) {
       await API.assignments.updateSubmission(ctx.space.spaceId, assignmentId, submission.submissionId,
         { content: content.trim(), files, removeFileIds });
     } else {
       await API.assignments.submit(ctx.space.spaceId, assignmentId, { content: content.trim(), files });
     }
-    ctx.detail = await API.assignments.detail(ctx.space.spaceId, assignmentId);
-    renderDetail({ message: submission ? 'Cập nhật bài nộp thành công.' : 'Nộp bài tập thành công.' });
-    loadLearnerAssignments(ctx.space);
   } catch (err) {
+    ctx.submitting = false;
     errorEl.textContent = (err.fieldErrors && (err.fieldErrors.content || err.fieldErrors.file)) || friendlyErrorMessage(err);
     errorEl.classList.remove('hidden');
     button.disabled = false;
     button.textContent = label;
+    return;
   }
+  const done = submission ? 'Cập nhật bài nộp thành công.' : 'Nộp bài tập thành công.';
+  try {
+    ctx.detail = await API.assignments.detail(ctx.space.spaceId, assignmentId);
+    ctx.submitting = false;
+    renderDetail({ message: done });
+  } catch (err) {
+    // Đã lưu xong, chỉ bước tải lại lỗi: không báo "nộp thất bại" (nộp lại sẽ bị từ chối)
+    ctx.submitting = false;
+    $('mySubmissionForm')?.remove();
+    panelNotice(done);
+  }
+  loadLearnerAssignments(ctx.space);
+}
+
+/** Báo đã lưu khi không tải lại được chi tiết bài. */
+function panelNotice(text) {
+  const panel = $('myAssignmentDetail');
+  if (panel) panel.insertAdjacentHTML('afterbegin', noticeHtml('check_circle', `${text} Tải lại trang để xem bài nộp mới nhất.`, 'ok'));
 }

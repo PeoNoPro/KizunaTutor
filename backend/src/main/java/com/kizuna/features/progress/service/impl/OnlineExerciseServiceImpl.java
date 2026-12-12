@@ -284,8 +284,7 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         // Học viên đã thấy đề (đã giao, đã tới giờ mở) thì báo đề đã bị gỡ, giống bài tập nộp file
         if (wasVisible) {
             notifyLearner(e, "exercise:" + exerciseId + ":deleted", "Bài làm trực tiếp đã bị gỡ",
-                    tutorLabel(e) + " đã gỡ bài \"" + e.getTitle() + "\" khỏi lớp \"" + e.getSpace().getTitle()
-                            + "\". Bạn không cần làm bài này nữa.");
+                    classLabel(e) + ": gỡ bài \"" + e.getTitle() + "\", bạn không cần làm nữa.");
         }
     }
 
@@ -460,7 +459,7 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         attempts.save(a);
         if (before == ExerciseAttempt.Status.SUBMITTED && a.getStatus() == ExerciseAttempt.Status.GRADED) {
             notifyLearner(e, "exercise-attempt:" + a.getAttemptId() + ":graded", "Bài làm trực tiếp đã được chấm",
-                    "Gia sư đã chấm bài \"" + e.getTitle() + "\" lượt " + a.getAttemptNumber() + ". Vào lớp học để xem điểm và nhận xét.");
+                    classLabel(e) + ": bài \"" + e.getTitle() + "\" lượt " + a.getAttemptNumber() + " đã được chấm. Vào lớp để xem điểm.");
         }
         return toView(a, e, eq, true, now);
     }
@@ -1063,9 +1062,11 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
                     && (statusBefore != ExerciseAttempt.Status.GRADED || before == null || before.compareTo(a.getFinalScore()) != 0);
             if (scoreChanged) {
                 notifyLearner(e, "exercise-attempt:" + a.getAttemptId() + ":regraded:" + plain(a.getFinalScore()) + "/" + plain(max),
-                        "Bài làm trực tiếp được chấm lại",
-                        "Gia sư đã sửa đáp án bài \"" + e.getTitle() + "\". Lượt " + a.getAttemptNumber() + ": "
-                                + (before == null ? "" : plain(before) + " → ") + plain(a.getFinalScore()) + "/" + plain(max) + " điểm.");
+                        statusBefore == ExerciseAttempt.Status.GRADED ? "Bài làm trực tiếp được chấm lại" : "Bài làm trực tiếp đã được chấm",
+                        classLabel(e) + ": bài \"" + e.getTitle() + "\" lượt " + a.getAttemptNumber()
+                                + (statusBefore == ExerciseAttempt.Status.GRADED
+                                    ? " được chấm lại do gia sư sửa đáp án. Vào lớp để xem điểm mới."
+                                    : " đã được chấm. Vào lớp để xem điểm."));
             }
         }
     }
@@ -1104,14 +1105,13 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
     private void notifyPublished(OnlineExercise e) {
         String when = e.getClosesAt() == null ? "" : ", đóng lúc " + vnTime(e.getClosesAt());
         notifyLearner(e, "exercise:" + e.getExerciseId() + ":published", "Có bài làm trực tiếp mới",
-                tutorLabel(e) + " vừa giao bài làm trực tiếp \"" + e.getTitle() + "\" trong lớp \""
-                        + e.getSpace().getTitle() + "\"" + when + ".");
+                classLabel(e) + ": bài làm trực tiếp mới \"" + e.getTitle() + "\"" + when + ".");
     }
 
     private void notifyClosesChanged(OnlineExercise e) {
         String key = "exercise:" + e.getExerciseId() + ":closes:" + (e.getClosesAt() == null ? "none" : e.getClosesAt().toInstant());
         notifyLearner(e, key, "Bài làm trực tiếp đổi giờ đóng",
-                "Bài \"" + e.getTitle() + "\" " + (e.getClosesAt() == null ? "không còn giờ đóng đề." : "đổi giờ đóng đề thành " + vnTime(e.getClosesAt()) + "."));
+                classLabel(e) + ": bài \"" + e.getTitle() + "\" " + (e.getClosesAt() == null ? "không còn giờ đóng." : "đóng lúc " + vnTime(e.getClosesAt()) + "."));
     }
 
     private void notifyLearner(OnlineExercise e, String key, String title, String content) {
@@ -1121,9 +1121,9 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
                 List.of(e.getSpace().getLearner().getUser().getUserId()));
     }
 
-    private static String tutorLabel(OnlineExercise e) {
-        User user = e.getSpace() == null || e.getSpace().getTutor() == null ? null : e.getSpace().getTutor().getUser();
-        return user == null || user.getFullName() == null || user.getFullName().isBlank() ? "Gia sư" : "Gia sư " + user.getFullName();
+    /** Mở đầu thông báo: "Lớp "<tên lớp>"" (ngắn gọn để khung chuông 2 dòng đọc đủ ý chính). */
+    private static String classLabel(OnlineExercise e) {
+        return "Lớp \"" + (e.getSpace() == null ? "" : e.getSpace().getTitle()) + "\"";
     }
 
     private static String vnTime(OffsetDateTime time) {

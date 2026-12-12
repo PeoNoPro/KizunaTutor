@@ -69,6 +69,32 @@ public class TrialBookingServiceImpl implements TrialBookingService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.kizuna.features.payment.service.TutorMembershipService membershipService;
 
+    /**
+     * Cấu hình "Đặt học thử" của Admin (FE-11): thời lượng và thời gian tối thiểu đặt trước. Không bắt buộc
+     * (test dựng service bằng tay) → dùng mặc định 30 phút, không bắt buộc đặt trước.
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.kizuna.features.admin.service.BookingPolicySnapshotProvider bookingPolicies;
+
+    static final com.kizuna.features.admin.service.BookingPolicySnapshotProvider.Snapshot DEFAULT_TRIAL_POLICY =
+            new com.kizuna.features.admin.service.BookingPolicySnapshotProvider.Snapshot(null, 30, 0);
+
+    /** Khóa cấu hình hiện hành trong transaction tạo lượt đặt; cấu hình thiếu/lệch thì dùng mặc định để booking không bị chặn. */
+    private com.kizuna.features.admin.service.BookingPolicySnapshotProvider.Snapshot lockTrialPolicy() {
+        if (bookingPolicies == null) return DEFAULT_TRIAL_POLICY;
+        return bookingPolicies.tryLockCurrent().orElseGet(() -> {
+            log.warn("Cấu hình đặt học thử thiếu hoặc lệch, dùng mặc định 30 phút / không bắt buộc đặt trước");
+            return DEFAULT_TRIAL_POLICY;
+        });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<String, Integer> currentTrialPolicy() {
+        var p = bookingPolicies == null ? DEFAULT_TRIAL_POLICY : bookingPolicies.current().orElse(DEFAULT_TRIAL_POLICY);
+        return java.util.Map.of("durationMinutes", p.durationMinutes(), "minAdvanceHours", p.minAdvanceHours());
+    }
+
     /** Cùng điều kiện với trang tìm kiếm (TutorSearchSpecification) để gia sư bị ẩn thì cũng không đặt được. */
     private void requireActiveMembership(Tutor tutor, String message) {
         if (membershipService != null
@@ -204,11 +230,14 @@ public class TrialBookingServiceImpl implements TrialBookingService {
             throw new BadRequestException("Thời gian bắt đầu học phải ở tương lai");
         }
 
-        // Validate thời lượng (chỉ hỗ trợ 30 phút theo quy định đăng ký học thử)
-        int duration = (request.getDurationMinutes() != null && request.getDurationMinutes() > 0)
-                ? request.getDurationMinutes() : 30;
-        if (duration != 30) {
-            throw new BadRequestException("Thời lượng buổi học thử là 30 phút");
+        // Thời lượng và thời gian đặt trước theo cấu hình "Đặt học thử" (Admin chỉnh), chốt vào lượt đặt
+        var policy = lockTrialPolicy();
+        int duration = policy.durationMinutes();
+        if (request.getDurationMinutes() != null && request.getDurationMinutes() > 0 && request.getDurationMinutes() != duration) {
+            throw new BadRequestException("Thời lượng buổi học thử là " + duration + " phút");
+        }
+        if (startTime.isBefore(OffsetDateTime.now().plusHours(policy.minAdvanceHours()))) {
+            throw new BadRequestException("Buổi học thử phải được đặt trước giờ học ít nhất " + policy.minAdvanceHours() + " giờ.");
         }
         OffsetDateTime endTime = startTime.plusMinutes(duration);
 
@@ -285,6 +314,11 @@ public class TrialBookingServiceImpl implements TrialBookingService {
                 .officialArrangementAgreed(false)
                 .offSchedule(offSchedule)
                 .build();
+        if (policy.revisionId() != null) {
+            trialBooking.setPolicyRevisionId(policy.revisionId());
+            trialBooking.setPolicyDurationMinutes(policy.durationMinutes());
+            trialBooking.setPolicyMinAdvanceHours(policy.minAdvanceHours());
+        }
         trialBooking = trialBookingRepository.save(trialBooking);
 
         // Lưu vết lịch sử (TrialBookingHistory)
@@ -608,7 +642,12 @@ public class TrialBookingServiceImpl implements TrialBookingService {
             throw new BadRequestException("Thời gian dời lịch học phải ở tương lai.");
         }
 
-        int durationMinutes = 30;
+        // Giữ thời lượng đã chốt lúc đặt; giờ mới cũng phải đủ thời gian đặt trước theo cấu hình đã chốt
+        if (trialBooking.getPolicyMinAdvanceHours() != null
+                && newStartTime.isBefore(OffsetDateTime.now().plusHours(trialBooking.getPolicyMinAdvanceHours()))) {
+            throw new BadRequestException("Giờ học mới phải cách hiện tại ít nhất " + trialBooking.getPolicyMinAdvanceHours() + " giờ.");
+        }
+        int durationMinutes = trialBooking.getPolicyDurationMinutes() != null ? trialBooking.getPolicyDurationMinutes() : 30;
         if (trialBooking.getScheduledStartTime() != null && trialBooking.getScheduledEndTime() != null) {
             long diff = Duration.between(trialBooking.getScheduledStartTime(), trialBooking.getScheduledEndTime()).toMinutes();
             if (diff > 0) {

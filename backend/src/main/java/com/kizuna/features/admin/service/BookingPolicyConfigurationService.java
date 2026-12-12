@@ -39,7 +39,7 @@ public class BookingPolicyConfigurationService implements BookingPolicySnapshotP
     public Map<String,Object> update(BookingPolicyUpdateRequest request) {
         var actor = actors.requireAdmin();
         int duration = integerField(request.durationMinutes(),15,120,"Thời lượng học thử phải là số nguyên từ 15 đến 120 phút.");
-        int advance = integerField(request.minAdvanceHours(),1,168,"Thời gian đặt trước phải là số nguyên từ 1 đến 168 giờ.");
+        int advance = integerField(request.minAdvanceHours(),0,168,"Thời gian đặt trước phải là số nguyên từ 0 đến 168 giờ (0 = không bắt buộc đặt trước).");
         if(request.reason()==null || request.reason().isBlank() || request.reason().codePointCount(0,request.reason().length())>2000)
             throw new BusinessException(400,"Lý do thay đổi cần từ 1 đến 2.000 ký tự và không chỉ gồm khoảng trắng.");
         var state = states.lock(STATE_ID).orElseThrow(BusinessException::conflict);
@@ -81,6 +81,19 @@ public class BookingPolicyConfigurationService implements BookingPolicySnapshotP
         if(!validLegacy() || !consistentLegacy(r)) throw BusinessException.conflict();
         return new Snapshot(r.getRevisionId(),r.getDurationMinutes(),r.getMinAdvanceHours());
     }
+    @Override @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public Optional<Snapshot> tryLockCurrent() {
+        return states.lock(STATE_ID).flatMap(this::snapshotOf);
+    }
+    @Override @Transactional(readOnly=true, timeout=3)
+    public Optional<Snapshot> current() {
+        return states.findById(STATE_ID).flatMap(this::snapshotOf);
+    }
+    private Optional<Snapshot> snapshotOf(BookingPolicyState state) {
+        return revisions.findById(state.getCurrentRevisionId())
+            .filter(r -> validLegacy() && consistentLegacy(r))
+            .map(r -> new Snapshot(r.getRevisionId(),r.getDurationMinutes(),r.getMinAdvanceHours()));
+    }
 
     public static int integer(JsonNode node,int min,int max) {
         if (node == null || !node.isIntegralNumber() || !node.canConvertToInt() || node.intValue()<min || node.intValue()>max) throw BusinessException.invalid();
@@ -91,7 +104,7 @@ public class BookingPolicyConfigurationService implements BookingPolicySnapshotP
     }
 
     private boolean validLegacy() {
-        return validValue("TRIAL_DEFAULT_DURATION_MINUTES",15,120) && validValue("BOOKING_MIN_HOURS_IN_ADVANCE",1,168);
+        return validValue("TRIAL_DEFAULT_DURATION_MINUTES",15,120) && validValue("BOOKING_MIN_HOURS_IN_ADVANCE",0,168);
     }
     private boolean validValue(String key,int min,int max) {
         return legacy.findById(key).map(v -> {
@@ -114,7 +127,7 @@ public class BookingPolicyConfigurationService implements BookingPolicySnapshotP
     private Map<String,Object> response(BookingPolicyState s,BookingPolicyRevision r) {
         var result=new LinkedHashMap<>(values(r)); result.put("version",s.getVersion()); result.put("effectiveAt",r.getEffectiveAt());
         result.put("holdMinutes",15); result.put("editable",true);
-        result.put("definitions",List.of(Map.of("label","Thời lượng học thử mặc định","unit","phút","min",15,"max",120),Map.of("label","Thời gian tối thiểu đặt trước","unit","giờ","min",1,"max",168)));
+        result.put("definitions",List.of(Map.of("label","Thời lượng học thử mặc định","unit","phút","min",15,"max",120),Map.of("label","Thời gian tối thiểu đặt trước","unit","giờ","min",0,"max",168)));
         return result;
     }
     private String actorName(UUID id) { return actors.displayName(id); }

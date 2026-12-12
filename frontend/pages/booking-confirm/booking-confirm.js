@@ -10,7 +10,7 @@ import {
   readContact, parseBookingParams, buildBookingQuery
 } from '../../js/booking-form.js';
 import {
-  createBookingPickers, connectSubjects, pendingTrialClashes, fmtDM, TRIAL_DURATION_MINUTES, toMinutes, toHHMM
+  createBookingPickers, connectSubjects, pendingTrialClashes, fmtDM, TRIAL_DURATION_MINUTES, loadTrialPolicy, toMinutes, toHHMM
 } from '../../js/booking-pickers.js';
 
 const DAY_NAMES = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
@@ -62,6 +62,7 @@ function dateBadge(monthLabel, day) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  await loadTrialPolicy(); // thời lượng học thử theo cấu hình "Đặt học thử"
   // Quay lại trang trước nếu đến từ trong site; mở thẳng link thì về trang gia sư / danh sách gia sư
   const backTutorId = new URLSearchParams(window.location.search).get('tutorId');
   $('bc-back').addEventListener('click', () => {

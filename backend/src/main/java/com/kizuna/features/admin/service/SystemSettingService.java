@@ -18,6 +18,8 @@ public class SystemSettingService {
     private static final String SMTP_HOST_KEY="MAIL_SMTP_HOST", SMTP_PORT_KEY="MAIL_SMTP_PORT", SMTP_PASSWORD_KEY="MAIL_SMTP_PASSWORD";
     /** Lịch sử AI ghi một dòng cho cả cặp nhà cung cấp + model; giá trị lưu ở hai khóa riêng bên dưới. */
     public static final String AI_KEY="AI_PROVIDER_MODEL";
+    /** "false" = Admin tạm ngừng AI (giữ nguyên nhà cung cấp, model, key); không có khóa = đang bật. */
+    private static final String AI_ENABLED_KEY="AI_ENABLED";
     private static final String AI_PROVIDER_KEY="AI_PROVIDER", AI_MODEL_KEY="AI_MODEL", AI_BASE_URL_KEY="AI_BASE_URL", AI_KEY_PREFIX="AI_API_KEY_";
     /** CUSTOM: mọi dịch vụ có API theo chuẩn OpenAI (/chat/completions), ví dụ Groq, DeepSeek, OpenRouter, Mistral. */
     public static final List<String> AI_PROVIDERS=List.of("GEMINI","OPENAI","CUSTOM");
@@ -61,6 +63,12 @@ public class SystemSettingService {
         /** Để trống thì giữ API key đang có. */
         @Size(max=400,message="API key tối đa 400 ký tự.") @Pattern(regexp="^$|^[\\x21-\\x7E]+$",message="API key không được có khoảng trắng hoặc ký tự có dấu.") String apiKey,
         @Size(max=200,message="Địa chỉ API tối đa 200 ký tự.") String baseUrl,
+        @NotNull(message="Vui lòng tải lại dữ liệu.") Long expectedVersion,
+        @NotBlank(message="Vui lòng nhập lý do.") @Size(max=2000,message="Lý do tối đa 2000 ký tự.") String reason) { }
+
+    /** Bật lại hoặc tạm ngừng mọi tính năng AI; cấu hình nhà cung cấp, model, API key giữ nguyên. */
+    public record AiStatusUpdate(
+        @NotNull(message="Vui lòng chọn bật hoặc ngừng AI.") Boolean enabled,
         @NotNull(message="Vui lòng tải lại dữ liệu.") Long expectedVersion,
         @NotBlank(message="Vui lòng nhập lý do.") @Size(max=2000,message="Lý do tối đa 2000 ký tự.") String reason) { }
 
@@ -299,7 +307,8 @@ public class SystemSettingService {
     /** Chỉ đọc cấu hình AI từ DB; lỗi đọc DB hoặc chưa cấu hình trả về rỗng (các tính năng AI tự dùng bộ chấm dự phòng). */
     @Transactional(readOnly=true,timeout=3)
     public AiChoice aiChoice() {
-        try {return currentAi();}
+        // Đang tạm ngừng: trả về rỗng như chưa cấu hình, các tính năng AI tự báo chưa khả dụng và không trừ lượt dùng.
+        try {return aiPaused()?new AiChoice("","","",""):currentAi();}
         catch(RuntimeException exception) {return new AiChoice("","","","");}
     }
 
@@ -320,6 +329,7 @@ public class SystemSettingService {
         result.put("providerLabel",AI_LABELS.getOrDefault(current.provider(),""));
         result.put("model",current.model());
         result.put("keyConfigured",!current.apiKey().isBlank());
+        result.put("enabled",!aiPaused());
         result.put("providers",providers);
         result.put("version",version(AI_KEY));
         return result;
@@ -343,6 +353,19 @@ public class SystemSettingService {
         upsert(AI_PROVIDER_KEY,r.provider(),"Nhà cung cấp AI hỗ trợ học tập");
         var after=AI_LABELS.get(r.provider())+" · "+model+(newKey.isEmpty()?"":" · đổi API key");
         save(AI_MODEL_KEY,"STRING","Model AI hỗ trợ học tập",before.model(),model,actor.userId(),r.reason(),AI_KEY,AI_LABELS.get(before.provider())+" · "+before.model(),after);
+        return ai();
+    }
+
+    private boolean aiPaused() {return value(AI_ENABLED_KEY).map("false"::equals).orElse(false);}
+
+    /** Tạm ngừng / bật lại AI: ghi một dòng lịch sử AI, dùng chung phiên bản với cấu hình AI để không ghi đè lẫn nhau. */
+    @Transactional(timeout=5)
+    public Map<String,Object> updateAiStatus(AiStatusUpdate r) {
+        var actor=lockFor(AI_KEY,r.expectedVersion());
+        boolean enabled=!aiPaused();
+        if(enabled==r.enabled())throw new BusinessException(400,enabled?"AI đang bật rồi.":"AI đang tạm ngừng rồi.");
+        save(AI_ENABLED_KEY,"BOOLEAN","Bật / tạm ngừng AI hỗ trợ học tập",Boolean.toString(enabled),Boolean.toString(r.enabled()),actor.userId(),r.reason(),AI_KEY,
+            enabled?"Đang bật":"Đang tạm ngừng",r.enabled()?"Bật lại AI":"Tạm ngừng AI");
         return ai();
     }
 

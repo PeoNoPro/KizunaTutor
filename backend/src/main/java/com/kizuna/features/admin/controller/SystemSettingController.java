@@ -22,6 +22,7 @@ public class SystemSettingController {
     @PutMapping("/mail-sender") public ApiResponse<?> updateMailSender(@Valid @RequestBody SystemSettingService.MailSenderUpdate request){return ApiResponse.ok(settings.updateMailSender(request));}
     @GetMapping("/ai") public ApiResponse<?> ai(){return ApiResponse.ok(settings.ai());}
     @PutMapping("/ai") public ApiResponse<?> updateAi(@Valid @RequestBody SystemSettingService.AiUpdate request){return ApiResponse.ok(settings.updateAi(request));}
+    @PutMapping("/ai/status") public ApiResponse<?> updateAiStatus(@Valid @RequestBody SystemSettingService.AiStatusUpdate request){return ApiResponse.ok(settings.updateAiStatus(request));}
     @PostMapping("/ai/test") public ApiResponse<?> testAi(@Valid @RequestBody SystemSettingService.AiTest request){return ApiResponse.ok(settings.testAi(request));}
     @GetMapping("/history") public ApiResponse<?> history(@RequestParam(defaultValue="0")int page,@RequestParam(defaultValue="20")int size){return ApiResponse.ok(settings.history(page,size));}
 }

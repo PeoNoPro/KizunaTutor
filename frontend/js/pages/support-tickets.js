@@ -241,11 +241,12 @@ export async function startSupportPage(isDetail) {
       status.append(claim);}
     // Bấm vào bất kỳ đâu trên thẻ cũng mở yêu cầu (trừ khi đang bôi đen chữ).
     row.onclick=event=>{if(event.target.closest('a')||String(getSelection()))return;location.assign(link.href);};
-    const meta=account.canCreate?`${t.categoryLabel} · Gửi ${date(t.createdAt)} · Cập nhật ${date(t.updatedAt)}`:account.canHandle?`Người gửi: ${t.requesterDisplayName} · ${t.categoryLabel} · Ưu tiên ${t.priorityLabel.toLocaleLowerCase('vi-VN')} · Phụ trách: ${t.assigneeDisplayName||'chưa có ai'}`:`Người gửi: ${t.requesterDisplayName} · CS phụ trách: ${t.assigneeDisplayName||'chưa có ai'} · Cập nhật ${date(t.updatedAt)}`;
+    const meta=account.canCreate?`${t.categoryLabel} · Gửi ${date(t.createdAt)} · Cập nhật ${date(t.updatedAt)}`:account.canHandle?`Người gửi: ${t.requesterDisplayName} · ${t.categoryLabel} · Ưu tiên ${t.priorityLabel.toLocaleLowerCase('vi-VN')} · Gửi ${date(t.createdAt)}`:`Người gửi: ${t.requesterDisplayName} · CS phụ trách: ${t.assigneeDisplayName||'chưa có ai'} · Cập nhật ${date(t.updatedAt)}`;
     info.append(link,element('p',meta));
     if(!account.canCreate)info.append(ticketChips(t));
     row.dataset.ticketId=t.ticketId;
-    if(account.canHandle&&t.assigneeId===account.userId){row.classList.add('support-row-mine');status.prepend(badge('Của bạn','mine'));}if(t.descriptionPreview)info.append(element('p',t.descriptionPreview,'support-preview'));
+    // Hệ thống chỉ có 1 nhân viên hỗ trợ: không hiện nhãn "Của bạn" / người phụ trách trong danh sách.
+    if(t.descriptionPreview)info.append(element('p',t.descriptionPreview,'support-preview'));
     if(account.canCreate){row.classList.add('support-row-icon');row.append(icon(categoryIcons[t.category]||'help','support-row-symbol'));}
     row.append(info,status,open);return row;
   }

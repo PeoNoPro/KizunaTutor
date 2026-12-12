@@ -19,6 +19,9 @@ public interface TrialBookingService {
     /** Lý do học viên chưa đặt được học thử với gia sư này (để trang gia sư khóa nút); null nếu đặt được. */
     String trialBlockReason(String learnerEmail, UUID tutorId);
 
+    /** Thời lượng (phút) và thời gian tối thiểu đặt trước (giờ) của buổi học thử, theo cấu hình hiện hành. */
+    java.util.Map<String, Integer> currentTrialPolicy();
+
     /**
      * Gia sư tiếp nhận và xử lý yêu cầu: Chấp nhận hoặc Từ chối (User Story 2 - P1)
      */

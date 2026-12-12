@@ -17,8 +17,10 @@
     .ap-table{width:100%;border-collapse:collapse}
     .ap-table th{font-size:12px;font-weight:700;color:#6b7580;text-align:left;padding:10px 12px;border-bottom:1px solid #e5e1d8;background:#faf8f2}
     .ap-table td{padding:12px;border-bottom:1px solid #f0ece3;font-size:14px;vertical-align:middle}
-    .ap-table tr[data-href]{cursor:pointer}
-    .ap-table tr[data-href]:hover td{background:#f7fbfe}
+    .ap-action{text-align:right;white-space:nowrap}
+    .ap-open{display:inline-flex;align-items:center;padding:7px 14px;border:1px solid #006194;border-radius:10px;color:#006194;font-size:13px;font-weight:700;background:#fff}
+    .ap-open:hover{background:#006194;color:#fff}
+    .ap-open:focus-visible{outline:2px solid #006194;outline-offset:2px}
     .ap-title{font-weight:700;color:#0f2545}
     .ap-sub{font-size:12px;color:#6b7580}
     .ap-warn{color:#a35c00;font-weight:600}
@@ -53,8 +55,8 @@
           <p id="listNotice" class="pr-notice" role="alert" hidden></p>
           <div class="overflow-x-auto">
             <table class="ap-table">
-              <thead><tr><th>Đề</th><th>Cấp độ</th><th>Câu hỏi</th><th>Phần Nghe</th><th>Trạng thái</th><th>Cập nhật</th></tr></thead>
-              <tbody id="examRows"><tr><td colspan="6" class="pr-empty">Đang tải…</td></tr></tbody>
+              <thead><tr><th>Đề</th><th>Cấp độ</th><th>Câu hỏi</th><th>Phần Nghe</th><th>Trạng thái</th><th>Cập nhật</th><th><span class="sr-only">Thao tác</span></th></tr></thead>
+              <tbody id="examRows"><tr><td colspan="7" class="pr-empty">Đang tải…</td></tr></tbody>
             </table>
           </div>
         </section>

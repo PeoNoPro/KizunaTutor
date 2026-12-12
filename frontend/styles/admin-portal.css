@@ -243,6 +243,25 @@ html{scrollbar-gutter:stable}
 .admin-portal .ai-test-result[data-tone=success]{background:#e6f4ea;color:#1e6b35}
 .admin-portal .ai-test-result[data-tone=danger]{background:#fdecec;color:#b42318}
 .admin-dashboard.admin-portal .operations-content .ai-test-result p{margin:6px 0 0;color:inherit}
+.admin-portal .ai-status-box{display:flex;align-items:center;gap:16px;margin:4px 0 20px;padding:16px 20px;border:1px solid #cfe6d6;border-left:4px solid #1e6b35;border-radius:12px;background:#f4fbf6}
+.admin-portal .ai-status-box[data-on=false]{border-color:#f3cfcb;border-left-color:#b42318;background:#fdf5f4}
+.admin-portal .ai-status-icon{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#e6f4ea;color:#1e6b35;font-size:26px}
+.admin-portal .ai-status-box[data-on=false] .ai-status-icon{background:#fdecec;color:#b42318}
+.admin-portal .ai-status-info{flex:1;min-width:0}
+.admin-dashboard.admin-portal .operations-content .ai-status-box p{margin:0}
+.admin-portal .ai-status-title{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:700;color:var(--portal-navy,#0f2545)}
+.admin-dashboard.admin-portal .operations-content .ai-status-text{margin-top:4px;font-size:13px;line-height:20px;color:#5b6573}
+.admin-portal .ai-status-badge{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#e6f4ea;color:#1e6b35}
+.admin-portal .ai-status-badge::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.admin-portal .ai-status-badge[data-on=false]{background:#fdecec;color:#b42318}
+.admin-dashboard.admin-portal .operations-content button.ai-toggle-off{flex:none;border-color:#b42318;color:#b42318;background:#fff}
+.admin-dashboard.admin-portal .operations-content button.ai-toggle-off:not(:disabled):hover{background:#fdecec}
+.admin-dashboard.admin-portal .operations-content .ai-status-box button{flex:none}
+.admin-portal .portal-dialog button.danger{background:#b42318;border-color:#b42318;color:#fff}
+.admin-portal .portal-dialog button.danger:not(:disabled):hover{background:#912018;border-color:#912018}
+.admin-portal dialog.ai-status-dialog{width:min(520px,calc(100vw - 32px))}
+.admin-portal .ai-status-dialog-text{margin:0;font-size:14px;line-height:22px;color:#3f4850}
+@media(max-width:640px){.admin-portal .ai-status-box{flex-wrap:wrap}.admin-dashboard.admin-portal .operations-content .ai-status-box button{width:100%}}
 /* Hướng dẫn lấy mật khẩu ứng dụng (thu gọn, mở khi cần). */
 .admin-portal .mail-guide{margin:14px 0;padding:12px 16px;border:1px solid var(--portal-line);border-radius:10px;background:#fbfaf6}
 .admin-portal .mail-guide>summary{cursor:pointer;font-weight:600;color:var(--portal-primary);font-size:14px}

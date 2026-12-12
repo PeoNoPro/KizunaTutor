@@ -28,11 +28,11 @@ async function load() {
   try {
     const exams = await api('/academic/practice/exams' + (params.size ? '?' + params : ''));
     $('listNotice').hidden = true;
-    if (!exams.length) { rows.replaceChildren(row([el('td', params.size ? 'Không có đề nào khớp bộ lọc.' : 'Chưa có đề nào. Bấm "Tạo đề từ Excel" để bắt đầu.', 'pr-empty')], 6)); return; }
+    if (!exams.length) { rows.replaceChildren(row([el('td', params.size ? 'Không có đề nào khớp bộ lọc.' : 'Chưa có đề nào. Bấm "Tạo đề từ Excel" để bắt đầu.', 'pr-empty')], 7)); return; }
     rows.replaceChildren(...exams.map(exam => {
-      const tr = el('tr'); tr.dataset.href = detailUrl(exam.examId);
-      const title = el('td'), link = el('a', exam.title, 'ap-title'); link.href = detailUrl(exam.examId);
-      title.append(link, el('div', monthLabel(exam.examMonth), 'ap-sub'));
+      const tr = el('tr');
+      const title = el('td');
+      title.append(el('div', exam.title, 'ap-title'), el('div', monthLabel(exam.examMonth), 'ap-sub'));
       const listening = el('td');
       if (!exam.listeningCount) listening.append(el('span', '—', 'ap-sub'));
       else {
@@ -40,12 +40,14 @@ async function load() {
         listening.append(el('div', `${exam.listeningCount} câu nghe`, 'ap-sub'));
       }
       const status = el('td'), badge = el('span', exam.statusLabel, 'pr-badge'); badge.dataset.status = exam.status; status.append(badge);
-      tr.append(title, el('td', exam.level), el('td', String(exam.questionCount)), listening, status, el('td', dateTime(exam.updatedAt), 'ap-sub'));
-      tr.onclick = event => { if (!event.target.closest('a')) location.assign(tr.dataset.href); };
+      // Chỉ mở đề bằng nút "Xem chi tiết" (không bấm cả dòng để tránh mở nhầm khi đọc danh sách)
+      const action = el('td', '', 'ap-action'), open = el('a', 'Xem chi tiết', 'ap-open');
+      open.href = detailUrl(exam.examId); open.setAttribute('aria-label', 'Xem chi tiết đề ' + exam.title); action.append(open);
+      tr.append(title, el('td', exam.level), el('td', String(exam.questionCount)), listening, status, el('td', dateTime(exam.updatedAt), 'ap-sub'), action);
       return tr;
     }));
   } catch (error) {
-    rows.replaceChildren(row([el('td', '', 'pr-empty')], 6));
+    rows.replaceChildren(row([el('td', '', 'pr-empty')], 7));
     $('listNotice').textContent = error.message; $('listNotice').hidden = false;
   }
 }

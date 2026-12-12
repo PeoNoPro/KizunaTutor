@@ -31,6 +31,8 @@ function init(root) {
   }
   const main = () => root.closest('main');
   let data = null, sections = [], current = null, timer = null, offset = 0, wrongOnly = false;
+  // "Chỉ xem câu sai": chỉ câu đã chọn đáp án mà sai, bỏ qua câu để trống.
+  const visible = q => !wrongOnly || (q.chosen != null && !q.isCorrect);
   // Thi thử đầy đủ: danh sách phần (mỗi phần gồm 1–2 phần thi, số phút) và phần đang làm; lưu trên máy để tải lại không mất.
   let phases = [], phase = 0;
   const storeKey = 'kizuna-practice-' + attemptId;
@@ -132,7 +134,7 @@ function init(root) {
       return button;
     }));
 
-    const list = inSection(current).filter(q => !wrongOnly || !q.isCorrect);
+    const list = inSection(current).filter(visible);
     $('paCount').textContent = list.length + ' câu';
     $('paGrid').replaceChildren(...list.map(q => {
       const cell = el('button', String(q.displayNo), 'pa-cell'); cell.type = 'button';
@@ -151,8 +153,8 @@ function init(root) {
   /** Cả phần thi: các mondai xếp dọc; mỗi mondai có tiêu đề, hướng dẫn, đoạn văn nhóm và các câu. */
   function renderSection() {
     const box = $('paSection'); box.replaceChildren();
-    const list = inSection(current).filter(q => !wrongOnly || !q.isCorrect);
-    if (!list.length) box.append(el('p', wrongOnly ? 'Phần này bạn làm đúng hết.' : 'Phần này không có câu hỏi.', 'pr-empty pr-card'));
+    const list = inSection(current).filter(visible);
+    if (!list.length) box.append(el('p', wrongOnly ? 'Phần này không có câu nào bạn chọn sai.' : 'Phần này không có câu hỏi.', 'pr-empty pr-card'));
     let mondaiKey = null, block = null, group = null;
     for (const q of list) {
       const key = q.examId + ':' + q.mondaiNumber;

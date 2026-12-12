@@ -9,7 +9,7 @@ import { formatVND, showToast } from '../../js/main.js';
 import { containsDetailedAddressOrGps, escapeHtml } from '../../js/profile-utils.js';
 import { isLoggedIn, friendlyError, buildBookingQuery, nonLearnerBookingMessage } from '../../js/booking-form.js';
 import {
-  createBookingPickers, WEEKDAY_COLUMNS, TRIAL_DURATION_MINUTES, toHHMM, fmtDM, fmtDMY, todayIsoVN
+  createBookingPickers, WEEKDAY_COLUMNS, TRIAL_DURATION_MINUTES, loadTrialPolicy, toHHMM, fmtDM, fmtDMY, todayIsoVN
 } from '../../js/booking-pickers.js';
 
 function sanitizeDisplayLocation(rawLocation) {
@@ -54,6 +54,7 @@ function getAvatarStyle(name) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  const trialPolicyReady = loadTrialPolicy(); // thời lượng học thử theo cấu hình, cần trước khi dựng lịch
   const urlParams = new URLSearchParams(window.location.search);
   const tutorCode = urlParams.get('code');
   const tutorId = urlParams.get('id');
@@ -274,7 +275,8 @@ document.addEventListener('DOMContentLoaded', async () => {
            ${tutorInitials}
          </div>`;
 
-    // Render nội dung hồ sơ
+    // Render nội dung hồ sơ (chờ thời lượng học thử theo cấu hình để hiện đúng số phút)
+    await trialPolicyReady;
     container.innerHTML = `
       <!-- Quay lại danh sách tìm gia sư -->
       <div class="mb-6">
@@ -366,7 +368,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                   Lịch rảnh giảng dạy
                 </h2>
                 <p class="text-xs text-on-surface-variant leading-relaxed">
-                  Giờ còn trống trong 2 tuần tới. Bấm vào một giờ để đặt học thử 30 phút. Muốn học lâu dài theo lịch cố định, bấm "Kết nối với gia sư".
+                  Giờ còn trống trong 2 tuần tới. Bấm vào một giờ để đặt học thử ${TRIAL_DURATION_MINUTES} phút. Muốn học lâu dài theo lịch cố định, bấm "Kết nối với gia sư".
                 </p>
               </div>
               <div class="flex items-center gap-1.5">

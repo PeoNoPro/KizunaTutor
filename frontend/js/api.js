@@ -868,6 +868,25 @@ export const API = {
     /** Chi tiết một lần nhập, gồm các mục đã thêm */
     getHistoryDetail(id) {
       return authRequest(`/academic/content-imports/history/${id}`).then((res) => res.data);
+    },
+
+    // FE-19: sửa / xóa từng mục (specs/019-learning-content-edit)
+
+    /** Các mục do một lần nhập thêm vào và còn trong kho: { page, size } */
+    getHistoryItems(id, params = {}) {
+      return authRequest(`/academic/content-imports/history/${id}/items?${toQuery(params)}`).then((res) => res.data);
+    },
+
+    /** Sửa một mục: fields = { meaning, jlpt, ... }. Trả { message, data: mục sau khi lưu } */
+    updateItem(type, id, fields) {
+      return authRequest(`/academic/content-imports/${type}/items/${encodeURIComponent(id)}`, {
+        method: 'PUT', body: { fields }
+      });
+    },
+
+    /** Xóa một mục. Trả { message } */
+    deleteItem(type, id) {
+      return authRequest(`/academic/content-imports/${type}/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
     }
   },
 

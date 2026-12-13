@@ -7,7 +7,9 @@ import com.kizuna.features.learning_content.dto.ContentImportResponse;
 import com.kizuna.features.learning_content.dto.ContentSummaryResponse;
 import com.kizuna.features.learning_content.dto.ImportHistoryDetailResponse;
 import com.kizuna.features.learning_content.dto.ImportHistoryResponse;
+import com.kizuna.features.learning_content.dto.UpdateContentItemRequest;
 import com.kizuna.features.learning_content.service.LearningContentService;
+import jakarta.validation.Valid;
 import com.kizuna.features.payment.service.CurrentUserAccessor;
 import com.kizuna.core.exception.BusinessException;
 import com.kizuna.features.learning_content.service.ContentTemplate;
@@ -83,5 +85,31 @@ public class ContentImportController {
     @GetMapping("/history/{id}")
     public ResponseEntity<ApiResponse<ImportHistoryDetailResponse>> historyDetail(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.ok(service.historyDetail(id)));
+    }
+
+    // ===== FE-19: sửa / xóa từng mục (specs/019-learning-content-edit/contracts/content-edit-api.md) =====
+
+    /** Các mục do một lần nhập thêm vào và còn trong kho. */
+    @GetMapping("/history/{id}/items")
+    public ResponseEntity<ApiResponse<PageResponse<Map<String, Object>>>> historyItems(
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(ApiResponse.ok(service.historyItems(id, page, size)));
+    }
+
+    @PutMapping("/{type}/items/{id}")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> updateItem(
+            @PathVariable String type, @PathVariable String id, @Valid @RequestBody UpdateContentItemRequest request) {
+        User officer = currentUser.requireUser();
+        Map<String, Object> item = service.updateItem(type, id, request.fields(), officer.getUserId());
+        return ResponseEntity.ok(ApiResponse.ok("Đã lưu thay đổi.", item));
+    }
+
+    @DeleteMapping("/{type}/items/{id}")
+    public ResponseEntity<ApiResponse<Void>> deleteItem(@PathVariable String type, @PathVariable String id) {
+        User officer = currentUser.requireUser();
+        String label = service.deleteItem(type, id, officer.getUserId());
+        return ResponseEntity.ok(ApiResponse.ok("Đã xóa " + label + " khỏi kho học liệu.", null));
     }
 }

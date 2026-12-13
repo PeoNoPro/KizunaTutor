@@ -130,6 +130,69 @@ public class ManagedUserRepository {
                 + "VALUES (?, ?, 'users', ?, ?::jsonb)", actorId, AUDIT_ACTION, targetUserId, detailsJson);
     }
 
+    // ===== Hệ quả khi khóa / mở lại gia sư (TutorLockEffects) =====
+
+    /** Buổi học thử chưa diễn ra của gia sư còn chờ xác nhận hoặc đã hẹn. */
+    public record OpenTrial(UUID bookingId, String status, UUID requestId, OffsetDateTime startTime, UUID learnerUserId) {
+    }
+
+    /** Yêu cầu kết nối trực tiếp đang chờ gia sư trả lời. */
+    public record PendingRequest(UUID requestId, UUID learnerUserId) {
+    }
+
+    /** Lớp đang học hoặc chờ học viên xác nhận. */
+    public record OpenClass(UUID spaceId, String title, UUID learnerUserId) {
+    }
+
+    /** Khóa dòng tới hết transaction để không đua với thao tác xác nhận / hủy của học viên, gia sư. */
+    public List<OpenTrial> openTrialsOfTutor(UUID tutorUserId) {
+        return jdbc.query("SELECT tb.booking_id, tb.booking_status::text, tb.request_id, tb.scheduled_start_time, l.user_id "
+                        + "FROM trial_bookings tb JOIN tutors t ON t.tutor_id = tb.tutor_id "
+                        + "JOIN learners l ON l.learner_id = tb.learner_id "
+                        + "WHERE t.user_id = ? AND tb.booking_status::text IN ('PENDING', 'CONFIRMED', 'RESCHEDULED') "
+                        + "AND tb.scheduled_start_time > now() ORDER BY tb.scheduled_start_time FOR UPDATE OF tb",
+                (rs, i) -> new OpenTrial(rs.getObject(1, UUID.class), rs.getString(2), rs.getObject(3, UUID.class),
+                        rs.getObject(4, OffsetDateTime.class), rs.getObject(5, UUID.class)),
+                tutorUserId);
+    }
+
+    /** Hủy buổi học thử (nếu vẫn ở trạng thái cũ), ghi lịch sử và hủy yêu cầu kết nối đi kèm. Trả true nếu đã hủy. */
+    public boolean cancelTrial(OpenTrial trial, UUID actorId, String reason) {
+        int changed = jdbc.update("UPDATE trial_bookings SET booking_status = 'CANCELLED'::trial_booking_status_enum "
+                + "WHERE booking_id = ? AND booking_status::text = ?", trial.bookingId(), trial.status());
+        if (changed != 1) return false;
+        jdbc.update("INSERT INTO trial_booking_histories (booking_id, changed_by_user_id, previous_status, new_status, change_reason) "
+                        + "VALUES (?, ?, ?::trial_booking_status_enum, 'CANCELLED'::trial_booking_status_enum, ?)",
+                trial.bookingId(), actorId, trial.status(), reason);
+        if (trial.requestId() != null) {
+            cancelPendingRequest(trial.requestId());
+        }
+        return true;
+    }
+
+    public List<PendingRequest> pendingRequestsOfTutor(UUID tutorUserId) {
+        return jdbc.query("SELECT cr.request_id, l.user_id FROM connection_requests cr "
+                        + "JOIN tutors t ON t.tutor_id = cr.tutor_id JOIN learners l ON l.learner_id = cr.learner_id "
+                        + "WHERE t.user_id = ? AND cr.status::text = 'PENDING' ORDER BY cr.created_at FOR UPDATE OF cr",
+                (rs, i) -> new PendingRequest(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)),
+                tutorUserId);
+    }
+
+    /** Trả true nếu yêu cầu còn chờ và đã chuyển sang Đã hủy. */
+    public boolean cancelPendingRequest(UUID requestId) {
+        return jdbc.update("UPDATE connection_requests SET status = 'CANCELLED'::connection_request_status_enum, responded_at = now() "
+                + "WHERE request_id = ? AND status::text = 'PENDING'", requestId) == 1;
+    }
+
+    /** Chỉ đọc: trạng thái lớp giữ nguyên (nghiệp vụ lớp học không có trạng thái tạm dừng). */
+    public List<OpenClass> openClassesOfTutor(UUID tutorUserId) {
+        return jdbc.query("SELECT ls.space_id, ls.title, l.user_id FROM learning_spaces ls "
+                        + "JOIN tutors t ON t.tutor_id = ls.tutor_id JOIN learners l ON l.learner_id = ls.learner_id "
+                        + "WHERE t.user_id = ? AND ls.status::text IN ('ACTIVE', 'PENDING_CONFIRM') ORDER BY ls.title",
+                (rs, i) -> new OpenClass(rs.getObject(1, UUID.class), rs.getString(2), rs.getObject(3, UUID.class)),
+                tutorUserId);
+    }
+
     private static Long longOrNull(ResultSet rs, int column) throws SQLException {
         long value = rs.getLong(column);
         return rs.wasNull() ? null : value;

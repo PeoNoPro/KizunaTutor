@@ -16,7 +16,14 @@
 
 <form id="aiForm" class="operations-card" data-config-section="ai">
     <h2>AI hỗ trợ học tập</h2>
-    
+    <section id="aiStatusBox" class="ai-status-box" aria-labelledby="aiStatusTitle">
+      <span class="material-symbols-outlined ai-status-icon" aria-hidden="true">smart_toy</span>
+      <div class="ai-status-info">
+        <p class="ai-status-title"><span id="aiStatusTitle">Trạng thái AI</span><span id="aiStatusBadge" class="ai-status-badge"></span></p>
+        <p id="aiStatusText" class="ai-status-text"></p>
+      </div>
+      <button id="aiToggle" type="button"></button>
+    </section>
     <p id="aiCurrent"></p>
     <div class="config-grid">
       <div><label for="aiProvider">Nhà cung cấp AI</label><select id="aiProvider" required></select></div>
@@ -48,7 +55,7 @@
     <p id="bookingCurrent"></p>
     <div class="config-grid">
       <div><label for="bookingDuration">Thời lượng học thử mặc định (phút)</label><input id="bookingDuration" type="number" min="15" max="120" step="1" required><small class="staff-help">Từ 15 đến 120 phút.</small></div>
-      <div><label for="bookingAdvance">Thời gian tối thiểu đặt trước (giờ)</label><input id="bookingAdvance" type="number" min="1" max="168" step="1" required><small class="staff-help">Từ 1 đến 168 giờ (7 ngày).</small></div>
+      <div><label for="bookingAdvance">Thời gian tối thiểu đặt trước (giờ)</label><input id="bookingAdvance" type="number" min="0" max="168" step="1" required><small class="staff-help">Từ 0 đến 168 giờ (7 ngày). 0 = không bắt buộc đặt trước.</small></div>
     </div>
     <label for="bookingReason">Lý do thay đổi</label><textarea id="bookingReason" required maxlength="2000"></textarea>
     <div class="portal-actions ai-buttons"><button class="primary" type="submit">Lưu cấu hình đặt học thử</button></div>
@@ -78,6 +85,16 @@
 <details class="operations-card"><summary>Lịch sử thay đổi cấu hình</summary><div id="configHistory"></div><div class="operations-pagination"><button id="configHistoryPrev" type="button">Trang trước</button><button id="configHistoryNext" type="button">Trang sau</button></div></details>
 </div>
 </main>
+<dialog id="aiStatusDialog" class="portal-dialog ai-status-dialog" aria-labelledby="aiStatusDialogTitle">
+  <form id="aiStatusForm" method="dialog"><div class="portal-dialog-head"><h2 id="aiStatusDialogTitle"></h2><button class="portal-dialog-close" type="button" data-close aria-label="Đóng">Đóng</button></div>
+    <div class="portal-dialog-body">
+      <p id="aiStatusDialogText" class="ai-status-dialog-text"></p>
+      <div><label for="aiStatusReason">Lý do</label><textarea id="aiStatusReason" maxlength="2000" required placeholder="Ví dụ: hết hạn mức API trong tháng"></textarea></div>
+      <p id="aiStatusDialogError" class="staff-dialog-notice" role="alert"></p>
+    </div>
+    <div class="portal-dialog-actions"><button id="aiStatusConfirm" type="submit"></button><button type="button" data-close>Hủy</button></div>
+  </form>
+</dialog>
 <script type="module" src="/js/main.js"></script>
 <script type="module" src="./operations-config.js"></script>
 </body></html>

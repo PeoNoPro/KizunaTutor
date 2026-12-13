@@ -38,7 +38,9 @@ public class SupportTicketRepository {
    var params=new ArrayList<>(args);params.add(size);params.add((long)page*size);
    String preview=withPreview?",(SELECT left(m.message_text,160) FROM ticket_messages m WHERE m.ticket_id=t.ticket_id AND m.sequence_no=1) AS description_preview":"";
    String sla=withSla?","+com.kizuna.features.ticket.service.SupportTicketSla.WAITING_SINCE_SQL+" AS waiting_since":"";
-   var rows=jdbc.queryForList("SELECT "+COLUMNS+",count(*) OVER() AS total_count"+preview+sla+SOURCE+" WHERE "+where+" ORDER BY t.updated_at DESC,t.ticket_id DESC LIMIT ? OFFSET ?",params.toArray());
+   // Hàng chờ nhân viên (withSla): đơn gửi sớm nhất lên đầu để không đơn nào bị bỏ quên; người gửi: đơn mới cập nhật lên đầu.
+   String order=withSla?" ORDER BY t.created_at,t.ticket_id":" ORDER BY t.updated_at DESC,t.ticket_id DESC";
+   var rows=jdbc.queryForList("SELECT "+COLUMNS+",count(*) OVER() AS total_count"+preview+sla+SOURCE+" WHERE "+where+order+" LIMIT ? OFFSET ?",params.toArray());
    long total=rows.isEmpty()?(page==0?0:count(where,args)):((Number)rows.get(0).get("total_count")).longValue();
    return new Page(rows,total);
  }

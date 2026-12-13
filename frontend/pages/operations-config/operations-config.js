@@ -27,6 +27,12 @@ function renderAi(ai) {
         select.value = ai.provider; byId('aiModel').value = ai.model; byId('aiApiKey').value = '';
         byId('aiBaseUrl').value = ai.providers.find(item => item.code === 'CUSTOM')?.baseUrl || '';
     }
+    const on = ai.enabled !== false, badge = byId('aiStatusBadge');
+    badge.textContent = on ? 'Đang bật' : 'Đang tạm ngừng'; badge.dataset.on = String(on); byId('aiStatusBox').dataset.on = String(on);
+    byId('aiStatusText').textContent = on
+        ? 'Học viên và gia sư đang dùng được chữa câu, phân tích đọc hiểu và chấm bài bằng AI.'
+        : 'Các tính năng AI đang tạm ngừng. Nhà cung cấp, model và API key vẫn giữ nguyên, bật lại là dùng được ngay.';
+    const toggle = byId('aiToggle'); toggle.textContent = on ? 'Tạm ngừng AI' : 'Bật lại AI'; toggle.className = on ? 'ai-toggle-off' : 'primary';
     byId('aiCurrent').textContent = 'Đang dùng: ' + ai.providerLabel + ' · ' + ai.model + (ai.keyConfigured ? '' : '. Chưa có API key nên đang chấm bằng bộ dự phòng.');
     syncAiNote();
 }
@@ -76,6 +82,8 @@ async function load() {
     notice('');
 }
 
+const advanceText = hours => hours === 0 ? 'không bắt buộc đặt trước' : 'phải đặt trước ít nhất ' + hours + ' giờ';
+
 /** Cấu hình đặt học thử: thời lượng mặc định và thời gian tối thiểu đặt trước; mỗi lần lưu tạo một phiên bản mới kèm lý do. */
 function renderBooking(booking) {
     state.booking = booking;
@@ -84,7 +92,7 @@ function renderBooking(booking) {
     if (!editable) {
         byId('bookingCurrent').textContent = booking.message || 'Chưa đọc được cấu hình đặt học thử.';
     } else {
-        byId('bookingCurrent').textContent = 'Hiện hành: học thử ' + booking.durationMinutes + ' phút, phải đặt trước ít nhất ' + booking.minAdvanceHours + ' giờ (phiên bản ' + booking.revision + ', từ ' + date(booking.effectiveAt) + ').';
+        byId('bookingCurrent').textContent = 'Hiện hành: học thử ' + booking.durationMinutes + ' phút, ' + advanceText(booking.minAdvanceHours) + ' (phiên bản ' + booking.revision + ', từ ' + date(booking.effectiveAt) + ').';
         if (!state.bookingDirty) { byId('bookingDuration').value = booking.durationMinutes; byId('bookingAdvance').value = booking.minAdvanceHours; }
     }
 }
@@ -92,7 +100,7 @@ function renderBooking(booking) {
 async function saveBooking() {
     const durationMinutes = Number(byId('bookingDuration').value), minAdvanceHours = Number(byId('bookingAdvance').value);
     if (durationMinutes === state.booking.durationMinutes && minAdvanceHours === state.booking.minAdvanceHours) { showToast('Giá trị mới trùng với cấu hình hiện hành.', 'info'); return; }
-    if (!confirm('Lưu cấu hình đặt học thử: ' + durationMinutes + ' phút, đặt trước ít nhất ' + minAdvanceHours + ' giờ?')) return;
+    if (!confirm('Lưu cấu hình đặt học thử: ' + durationMinutes + ' phút, ' + advanceText(minAdvanceHours) + '?')) return;
     await api(BOOKING_PATH, 'PUT', {expectedVersion: state.booking.version, durationMinutes, minAdvanceHours, reason: byId('bookingReason').value});
     state.bookingDirty = false; state.historyPage = 0; byId('bookingReason').value = '';
     notice('Đã lưu cấu hình đặt học thử.');
@@ -170,6 +178,35 @@ async function saveAi() {
     state.aiDirty = false; byId('aiReason').value = ''; byId('aiApiKey').value = '';
     notice('Đã lưu cấu hình AI. Áp dụng cho lần chấm bài tiếp theo.');
     refreshAfterSave();
+}
+
+/** Hộp xác nhận bật / tạm ngừng AI: bắt buộc lý do, nút xác nhận đổi màu theo hành động. */
+function openAiStatusDialog() {
+    const enable = state.ai.enabled === false, dialog = byId('aiStatusDialog');
+    byId('aiStatusDialogTitle').textContent = enable ? 'Bật lại AI?' : 'Tạm ngừng AI?';
+    byId('aiStatusDialogText').textContent = enable
+        ? 'Các tính năng AI (chữa câu, phân tích đọc hiểu, chấm bài) dùng được ngay với nhà cung cấp và model đang lưu.'
+        : 'Chữa câu, phân tích đọc hiểu và chấm bài bằng AI sẽ báo chưa khả dụng cho đến khi bật lại. Gia sư không bị trừ lượt. Nhà cung cấp, model và API key vẫn giữ nguyên.';
+    const confirmButton = byId('aiStatusConfirm');
+    confirmButton.textContent = enable ? 'Bật lại AI' : 'Tạm ngừng AI'; confirmButton.className = enable ? 'primary' : 'danger'; confirmButton.disabled = false;
+    byId('aiStatusReason').value = ''; byId('aiStatusDialogError').textContent = '';
+    dialog.showModal(); byId('aiStatusReason').focus();
+}
+
+async function submitAiStatus(event) {
+    event.preventDefault();
+    const enable = state.ai.enabled === false, reason = byId('aiStatusReason').value.trim(), error = byId('aiStatusDialogError'), confirmButton = byId('aiStatusConfirm');
+    if (!reason) { error.textContent = 'Vui lòng nhập lý do.'; byId('aiStatusReason').focus(); return; }
+    confirmButton.disabled = true; error.textContent = '';
+    try {
+        renderAi(await api(AI_PATH + '/status', 'PUT', {enabled: enable, expectedVersion: state.ai.version, reason}));
+        byId('aiStatusDialog').close();
+        showToast(enable ? 'Đã bật lại AI. Các tính năng AI dùng được ngay.' : 'Đã tạm ngừng AI. Người dùng sẽ thấy tính năng AI chưa khả dụng.', 'success');
+        refreshAfterSave();
+    } catch (failure) {
+        error.textContent = failure.message || 'Chưa đổi được trạng thái AI. Vui lòng thử lại.';
+        confirmButton.disabled = false;
+    }
 }
 
 async function testAi() {
@@ -304,6 +341,9 @@ page.bind('senderForm', 'submit', saveSender);
 page.bind('bookingForm', 'submit', saveBooking);
 byId('bookingForm').addEventListener('input', () => { state.bookingDirty = true; });
 page.bind('aiForm', 'submit', saveAi);
+byId('aiToggle').addEventListener('click', openAiStatusDialog);
+byId('aiStatusForm').addEventListener('submit', submitAiStatus);
+byId('aiStatusDialog').querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => byId('aiStatusDialog').close()));
 byId('testAi').addEventListener('click', testAi);
 page.bind('storageForm', 'submit', saveStorage);
 byId('testStorage').addEventListener('click', testStorage);

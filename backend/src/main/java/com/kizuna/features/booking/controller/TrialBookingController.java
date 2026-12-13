@@ -33,6 +33,12 @@ public class TrialBookingController {
 
     private final TrialBookingService trialBookingService;
 
+    /** Công khai: trang hồ sơ gia sư / đặt lịch cần biết thời lượng học thử để tính các giờ trống. */
+    @GetMapping("/policy")
+    public ResponseEntity<ApiResponse<Map<String, Integer>>> trialPolicy() {
+        return ResponseEntity.ok(ApiResponse.ok("OK", trialBookingService.currentTrialPolicy()));
+    }
+
     @PostMapping
     @PreAuthorize("hasAuthority('ROLE_LEARNER')")
     public ResponseEntity<ApiResponse<TrialBookingResponseDTO>> createTrialBooking(

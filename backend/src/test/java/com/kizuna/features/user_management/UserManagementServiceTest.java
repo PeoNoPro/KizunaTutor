@@ -42,12 +42,14 @@ class UserManagementServiceTest {
     private ManagedUserRepository repository;
     private UserStatusMailService mail;
     private UserManagementServiceImpl service;
+    private com.kizuna.features.user_management.service.TutorLockEffects tutorLock;
 
     @BeforeEach
     void setUp() {
         repository = mock(ManagedUserRepository.class);
         mail = mock(UserStatusMailService.class);
-        service = new UserManagementServiceImpl(repository, mail, new ObjectMapper());
+        tutorLock = mock(com.kizuna.features.user_management.service.TutorLockEffects.class);
+        service = new UserManagementServiceImpl(repository, mail, new ObjectMapper(), tutorLock);
         when(repository.statusHistory(any(), anyInt())).thenReturn(List.of());
         when(repository.tutorProfile(any())).thenReturn(Optional.empty());
         when(repository.learnerProfile(any())).thenReturn(Optional.empty());
@@ -323,6 +325,19 @@ class UserManagementServiceTest {
 
         when(repository.findAccount(USER)).thenReturn(Optional.of(account("ROLE_ADMIN", "ACTIVE")));
         assertBusiness(() -> service.detail(USER), 404, "Không tìm thấy tài khoản gia sư hoặc học viên này.");
+    }
+
+    @Test
+    void khoaGiaSu_goiXuLyHeQua_khoaHocVien_khongGoi() {
+        when(repository.findAccount(USER)).thenReturn(Optional.of(account("ROLE_TUTOR", "ACTIVE")));
+        when(repository.updateStatus(USER, "ACTIVE", "SUSPENDED")).thenReturn(1);
+        service.updateStatus(USER, new UpdateUserStatusRequest("SUSPENDED", "ACTIVE", null, null), MANAGER);
+        verify(tutorLock).apply(eq(USER), eq("Nguyễn Văn A"), eq("ACTIVE"), eq("SUSPENDED"), eq(MANAGER), any());
+
+        org.mockito.Mockito.reset(tutorLock);
+        when(repository.findAccount(USER)).thenReturn(Optional.of(account("ROLE_LEARNER", "ACTIVE")));
+        service.updateStatus(USER, new UpdateUserStatusRequest("SUSPENDED", "ACTIVE", null, null), MANAGER);
+        org.mockito.Mockito.verifyNoInteractions(tutorLock);
     }
 
     private void verifyNoWrite() {

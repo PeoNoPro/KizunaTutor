@@ -19,8 +19,8 @@ public class CreateTrialBookingRequestDTO {
     @NotNull(message = "Thời gian bắt đầu học không được để trống")
     private OffsetDateTime scheduledStartTime;
 
-    @Builder.Default
-    private Integer durationMinutes = 30;
+    /** Không bắt buộc: server lấy thời lượng theo cấu hình "Đặt học thử"; gửi kèm thì phải khớp. */
+    private Integer durationMinutes;
 
     @Builder.Default
     private String learningMode = "ONLINE";

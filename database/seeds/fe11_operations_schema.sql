@@ -23,7 +23,7 @@ BEGIN
         IF duration_text IS NULL OR advance_text IS NULL OR duration_text !~ '^[0-9]{1,3}$' OR advance_text !~ '^[0-9]{1,3}$' THEN
             RAISE EXCEPTION 'FE11: approved integer configuration is missing or invalid; migration stopped';
         END IF;
-        IF duration_text::INTEGER NOT BETWEEN 15 AND 120 OR advance_text::INTEGER NOT BETWEEN 1 AND 168 THEN
+        IF duration_text::INTEGER NOT BETWEEN 15 AND 120 OR advance_text::INTEGER NOT BETWEEN 0 AND 168 THEN
             RAISE EXCEPTION 'FE11: configuration outside approved bounds; migration stopped';
         END IF;
     END IF;
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS booking_policy_revisions (
     revision_id UUID PRIMARY KEY,
     revision_number BIGINT NOT NULL UNIQUE,
     duration_minutes INTEGER NOT NULL CHECK (duration_minutes BETWEEN 15 AND 120),
-    min_advance_hours INTEGER NOT NULL CHECK (min_advance_hours BETWEEN 1 AND 168),
+    min_advance_hours INTEGER NOT NULL CHECK (min_advance_hours BETWEEN 0 AND 168),
     effective_at TIMESTAMPTZ NOT NULL,
     changed_by UUID REFERENCES users(user_id),
     change_reason VARCHAR(2000),
@@ -74,7 +74,12 @@ ON CONFLICT (state_id) DO NOTHING;
 -- Lượt đặt học thử lưu lại cấu hình tại thời điểm đặt
 ALTER TABLE trial_bookings ADD COLUMN IF NOT EXISTS policy_revision_id UUID REFERENCES booking_policy_revisions(revision_id);
 ALTER TABLE trial_bookings ADD COLUMN IF NOT EXISTS policy_duration_minutes INTEGER CHECK (policy_duration_minutes BETWEEN 15 AND 120);
-ALTER TABLE trial_bookings ADD COLUMN IF NOT EXISTS policy_min_advance_hours INTEGER CHECK (policy_min_advance_hours BETWEEN 1 AND 168);
+ALTER TABLE trial_bookings ADD COLUMN IF NOT EXISTS policy_min_advance_hours INTEGER CHECK (policy_min_advance_hours BETWEEN 0 AND 168);
+-- 0 giờ = không bắt buộc đặt trước (đúng với booking hiện tại). DB tạo trước 2026-12-12 còn ràng buộc 1–168: nới ra 0–168.
+ALTER TABLE booking_policy_revisions DROP CONSTRAINT IF EXISTS booking_policy_revisions_min_advance_hours_check;
+ALTER TABLE booking_policy_revisions ADD CONSTRAINT booking_policy_revisions_min_advance_hours_check CHECK (min_advance_hours BETWEEN 0 AND 168);
+ALTER TABLE trial_bookings DROP CONSTRAINT IF EXISTS trial_bookings_policy_min_advance_hours_check;
+ALTER TABLE trial_bookings ADD CONSTRAINT trial_bookings_policy_min_advance_hours_check CHECK (policy_min_advance_hours BETWEEN 0 AND 168);
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'trial_bookings'::regclass AND conname = 'chk_fe11_booking_snapshot') THEN
         ALTER TABLE trial_bookings ADD CONSTRAINT chk_fe11_booking_snapshot CHECK (

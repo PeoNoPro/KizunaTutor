@@ -782,8 +782,8 @@ ON CONFLICT (role_id) DO UPDATE SET
 INSERT INTO system_configurations (config_key, config_value, data_type, description) VALUES
 ('FREE_TIER_DAILY_AI_LIMIT', '30', 'NUMBER', 'Số lượt AI phân tích nét vẽ miễn phí mỗi ngày cho tài khoản học viên thông thường'),
 ('PRO_TIER_DAILY_AI_LIMIT', '200', 'NUMBER', 'Số lượt AI phân tích nét vẽ cho tài khoản gia sư hoặc học viên cao cấp'),
-('TRIAL_DEFAULT_DURATION_MINUTES', '45', 'NUMBER', 'Thời lượng tiêu chuẩn cho một buổi học thử (phút)'),
-('BOOKING_MIN_HOURS_IN_ADVANCE', '12', 'NUMBER', 'Thời gian tối thiểu đặt lịch học thử trước giờ bắt đầu (giờ)'),
+('TRIAL_DEFAULT_DURATION_MINUTES', '30', 'NUMBER', 'Thời lượng tiêu chuẩn cho một buổi học thử (phút)'),
+('BOOKING_MIN_HOURS_IN_ADVANCE', '0', 'NUMBER', 'Thời gian tối thiểu đặt lịch học thử trước giờ bắt đầu (giờ, 0 = không bắt buộc)'),
 ('SYSTEM_SUPPORT_EMAIL', 'support@kizuna-nihongo.vn', 'STRING', 'Email tiếp nhận khiếu nại và phản hồi chính thức')
 ON CONFLICT (config_key) DO UPDATE SET
     config_value = EXCLUDED.config_value;

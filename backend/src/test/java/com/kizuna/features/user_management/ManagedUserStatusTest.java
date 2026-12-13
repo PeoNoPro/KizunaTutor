@@ -46,7 +46,7 @@ class ManagedUserStatusTest {
 
     private final ManagedUserRepository repository = mock(ManagedUserRepository.class);
     private final UserStatusMailService mail = mock(UserStatusMailService.class);
-    private final UserManagementServiceImpl service = new UserManagementServiceImpl(repository, mail, new ObjectMapper());
+    private final UserManagementServiceImpl service = new UserManagementServiceImpl(repository, mail, new ObjectMapper(), mock(com.kizuna.features.user_management.service.TutorLockEffects.class));
 
     @BeforeEach
     void setUp() {

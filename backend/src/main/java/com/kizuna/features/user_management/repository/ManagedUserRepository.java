@@ -193,6 +193,49 @@ public class ManagedUserRepository {
                 tutorUserId);
     }
 
+    // ===== Hệ quả khi khóa / mở lại học viên (LearnerLockEffects): người cần báo là gia sư =====
+
+    /** Buổi học thử chưa diễn ra của học viên; tutorUserId là gia sư cần báo. */
+    public record LearnerTrial(UUID bookingId, String status, UUID requestId, OffsetDateTime startTime, UUID tutorUserId) {
+        public OpenTrial asOpenTrial() { return new OpenTrial(bookingId, status, requestId, startTime, null); }
+    }
+
+    /** Yêu cầu kết nối trực tiếp học viên gửi, gia sư chưa trả lời. */
+    public record LearnerRequest(UUID requestId, UUID tutorUserId) {
+    }
+
+    /** Lớp đang học hoặc chờ xác nhận của học viên. */
+    public record LearnerClass(UUID spaceId, String title, UUID tutorUserId) {
+    }
+
+    public List<LearnerTrial> openTrialsOfLearner(UUID learnerUserId) {
+        return jdbc.query("SELECT tb.booking_id, tb.booking_status::text, tb.request_id, tb.scheduled_start_time, t.user_id "
+                        + "FROM trial_bookings tb JOIN tutors t ON t.tutor_id = tb.tutor_id "
+                        + "JOIN learners l ON l.learner_id = tb.learner_id "
+                        + "WHERE l.user_id = ? AND tb.booking_status::text IN ('PENDING', 'CONFIRMED', 'RESCHEDULED') "
+                        + "AND tb.scheduled_start_time > now() ORDER BY tb.scheduled_start_time FOR UPDATE OF tb",
+                (rs, i) -> new LearnerTrial(rs.getObject(1, UUID.class), rs.getString(2), rs.getObject(3, UUID.class),
+                        rs.getObject(4, OffsetDateTime.class), rs.getObject(5, UUID.class)),
+                learnerUserId);
+    }
+
+    public List<LearnerRequest> pendingRequestsOfLearner(UUID learnerUserId) {
+        return jdbc.query("SELECT cr.request_id, t.user_id FROM connection_requests cr "
+                        + "JOIN tutors t ON t.tutor_id = cr.tutor_id JOIN learners l ON l.learner_id = cr.learner_id "
+                        + "WHERE l.user_id = ? AND cr.status::text = 'PENDING' ORDER BY cr.created_at FOR UPDATE OF cr",
+                (rs, i) -> new LearnerRequest(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)),
+                learnerUserId);
+    }
+
+    /** Chỉ đọc: trạng thái lớp giữ nguyên. */
+    public List<LearnerClass> openClassesOfLearner(UUID learnerUserId) {
+        return jdbc.query("SELECT ls.space_id, ls.title, t.user_id FROM learning_spaces ls "
+                        + "JOIN tutors t ON t.tutor_id = ls.tutor_id JOIN learners l ON l.learner_id = ls.learner_id "
+                        + "WHERE l.user_id = ? AND ls.status::text IN ('ACTIVE', 'PENDING_CONFIRM') ORDER BY ls.title",
+                (rs, i) -> new LearnerClass(rs.getObject(1, UUID.class), rs.getString(2), rs.getObject(3, UUID.class)),
+                learnerUserId);
+    }
+
     private static Long longOrNull(ResultSet rs, int column) throws SQLException {
         long value = rs.getLong(column);
         return rs.wasNull() ? null : value;

@@ -600,7 +600,8 @@ async function loadCourse(spaceId) {
     $('myCourseCreated').textContent = formatDateVi(currentSpace.courseStartDate || currentSpace.createdAt);
     renderDelivery(currentSpace);
     $('myCourseReadOnlyNote').classList.toggle('hidden', !currentSpace.readOnly);
-    $('myCourseTutorPausedNote')?.classList.toggle('hidden', !currentSpace.tutorInactive || currentSpace.readOnly);
+    // Gia sư hết gói hội viên hoặc tài khoản gia sư đang bị khóa: lớp vẫn học bình thường, chỉ nhắc
+    $('myCourseTutorPausedNote')?.classList.toggle('hidden', !(currentSpace.tutorInactive || currentSpace.tutorLocked) || currentSpace.readOnly);
     $('myCourseReadOnlyNote').textContent = currentSpace.status === 'COMPLETED'
       ? 'Khóa học đã kết thúc. Bạn vẫn xem lại được tài liệu, bài tập và điểm của lớp này; bài tập và đề còn hạn vẫn nộp được đến hết hạn.'
       : 'Lớp học đang ở chế độ chỉ xem. Bạn vẫn có thể xem lại các tài liệu đã được chia sẻ.';

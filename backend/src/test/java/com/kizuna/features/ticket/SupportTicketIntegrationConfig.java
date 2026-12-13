@@ -24,7 +24,6 @@ public class SupportTicketIntegrationConfig {
  @Bean("notificationJdbc") org.springframework.jdbc.core.JdbcTemplate notificationJdbc(DataSource ds){return new org.springframework.jdbc.core.JdbcTemplate(ds);}
  @Bean PlatformTransactionManager transactionManager(DataSource ds){return new DataSourceTransactionManager(ds);}
  @Bean com.kizuna.features.storage.R2FileStore r2FileStore(){return com.kizuna.features.storage.R2FileStore.disabled();}
- @Bean JwtTokenVerifier jwtTokenVerifier(){return mock(JwtTokenVerifier.class);}
  // The merged dev SecurityConfig also constructs the non-ticket filter chain. Keep those dependencies test-only.
  @Bean JwtAuthenticationFilter jwtAuthenticationFilter(){return new JwtAuthenticationFilter(mock(JwtTokenProvider.class),mock(com.kizuna.core.repository.UserRepository.class));}
  @Bean RestAuthErrorHandlers restAuthErrorHandlers(com.fasterxml.jackson.databind.ObjectMapper mapper){return new RestAuthErrorHandlers(mapper);}

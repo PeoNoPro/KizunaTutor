@@ -35,11 +35,6 @@ public class OperationsActorResolver {
         if (!"ROLE_ADMIN".equals(actor.role())) throw new BusinessException(403,"Bạn không có quyền sử dụng chức năng này.");
         return actor;
     }
-    public OperationsActor requireManager() {
-        var actor = current();
-        if (!"ROLE_MANAGER".equals(actor.role())) throw new BusinessException(403,"Bạn không có quyền sử dụng chức năng này.");
-        return actor;
-    }
     /** Áp dụng cho API FE-11; các feature khác cần chặn ở filter chung của FE-01. */
     public void rejectPendingPasswordChange() {
         if(current().mustChangePassword()) throw new BusinessException(403,"Vui lòng đổi mật khẩu lần đầu trước khi sử dụng chức năng này.");
@@ -62,11 +57,6 @@ public class OperationsActorResolver {
     public OperationsActor readerForShell(String shell) {
         var actor=requireReader();
         if(!actor.role().equals("ROLE_"+shell.toUpperCase(java.util.Locale.ROOT))) throw new BusinessException(403,"Vui lòng mở trang chính sách dành cho tài khoản của bạn.");
-        return actor;
-    }
-    public OperationsActor activeAdmin(UUID id) {
-        var actor = identities.find(null,id);
-        if (!"ROLE_ADMIN".equals(actor.role())) throw BusinessException.invalid();
         return actor;
     }
     public String displayName(UUID id) { return identities.displayName(id); }

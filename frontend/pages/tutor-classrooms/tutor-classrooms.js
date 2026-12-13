@@ -700,6 +700,8 @@ function renderSpace() {
   $('detailLearner').textContent = c.learnerName || 'Học viên';
   $('detailCreated').textContent = formatDateVi(c.createdAt);
 
+  // Tài khoản học viên đang bị khóa: lớp vẫn hoạt động, chỉ nhắc gia sư
+  $('detailLearnerPausedNote')?.classList.toggle('hidden', !c.learnerLocked || c.readOnly);
   const note = $('detailReadOnlyNote');
   if (c.readOnly) {
     // Gia sư hết gói hội viên bị chặn ở tutor-layout / CurrentUserResolver nên không có ghi chú riêng ở đây

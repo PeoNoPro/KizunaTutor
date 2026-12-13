@@ -1,5 +1,5 @@
 import { OPERATIONS_BASE as base, api, byId, text, date, notice, paging, emptyState, badge, actionButton, createOperationsPage } from '../../js/pages/operations.js';
-import { API, fetchAPI } from '../../js/api.js';
+import { API, fetchAPI, authHeaders, logoutBlockedAccount } from '../../js/api.js';
 import { API_CONFIG } from '../../js/config/api.config.js';
 import { showToast } from '../../js/main.js';
 import { CONFIG_SECTIONS, currentConfigSection } from '../../components/admin-shell/admin-shell.js';
@@ -121,8 +121,9 @@ function mailPayload() {
 async function slowPost(path, payload, method = 'POST') {
     const csrf = await fetchAPI(base + '/csrf');
     const response = await fetch(API_CONFIG.BASE_URL + path, {method, credentials: 'include', signal: AbortSignal.timeout(45000),
-        headers: {'Content-Type': 'application/json', [csrf.headerName]: csrf.token}, body: JSON.stringify(payload)});
+        headers: authHeaders({'Content-Type': 'application/json', [csrf.headerName]: csrf.token}), body: JSON.stringify(payload)});
     const result = await response.json().catch(() => ({}));
+    if (response.status === 401 && result.code === 'ACCOUNT_BLOCKED') return logoutBlockedAccount();
     if (!response.ok || result.success === false) {
         // Gắn mã lỗi để trang hiện đúng câu backend trả về (ví dụ "Chưa lưu: sai mật khẩu ứng dụng…").
         const error = new Error(result.fieldErrors?.length ? result.fieldErrors.map(f => f.message).join(' ') : result.message || 'Chưa thực hiện được.');

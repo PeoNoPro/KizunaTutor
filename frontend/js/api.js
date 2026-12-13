@@ -6,7 +6,7 @@
 import { API_CONFIG } from './config/api.config.js';
 const API_BASE_URL = API_CONFIG.BASE_URL;
 
-/** FE-11 transport: shared base URL, cookie session, CSRF and one bounded request budget. */
+/** FE-10/11/12 + Chính sách: gọi API với token ở header (như cả hệ thống), mã CSRF cho thao tác ghi và giới hạn thời gian chờ. */
 export async function fetchAPI(path, { method = 'GET', body, csrfPath = '/admin/operations/csrf' } = {}) {
   if (!path.startsWith('/') || path.startsWith('//')) throw new Error('Đường dẫn chưa hợp lệ.');
   const deadline = Date.now() + 12000;
@@ -18,7 +18,7 @@ export async function fetchAPI(path, { method = 'GET', body, csrfPath = '/admin/
   return request(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, deadline);
 }
 
-/** FE-10 multipart shares the session/CSRF transport; browser supplies the boundary. */
+/** FE-10 gửi kèm tệp: cùng cách gọi (token + CSRF); trình duyệt tự đặt boundary. */
 export async function fetchMultipartAPI(path, payload, files = []) {
   if (!path.startsWith('/v1/tickets') || path.startsWith('//')) throw new Error('Đường dẫn chưa hợp lệ.');
   const deadline = Date.now() + 40000;
@@ -30,24 +30,62 @@ export async function fetchMultipartAPI(path, payload, files = []) {
 }
 
 /**
- * FE-12: thông báo gửi kèm token đăng nhập (giống các trang khác) để máy chủ nhận đúng tài khoản đang dùng.
- * Chỉ dựa vào cookie thì cookie cũ của tài khoản khác (đã bị khóa...) làm trang Thông báo và chuông báo 403, mất khung.
+ * Gửi kèm token đăng nhập ở header (giống các trang khác của hệ thống). Backend chỉ đọc token ở header,
+ * không đọc cookie; cookie phiên vẫn gửi kèm để giữ mã CSRF cho thao tác ghi.
  */
-const NOTIFICATION_PATH = /^\/v1\/notifications(?:[/?]|$)/;
-function sessionHeaders(path, headers) {
-  if (!NOTIFICATION_PATH.test(path)) return headers;
+export function authHeaders(headers) {
   let token = null;
   try { token = localStorage.getItem('kizuna_token') || localStorage.getItem('token'); } catch (e) { token = null; }
-  return token ? { ...(headers || {}), Authorization: `Bearer ${token}` } : headers;
+  return token ? { ...(headers || {}), Authorization: `Bearer ${token}` } : (headers || {});
+}
+
+/**
+ * Tài khoản bị khóa trong lúc đang dùng (Admin/Quản lý vận hành, Thông báo, Hỗ trợ, Chính sách): xóa phiên đăng nhập
+ * và về trang Login kèm lý do. Trả về promise không bao giờ xong để trang hiện tại không báo lỗi hay tự chuyển /login.
+ */
+let blockedLogout = null;
+export function logoutBlockedAccount() {
+  if (!blockedLogout) {
+    try {
+      ['kizuna_token', 'token', 'kizuna_user'].forEach(key => localStorage.removeItem(key));
+      sessionStorage.clear();
+    } catch (e) { /* Trình duyệt chặn bộ nhớ: vẫn chuyển trang. */ }
+    blockedLogout = fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {})
+      .finally(() => window.location.replace('/login?error=account_blocked'));
+  }
+  return new Promise(() => {});
+}
+
+/**
+ * Mở tệp cần đăng nhập (ví dụ tệp đính kèm ticket) trong tab mới: tải kèm token ở header rồi mở bản tạm,
+ * vì link mở thẳng chỉ gửi cookie mà backend chỉ đọc token ở header.
+ */
+export async function openAuthorizedFile(url) {
+  const tab = window.open('', '_blank');
+  try {
+    const response = await fetch(url, { credentials: 'include', headers: authHeaders() });
+    if (response.status === 401) {
+      const result = await response.clone().json().catch(() => ({}));
+      if (result.code === 'ACCOUNT_BLOCKED') { tab?.close(); return logoutBlockedAccount(); }
+    }
+    if (!response.ok) throw new Error('Chưa mở được tệp. Vui lòng thử lại.');
+    const blobUrl = URL.createObjectURL(await response.blob());
+    if (tab) tab.location.href = blobUrl; else window.location.href = blobUrl;
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+  } catch (error) {
+    tab?.close();
+    throw error;
+  }
 }
 
 async function request(path, options, deadline) {
   try {
     const response = await fetch(API_CONFIG.BASE_URL + path, {
-      ...options, headers: sessionHeaders(path, options.headers), credentials: 'include',
+      ...options, headers: authHeaders(options.headers), credentials: 'include',
       signal: AbortSignal.timeout(Math.max(1, deadline - Date.now()))
     });
     const result = await response.json();
+    if (response.status === 401 && result.code === 'ACCOUNT_BLOCKED') return logoutBlockedAccount();
     if (!response.ok || result.success === false) {
       const error = new Error(result.fieldErrors?.length ? result.fieldErrors.map(f => f.message).join(' ') :
         (result.message || 'Chưa thực hiện được thao tác. Vui lòng thử lại.'));
@@ -1103,6 +1141,8 @@ async function classroomRequest(path, { method = 'GET', body, formData, timeout 
   }
 
   if (response.status === 401) {
+    // Tài khoản bị khóa giữa chừng: xóa phiên và về Login kèm lý do (như các trang khác).
+    if (json && json.code === 'ACCOUNT_BLOCKED') return logoutBlockedAccount();
     window.location.href = '/login';
   }
   if (!response.ok || (json && json.success === false)) {
@@ -1300,6 +1340,8 @@ API.classrooms = {
       throw err;
     }
     if (response.status === 401) {
+      const blocked = await response.clone().json().catch(() => null);
+      if (blocked && blocked.code === 'ACCOUNT_BLOCKED') return logoutBlockedAccount();
       window.location.href = '/login';
     }
     if (!response.ok) {
@@ -1459,6 +1501,8 @@ async function assignmentBlob(path) {
     throw err;
   }
   if (response.status === 401) {
+    const blocked = await response.clone().json().catch(() => null);
+    if (blocked && blocked.code === 'ACCOUNT_BLOCKED') return logoutBlockedAccount();
     window.location.href = '/login';
   }
   if (!response.ok) {

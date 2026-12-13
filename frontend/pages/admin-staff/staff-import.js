@@ -1,5 +1,6 @@
 import {api, byId, text, downloadFile, emptyState} from '../../js/pages/operations.js';
 import {API_CONFIG} from '../../js/config/api.config.js';
+import {authHeaders, logoutBlockedAccount} from '../../js/api.js';
 
 const base = '/admin/operations/staff/import';
 const dialog = byId('importDialog');
@@ -10,11 +11,12 @@ async function send(path, init) {
   const csrf = await api('/admin/operations/csrf');
   let response;
   try {
-    response = await fetch(API_CONFIG.BASE_URL + path, {...init, method: 'POST', credentials: 'include', headers: {...init.headers, [csrf.headerName]: csrf.token}, signal: AbortSignal.timeout(30000)});
+    response = await fetch(API_CONFIG.BASE_URL + path, {...init, method: 'POST', credentials: 'include', headers: authHeaders({...init.headers, [csrf.headerName]: csrf.token}), signal: AbortSignal.timeout(30000)});
   } catch {
     throw new Error('Chưa nhận được phản hồi từ hệ thống. Hãy tải lại danh sách để xem tài khoản đã được tạo hay chưa trước khi thử lại.');
   }
   const result = await response.json().catch(() => ({}));
+  if (response.status === 401 && result.code === 'ACCOUNT_BLOCKED') return logoutBlockedAccount();
   if (!response.ok || result.success === false) {
     throw new Error(result.fieldErrors?.length ? result.fieldErrors.map(item => item.message).join(' ') : result.message || 'Chưa thực hiện được thao tác. Vui lòng thử lại.');
   }

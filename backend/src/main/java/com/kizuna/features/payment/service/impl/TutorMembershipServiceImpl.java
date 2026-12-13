@@ -255,21 +255,17 @@ public class TutorMembershipServiceImpl implements TutorMembershipService {
     @Override
     public MembershipViews.PageView<MembershipViews.PaymentView> listMyPayments(User user, int page, int size) {
         int safeSize = Math.min(Math.max(size, 1), 50);
-        Page<PaymentTransaction> result = transactionRepository.findByUserUserIdAndPlanIsNotNull(user.getUserId(),
+        Page<PaymentTransaction> result = transactionRepository.findHistoryByUser(user.getUserId(),
                 PageRequest.of(Math.max(page, 0), safeSize, Sort.by(Sort.Direction.DESC, "transactionTime")));
         OffsetDateTime now = OffsetDateTime.now(VnpayGatewayClient.VIETNAM);
-        // Danh sách xếp mới nhất trước: một gói đã có giao dịch mới hơn thì giao dịch cũ không còn "Tiếp tục thanh toán".
+        // Câu truy vấn đã bỏ giao dịch còn chờ được tiếp tục bằng giao dịch mới hơn cùng gói (2026-12-12).
+        // Phần dưới là chốt chặn thêm: nếu vẫn gặp dòng như vậy thì không cho "Tiếp tục thanh toán" và hiện "Thất bại".
         Set<UUID> planWithNewer = new HashSet<>();
         List<MembershipViews.PaymentView> items = new ArrayList<>();
         for (PaymentTransaction tx : result.getContent()) {
-            MembershipViews.PaymentView view = mapper.payment(tx, now);
             UUID planId = tx.getPlan() == null ? null : tx.getPlan().getPlanId();
-            if (view.resumable() && planId != null && planWithNewer.contains(planId)) {
-                view = new MembershipViews.PaymentView(view.transactionId(), view.planName(), view.amount(), view.status(),
-                        view.statusLabel(), view.transactionTime(), false);
-            }
+            items.add(mapper.payment(tx, now, isSuperseded(tx, planWithNewer, now)));
             if (planId != null) planWithNewer.add(planId);
-            items.add(view);
         }
         return new MembershipViews.PageView<>(items,
                 result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
@@ -306,6 +302,22 @@ public class TutorMembershipServiceImpl implements TutorMembershipService {
         return createPayment(user, tx.getPlan().getPlanId().toString(), clientIp);
     }
 
+    /**
+     * Giao dịch còn chờ đã có giao dịch mới hơn cho cùng gói (gia sư bấm "Tiếp tục thanh toán" hoặc mua lại).
+     * planWithNewer: các gói đã gặp ở dòng mới hơn trong cùng danh sách; ngoài ra hỏi DB (dòng mới hơn ở trang trước).
+     */
+    private boolean isSuperseded(PaymentTransaction tx, Set<UUID> planWithNewer, OffsetDateTime now) {
+        if (tx.getStatus() != PaymentTransactionStatus.PENDING || tx.getPlan() == null) {
+            return false;
+        }
+        if (planWithNewer.contains(tx.getPlan().getPlanId())) {
+            return true;
+        }
+        return !mapper.isStale(tx, now) && tx.getTransactionTime() != null
+                && transactionRepository.existsByUserUserIdAndPlanPlanIdAndTransactionTimeAfter(
+                        tx.getUser().getUserId(), tx.getPlan().getPlanId(), tx.getTransactionTime());
+    }
+
     /** Tra cứu giao dịch với cổng; kết quả có chữ ký hợp lệ thì xử lý như trang kết quả. Cổng lỗi thì bỏ qua. */
     private void settleFromGateway(PaymentTransaction tx, String clientIp) {
         try {
@@ -336,12 +348,13 @@ public class TutorMembershipServiceImpl implements TutorMembershipService {
             case PENDING -> PaymentMessages.MSG33_PENDING;
         };
         OffsetDateTime now = OffsetDateTime.now(VnpayGatewayClient.VIETNAM);
-        boolean stale = mapper.isStale(tx, now);
-        if (stale) {
-            message = PaymentMessages.MSG32_FAILED; // quá 15 phút: hiển thị như thất bại
+        boolean superseded = isSuperseded(tx, Set.of(), now);
+        boolean abandoned = mapper.isAbandoned(tx, now, superseded);
+        if (abandoned) {
+            message = PaymentMessages.MSG32_FAILED; // quá 15 phút hoặc đã có giao dịch mới hơn: hiển thị như thất bại
         }
-        return new MembershipViews.PaymentResultView(tx.getTransactionId(), mapper.displayStatus(tx, now),
-                MembershipLabels.transactionStatus(tx.getStatus(), stale), message, planName,
+        return new MembershipViews.PaymentResultView(tx.getTransactionId(), mapper.displayStatus(tx, now, superseded),
+                MembershipLabels.transactionStatus(tx.getStatus(), abandoned), message, planName,
                 MembershipViewMapper.money(tx.getAmount()), period);
     }
 

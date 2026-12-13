@@ -186,11 +186,11 @@ public class ExerciseQuestionEngine {
     }
 
     /**
-     * Câu có thể cần chấm (AI gợi ý, gia sư duyệt): tự luận chưa có đáp án, và điền khuyết soạn theo cách mới
+     * Câu có thể cần chấm (AI gợi ý, gia sư duyệt): mọi câu tự luận (kể cả đề cũ còn đáp án — viết khác đáp án thì chờ chấm), và điền khuyết soạn theo cách mới
      * (ô không có đáp án hoặc học viên điền không khớp đáp án sẽ chờ chấm). Dùng để suy ra cách chấm của bài.
      */
     public boolean mayNeedReview(ExerciseQuestionType type, String data) {
-        return needsManualGrading(type, data)
+        return type == ExerciseQuestionType.WRITTEN || needsManualGrading(type, data)
                 || (type == ExerciseQuestionType.FILL_BLANK && read(data).path(REVIEW_KEY).asBoolean(false));
     }
 
@@ -293,7 +293,10 @@ public class ExerciseQuestionEngine {
                 String g = normalize(text(r.get("text")));
                 // Tự luận bỏ trống: máy cho 0 luôn (giống điền khuyết bỏ trống hết), không chờ gia sư duyệt
                 if (accepted.isEmpty()) return g.isEmpty() ? new Grade(false, BigDecimal.ZERO) : new Grade(null, BigDecimal.ZERO);
-                correct = !g.isEmpty() && accepted.stream().anyMatch(a -> normalize(a).equals(g));
+                // Đề cũ còn đáp án tự luận: khớp → đúng; viết khác → chờ chấm (AI gợi ý, gia sư duyệt) như điền khuyết, không cho 0 luôn
+                if (g.isEmpty()) return new Grade(false, BigDecimal.ZERO);
+                if (accepted.stream().noneMatch(a -> normalize(a).equals(g))) return new Grade(null, BigDecimal.ZERO);
+                correct = true;
             }
             default -> correct = false;
         }

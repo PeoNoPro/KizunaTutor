@@ -390,3 +390,37 @@ export function validateExerciseSettings(f, { now = new Date(), checkCloseFuture
   if (!Number.isInteger(m) || m < 1 || m > 20) errors.maxAttempts = 'Số lượt làm bài phải từ 1 đến 20.';
   return errors;
 }
+
+/**
+ * Hạn gia sư sửa điểm một lượt làm bài (3 ngày kể từ lúc lượt có điểm lần đầu, máy chủ tính sẵn).
+ * @returns {{ open: boolean, deadline: string|null }} open = còn sửa điểm được; deadline null = chưa có điểm / không giới hạn
+ */
+export function regradeState(deadline, now = new Date()) {
+  if (!deadline) return { open: true, deadline: null };
+  const at = new Date(deadline);
+  if (Number.isNaN(at.getTime())) return { open: true, deadline: null };
+  return { open: now.getTime() <= at.getTime(), deadline };
+}
+
+/**
+ * Hàng đợi lưu theo từng câu: mỗi câu chỉ có một lần lưu chạy tại một thời điểm, lần sau chờ lần trước xong
+ * (tránh hai lần lưu chạy song song làm đáp án cũ ghi đè đáp án mới). send(key) luôn gửi giá trị mới nhất.
+ */
+export function createSaveQueue(send) {
+  const inflight = new Map();
+  const save = (key) => {
+    const prev = inflight.get(key) || Promise.resolve();
+    const p = prev.catch(() => {}).then(() => send(key));
+    inflight.set(key, p);
+    p.catch(() => {}).finally(() => { if (inflight.get(key) === p) inflight.delete(key); });
+    return p;
+  };
+  const idle = () => Promise.all([...inflight.values()].map((p) => p.catch(() => {})));
+  return { save, idle, busy: () => inflight.size > 0 };
+}
+
+/** Nộp tay mà còn câu chưa lưu được thì chặn (tránh mất đáp án); hết giờ tự nộp thì vẫn nộp. */
+export function submitBlockedMessage(unsavedCount, auto = false) {
+  if (auto || !unsavedCount) return '';
+  return `Còn ${unsavedCount} câu chưa lưu được lên máy chủ. Kiểm tra kết nối mạng rồi bấm "Nộp bài" lại.`;
+}

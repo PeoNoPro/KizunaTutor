@@ -98,4 +98,13 @@ class ExerciseQuestionEngineTest {
         // Lưu nháp: chưa chọn đáp án vẫn được lưu
         assertThat(engine.validate(SINGLE_CHOICE, "", TWO, json("{'options':['a']}"), false, true, "Câu 1")).contains("options");
     }
+
+    @org.junit.jupiter.api.Test
+    void oldWrittenQuestionWithAcceptedAnswersSendsNonMatchingAnswersToReview() {
+        String old = "{\"accepted\":[\"はい\"]}";
+        assertThat(engine.grade(WRITTEN, old, TWO, json("{'text':'はい'}")).correct()).isTrue();
+        assertThat(engine.grade(WRITTEN, old, TWO, json("{'text':'いいえ'}")).correct()).isNull();
+        assertThat(engine.grade(WRITTEN, old, TWO, json("{'text':''}")).correct()).isFalse();
+        assertThat(engine.mayNeedReview(WRITTEN, old)).isTrue();
+    }
 }

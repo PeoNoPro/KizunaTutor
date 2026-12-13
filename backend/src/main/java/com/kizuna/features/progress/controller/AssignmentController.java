@@ -100,6 +100,16 @@ public class AssignmentController extends ClassroomExceptionHandler {
                 assignmentService.update(actor, spaceId, assignmentId, request, files, removeFileIds));
     }
 
+    /** Xóa bài tập khi chưa có học viên nộp bài (xóa luôn tệp đề bài). */
+    @DeleteMapping("/{assignmentId}")
+    public ClassroomApiResponse<Void> delete(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable UUID spaceId, @PathVariable UUID assignmentId) {
+        CurrentActor actor = currentUserResolver.resolve(auth);
+        assignmentService.delete(actor, spaceId, assignmentId);
+        return ClassroomApiResponse.ok("Đã xóa bài tập.", null);
+    }
+
     // ===== Tệp đề bài: lưu cùng lúc với giao/sửa bài tập; ở đây chỉ còn API mở tệp =====
 
     @GetMapping("/{assignmentId}/files/{fileId}")

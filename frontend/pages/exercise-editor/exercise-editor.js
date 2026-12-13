@@ -42,8 +42,10 @@ import {
   toLocalInput,
   fromLocalInput,
   validateExerciseSettings,
-  legacyWrittenAnswers
+  legacyWrittenAnswers,
+  regradeState
 } from '../../js/exercise-helpers.js';
+import { courseEndLimit, isAfterCourseEnd } from '../../js/assignment-helpers.js';
 import { renderInteractive } from '../../js/exercise-player.js';
 import { attachAiSuggestions } from '../../js/exercise-ai-review.js'; // FE-15 (Hân): gợi ý chấm của AI
 import { mountTutorLayout } from '/components/tutor-layout/tutor-layout.js';
@@ -131,9 +133,19 @@ async function fillClassCrumb() {
   try {
     const c = await API.classrooms.detail(spaceId);
     if (c?.title) $('backLink').textContent = c.title;
+    applyCourseEnd(c?.courseEndDate);
   } catch (e) {
     // giữ chữ "Lớp học"
   }
+}
+
+/** Giờ mở / đóng đề không quá ngày kết thúc khóa: đặt max cho 2 ô và ghi gợi ý. */
+function applyCourseEnd(courseEndDate) {
+  state.courseEndDate = courseEndDate || null;
+  const limit = courseEndLimit(state.courseEndDate);
+  ['exOpens', 'exCloses'].forEach((id) => { $(id).max = limit ? limit.max : ''; });
+  $('exCourseEndHint').textContent = limit ? `Giờ mở và giờ đóng đề không quá ${limit.label} (ngày kết thúc khóa học).` : '';
+  $('exCourseEndHint').classList.toggle('hidden', !limit);
 }
 
 function showToast(message, tone = 'success') {
@@ -892,6 +904,7 @@ function collectSettings() {
 function showSettingErrors(errors) {
   setFieldError('exTitleError', errors.title);
   setFieldError('exInstructionsError', errors.instructions);
+  setFieldError('exOpensError', errors.opensAt);
   setFieldError('exClosesError', errors.closesAt);
   setFieldError('exTimeLimitError', errors.timeLimitMinutes);
   setFieldError('exAttemptsError', errors.maxAttempts);
@@ -916,6 +929,17 @@ async function save(publish) {
   const closesChanged = (state.detail?.summary?.closesAt ? toLocalInput(state.detail.summary.closesAt) : '') !== f.closesLocal;
   const strict = publish || state.status === 'PUBLISHED';
   const errors = validateExerciseSettings(f, { checkCloseFuture: strict && closesChanged });
+  // Không quá ngày kết thúc khóa; chỉ kiểm tra ô vừa đổi (khớp máy chủ)
+  const endLimit = courseEndLimit(state.courseEndDate);
+  if (endLimit) {
+    const opensChanged = (state.detail?.summary?.opensAt ? toLocalInput(state.detail.summary.opensAt) : '') !== f.opensLocal;
+    if (opensChanged && isAfterCourseEnd(f.opensLocal, state.courseEndDate)) {
+      errors.opensAt = `Thời gian mở đề không được sau ngày kết thúc khóa học (${endLimit.label}).`;
+    }
+    if (!errors.closesAt && closesChanged && isAfterCourseEnd(f.closesLocal, state.courseEndDate)) {
+      errors.closesAt = `Thời gian đóng đề không được sau ngày kết thúc khóa học (${endLimit.label}).`;
+    }
+  }
   showSettingErrors(errors);
   setFieldError('formError', '');
   clearQuestionErrors();
@@ -990,14 +1014,14 @@ async function save(publish) {
     await load();
   } catch (err) {
     const fe = err.fieldErrors || {};
-    showSettingErrors({ title: fe.title, instructions: fe.instructions, closesAt: fe.closesAt,
+    showSettingErrors({ title: fe.title, instructions: fe.instructions, opensAt: fe.opensAt, closesAt: fe.closesAt,
       timeLimitMinutes: fe.timeLimitMinutes, maxAttempts: fe.maxAttempts });
     const qErr = fe.questions;
     const m = /^Câu (\d+):/.exec(qErr || '');
     if (m) {
       if (state.tab !== 'questions') switchTab('questions');
       showQuestionError(Number(m[1]) - 1, qErr);
-    } else if (fe.title || fe.instructions || fe.closesAt || fe.timeLimitMinutes || fe.maxAttempts) {
+    } else if (fe.title || fe.instructions || fe.opensAt || fe.closesAt || fe.timeLimitMinutes || fe.maxAttempts) {
       if (state.tab !== 'settings') switchTab('settings');
     }
     setFieldError('formError', qErr || friendlyErrorMessage(err));
@@ -1010,12 +1034,14 @@ async function save(publish) {
 
 async function removeExercise() {
   const ok = await confirmBox('Xóa bài làm trực tiếp?', 'Bài và toàn bộ câu hỏi sẽ bị xóa, không khôi phục được.', 'Xóa bài', true);
-  if (!ok) return;
+  if (!ok || state.removing) return;
+  state.removing = true;   // chặn bấm hai lần khi đang xóa
   try {
     await API.exercises.remove(spaceId, state.exerciseId);
     state.dirty = false;
     window.location.href = classLink();
   } catch (err) {
+    state.removing = false;
     showToast(friendlyErrorMessage(err), 'error');
   }
 }
@@ -1034,7 +1060,7 @@ function openImport() {
   importState.filter = 'all';
   $('importFile').value = '';
   $('importFileName').textContent = 'Chưa chọn file';
-  $('importFileMeta').textContent = 'File .xlsx theo mẫu, tối đa 2 MB và 200 câu.';
+  $('importFileMeta').textContent = 'File .xlsx theo mẫu (chưa có thì bấm "Tải file mẫu"), tối đa 2 MB và 200 câu.';
   $('importPickLabel').textContent = 'Chọn file Excel';
   setImportError('');
   renderImport();
@@ -1052,13 +1078,9 @@ function setImportError(message) {
 
 function renderImportSteps() {
   const p = importState.preview;
-  const steps = [
-    ['Tải file mẫu', true],
-    ['Chọn file', !!p || importState.busy],
-    ['Kiểm tra & xem trước', !!p],
-    ['Thêm vào bài', false]
-  ];
-  const current = p ? 3 : (importState.busy ? 2 : 1);
+  // Tải file mẫu không phải một bước bắt buộc (gia sư có thể dùng file đã có) → chỉ là nút bên cạnh "Chọn file"
+  const steps = [['Chọn file'], ['Kiểm tra & xem trước'], ['Thêm vào bài']];
+  const current = p ? 2 : (importState.busy ? 1 : 0);
   $('importSteps').innerHTML = steps.map(([label], i) => {
     const done = i < current;
     const now = i === current;
@@ -1308,7 +1330,9 @@ function renderAttempts() {
       </aside>
       <section id="attemptDetail" class="flex-1 min-w-0 w-full space-y-3"></section>
     </div>`;
-  panel.querySelectorAll('[data-attempt]').forEach((b) => b.addEventListener('click', () => {
+  panel.querySelectorAll('[data-attempt]').forEach((b) => b.addEventListener('click', async () => {
+    if (b.dataset.attempt === state.selectedAttempt) return;
+    if (!(await confirmLeaveGrades())) return;
     state.selectedAttempt = b.dataset.attempt;
     renderAttempts();
   }));
@@ -1332,14 +1356,21 @@ function renderAttemptDetail(a) {
   if (state.gradeFilter === 'wrong' && !count('wrong')) state.gradeFilter = 'all';
   const nextPending = state.attempts.find((x) => x.status === 'SUBMITTED' && x.attemptId !== a.attemptId);
   const chip = (key, label, n) => `<button type="button" class="ex-chip" data-filter="${key}" data-active="${state.gradeFilter === key}">${label} (${n})</button>`;
+  const regrade = regradeState(a.regradeDeadline);
+  const regradeLine = regrade.deadline
+    ? `<p class="font-caption text-caption ${regrade.open ? 'text-on-surface-variant' : 'text-error'}">${regrade.open
+      ? `Sửa điểm được đến ${escapeHtml(formatDateTime(regrade.deadline))}.`
+      : `Đã quá hạn sửa điểm (${escapeHtml(formatDateTime(regrade.deadline))}).`}</p>`
+    : '';
   box.innerHTML = `
     <div class="kz-card p-5 flex flex-wrap items-center gap-3">
       <div class="flex-1 min-w-[240px]">
         <p class="font-title-md text-title-md">Lượt ${a.attemptNumber} · ${escapeHtml(attemptStatusLabel(a.status))}</p>
         <p class="font-body-sm text-body-sm text-on-surface-variant">Máy chấm: ${formatScore(a.autoScore)} điểm${a.finalScore !== null && a.finalScore !== undefined ? ` · Điểm cuối: ${formatScore(a.finalScore)} / ${formatScore(a.maxScore)}` : ` · còn ${count('pending')} câu chờ chấm`}${a.submitReason === 'TIMEOUT' ? ' · tự nộp khi hết giờ' : ''}${a.submitReason === 'CLOSED' ? ' · tự nộp khi đóng đề' : ''}</p>
+        ${regradeLine}
       </div>
-      <button type="button" id="saveGradeBtn" class="kz-btn ${nextPending ? '' : 'kz-btn-primary'}">Lưu điểm</button>
-      ${nextPending ? `<button type="button" id="saveNextBtn" class="kz-btn kz-btn-primary">Lưu &amp; chấm lượt ${nextPending.attemptNumber}<span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span></button>` : ''}
+      <button type="button" id="saveGradeBtn" class="kz-btn ${nextPending ? '' : 'kz-btn-primary'}"${regrade.open ? '' : ' disabled'}>Lưu điểm</button>
+      ${nextPending && regrade.open ? `<button type="button" id="saveNextBtn" class="kz-btn kz-btn-primary">Lưu &amp; chấm lượt ${nextPending.attemptNumber}<span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span></button>` : ''}
     </div>
     <p id="gradeError" class="field-error hidden"></p>
     <div class="flex flex-wrap gap-2" role="group" aria-label="Lọc câu">
@@ -1373,7 +1404,7 @@ function renderAttemptDetail(a) {
               <input type="number" min="0" max="${escapeHtml(q.points)}" step="0.25" data-score class="kz-input" value="${scoreValue === null || scoreValue === undefined ? '' : escapeHtml(scoreValue)}" placeholder="${q.needsManualGrading ? 'Chưa chấm' : `Máy chấm ${formatScore(q.autoScore)}`}">
             </label>
             <label class="font-caption text-caption">Nhận xét
-              <input type="text" maxlength="5000" data-comment class="kz-input" value="${escapeHtml(q.tutorComment || '')}">
+              <textarea rows="2" maxlength="5000" data-comment class="kz-input resize-y">${escapeHtml(q.tutorComment || '')}</textarea>
             </label>
           </div>
         </li>`;
@@ -1397,6 +1428,19 @@ function renderAttemptDetail(a) {
   $('saveGradeBtn').addEventListener('click', () => saveGrades(a));
   $('saveNextBtn')?.addEventListener('click', () => saveGrades(a, nextPending?.attemptId));
   attachAiSuggestions(box, spaceId, state.exerciseId, a); // FE-15 (Hân): gợi ý chấm của AI cho câu chờ chấm
+  // Theo dõi điểm / nhận xét chưa lưu (gõ tay hoặc bấm áp dụng gợi ý AI) để hỏi lại trước khi rời
+  state.gradeDirty = false;
+  box.addEventListener('input', (e) => { if (e.target.closest('[data-score], [data-comment]')) state.gradeDirty = true; });
+  box.addEventListener('click', (e) => { if (e.target.closest('[data-ai-apply]')) state.gradeDirty = true; });
+}
+
+/** Còn điểm / nhận xét chưa lưu ở lượt đang chấm: hỏi lại trước khi bỏ (true = được rời). */
+async function confirmLeaveGrades() {
+  if (!state.gradeDirty) return true;
+  const ok = await confirmBox('Bỏ điểm chưa lưu?',
+    'Điểm và nhận xét bạn vừa nhập ở lượt này chưa được lưu sẽ bị mất. Bấm "Lưu điểm" để giữ lại.', 'Bỏ thay đổi', true);
+  if (ok) state.gradeDirty = false;
+  return ok;
 }
 
 /** Lưu điểm lượt a; nextAttemptId: chuyển sang chấm lượt đó sau khi lưu xong. */
@@ -1414,9 +1458,14 @@ async function saveGrades(a, nextAttemptId = null) {
     setFieldError('gradeError', 'Có câu có điểm không hợp lệ (phải từ 0 đến điểm tối đa của câu).');
     return;
   }
-  $('saveGradeBtn').disabled = true;
+  // Chặn lưu hai lần (bấm nhanh "Lưu điểm" / "Lưu & chấm lượt tiếp")
+  if (state.gradeSaving) return;
+  state.gradeSaving = true;
+  const gradeButtons = ['saveGradeBtn', 'saveNextBtn'].map((id) => $(id)).filter(Boolean);
+  gradeButtons.forEach((b) => { b.disabled = true; });
   try {
     const updated = await API.exercises.grade(spaceId, state.exerciseId, a.attemptId, items);
+    state.gradeDirty = false;
     state.attempts = state.attempts.map((x) => (x.attemptId === updated.attemptId ? updated : x));
     showToast(updated.status === 'GRADED' ? 'Đã lưu điểm. Học viên đã thấy điểm.' : 'Đã lưu. Còn câu tự luận chưa chấm.');
     if (nextAttemptId) {
@@ -1427,7 +1476,9 @@ async function saveGrades(a, nextAttemptId = null) {
     renderAttempts();
   } catch (err) {
     setFieldError('gradeError', err.fieldErrors?.grade || friendlyErrorMessage(err));
-    $('saveGradeBtn').disabled = false;
+    gradeButtons.forEach((b) => { b.disabled = false; });
+  } finally {
+    state.gradeSaving = false;
   }
 }
 
@@ -1504,14 +1555,19 @@ function init() {
   $('previewBtn').addEventListener('click', openPreview);
   $('previewClose').addEventListener('click', () => $('previewModal').classList.add('hidden'));
   $('deleteBtn').addEventListener('click', removeExercise);
-  $('tabQuestions').addEventListener('click', () => switchTab('questions'));
-  $('tabSettings').addEventListener('click', () => switchTab('settings'));
+  // Rời tab chấm bài khi còn điểm chưa lưu: hỏi lại trước
+  $('tabQuestions').addEventListener('click', async () => { if (state.tab !== 'attempts' || await confirmLeaveGrades()) switchTab('questions'); });
+  $('tabSettings').addEventListener('click', async () => { if (state.tab !== 'attempts' || await confirmLeaveGrades()) switchTab('settings'); });
   $('tabAttempts').addEventListener('click', () => switchTab('attempts'));
   ['exTitle', 'exInstructions', 'exOpens', 'exCloses', 'exTimeLimit', 'exAttempts'].forEach((id) => $(id).addEventListener('input', () => { state.dirty = true; }));
   // Rời trang khi còn thay đổi chưa lưu (nút Quay lại, đường dẫn): hỏi lại trước
   document.querySelectorAll('#prevLink, #editorRoot header nav a').forEach((link) => link.addEventListener('click', async (e) => {
-    if (!state.dirty) return;
+    if (!state.dirty && !state.gradeDirty) return;
     e.preventDefault();
+    if (!state.dirty) {
+      if (await confirmLeaveGrades()) window.location.href = link.getAttribute('href');
+      return;
+    }
     if (await confirmBox('Rời trang?', state.status === 'PUBLISHED'
       ? 'Các thay đổi chưa gửi cho học viên sẽ bị mất. Bấm "Cập nhật cho học viên" để giữ lại.'
       : 'Các thay đổi chưa lưu sẽ bị mất. Bấm "Lưu nháp" để giữ lại.', 'Rời trang')) {
@@ -1520,7 +1576,7 @@ function init() {
     }
   }));
   window.addEventListener('beforeunload', (e) => {
-    if (state.dirty) {
+    if (state.dirty || state.gradeDirty) {
       e.preventDefault();
       e.returnValue = '';
     }

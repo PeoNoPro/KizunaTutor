@@ -71,4 +71,8 @@ public class ExerciseAttempt extends BaseEntity {
 
     @Column(name = "max_score", precision = 8, scale = 2, nullable = false)
     private BigDecimal maxScore;
+
+    /** Lúc lượt có điểm cuối lần đầu (máy chấm xong lúc nộp, hoặc gia sư chấm xong câu cuối). Mốc tính hạn sửa điểm. */
+    @Column(name = "graded_at")
+    private OffsetDateTime gradedAt;
 }

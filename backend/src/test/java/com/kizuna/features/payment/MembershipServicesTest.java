@@ -496,13 +496,57 @@ class MembershipServicesTest {
                     .amount(new BigDecimal("199000")).status(PaymentTransactionStatus.PENDING).transactionTime(now.minusMinutes(1)).build();
             PaymentTransaction older = PaymentTransaction.builder().transactionId(UUID.randomUUID()).user(user).plan(plan)
                     .amount(new BigDecimal("199000")).status(PaymentTransactionStatus.PENDING).transactionTime(now.minusMinutes(3)).build();
-            when(transactionRepository.findByUserUserIdAndPlanIsNotNull(eq(user.getUserId()), any()))
+            when(transactionRepository.findHistoryByUser(eq(user.getUserId()), any()))
                     .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(newer, older)));
 
             var page = service(properties).listMyPayments(user, 0, 10);
 
             assertTrue(page.items().get(0).resumable());
             assertFalse(page.items().get(1).resumable());
+            // 2026-12-12: giao dịch cũ đã bị thay bằng giao dịch mới (bấm "Tiếp tục thanh toán") hiển thị Thất bại ngay
+            assertEquals("PENDING", page.items().get(0).status());
+            assertEquals("FAILED", page.items().get(1).status());
+            assertEquals("Thất bại", page.items().get(1).statusLabel());
+            assertEquals(PaymentTransactionStatus.PENDING, older.getStatus(), "DB vẫn chờ để IPN muộn còn ghi nhận được");
+        }
+
+        @Test
+        void supersededPendingOnLaterPageIsShownAsFailed() {
+            MembershipPlan plan = plan(true);
+            PaymentTransaction older = PaymentTransaction.builder().transactionId(UUID.randomUUID()).user(user).plan(plan)
+                    .amount(new BigDecimal("199000")).status(PaymentTransactionStatus.PENDING)
+                    .transactionTime(OffsetDateTime.now().minusMinutes(2)).build();
+            when(transactionRepository.findHistoryByUser(eq(user.getUserId()), any()))
+                    .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(older)));
+            when(transactionRepository.existsByUserUserIdAndPlanPlanIdAndTransactionTimeAfter(
+                    user.getUserId(), plan.getPlanId(), older.getTransactionTime())).thenReturn(true);
+
+            var item = service(properties).listMyPayments(user, 1, 1).items().get(0);
+
+            assertEquals("FAILED", item.status());
+            assertEquals("Thất bại", item.statusLabel());
+            assertFalse(item.resumable());
+        }
+
+        @Test
+        void returnOfSupersededPendingShowsFailedMessage() {
+            PaymentTransaction own = PaymentTransaction.builder().transactionId(UUID.randomUUID()).user(user)
+                    .plan(plan(true)).amount(new BigDecimal("199000")).status(PaymentTransactionStatus.PENDING)
+                    .transactionTime(OffsetDateTime.now().minusMinutes(1)).build();
+            when(signer.verify(any())).thenReturn(true);
+            when(transactionRepository.findWithDetailsById(own.getTransactionId())).thenReturn(Optional.of(own));
+            when(gatewayClient.queryTransaction(any(), any()))
+                    .thenThrow(new ServiceUnavailableException(PaymentMessages.MSG37_GATEWAY_UNAVAILABLE));
+            when(membershipRepository.findFirstByTransactionRef(any())).thenReturn(Optional.empty());
+            when(transactionRepository.existsByUserUserIdAndPlanPlanIdAndTransactionTimeAfter(
+                    user.getUserId(), own.getPlan().getPlanId(), own.getTransactionTime())).thenReturn(true);
+
+            var view = service(properties).handleReturn(user,
+                    Map.of("vnp_TxnRef", own.getTxnRef(), "vnp_ResponseCode", "24", "vnp_TransactionStatus", "02"), null);
+
+            assertEquals("FAILED", view.status());
+            assertEquals("Thất bại", view.statusLabel());
+            assertEquals(PaymentMessages.MSG32_FAILED, view.resultMessage());
         }
 
         @Test
@@ -513,7 +557,7 @@ class MembershipServicesTest {
             PaymentTransaction fresh = PaymentTransaction.builder().transactionId(UUID.randomUUID()).user(user).plan(plan(true))
                     .amount(new BigDecimal("199000")).status(PaymentTransactionStatus.PENDING)
                     .transactionTime(OffsetDateTime.now().minusMinutes(2)).build();
-            when(transactionRepository.findByUserUserIdAndPlanIsNotNull(eq(user.getUserId()), any()))
+            when(transactionRepository.findHistoryByUser(eq(user.getUserId()), any()))
                     .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(fresh, old)));
 
             var page = service(properties).listMyPayments(user, 0, 10);
@@ -612,7 +656,7 @@ class MembershipServicesTest {
 
         @Test
         void req17_historyIsPagedNewestFirstAndPageSizeIsCappedAt50() {
-            when(transactionRepository.findByUserUserIdAndPlanIsNotNull(eq(user.getUserId()), any()))
+            when(transactionRepository.findHistoryByUser(eq(user.getUserId()), any()))
                     .thenAnswer(inv -> new org.springframework.data.domain.PageImpl<PaymentTransaction>(
                             List.of(), inv.getArgument(1), 120));
 
@@ -620,7 +664,7 @@ class MembershipServicesTest {
 
             ArgumentCaptor<org.springframework.data.domain.Pageable> pageable =
                     ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
-            verify(transactionRepository).findByUserUserIdAndPlanIsNotNull(eq(user.getUserId()), pageable.capture());
+            verify(transactionRepository).findHistoryByUser(eq(user.getUserId()), pageable.capture());
             assertEquals(2, pageable.getValue().getPageNumber());
             assertEquals(50, pageable.getValue().getPageSize());
             assertEquals(org.springframework.data.domain.Sort.Direction.DESC,
@@ -633,7 +677,7 @@ class MembershipServicesTest {
 
         @Test
         void req17_negativePageAndZeroSizeAreNormalised() {
-            when(transactionRepository.findByUserUserIdAndPlanIsNotNull(eq(user.getUserId()), any()))
+            when(transactionRepository.findHistoryByUser(eq(user.getUserId()), any()))
                     .thenAnswer(inv -> new org.springframework.data.domain.PageImpl<PaymentTransaction>(
                             List.of(), inv.getArgument(1), 0));
 
@@ -641,7 +685,7 @@ class MembershipServicesTest {
 
             ArgumentCaptor<org.springframework.data.domain.Pageable> pageable =
                     ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
-            verify(transactionRepository).findByUserUserIdAndPlanIsNotNull(eq(user.getUserId()), pageable.capture());
+            verify(transactionRepository).findHistoryByUser(eq(user.getUserId()), pageable.capture());
             assertEquals(0, pageable.getValue().getPageNumber());
             assertEquals(1, pageable.getValue().getPageSize());
         }
@@ -653,7 +697,7 @@ class MembershipServicesTest {
                     .amount(new BigDecimal("199000")).status(PaymentTransactionStatus.PENDING).transactionTime(now.minusMinutes(1)).build();
             PaymentTransaction planB = PaymentTransaction.builder().transactionId(UUID.randomUUID()).user(user).plan(plan(true))
                     .amount(new BigDecimal("199000")).status(PaymentTransactionStatus.PENDING).transactionTime(now.minusMinutes(2)).build();
-            when(transactionRepository.findByUserUserIdAndPlanIsNotNull(eq(user.getUserId()), any()))
+            when(transactionRepository.findHistoryByUser(eq(user.getUserId()), any()))
                     .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(planA, planB)));
 
             var page = service(properties).listMyPayments(user, 0, 10);

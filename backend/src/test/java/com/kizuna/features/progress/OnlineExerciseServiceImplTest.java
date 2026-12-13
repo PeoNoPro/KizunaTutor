@@ -593,9 +593,123 @@ class OnlineExerciseServiceImplTest {
                 HttpStatus.FORBIDDEN);
     }
 
+    @Test
+    void tutorCanChangeScoresOnlyWithinThreeDaysAfterTheAttemptFirstHadAScore() {
+        List<QuestionInput> qs = List.of(q(ExerciseQuestionType.WRITTEN, "Viết 3 câu", "10", "{}"));
+        UUID ex = service.create(tutorActor, space.getSpaceId(), request("TUTOR", null, 1, true, true, qs)).summary().exerciseId();
+        AttemptView a = service.start(learnerActor, space.getSpaceId(), ex);
+        UUID qid = a.questions().get(0).questionId();
+        service.saveAnswer(learnerActor, space.getSpaceId(), ex, a.attemptId(), qid, json("{'text':'私は学生です。'}"));
+        AttemptView submitted = service.submit(learnerActor, space.getSpaceId(), ex, a.attemptId());
+        assertThat(submitted.regradeDeadline()).isNull();   // còn chờ chấm: chưa tính hạn
+
+        AttemptView graded = service.grade(tutorActor, space.getSpaceId(), ex, a.attemptId(),
+                new GradeAttemptRequest(List.of(new GradeItem(qid, new BigDecimal("7"), null))));
+        assertThat(graded.regradeDeadline()).isEqualTo(NOW.plusDays(3));
+
+        clockAt(NOW.plusDays(3));   // đúng hạn: vẫn sửa được
+        assertThat(service.grade(tutorActor, space.getSpaceId(), ex, a.attemptId(),
+                new GradeAttemptRequest(List.of(new GradeItem(qid, new BigDecimal("8"), null)))).finalScore())
+                .isEqualByComparingTo("8");
+        assertThat(service.attempt(tutorActor, space.getSpaceId(), ex, a.attemptId()).regradeDeadline())
+                .isEqualTo(NOW.plusDays(3));   // sửa điểm không dời mốc
+
+        clockAt(NOW.plusDays(3).plusMinutes(1));
+        assertStatus(() -> service.grade(tutorActor, space.getSpaceId(), ex, a.attemptId(),
+                new GradeAttemptRequest(List.of(new GradeItem(qid, new BigDecimal("9"), null)))), HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void autoGradedAttemptStartsTheRegradeWindowWhenSubmitted() {
+        UUID ex = publishAuto(null, 1, true);
+        AttemptView a = service.start(learnerActor, space.getSpaceId(), ex);
+        answerAllCorrect(ex, a);
+        AttemptView done = service.submit(learnerActor, space.getSpaceId(), ex, a.attemptId());
+        assertThat(done.status()).isEqualTo("GRADED");
+        assertThat(done.regradeDeadline()).isEqualTo(NOW.plusDays(3));
+    }
+
+    @Test
+    void scheduledExerciseIsAnnouncedWhenItOpensNotWhenPublished() {
+        var events = mock(com.kizuna.features.notification.service.NotificationEvents.class);
+        service.setNotificationEvents(events);
+        ExerciseRequest later = new ExerciseRequest("Đề tuần sau", null, NOW.plusDays(1), NOW.plusDays(3), null, 1, "AUTO",
+                true, true, autoQuestions());
+        UUID ex = service.create(tutorActor, space.getSpaceId(), later).summary().exerciseId();
+        verify(events, never()).publish(any(), any(), any(), any(), any(), any());   // chưa tới giờ mở: chưa báo
+
+        clockAt(NOW.plusDays(1).plusMinutes(1));
+        service.setNotificationEvents(events);
+        OnlineExercise stored = exStore.stream().filter(e -> e.getExerciseId().equals(ex)).findFirst().orElseThrow();
+        when(exercises.findOpenedWithoutNotice(now, now.minusDays(7))).thenReturn(List.of(stored));
+        assertThat(service.notifyOpened()).isEqualTo(1);
+        verify(events).publish(eq("exercise:" + ex + ":published"), eq("ASSIGNMENT"), any(), any(), any(), any());
+    }
+
     private ExerciseAnswer answerRows(UUID attemptId, UUID questionId) {
         return answers.findByAttempt_AttemptId(attemptId).stream()
                 .filter(x -> x.getQuestionId().equals(questionId)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void deletingAnExerciseTheLearnerHasSeenTellsTheLearner() {
+        var events = mock(com.kizuna.features.notification.service.NotificationEvents.class);
+        service.setNotificationEvents(events);
+        UUID seen = publishAuto(null, 1, true);
+        UUID draft = service.create(tutorActor, space.getSpaceId(), request("AUTO", null, 1, true, false, autoQuestions()))
+                .summary().exerciseId();
+        clearInvocations(events);
+
+        service.delete(tutorActor, space.getSpaceId(), draft);
+        verifyNoInteractions(events);
+
+        service.delete(tutorActor, space.getSpaceId(), seen);
+        verify(events).publish(eq("exercise:" + seen + ":deleted"), eq("ASSIGNMENT"), eq("Bài làm trực tiếp đã bị gỡ"),
+                contains("bạn không cần làm nữa"), eq("/learner/my-courses"), any());
+    }
+
+    @Test
+    void closeTimeMustNotBeAfterTheCourseEndDate() {
+        when(classrooms.courseEndDate(space)).thenReturn(NOW.toLocalDate().plusDays(1));   // request() đóng đề NOW + 3 ngày
+        assertFieldError(() -> service.create(tutorActor, space.getSpaceId(), request("AUTO", null, 1, true, true, autoQuestions())),
+                "closesAt");
+        when(classrooms.courseEndDate(space)).thenReturn(NOW.toLocalDate().plusDays(3));
+        assertThat(service.create(tutorActor, space.getSpaceId(), request("AUTO", null, 1, true, true, autoQuestions()))).isNotNull();
+    }
+
+    // ---------------------------------------------------------------- ảnh của câu
+
+    private QuestionInput withImage(UUID imageId) {
+        return new QuestionInput(ExerciseQuestionType.SINGLE_CHOICE, "Đây là gì?", new BigDecimal("2"),
+                json("{'options':['犬','猫'],'correct':0}"), null, null, null, imageId);
+    }
+
+    @Test
+    void imageRemovedFromQuestionIsDeletedOnSaveAndImagesGoWithADeletedExercise() {
+        var imageService = mock(com.kizuna.features.progress.service.ExerciseImageService.class);
+        service.setImageService(imageService);
+        ExerciseImage img = ExerciseImage.builder().imageId(UUID.randomUUID()).spaceId(space.getSpaceId())
+                .fileName("cho.png").fileSize(100L).contentType("image/png").build();
+        imageStore.add(img);
+        UUID ex = service.create(tutorActor, space.getSpaceId(), request("AUTO", null, 1, true, false, List.of(withImage(img.getImageId()))))
+                .summary().exerciseId();
+        assertThat(img.getExerciseId()).isEqualTo(ex);
+        verify(imageService, never()).deleteImages(any());
+
+        // Lưu nháp lại, giữ ảnh → không xóa
+        service.update(tutorActor, space.getSpaceId(), ex, request("AUTO", null, 1, true, false, List.of(withImage(img.getImageId()))));
+        verify(imageService, never()).deleteImages(any());
+
+        // Bỏ ảnh khỏi câu rồi lưu → xóa luôn ảnh đó
+        service.update(tutorActor, space.getSpaceId(), ex, request("AUTO", null, 1, true, false, List.of(withImage(null))));
+        verify(imageService).deleteImages(List.of(img.getImageId()));
+
+        // Xóa bài → xóa ảnh còn gắn với bài
+        ExerciseImage other = ExerciseImage.builder().imageId(UUID.randomUUID()).spaceId(space.getSpaceId()).exerciseId(ex)
+                .fileName("meo.png").fileSize(100L).contentType("image/png").build();
+        when(images.findByExerciseId(ex)).thenReturn(List.of(other));
+        service.delete(tutorActor, space.getSpaceId(), ex);
+        verify(imageService).deleteImages(List.of(other.getImageId()));
     }
 
     // ---------------------------------------------------------------- câu nghe (file MP3)

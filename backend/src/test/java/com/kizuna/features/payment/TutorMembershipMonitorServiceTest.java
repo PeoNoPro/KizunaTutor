@@ -271,6 +271,45 @@ class TutorMembershipMonitorServiceTest {
         }
 
         @Test
+        void continuedPendingIsMergedIntoTheNewerTransaction() {
+            OffsetDateTime now = OffsetDateTime.now(VnpayGatewayClient.VIETNAM);
+            PaymentTransaction paid = PaymentTransaction.builder().transactionId(UUID.randomUUID()).user(user).plan(plan)
+                    .amount(new BigDecimal("199000.00")).status(PaymentTransactionStatus.SUCCESS)
+                    .gatewayTransactionId("15767008").transactionTime(now.minusMinutes(1)).build();
+            PaymentTransaction replaced = PaymentTransaction.builder().transactionId(UUID.randomUUID()).user(user).plan(plan)
+                    .amount(new BigDecimal("199000.00")).status(PaymentTransactionStatus.PENDING)
+                    .transactionTime(now.minusMinutes(2)).build();
+            when(membershipRepository.findByTutorTutorIdOrderByStartDateDesc(tutor.getTutorId())).thenReturn(List.of());
+            when(transactionRepository.findByUserUserIdAndPlanIsNotNullOrderByTransactionTimeDesc(user.getUserId()))
+                    .thenReturn(List.of(paid, replaced));
+
+            List<MembershipViews.TutorPaymentView> payments = service.getDetail(tutor.getTutorId().toString()).payments();
+
+            // Giao dịch được "Tiếp tục thanh toán" và giao dịch mới là một lần thanh toán: chỉ hiện dòng Thành công
+            assertEquals(1, payments.size());
+            assertEquals("Thành công", payments.get(0).statusLabel());
+        }
+
+        @Test
+        void realFailureBeforeANewerPaymentIsStillShown() {
+            OffsetDateTime now = OffsetDateTime.now(VnpayGatewayClient.VIETNAM);
+            PaymentTransaction paid = PaymentTransaction.builder().transactionId(UUID.randomUUID()).user(user).plan(plan)
+                    .amount(new BigDecimal("199000.00")).status(PaymentTransactionStatus.SUCCESS)
+                    .transactionTime(now.minusMinutes(1)).build();
+            PaymentTransaction cancelled = PaymentTransaction.builder().transactionId(UUID.randomUUID()).user(user).plan(plan)
+                    .amount(new BigDecimal("199000.00")).status(PaymentTransactionStatus.FAILED)
+                    .transactionTime(now.minusMinutes(2)).build();
+            when(membershipRepository.findByTutorTutorIdOrderByStartDateDesc(tutor.getTutorId())).thenReturn(List.of());
+            when(transactionRepository.findByUserUserIdAndPlanIsNotNullOrderByTransactionTimeDesc(user.getUserId()))
+                    .thenReturn(List.of(paid, cancelled));
+
+            List<MembershipViews.TutorPaymentView> payments = service.getDetail(tutor.getTutorId().toString()).payments();
+
+            assertEquals(2, payments.size());
+            assertEquals("Thất bại", payments.get(1).statusLabel());
+        }
+
+        @Test
         void paymentHistoryErrorStillShowsMembershipDetail() {
             when(membershipRepository.findByTutorTutorIdOrderByStartDateDesc(tutor.getTutorId())).thenReturn(List.of(
                     membership(TutorMembershipState.ACTIVE, today.minusDays(1), today.plusDays(29))));

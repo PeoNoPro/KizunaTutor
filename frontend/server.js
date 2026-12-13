@@ -3,10 +3,14 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-// Cache + nén file tĩnh: JS/CSS/HTML hỏi lại bằng ETag (sửa file là thấy ngay), ảnh/font cache 1 ngày
+// Cache + nén file tĩnh: JS/CSS/HTML hỏi lại bằng ETag (sửa file là thấy ngay), ảnh/font cache 1 tuần
 const COMPRESSIBLE = new Set(['.html', '.css', '.js', '.mjs', '.json', '.svg']);
 const LONG_CACHE = new Set(['.png', '.jpg', '.jpeg', '.webp', '.ico', '.woff', '.woff2', '.ttf']);
 const gzipCache = new Map(); // filePath -> { etag, body }: không nén lại file chưa đổi
+
+function getCacheControl(servedExt) {
+  return LONG_CACHE.has(servedExt) ? 'public, max-age=604800' : 'no-cache';
+}
 
 const PORT = process.env.PORT || 3000;
 const BACKEND_PORT = process.env.BACKEND_PORT || 8085;
@@ -318,11 +322,7 @@ const server = http.createServer((req, res) => {
       return;
     }
     const etag = `W/"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
-    const cacheControl = LONG_CACHE.has(servedExt)
-      ? 'public, max-age=604800'
-      : (servedExt === '.js' || servedExt === '.mjs' || servedExt === '.css')
-        ? 'public, max-age=300, stale-while-revalidate=86400'
-        : 'no-cache';
+    const cacheControl = getCacheControl(servedExt);
     const headers = {
       'Content-Type': contentType,
       'ETag': etag,
@@ -357,9 +357,13 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`[Frontend] Máy chủ dev đang chạy tại: http://localhost:${PORT}`);
-  console.log(`[Frontend] Trang tìm gia sư: http://localhost:${PORT}/pages/tutor-discovery/`);
-  console.log(`[Frontend] Xem hồ sơ gia sư: http://localhost:${PORT}/pages/tutor-profile/?code=10001`);
-  console.log(`Backend proxy trỏ tới cổng: ${BACKEND_PORT}`);
-});
+if (require.main === module) {
+  server.listen(PORT, () => {
+    console.log(`[Frontend] Máy chủ dev đang chạy tại: http://localhost:${PORT}`);
+    console.log(`[Frontend] Trang tìm gia sư: http://localhost:${PORT}/pages/tutor-discovery/`);
+    console.log(`[Frontend] Xem hồ sơ gia sư: http://localhost:${PORT}/pages/tutor-profile/?code=10001`);
+    console.log(`Backend proxy trỏ tới cổng: ${BACKEND_PORT}`);
+  });
+}
+
+module.exports = { getCacheControl };

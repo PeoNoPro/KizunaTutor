@@ -29,6 +29,12 @@ public interface OnlineExerciseService {
 
     void delete(CurrentActor actor, UUID spaceId, UUID exerciseId);
 
+    /**
+     * Tác vụ nền: đề đã giao có hẹn giờ mở vừa tới giờ mở → báo "Có bài làm trực tiếp mới" cho học viên (mỗi đề một lần).
+     * @return số đề vừa được báo
+     */
+    int notifyOpened();
+
     /** Học viên bắt đầu lượt mới, hoặc nhận lại lượt đang làm dở. */
     AttemptView start(CurrentActor actor, UUID spaceId, UUID exerciseId);
 

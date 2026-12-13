@@ -188,6 +188,15 @@ class TutorPostServiceTest {
         }
 
         @Test
+        void ejuIsNoLongerOfferedOrAccepted() {
+            assertTrue(service.getMine(user).priceLevels().stream().noneMatch(o -> o.code().equals("EJU")));
+            BadRequestException e = assertThrows(BadRequestException.class, () -> service.submit(user,
+                    requestWith(List.of(new PriceItemRequest("EJU", 90, new BigDecimal("250000"))))));
+            assertTrue(e.getMessage().contains("Vui lòng chọn môn học hoặc cấp độ cho từng mức học phí"));
+            verify(postRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
         void cannotSubmitWhilePending() {
             when(postRepository.findFirstByTutorTutorIdOrderByCreatedAtDesc(tutor.getTutorId()))
                     .thenReturn(Optional.of(post(TutorPostStatus.PENDING_REVIEW)));

@@ -180,7 +180,8 @@ public class ClassSessionServiceImpl implements ClassSessionService {
         change.setEndTime(null);
         changeRepository.save(change);
         if (notifier != null) {
-            notifier.sessionCancelled(space, scheduleId, originalDate, current.date(), current.startTime(), current.endTime());
+            LocalDate newEnd = calendar.progress(space, LocalDateTime.now(clock)).endDate();
+            notifier.sessionCancelled(space, scheduleId, originalDate, current.date(), current.startTime(), current.endTime(), newEnd);
         }
     }
 
@@ -223,12 +224,15 @@ public class ClassSessionServiceImpl implements ClassSessionService {
         validateDateInCourse(space, date, start, now);
         rules.ensureNoSessionConflict(space.getTutor().getTutorId(), space.getLearner().getLearnerId(), space.getSpaceId(),
                 null, date, start, end);
+        LocalDate oldEnd = notifier == null ? null : calendar.progress(space, now).endDate();
         ClassExtraSession saved = extraRepository.save(ClassExtraSession.builder()
                 .space(space).sessionDate(date).startTime(start).endTime(end).build());
         UUID extraId = saved.getExtraId();
         ensureStillInCourse(space, date, s -> Objects.equals(s.extraId(), extraId),
                 "Khóa học đã đủ " + space.getTotalSessions() + " buổi trước ngày này. Hãy tăng tổng số buổi của khóa trước khi thêm buổi.");
-        if (notifier != null) notifier.extraAdded(space, extraId, date, start, end);
+        if (notifier != null) {
+            notifier.extraAdded(space, extraId, date, start, end, oldEnd, calendar.progress(space, now).endDate());
+        }
     }
 
     @Override

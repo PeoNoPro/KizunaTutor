@@ -23,6 +23,7 @@ import com.kizuna.features.progress.repository.ExerciseAttemptRepository;
 import com.kizuna.features.progress.repository.ExerciseQuestionRepository;
 import com.kizuna.features.progress.repository.OnlineExerciseRepository;
 import com.kizuna.features.progress.service.OnlineExerciseService;
+import com.kizuna.features.progress.util.AssignmentRules;
 import com.kizuna.features.progress.util.ExerciseQuestionEngine;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -216,7 +217,8 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
             e.setStatus(OnlineExercise.Status.PUBLISHED);
             e.setPublishedAt(now);
             e = exercises.save(e);
-            notifyPublished(e);
+            // Hẹn giờ mở: học viên chưa thấy đề nên chưa báo; tới giờ mở tác vụ nền (notifyOpened) mới báo
+            if (visibleToLearner(e, now)) notifyPublished(e);
         }
         return detail(actor, spaceId, e.getExerciseId());
     }
@@ -235,6 +237,7 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         boolean wasPublished = e.getStatus() == OnlineExercise.Status.PUBLISHED;
         boolean strict = publishNow || wasPublished;
         OffsetDateTime oldCloses = e.getClosesAt();
+        boolean wasVisible = visibleToLearner(e, now);
         applySettings(e, req, locked, used, strict, now);
         boolean keysChanged = false;
         if (locked) {
@@ -257,8 +260,11 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         }
         exercises.save(e);
         if (keysChanged) regradeAll(e);
-        if (publishNow) notifyPublished(e);
-        else if (wasPublished && !sameInstant(oldCloses, e.getClosesAt())) notifyClosesChanged(e);
+        boolean visible = visibleToLearner(e, now);
+        // Học viên chỉ được báo khi đã thấy đề: vừa giao (hoặc gia sư dời giờ mở về trước) → "Có bài mới";
+        // đề đang hiện mà đổi giờ đóng → báo giờ đóng mới. Đề chưa tới giờ mở thì chưa báo gì.
+        if (visible && !wasVisible) notifyPublished(e);
+        else if (visible && wasPublished && !sameInstant(oldCloses, e.getClosesAt())) notifyClosesChanged(e);
         return detail(actor, spaceId, exerciseId);
     }
 
@@ -270,7 +276,16 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         if (attempts.existsByExercise_ExerciseId(exerciseId)) {
             throw ClassroomException.conflict("Học viên đã làm bài này nên không thể xóa.");
         }
+        if (imageService != null && images != null) {
+            imageService.deleteImages(images.findByExerciseId(exerciseId).stream().map(ExerciseImage::getImageId).toList());
+        }
+        boolean wasVisible = visibleToLearner(e, now());
         exercises.delete(e);
+        // Học viên đã thấy đề (đã giao, đã tới giờ mở) thì báo đề đã bị gỡ, giống bài tập nộp file
+        if (wasVisible) {
+            notifyLearner(e, "exercise:" + exerciseId + ":deleted", "Bài làm trực tiếp đã bị gỡ",
+                    classLabel(e) + ": gỡ bài \"" + e.getTitle() + "\", bạn không cần làm nữa.");
+        }
     }
 
     // ================================================================== học viên làm bài
@@ -407,6 +422,11 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         if (a.getStatus() == ExerciseAttempt.Status.IN_PROGRESS) {
             throw ClassroomException.conflict("Học viên chưa nộp lượt làm bài này.");
         }
+        OffsetDateTime regradeUntil = regradeDeadline(a);
+        if (regradeUntil != null && now.isAfter(regradeUntil)) {
+            throw ClassroomException.conflict("Đã quá " + AssignmentRules.REGRADE_DAYS
+                    + " ngày kể từ lúc lượt làm bài có điểm nên không thể sửa điểm nữa.");
+        }
         Map<UUID, ExerciseQuestion> byId = eq.stream().collect(Collectors.toMap(ExerciseQuestion::getQuestionId, q -> q));
         Map<UUID, ExerciseAnswer> existing = answers.findByAttempt_AttemptId(attemptId).stream()
                 .collect(Collectors.toMap(ExerciseAnswer::getQuestionId, x -> x, (x, y) -> x));
@@ -438,9 +458,8 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         recompute(a, eq, new ArrayList<>(existing.values()));
         attempts.save(a);
         if (before == ExerciseAttempt.Status.SUBMITTED && a.getStatus() == ExerciseAttempt.Status.GRADED) {
-            notifyLearner(e, "exercise-attempt:" + a.getAttemptId() + ":graded", "Bài làm trực tiếp đã có điểm",
-                    "Bài \"" + e.getTitle() + "\" lượt " + a.getAttemptNumber() + " đã có điểm: "
-                            + plain(a.getFinalScore()) + "/" + plain(a.getMaxScore()) + ".");
+            notifyLearner(e, "exercise-attempt:" + a.getAttemptId() + ":graded", "Bài làm trực tiếp đã được chấm",
+                    classLabel(e) + ": bài \"" + e.getTitle() + "\" lượt " + a.getAttemptNumber() + " đã được chấm. Vào lớp để xem điểm.");
         }
         return toView(a, e, eq, true, now);
     }
@@ -519,6 +538,14 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         a.setAutoScore(auto.setScale(2, RoundingMode.HALF_UP));
         a.setStatus(pending ? ExerciseAttempt.Status.SUBMITTED : ExerciseAttempt.Status.GRADED);
         a.setFinalScore(pending ? null : total.setScale(2, RoundingMode.HALF_UP));
+        // Mốc hạn sửa điểm: lần đầu lượt có điểm cuối. Quay lại chờ chấm (gia sư đổi đáp án) thì tính lại từ lần có điểm sau.
+        if (pending) a.setGradedAt(null);
+        else if (a.getGradedAt() == null) a.setGradedAt(now());
+    }
+
+    /** Hạn sửa điểm của lượt: lúc có điểm lần đầu + số ngày như bài nộp tệp; null nếu chưa có điểm. */
+    static OffsetDateTime regradeDeadline(ExerciseAttempt a) {
+        return a.getStatus() == ExerciseAttempt.Status.GRADED ? AssignmentRules.regradeDeadline(a.getGradedAt()) : null;
     }
 
     /**
@@ -587,7 +614,8 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
                 a.getAttemptNumber(), e.getMaxAttempts(), a.getStatus().name(),
                 a.getStartedAt(), attemptDue, e.getClosesAt(), a.getSubmittedAt(), now, remaining,
                 a.getSubmitReason(), a.isLate(), inProgress ? null : a.getAutoScore(), a.getFinalScore(), a.getMaxScore(),
-                answersVisible, answersLater, learnerUser == null ? null : learnerUser.getFullName(), items);
+                answersVisible, answersLater, learnerUser == null ? null : learnerUser.getFullName(), items,
+                regradeDeadline(a));
     }
 
     /**
@@ -622,6 +650,21 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         boolean closesChanged = !sameInstant(req.closesAt(), e.getClosesAt());
         if (strict && closesChanged && req.closesAt() != null && !req.closesAt().isAfter(now)) {
             throw ClassroomException.field("closesAt", "Thời gian đóng đề phải ở tương lai.");
+        }
+        // Giờ mở / đóng đề không được sau ngày kết thúc khóa; chỉ kiểm tra giá trị vừa đổi (khóa bị kéo kết thúc sớm sau khi giao
+        // thì đề cũ vẫn sửa được phần khác)
+        boolean opensChanged = !sameInstant(req.opensAt(), e.getOpensAt());
+        if ((opensChanged && req.opensAt() != null) || (closesChanged && req.closesAt() != null)) {
+            java.time.LocalDate end = classroomService.courseEndDate(e.getSpace());
+            if (end != null) {
+                String date = AssignmentRules.courseEndLabel(end);
+                if (opensChanged && AssignmentRules.afterCourseEnd(req.opensAt(), end)) {
+                    throw ClassroomException.field("opensAt", "Thời gian mở đề không được sau ngày kết thúc khóa học (" + date + ").");
+                }
+                if (closesChanged && AssignmentRules.afterCourseEnd(req.closesAt(), end)) {
+                    throw ClassroomException.field("closesAt", "Thời gian đóng đề không được sau ngày kết thúc khóa học (" + date + ").");
+                }
+            }
         }
         int maxAttempts = req.maxAttempts() == null ? 1 : req.maxAttempts();
         if (maxAttempts < 1 || maxAttempts > MAX_ATTEMPTS) {
@@ -816,7 +859,7 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         return engine.write(node);
     }
 
-    /** Gắn ảnh đang dùng vào bài; ảnh các câu cũ không còn dùng thì gỡ (exercise_id = NULL) để dọn sau. */
+    /** Gắn ảnh đang dùng vào bài; ảnh các câu cũ không còn dùng thì xóa luôn (cả trên R2). */
     private void syncImages(OnlineExercise e, Collection<ExerciseImage> used, Set<UUID> previousImages) {
         if (images == null) return;
         Set<UUID> usedIds = used.stream().map(ExerciseImage::getImageId).collect(Collectors.toSet());
@@ -825,6 +868,13 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         if (!link.isEmpty()) images.saveAll(link);
         List<UUID> stale = previousImages.stream().filter(id -> !usedIds.contains(id)).toList();
         if (stale.isEmpty()) return;
+        if (imageService != null) {
+            // Chỉ xóa ảnh đang gắn với chính bài này (không đụng ảnh của bài khác dù cùng lớp)
+            imageService.deleteImages(images.findAllById(stale).stream()
+                    .filter(i -> Objects.equals(i.getExerciseId(), e.getExerciseId()))
+                    .map(ExerciseImage::getImageId).toList());
+            return;
+        }
         List<ExerciseImage> unlink = images.findAllById(stale);
         unlink.forEach(i -> i.setExerciseId(null));
         images.saveAll(unlink);
@@ -1012,14 +1062,24 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
                     && (statusBefore != ExerciseAttempt.Status.GRADED || before == null || before.compareTo(a.getFinalScore()) != 0);
             if (scoreChanged) {
                 notifyLearner(e, "exercise-attempt:" + a.getAttemptId() + ":regraded:" + plain(a.getFinalScore()) + "/" + plain(max),
-                        "Bài làm trực tiếp được chấm lại",
-                        "Gia sư đã sửa đáp án bài \"" + e.getTitle() + "\". Lượt " + a.getAttemptNumber() + ": "
-                                + (before == null ? "" : plain(before) + " → ") + plain(a.getFinalScore()) + "/" + plain(max) + " điểm.");
+                        statusBefore == ExerciseAttempt.Status.GRADED ? "Bài làm trực tiếp được chấm lại" : "Bài làm trực tiếp đã được chấm",
+                        classLabel(e) + ": bài \"" + e.getTitle() + "\" lượt " + a.getAttemptNumber()
+                                + (statusBefore == ExerciseAttempt.Status.GRADED
+                                    ? " được chấm lại do gia sư sửa đáp án. Vào lớp để xem điểm mới."
+                                    : " đã được chấm. Vào lớp để xem điểm."));
             }
         }
     }
 
     // ================================================================== thông báo cho học viên (FE-12)
+
+    /** Xóa hẳn ảnh bị bỏ / ảnh của bài bị xóa (cả trên R2). Không bắt buộc: test dựng service bằng tay vẫn chạy. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.kizuna.features.progress.service.ExerciseImageService imageService;
+
+    public void setImageService(com.kizuna.features.progress.service.ExerciseImageService imageService) {
+        this.imageService = imageService;
+    }
 
     /** Không bắt buộc: test dựng service bằng tay vẫn chạy khi không có module thông báo. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -1029,18 +1089,29 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
         this.notificationEvents = notificationEvents;
     }
 
+    @Override
+    @Transactional
+    public int notifyOpened() {
+        OffsetDateTime now = now();
+        List<OnlineExercise> opened = exercises.findOpenedWithoutNotice(now, now.minusDays(OPEN_NOTICE_DAYS));
+        opened.forEach(this::notifyPublished);
+        return opened.size();
+    }
+
+    /** Tới giờ mở mà máy chủ tắt quá chừng này ngày thì thôi không báo đề cũ nữa. */
+    static final int OPEN_NOTICE_DAYS = 7;
+
+    /** Báo lúc học viên đã thấy đề (đã giao, đã tới giờ mở) nên chỉ ghi giờ đóng; mã sự kiện cố định theo đề. */
     private void notifyPublished(OnlineExercise e) {
-        String when = (e.getOpensAt() == null ? "" : ", mở lúc " + vnTime(e.getOpensAt()))
-                + (e.getClosesAt() == null ? "" : ", đóng lúc " + vnTime(e.getClosesAt()));
+        String when = e.getClosesAt() == null ? "" : ", đóng lúc " + vnTime(e.getClosesAt());
         notifyLearner(e, "exercise:" + e.getExerciseId() + ":published", "Có bài làm trực tiếp mới",
-                tutorLabel(e) + " vừa giao bài làm trực tiếp \"" + e.getTitle() + "\" trong lớp \""
-                        + e.getSpace().getTitle() + "\"" + when + ".");
+                classLabel(e) + ": bài làm trực tiếp mới \"" + e.getTitle() + "\"" + when + ".");
     }
 
     private void notifyClosesChanged(OnlineExercise e) {
         String key = "exercise:" + e.getExerciseId() + ":closes:" + (e.getClosesAt() == null ? "none" : e.getClosesAt().toInstant());
         notifyLearner(e, key, "Bài làm trực tiếp đổi giờ đóng",
-                "Bài \"" + e.getTitle() + "\" " + (e.getClosesAt() == null ? "không còn giờ đóng đề." : "đổi giờ đóng đề thành " + vnTime(e.getClosesAt()) + "."));
+                classLabel(e) + ": bài \"" + e.getTitle() + "\" " + (e.getClosesAt() == null ? "không còn giờ đóng." : "đóng lúc " + vnTime(e.getClosesAt()) + "."));
     }
 
     private void notifyLearner(OnlineExercise e, String key, String title, String content) {
@@ -1050,9 +1121,9 @@ public class OnlineExerciseServiceImpl implements OnlineExerciseService {
                 List.of(e.getSpace().getLearner().getUser().getUserId()));
     }
 
-    private static String tutorLabel(OnlineExercise e) {
-        User user = e.getSpace() == null || e.getSpace().getTutor() == null ? null : e.getSpace().getTutor().getUser();
-        return user == null || user.getFullName() == null || user.getFullName().isBlank() ? "Gia sư" : "Gia sư " + user.getFullName();
+    /** Mở đầu thông báo: "Lớp "<tên lớp>"" (ngắn gọn để khung chuông 2 dòng đọc đủ ý chính). */
+    private static String classLabel(OnlineExercise e) {
+        return "Lớp \"" + (e.getSpace() == null ? "" : e.getSpace().getTitle()) + "\"";
     }
 
     private static String vnTime(OffsetDateTime time) {

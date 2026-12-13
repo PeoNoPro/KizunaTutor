@@ -136,3 +136,56 @@ test('câu tự luận cũ còn đáp án: báo để gia sư biết đáp án s
   assert.deepEqual(legacyWrittenAnswers({ type: 'WRITTEN', data: {} }), []);
   assert.deepEqual(legacyWrittenAnswers({ type: 'FILL_BLANK', data: { accepted: ['x'] } }), []);
 });
+
+test('regradeState: còn hạn, quá hạn, chưa có điểm', async () => {
+  const { regradeState } = await import('../js/exercise-helpers.js');
+  const now = new Date('2026-12-12T10:00:00Z');
+  assert.deepEqual(regradeState(null, now), { open: true, deadline: null });
+  assert.deepEqual(regradeState('nope', now), { open: true, deadline: null });
+  assert.equal(regradeState('2026-12-13T10:00:00Z', now).open, true);
+  assert.equal(regradeState('2026-12-12T09:59:59Z', now).open, false);
+});
+
+import { createSaveQueue, submitBlockedMessage } from '../js/exercise-helpers.js';
+
+test('hàng đợi lưu: cùng một câu thì lần sau chờ lần trước, gửi giá trị mới nhất', async () => {
+  const sent = [];
+  let current = 'A';
+  let release;
+  const first = new Promise((r) => { release = r; });
+  let calls = 0;
+  const q = createSaveQueue(async (key) => {
+    calls += 1;
+    const value = current;
+    if (calls === 1) await first;
+    sent.push(`${key}:${value}`);
+  });
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const p1 = q.save('q1');
+  await tick();
+  assert.equal(calls, 1);
+  current = 'B';
+  const p2 = q.save('q1');
+  assert.equal(q.busy(), true);
+  await tick();
+  assert.equal(calls, 1, 'lần lưu thứ hai chưa chạy khi lần đầu chưa xong');
+  release();
+  await Promise.all([p1, p2]);
+  assert.deepEqual(sent, ['q1:A', 'q1:B']);
+  await q.idle();
+  assert.equal(q.busy(), false);
+});
+
+test('hàng đợi lưu: lần trước lỗi thì lần sau vẫn chạy', async () => {
+  let n = 0;
+  const q = createSaveQueue(async () => { n += 1; if (n === 1) throw new Error('mạng'); });
+  await assert.rejects(q.save('x'));
+  await q.save('x');
+  assert.equal(n, 2);
+});
+
+test('chặn nộp tay khi còn câu chưa lưu, hết giờ thì vẫn nộp', () => {
+  assert.match(submitBlockedMessage(2), /Còn 2 câu chưa lưu/);
+  assert.equal(submitBlockedMessage(0), '');
+  assert.equal(submitBlockedMessage(3, true), '');
+});

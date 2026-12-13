@@ -239,6 +239,35 @@ class AssignmentServiceImplTest {
         assertStatus(() -> service.detail(tutorActor, space.getSpaceId(), UUID.randomUUID()), HttpStatus.NOT_FOUND);
     }
 
+    // ----- Không quá ngày kết thúc khóa -----
+
+    @Test
+    void opensAndDueMustNotBeAfterTheCourseEndDate() {
+        java.time.LocalDate end = NOW.toLocalDate().plusDays(5);
+        when(classrooms.courseEndDate(space)).thenReturn(end);
+        java.time.OffsetDateTime lastMinute = end.atTime(23, 59).atOffset(NOW.getOffset());
+
+        assertThatThrownBy(() -> service.create(tutorActor, space.getSpaceId(),
+                new AssignmentRequest("Bài", "x", lastMinute.plusMinutes(1), null)))
+                .isInstanceOfSatisfying(ClassroomException.class, e -> assertThat(e.getFieldErrors().get("dueDate"))
+                        .contains("không được sau ngày kết thúc khóa học"));
+        assertThatThrownBy(() -> service.create(tutorActor, space.getSpaceId(),
+                new AssignmentRequest("Bài", "x", null, null, lastMinute.plusDays(1))))
+                .isInstanceOfSatisfying(ClassroomException.class, e -> assertThat(e.getFieldErrors()).containsKey("opensAt"));
+        assertThat(service.create(tutorActor, space.getSpaceId(), new AssignmentRequest("Bài", "x", lastMinute, null)))
+                .isNotNull();
+    }
+
+    @Test
+    void assignmentWhoseDueIsAlreadyPastANewlyShortenedCourseEndCanStillBeEdited() {
+        when(classrooms.courseEndDate(space)).thenReturn(NOW.toLocalDate().plusDays(1));
+        Assignment a = stored(NOW.plusDays(4));   // hạn đặt trước khi khóa bị kéo kết thúc sớm
+        service.update(tutorActor, space.getSpaceId(), a.getAssignmentId(), new AssignmentRequest("Đổi tên", "x", NOW.plusDays(4), null));
+        assertThat(a.getTitle()).isEqualTo("Đổi tên");
+        assertStatus(() -> service.update(tutorActor, space.getSpaceId(), a.getAssignmentId(),
+                new AssignmentRequest("Đổi tên", "x", NOW.plusDays(5), null)), HttpStatus.BAD_REQUEST);
+    }
+
     // ----- UC-95 Update -----
 
     @Test
@@ -278,4 +307,102 @@ class AssignmentServiceImplTest {
                 org.mockito.ArgumentMatchers.eq(List.of(learner.getUser().getUserId())));
     }
 
+
+    // ----- Thông báo theo giờ mở bài -----
+
+    private com.kizuna.features.notification.service.NotificationEvents events() {
+        var events = mock(com.kizuna.features.notification.service.NotificationEvents.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "notificationEvents", events);
+        return events;
+    }
+
+    private void verifyPublished(com.kizuna.features.notification.service.NotificationEvents events, UUID assignmentId) {
+        verify(events).publish(eq("assignment:" + assignmentId + ":published"), eq("ASSIGNMENT"), eq("Có bài tập mới"),
+                any(), eq("/learner/my-courses"), eq(List.of(learner.getUser().getUserId())));
+    }
+
+    @Test
+    void createNotifiesLearnerNowOnlyWhenAssignmentIsAlreadyOpen() {
+        var events = events();
+        AssignmentSummaryResponse open = service.create(tutorActor, space.getSpaceId(),
+                new AssignmentRequest("Bài mở ngay", null, NOW.plusDays(3), null));
+        verifyPublished(events, open.assignmentId());
+
+        var later = events();
+        service.create(tutorActor, space.getSpaceId(),
+                new AssignmentRequest("Bài hẹn giờ", null, NOW.plusDays(5), null, NOW.plusDays(2)));
+        verifyNoInteractions(later);   // chưa tới giờ mở: học viên chưa thấy bài nên chưa báo
+    }
+
+    @Test
+    void updateOfNotYetOpenAssignmentDoesNotNotifyButOpeningItEarlyAnnouncesIt() {
+        var events = events();
+        Assignment a = stored(NOW.plusDays(5));
+        a.setOpensAt(NOW.plusDays(2));
+
+        service.update(tutorActor, space.getSpaceId(), a.getAssignmentId(),
+                new AssignmentRequest(a.getTitle(), a.getDescription(), NOW.plusDays(6), a.getTotalPoints(), NOW.plusDays(2)));
+        verifyNoInteractions(events);   // vẫn chưa mở: không báo "Bài tập được cập nhật"
+
+        service.update(tutorActor, space.getSpaceId(), a.getAssignmentId(),
+                new AssignmentRequest(a.getTitle(), a.getDescription(), NOW.plusDays(6), a.getTotalPoints(), null));
+        verifyPublished(events, a.getAssignmentId());   // gia sư bỏ hẹn giờ → mở ngay → báo bài mới, không báo "cập nhật"
+        verify(events, never()).publish(org.mockito.ArgumentMatchers.contains(":updated:"), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void notifyOpenedAnnouncesEachAssignmentThatReachedItsOpenTime() {
+        var events = events();
+        Assignment a = assignment(space, NOW.plusDays(3));
+        a.setOpensAt(NOW.minusMinutes(1));
+        when(assignments.findOpenedWithoutNotice(NOW, NOW.minusDays(7))).thenReturn(List.of(a));
+
+        assertThat(service.notifyOpened()).isEqualTo(1);
+        verifyPublished(events, a.getAssignmentId());
+    }
+
+    // ----- Xóa bài tập -----
+
+    @Test
+    void deleteRemovesAssignmentWithoutSubmissionsAndTellsLearnerIfTheySawIt() {
+        var events = events();
+        Assignment a = stored(NOW.plusDays(2));
+
+        service.delete(tutorActor, space.getSpaceId(), a.getAssignmentId());
+
+        verify(attachments).deleteAllOf(a.getAssignmentId());
+        verify(assignments).delete(a);
+        verify(events).publish(eq("assignment:" + a.getAssignmentId() + ":deleted"), eq("ASSIGNMENT"), eq("Bài tập đã bị gỡ"),
+                any(), eq("/learner/my-courses"), eq(List.of(learner.getUser().getUserId())));
+    }
+
+    @Test
+    void deleteOfNotYetOpenAssignmentDoesNotNotify() {
+        var events = events();
+        Assignment a = stored(NOW.plusDays(5));
+        a.setOpensAt(NOW.plusDays(1));
+
+        service.delete(tutorActor, space.getSpaceId(), a.getAssignmentId());
+
+        verify(assignments).delete(a);
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void deleteIsBlockedOnceLearnerSubmitted() {
+        Assignment a = stored(NOW.plusDays(2));
+        when(submissions.existsByAssignment_AssignmentId(a.getAssignmentId())).thenReturn(true);
+
+        assertStatus(() -> service.delete(tutorActor, space.getSpaceId(), a.getAssignmentId()), HttpStatus.CONFLICT);
+        verify(assignments, never()).delete(any());
+        verify(attachments, never()).deleteAllOf(any());
+    }
+
+    @Test
+    void learnerCannotDeleteAssignment() {
+        Assignment a = stored(NOW.plusDays(2));
+        assertThatThrownBy(() -> service.delete(learnerActor, space.getSpaceId(), a.getAssignmentId()))
+                .isInstanceOf(ClassroomException.class);
+        verify(assignments, never()).delete(any());
+    }
 }

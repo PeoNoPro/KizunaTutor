@@ -31,7 +31,7 @@ Body `{ "planId": "uuid" }`. `data`: `{ transactionId, amount, planName, payment
 Lỗi: 400 thiếu `planId`; 409 MSG34 khi hồ sơ chưa phê duyệt (tài khoản bị khóa đã bị chặn ở bộ lọc JWT: 401/403); 404 gói không tồn tại; 409 MSG35 gói ngừng bán; 503 MSG37.
 
 ### A4. `GET /payments?page=0&size=20`
-`data`: `{ items: [{ transactionId, planName, amount, status, statusLabel, transactionTime, resumable }], page, size, totalItems, totalPages }` — chỉ giao dịch của chính gia sư. `resumable` = còn `PENDING` và chưa quá 15 phút (dùng A7).
+`data`: `{ items: [{ transactionId, planName, amount, status, statusLabel, transactionTime, resumable }], page, size, totalItems, totalPages }` — chỉ giao dịch của chính gia sư. `resumable` = còn `PENDING`, chưa quá 15 phút và chưa có giao dịch mới hơn cho cùng gói (dùng A7). Giao dịch còn chờ quá 15 phút trả `status: "FAILED"`, `statusLabel: "Thất bại"`; bản ghi vẫn `PENDING`. **2026-12-12:** giao dịch còn chờ đã có giao dịch mới hơn cùng gói (được "Tiếp tục thanh toán") **không trả về** trong danh sách — nó và giao dịch mới là một lần thanh toán; giao dịch Thất bại thật (hủy ở VNPay) vẫn trả về.
 
 ### A5. `GET /payments/vnpay-return?{các tham số vnp_* VNPay gửi về}`
 Kiểm chữ ký; `vnp_TxnRef` phải thuộc gia sư đang đăng nhập (không thì 404). Nếu còn `PENDING`: querydr → xử lý; querydr lỗi hoặc không xác thực được thì dùng tham số trả về đã kiểm chữ ký (plan, Ghi chú triển khai).
@@ -42,7 +42,7 @@ Tiếp tục thanh toán cho giao dịch `PENDING` của chính gia sư **còn t
 
 **Sửa 2026-11-13**: VNPay không cho mở lại một mã đơn (`vnp_TxnRef`) đã từng mở — dựng lại URL cũ cho trang lỗi "Giao dịch đang được xử lý hoặc đã quá thời gian thanh toán". Vì vậy:
 1. Tra cứu giao dịch cũ với cổng (querydr). Kết quả có chữ ký hợp lệ thì xử lý như trang kết quả; giao dịch cũ không còn chờ → 409 "Giao dịch này đã có kết quả từ cổng thanh toán. Vui lòng tải lại trang để xem.".
-2. Còn chờ (hoặc cổng không trả lời) → **tạo giao dịch mới cùng gói, mã đơn mới** (cùng kiểm tra như A3). Giao dịch cũ giữ `PENDING` (nếu vẫn được trả ở tab cũ thì IPN / trang kết quả vẫn ghi nhận), quá 15 phút tự hiện "Thất bại" (API trả `status: "FAILED"`, `statusLabel: "Thất bại"`, `resumable: false`; bản ghi vẫn `PENDING`).
+2. Còn chờ (hoặc cổng không trả lời) → **tạo giao dịch mới cùng gói, mã đơn mới** (cùng kiểm tra như A3). Giao dịch cũ giữ `PENDING` (nếu vẫn được trả ở tab cũ thì IPN / trang kết quả vẫn ghi nhận), và (2026-12-12) **không còn hiện thành dòng riêng** ở lịch sử thanh toán của gia sư và chi tiết hội viên của Quản lý — chỉ hiện giao dịch tiếp tục (Thành công / Chờ / Thất bại của chính nó). Nếu gia sư quay lại trang kết quả của giao dịch cũ thì hiện "Thất bại" (MSG-32); bản ghi vẫn `PENDING`.
 
 `data`: `{ transactionId, amount, planName, paymentUrl, expiresAt }` của **giao dịch mới**. Không phải của mình → 404. Lỗi 409 (2026-12-10: tách hai trường hợp, trước đây cùng báo "hết hạn"):
 

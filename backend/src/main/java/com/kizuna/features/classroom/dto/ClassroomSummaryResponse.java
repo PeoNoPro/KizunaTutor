@@ -49,5 +49,9 @@ public record ClassroomSummaryResponse(
         boolean reviewed,
         /** Số sao / nhận xét của đánh giá đó, để hiện và điền sẵn khi sửa; null nếu chưa đánh giá. */
         Integer reviewRating,
-        String reviewComment) {
+        String reviewComment,
+        /** Lớp đang hoạt động mà tài khoản gia sư đang bị Quản lý khóa (Tạm khóa / Cấm): chỉ để hiện dòng nhắc, không chặn. */
+        boolean tutorLocked,
+        /** Lớp đang hoạt động mà tài khoản học viên đang bị khóa: chỉ để hiện dòng nhắc phía gia sư, không chặn. */
+        boolean learnerLocked) {
 }

@@ -1199,7 +1199,18 @@ public class ClassroomServiceImpl implements ClassroomService {
                 .reviewed(space.getReviewRating() != null)
                 .reviewRating(space.getReviewRating() == null ? null : space.getReviewRating().intValue())
                 .reviewComment(space.getReviewComment())
+                .tutorLocked(isLockedAccount(tutorUser) && space.getStatus() == LearningSpaceStatus.ACTIVE)
+                .learnerLocked(isLockedAccount(learnerUser) && space.getStatus() == LearningSpaceStatus.ACTIVE)
                 .build();
+    }
+
+    /** Tài khoản bị Quản lý khóa (Tạm khóa / Cấm / khóa): lớp vẫn hoạt động, trang lớp chỉ hiện dòng nhắc. */
+    static boolean isLockedAccount(User user) {
+        if (user == null || user.getAccountStatus() == null) return false;
+        return switch (user.getAccountStatus()) {
+            case SUSPENDED, BANNED, LOCKED -> true;
+            default -> false;
+        };
     }
 
     private static Tutor requireTutor(CurrentActor actor) {

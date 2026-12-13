@@ -1,5 +1,4 @@
 package com.kizuna.features.admin;
-import com.kizuna.core.security.JwtTokenVerifier;
 import org.springframework.context.annotation.*;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
@@ -57,7 +56,6 @@ public class OperationsIntegrationConfig {
     }
     @Bean("notificationJdbc") public JdbcTemplate notificationJdbc(DataSource ds) { return new JdbcTemplate(ds); }
     @Bean public Clock operationsClock() { return Clock.systemUTC(); }
-    @Bean public JwtTokenVerifier jwtTokenVerifier() { return mock(JwtTokenVerifier.class); }
     // SecurityConfig chung cũng dựng bộ lọc JWT cho các trang ngoài FE-11; khi test chỉ cần đối tượng giả.
     @Bean public com.kizuna.core.security.JwtAuthenticationFilter jwtAuthenticationFilter() {
         return new com.kizuna.core.security.JwtAuthenticationFilter(mock(com.kizuna.core.security.JwtTokenProvider.class), mock(com.kizuna.core.repository.UserRepository.class));

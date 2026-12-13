@@ -347,7 +347,7 @@ class SubmissionServiceImplTest {
         assertThat(graded.getGradedAt()).isEqualTo(firstGradedAt); // giữ mốc chấm đầu để tính hạn 3 ngày
         verify(events).publish(org.mockito.ArgumentMatchers.startsWith("assignment:" + graded.getSubmissionId() + ":regraded:"),
                 eq("ASSIGNMENT"), eq("Điểm bài tập đã được cập nhật"),
-                org.mockito.ArgumentMatchers.contains("60/100 → 80/100"), any(), any());
+                org.mockito.ArgumentMatchers.argThat((String c) -> c.contains("được sửa điểm") && !c.contains("80")), any(), any());
     }
 
     @Test

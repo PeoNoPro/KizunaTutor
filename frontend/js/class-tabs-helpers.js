@@ -227,3 +227,17 @@ export function nextSessionOf(sessions, spaceId, now = new Date()) {
     .sort((a, b) => a.at - b.at);
   return list[0] || null;
 }
+
+/**
+ * Số bài cho gia sư ở trang lớp: chỉ đếm bài đã giao (học viên thấy được), đề nháp đếm riêng.
+ * @returns {{ assigned: number, drafts: number, badge: string, moreLabel: string }}
+ */
+export function tutorItemsSummary(items, reviewCount = 0) {
+  const drafts = (items || []).filter((it) => tutorStatus(it) === 'draft').length;
+  const assigned = (items || []).length - drafts;
+  const badge = reviewCount ? `${reviewCount} cần chấm` : assigned ? String(assigned) : drafts ? `${drafts} nháp` : '';
+  const moreLabel = assigned
+    ? `Xem tất cả ${assigned} bài đã giao${drafts ? ` · ${drafts} nháp` : ''}`
+    : drafts ? `Xem ${drafts} bài nháp` : 'Mở tab Bài tập';
+  return { assigned, drafts, badge, moreLabel };
+}

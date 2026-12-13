@@ -181,6 +181,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         String description = normalizeDescription(req.description());
         if (req.dueDate() != null) requireFuture(req.dueDate(), now);
         requireOpensBeforeDue(req.opensAt(), req.dueDate());
+        requireWithinCourse(space, req.opensAt(), req.dueDate());
         BigDecimal points = normalizePoints(req.totalPoints());
 
         Assignment saved = assignmentRepository.save(Assignment.builder()
@@ -194,11 +195,8 @@ public class AssignmentServiceImpl implements AssignmentService {
                 .build());
         // Tệp đề bài lưu trong cùng giao dịch: tệp lỗi / thiếu cả nội dung lẫn tệp → hủy toàn bộ, bài tập không được tạo
         List<FileAttachmentResponse> attachments = attachmentService.applyChanges(saved, files, null);
-        if (notificationEvents != null) {
-            notificationEvents.publish("assignment:" + saved.getAssignmentId() + ":published", "ASSIGNMENT", "Có bài tập mới",
-                    fe12Tutor(space) + " vừa giao bài \"" + title + "\" trong lớp \"" + space.getTitle() + "\"" + (req.dueDate() == null ? "." : ", hạn nộp " + fe12When(req.dueDate()) + "."),
-                    "/learner/my-courses", java.util.List.of(space.getLearner().getUser().getUserId()));
-        }
+        // Hẹn giờ mở: học viên chưa thấy bài nên chưa báo; tới giờ mở tác vụ nền (notifyOpened) mới báo
+        if (AssignmentRules.isOpen(saved.getOpensAt(), now)) notifyPublished(saved, space);
         return toSummary(actor, saved, List.of(), now, false, false, false, attachments);
     }
 
@@ -223,6 +221,9 @@ public class AssignmentServiceImpl implements AssignmentService {
         boolean dueChanged = !sameInstant(req.dueDate(), assignment.getDueDate());
         if (dueChanged && req.dueDate() != null) requireFuture(req.dueDate(), now);
         requireOpensBeforeDue(req.opensAt(), req.dueDate());
+        // Chỉ kiểm tra giá trị gia sư vừa đổi: khóa bị kéo kết thúc sớm sau khi giao thì bài cũ vẫn sửa được phần khác
+        requireWithinCourse(space, sameInstant(req.opensAt(), assignment.getOpensAt()) ? null : req.opensAt(),
+                dueChanged ? req.dueDate() : null);
         // Ghi nhớ giá trị cũ để biết lần sửa này có đổi gì mà học viên cần biết không (FE-12).
         boolean contentChanged = !Objects.equals(title, assignment.getTitle())
                 || !Objects.equals(description, assignment.getDescription())
@@ -232,6 +233,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         boolean allowLate = req.allowLate() == null ? assignment.isAllowLate() : req.allowLate();
         boolean lateChanged = allowLate != assignment.isAllowLate();
         OffsetDateTime oldDue = assignment.getDueDate();
+        boolean wasOpen = AssignmentRules.isOpen(assignment.getOpensAt(), now);
 
         assignment.setOpensAt(req.opensAt());
         assignment.setTitle(title);
@@ -244,21 +246,66 @@ public class AssignmentServiceImpl implements AssignmentService {
         List<FileAttachmentResponse> attachments = attachmentService.applyChanges(saved, files, removeFileIds);
         boolean filesChanged = (files != null && files.stream().anyMatch(f -> f != null && !f.isEmpty()))
                 || (removeFileIds != null && !removeFileIds.isEmpty());
-        if (notificationEvents != null && (contentChanged || dueChanged || filesChanged || lateChanged)) {
+        boolean openNow = AssignmentRules.isOpen(saved.getOpensAt(), now);
+        // Bài chưa tới giờ mở: học viên chưa thấy nên không báo. Vừa mở do gia sư dời giờ mở → báo "Có bài tập mới".
+        if (openNow && !wasOpen) notifyPublished(saved, space);
+        if (notificationEvents != null && openNow && wasOpen && (contentChanged || dueChanged || filesChanged || lateChanged)) {
             // Mã sự kiện gắn với trạng thái mới của bài tập (không dùng giờ hệ thống): xử lý lại cùng lần sửa không báo trùng.
             String state = Integer.toHexString(Objects.hash(title, description, points.stripTrailingZeros(),
                     req.opensAt() == null ? null : req.opensAt().toInstant(), req.dueDate() == null ? null : req.dueDate().toInstant(),
                     attachments.stream().map(FileAttachmentResponse::fileId).toList(), allowLate));
             String change = dueChanged
-                    ? (req.dueDate() == null ? "bỏ hạn nộp" : "hạn nộp " + (oldDue == null ? "được đặt là " : "đổi thành ") + fe12When(req.dueDate()))
+                    ? (req.dueDate() == null ? "bỏ hạn nộp" : "hạn nộp " + (oldDue == null ? "đặt là " : "đổi thành ") + fe12When(req.dueDate()))
                     : lateChanged && !contentChanged && !filesChanged
-                    ? (allowLate ? "bài tập nhận nộp muộn sau hạn nộp" : "bài tập không nhận nộp muộn sau hạn nộp")
-                    : "nội dung bài tập đã được cập nhật";
+                    ? (allowLate ? "nhận nộp muộn sau hạn" : "không nhận nộp muộn sau hạn")
+                    : "nội dung được cập nhật";
             notificationEvents.publish("assignment:" + saved.getAssignmentId() + ":updated:" + state, "ASSIGNMENT", "Bài tập được cập nhật",
-                    fe12Tutor(space) + " vừa sửa bài \"" + title + "\" trong lớp \"" + space.getTitle() + "\": " + change + ".",
+                    fe12Class(space) + ": bài \"" + title + "\" " + change + ".",
                     "/learner/my-courses", java.util.List.of(space.getLearner().getUser().getUserId()));
         }
         return toSummary(actor, saved, submissionsOf(saved, space), now, false, false, false, attachments);
+    }
+
+    @Override
+    @Transactional
+    public void delete(CurrentActor actor, UUID spaceId, UUID assignmentId) {
+        requireTutor(actor);
+        LearningSpace space = classroomService.loadManageableSpace(actor, spaceId);
+        Assignment assignment = findInSpace(assignmentId, spaceId);
+        if (submissionRepository.existsByAssignment_AssignmentId(assignmentId)) {
+            throw ClassroomException.conflict("Học viên đã nộp bài này nên không thể xóa.");
+        }
+        boolean wasOpen = AssignmentRules.isOpen(assignment.getOpensAt(), OffsetDateTime.now(clock));
+        String title = assignment.getTitle();
+        attachmentService.deleteAllOf(assignmentId);
+        assignmentRepository.delete(assignment);
+        // Học viên đã thấy bài thì báo bài đã bị gỡ; bài chưa tới giờ mở thì học viên chưa biết, không cần báo
+        if (notificationEvents != null && wasOpen) {
+            notificationEvents.publish("assignment:" + assignmentId + ":deleted", "ASSIGNMENT", "Bài tập đã bị gỡ",
+                    fe12Class(space) + ": gỡ bài \"" + title + "\", bạn không cần nộp nữa.",
+                    "/learner/my-courses", java.util.List.of(space.getLearner().getUser().getUserId()));
+        }
+    }
+
+    @Override
+    @Transactional
+    public int notifyOpened() {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        List<Assignment> opened = assignmentRepository.findOpenedWithoutNotice(now, now.minusDays(OPEN_NOTICE_DAYS));
+        opened.forEach(a -> notifyPublished(a, a.getSpace()));
+        return opened.size();
+    }
+
+    /** Tới giờ mở mà máy chủ tắt quá chừng này ngày thì thôi không báo bài cũ nữa. */
+    static final int OPEN_NOTICE_DAYS = 7;
+
+    /** "Có bài tập mới" — mã sự kiện cố định theo bài nên gọi lại nhiều lần cũng chỉ một thông báo. */
+    private void notifyPublished(Assignment a, LearningSpace space) {
+        if (notificationEvents == null || space == null || space.getLearner() == null || space.getLearner().getUser() == null) return;
+        notificationEvents.publish("assignment:" + a.getAssignmentId() + ":published", "ASSIGNMENT", "Có bài tập mới",
+                fe12Class(space) + ": bài mới \"" + a.getTitle() + "\""
+                        + (a.getDueDate() == null ? "." : ", hạn nộp " + fe12When(a.getDueDate()) + "."),
+                "/learner/my-courses", java.util.List.of(space.getLearner().getUser().getUserId()));
     }
 
     // ---------------------------------------------------------------------
@@ -329,6 +376,20 @@ public class AssignmentServiceImpl implements AssignmentService {
         return a.isEqual(b);
     }
 
+    /** Giờ mở và hạn nộp không được sau ngày kết thúc khóa (null = không kiểm tra). */
+    private void requireWithinCourse(LearningSpace space, OffsetDateTime opensAt, OffsetDateTime dueDate) {
+        if (opensAt == null && dueDate == null) return;
+        java.time.LocalDate end = classroomService.courseEndDate(space);
+        if (end == null) return;
+        String date = AssignmentRules.courseEndLabel(end);
+        if (AssignmentRules.afterCourseEnd(opensAt, end)) {
+            throw ClassroomException.field("opensAt", "Thời gian mở bài không được sau ngày kết thúc khóa học (" + date + ").");
+        }
+        if (AssignmentRules.afterCourseEnd(dueDate, end)) {
+            throw ClassroomException.field("dueDate", "Hạn nộp không được sau ngày kết thúc khóa học (" + date + ").");
+        }
+    }
+
     /** Thời gian mở bài (nếu có) phải trước hạn nộp (nếu có). */
     private static void requireOpensBeforeDue(OffsetDateTime opensAt, OffsetDateTime dueDate) {
         if (opensAt != null && dueDate != null && !opensAt.isBefore(dueDate)) {
@@ -368,14 +429,12 @@ public class AssignmentServiceImpl implements AssignmentService {
         }
         return p;
     }
-    /** FE-12: giờ hiển thị trong thông báo (giờ Việt Nam). */
-    /** Tên gia sư của lớp để ghi vào thông báo; thiếu tên thì dùng chữ "Gia sư". */
-    private static String fe12Tutor(com.kizuna.features.classroom.entity.LearningSpace space) {
-        var user = space.getTutor() == null ? null : space.getTutor().getUser();
-        return user == null || user.getFullName() == null || user.getFullName().isBlank()
-                ? "Gia sư" : "Gia sư " + user.getFullName();
+    /** Mở đầu thông báo: "Lớp "<tên lớp>"" (ngắn gọn để khung chuông 2 dòng đọc đủ ý chính). */
+    private static String fe12Class(com.kizuna.features.classroom.entity.LearningSpace space) {
+        return "Lớp \"" + space.getTitle() + "\"";
     }
 
+    /** FE-12: giờ hiển thị trong thông báo (giờ Việt Nam). */
     private static String fe12When(java.time.OffsetDateTime time) {
         return time == null ? "" : time.atZoneSameInstant(java.time.ZoneId.of("Asia/Ho_Chi_Minh"))
                 .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy"));

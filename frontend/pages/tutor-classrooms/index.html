@@ -572,6 +572,19 @@
     </div>
   </div>
 
+  <!-- ===== FE-07: XÁC NHẬN XÓA BÀI TẬP NỘP TỆP (chỉ khi chưa có ai nộp) ===== -->
+  <div id="deleteAssignmentModal" class="fixed inset-0 z-50 hidden kz-modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="deleteAssignmentTitle">
+    <div class="kz-card shadow-xl w-full max-w-[440px] p-6 space-y-4">
+      <h2 id="deleteAssignmentTitle" class="font-title-md text-title-md text-on-surface">Xóa bài tập</h2>
+      <p class="text-on-surface-variant">Bạn có chắc muốn xóa bài tập <strong id="deleteAssignmentName" class="text-on-surface break-words"></strong>? Bài và tệp đề bài sẽ bị xóa, không thể khôi phục.<span id="deleteAssignmentNotice"></span></p>
+      <p id="deleteAssignmentError" class="field-error hidden"></p>
+      <div class="flex justify-end gap-3 pt-1">
+        <button type="button" class="kz-btn" data-close-modal="deleteAssignmentModal">Hủy</button>
+        <button type="button" id="deleteAssignmentConfirm" class="kz-btn kz-btn-danger">Xóa bài tập</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===== FE-07: HỘP THOẠI GIAO / SỬA BÀI TẬP ===== -->
   <!-- ===== CHỌN LOẠI BÀI TẬP KHI GIAO ===== -->
   <div id="assignmentTypeModal" class="fixed inset-0 z-50 hidden kz-modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="assignmentTypeTitle">
@@ -601,8 +614,9 @@
         <input id="assignmentTitleInput" type="text" maxlength="150" class="kz-input">
         <p id="assignmentTitleError" class="field-error hidden"></p>
       </div>
+      <p class="font-body-sm text-body-sm text-on-surface-variant -mb-1">Bài tập cần có nội dung hoặc ít nhất 1 tệp đề bài.</p>
       <div>
-        <label for="assignmentDescriptionInput" class="kz-label">Nội dung bài tập <span class="text-error" title="Bắt buộc">*</span> <span class="font-normal text-on-surface-variant">(nhập nội dung hoặc tải tệp đề bài, ít nhất một trong hai)</span></label>
+        <label for="assignmentDescriptionInput" class="kz-label">Nội dung bài tập <span class="font-normal text-on-surface-variant">(không bắt buộc nếu có tệp đề bài)</span></label>
         <textarea id="assignmentDescriptionInput" rows="4" maxlength="5000" class="kz-input" placeholder="Ví dụ: Viết 10 câu dùng ～ている. Xem tài liệu Ngữ pháp bài 5 trong mục Tài liệu học tập."></textarea>
         <p id="assignmentDescriptionError" class="field-error hidden"></p>
       </div>
@@ -610,6 +624,7 @@
         <label for="assignmentOpensInput" class="kz-label">Thời gian mở bài <span class="font-normal text-on-surface-variant">(để trống = học viên thấy bài ngay)</span></label>
         <input id="assignmentOpensInput" type="datetime-local" class="kz-input">
         <p id="assignmentOpensError" class="field-error hidden"></p>
+        <p id="assignmentCourseEndHint" class="font-caption text-caption text-on-surface-variant mt-1 hidden"></p>
       </div>
       <div class="grid gap-4 sm:grid-cols-2">
         <div>
@@ -618,7 +633,7 @@
           <p id="assignmentDueError" class="field-error hidden"></p>
         </div>
         <div>
-          <label for="assignmentPointsInput" class="kz-label">Điểm tối đa</label>
+          <label for="assignmentPointsInput" class="kz-label">Điểm tối đa <span class="font-normal text-on-surface-variant">(để trống = 100)</span></label>
           <input id="assignmentPointsInput" type="text" inputmode="decimal" class="kz-input" placeholder="100">
           <p id="assignmentPointsError" class="field-error hidden"></p>
         </div>
@@ -632,7 +647,7 @@
         </span>
       </label>
       <div>
-        <p class="kz-label">Tệp đề bài <span class="font-normal text-on-surface-variant">(không bắt buộc, tối đa 5 tệp)</span></p>
+        <p class="kz-label">Tệp đề bài <span class="font-normal text-on-surface-variant">(không bắt buộc nếu có nội dung, tối đa 5 tệp)</span></p>
         <div id="assignmentFileList"></div>
         <p id="assignmentFileHint" class="font-caption text-caption text-on-surface-variant mt-1.5"></p>
         <p id="assignmentFileError" class="field-error hidden"></p>

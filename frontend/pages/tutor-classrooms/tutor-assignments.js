@@ -14,7 +14,10 @@ import {
   validateMaterialFiles,
   MATERIAL_ACCEPT_ATTR,
   MAX_FILES_PER_UPLOAD,
-  FILE_RULES_TEXT
+  FILE_RULES_TEXT,
+  fileOpenAttrs,
+  downloadBadgeHtml,
+  openFileBlob
 } from '../../js/classroom-helpers.js';
 import {
   submissionStateLabel,
@@ -25,7 +28,9 @@ import {
   fromDateTimeLocalValue,
   validateAssignmentForm,
   validateGrade,
-  parsePoints
+  parsePoints,
+  courseEndLimit,
+  isAfterCourseEnd
 } from '../../js/assignment-helpers.js';
 import {
   exerciseStateLabel,
@@ -37,6 +42,7 @@ import {
   groupByWeek,
   matchesKeyword,
   tutorStatus,
+  tutorItemsSummary,
   countStatuses,
   TUTOR_STATUSES
 } from '../../js/class-tabs-helpers.js';
@@ -92,8 +98,8 @@ function stateBox(message, retry) {
 function fileLinksHtml(files, dataAttr) {
   if (!files || !files.length) return '';
   return `<div class="flex flex-wrap gap-1.5">${files.map((f) => `
-    <button type="button" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-surface-container-lowest text-primary font-semibold hover:underline text-left max-w-full" ${dataAttr}="${escapeHtml(f.fileId)}" title="${escapeHtml(fileTypeLabel(f.fileType))} · ${escapeHtml(formatFileSize(f.fileSize))}">
-      <span class="material-symbols-outlined text-[16px] shrink-0">attach_file</span><span class="min-w-0 [overflow-wrap:anywhere]">${escapeHtml(f.fileName)}</span>
+    <button type="button" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-surface-container-lowest text-primary font-semibold hover:underline text-left max-w-full" ${dataAttr}="${escapeHtml(f.fileId)}" ${fileOpenAttrs(f.fileName)} title="${escapeHtml(fileTypeLabel(f.fileType))} · ${escapeHtml(formatFileSize(f.fileSize))}">
+      <span class="material-symbols-outlined text-[16px] shrink-0">attach_file</span><span class="min-w-0 [overflow-wrap:anywhere]">${escapeHtml(f.fileName)}</span>${downloadBadgeHtml(f.fileName)}
     </button>`).join('')}</div>`;
 }
 
@@ -200,13 +206,14 @@ const itemHtml = (it) => (it.kind === 'online' ? exerciseItemHtml(it.e) : fileIt
 function renderOverview(items, counts) {
   const badge = $('tabBadgeAssignments');
   if (badge) {
-    badge.textContent = counts.review ? `${counts.review} cần chấm` : String(items.length);
+    // Chỉ đếm bài đã giao; đề nháp (học viên chưa thấy) ghi riêng
+    badge.textContent = tutorItemsSummary(items, counts.review).badge;
     badge.dataset.tone = counts.review ? 'paused' : '';
     badge.classList.toggle('hidden', !items.length);
   }
   const box = $('overviewAssignments');
   if (!box) return;
-  $('overviewAssignmentsMore').textContent = items.length ? `Xem tất cả ${items.length} bài tập` : 'Mở tab Bài tập';
+  $('overviewAssignmentsMore').textContent = tutorItemsSummary(items, counts.review).moreLabel;
   // Ưu tiên bài cần chấm, sau đó bài mới nhất
   const top = [...items.filter((it) => tutorStatus(it) === 'review'), ...items.filter((it) => tutorStatus(it) !== 'review')].slice(0, 3);
   box.innerHTML = top.length ? top.map((it) => {
@@ -296,6 +303,7 @@ function fileItemHtml(a) {
       <div class="flex gap-2 shrink-0">
         <button type="button" class="kz-btn" data-view-assignment="${escapeHtml(a.assignmentId)}">${a.canGrade ? 'Xem và chấm' : 'Xem bài nộp'}</button>
         ${a.canEdit ? `<button type="button" class="kz-btn" data-edit-assignment="${escapeHtml(a.assignmentId)}">Chỉnh sửa</button>` : ''}
+        ${canDeleteAssignment(a) ? `<button type="button" class="kz-btn text-error" data-delete-assignment="${escapeHtml(a.assignmentId)}">Xóa</button>` : ''}
       </div>
     </li>`;
 }
@@ -307,11 +315,48 @@ function bindFileItems(list) {
   list.querySelectorAll('[data-edit-assignment]').forEach((btn) => {
     btn.addEventListener('click', () => openForm(ctx.assignments.find((a) => a.assignmentId === btn.dataset.editAssignment)));
   });
+  list.querySelectorAll('[data-delete-assignment]').forEach((btn) => {
+    btn.addEventListener('click', () => deleteAssignment(ctx.assignments.find((a) => a.assignmentId === btn.dataset.deleteAssignment)));
+  });
   list.querySelectorAll('[data-open-attachment]').forEach((btn) => {
     const assignmentId = btn.closest('[data-assignment]').dataset.assignment;
     btn.addEventListener('click', () => openBlob(
       () => API.assignments.attachmentFile(ctx.space.spaceId, assignmentId, btn.dataset.openAttachment), btn));
   });
+}
+
+/** Chỉ xóa được bài tập khi lớp còn sửa được và học viên chưa nộp bài (máy chủ cũng chặn). */
+export function canDeleteAssignment(a) {
+  return Boolean(a && a.canEdit && !(Number(a.attemptCount) > 0));
+}
+
+/** Hộp xác nhận xóa (cùng kiểu hộp "Xóa tài liệu" của trang, không dùng confirm() của trình duyệt). */
+function deleteAssignment(a) {
+  if (!a) return;
+  ctx.deleting = a;
+  $('deleteAssignmentName').textContent = `"${a.title}"`;
+  $('deleteAssignmentNotice').textContent = a.opened !== false ? ' Học viên sẽ nhận thông báo bài đã bị gỡ.' : '';
+  setFieldError('deleteAssignmentError', '');
+  open('deleteAssignmentModal');
+  $('deleteAssignmentConfirm').focus();
+}
+
+async function confirmDeleteAssignment() {
+  const a = ctx.deleting;
+  if (!a) return;
+  const button = $('deleteAssignmentConfirm');
+  busy(button, true, 'Đang xóa...');
+  try {
+    await API.assignments.remove(ctx.space.spaceId, a.assignmentId);
+    close('deleteAssignmentModal');
+    ctx.deleting = null;
+    ctx.toast('Đã xóa bài tập.');
+    await loadTutorAssignments(ctx.space);
+  } catch (err) {
+    setFieldError('deleteAssignmentError', friendlyErrorMessage(err));
+  } finally {
+    busy(button, false);
+  }
 }
 
 // ----------------------------------------------------------------------------
@@ -326,6 +371,11 @@ function openForm(assignment = null) {
   $('assignmentDescriptionInput').value = assignment?.description || '';
   $('assignmentDueInput').value = toDateTimeLocalValue(assignment?.dueDate);
   $('assignmentOpensInput').value = toDateTimeLocalValue(assignment?.opensAt);
+  // Giờ mở và hạn nộp không quá ngày kết thúc khóa
+  const limit = courseEndLimit(ctx.space?.courseEndDate);
+  ['assignmentOpensInput', 'assignmentDueInput'].forEach((id) => { $(id).max = limit ? limit.max : ''; });
+  $('assignmentCourseEndHint').textContent = limit ? `Giờ mở và hạn nộp không quá ${limit.label} (ngày kết thúc khóa học).` : '';
+  $('assignmentCourseEndHint').classList.toggle('hidden', !limit);
   $('assignmentPointsInput').value = assignment ? formatPoints(assignment.totalPoints) : '';
   $('assignmentAllowLateInput').checked = assignment ? assignment.allowLate !== false : true;
   syncAllowLate();
@@ -367,6 +417,20 @@ async function submitForm(event) {
   const opensLocal = $('assignmentOpensInput').value;
   if (opensLocal && form.dueLocal && !(new Date(opensLocal) < new Date(form.dueLocal))) {
     errors.opensAt = 'Thời gian mở bài phải trước hạn nộp.';
+  }
+  // Chỉ kiểm tra ô vừa đổi (khóa bị kéo kết thúc sớm sau khi giao thì bài cũ vẫn sửa được phần khác) — khớp máy chủ
+  const endDate = ctx.space?.courseEndDate;
+  const endLimit = courseEndLimit(endDate);
+  if (endLimit) {
+    const opensChanged = !isEdit || toDateTimeLocalValue(ctx.editing.opensAt) !== opensLocal;
+    const dueChanged = !isEdit || toDateTimeLocalValue(ctx.editing.dueDate) !== form.dueLocal;
+    if (!errors.opensAt && opensChanged && isAfterCourseEnd(opensLocal, endDate)) {
+      errors.opensAt = `Thời gian mở bài không được sau ngày kết thúc khóa học (${endLimit.label}).`;
+    }
+    if (!errors.dueDate && dueChanged && isAfterCourseEnd(form.dueLocal, endDate)) {
+      errors.dueDate = `Hạn nộp không được sau ngày kết thúc khóa học (${endLimit.label}).`;
+      setFieldError('assignmentDueError', errors.dueDate);
+    }
   }
   setFieldError('assignmentOpensError', errors.opensAt);
   setFieldError('assignmentPointsError', errors.totalPoints);
@@ -474,7 +538,8 @@ function renderSubmissions() {
         </div>
         ${s.content ? `<p class="text-on-surface-variant whitespace-pre-line [overflow-wrap:anywhere]">${escapeHtml(s.content)}</p>` : ''}
         ${s.files?.length ? `<div class="space-y-1"><p class="font-caption text-caption text-on-surface-variant">Tệp bài làm (${s.files.length}):</p>${fileLinksHtml(s.files, 'data-open-submission-file')}</div>` : ''}
-        ${s.graded ? `<p class="text-on-surface-variant"><strong>Điểm: ${escapeHtml(formatPoints(s.grade))}/${escapeHtml(formatPoints(a.totalPoints))}</strong>${s.tutorFeedback ? ` · Nhận xét: ${escapeHtml(s.tutorFeedback)}` : ''}</p>` : ''}
+        ${s.graded ? `<p class="text-on-surface-variant"><strong>Điểm: ${escapeHtml(formatPoints(s.grade))}/${escapeHtml(formatPoints(a.totalPoints))}</strong></p>
+        ${s.tutorFeedback ? `<p class="text-on-surface-variant whitespace-pre-line [overflow-wrap:anywhere]"><strong>Nhận xét:</strong> ${escapeHtml(s.tutorFeedback)}</p>` : ''}` : ''}
       </li>`;
     $('submissionsList').querySelectorAll('[data-open-submission-file]').forEach((btn) => {
       btn.addEventListener('click', () => openBlob(() => API.assignments.submissionFile(
@@ -507,22 +572,9 @@ function renderSubmissions() {
   }
 }
 
-/** Mở tệp (Blob có kiểm quyền bằng token) trong tab mới; tệp Word trình duyệt sẽ tải về máy. */
-async function openBlob(load, button) {
-  const tab = window.open('', '_blank');
-  button.disabled = true;
-  try {
-    const blob = await load();
-    const url = URL.createObjectURL(blob);
-    if (tab) tab.location.href = url;
-    else window.location.href = url;
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (err) {
-    if (tab) tab.close();
-    ctx.toast(friendlyErrorMessage(err), 'error');
-  } finally {
-    button.disabled = false;
-  }
+/** Mở tệp (Blob có kiểm quyền bằng token): PDF / ảnh / MP3 xem trong tab mới, tệp Word tải thẳng về máy. */
+function openBlob(load, button) {
+  return openFileBlob(load, { button, fileName: button.dataset.fileName, onError: (err) => ctx.toast(friendlyErrorMessage(err), 'error') });
 }
 
 async function submitGrade(event) {
@@ -538,18 +590,28 @@ async function submitGrade(event) {
   if (gradeError || feedback.trim().length > 5000 || !s) return;
 
   const button = $('gradeSubmit');
+  if (button.disabled) return;   // chặn gửi điểm hai lần (bấm nhanh / Enter)
   const regrading = Boolean(s.graded);
   busy(button, true, regrading ? 'Đang lưu...' : 'Đang gửi...');
+  let saved = false;
   try {
     await API.assignments.grade(ctx.space.spaceId, a.assignmentId, s.submissionId, {
       grade: parsePoints(gradeValue),
       feedback: feedback.trim()
     });
+    saved = true;
     ctx.toast(regrading ? 'Đã cập nhật điểm. Học viên đã được thông báo.' : 'Đã gửi điểm và nhận xét.');
     ctx.detail = await API.assignments.detail(ctx.space.spaceId, a.assignmentId);
     renderSubmissions();
     await loadTutorAssignments(ctx.space);
   } catch (err) {
+    if (saved) {
+      // Điểm đã lưu, chỉ bước tải lại lỗi: đóng hộp, không báo lỗi chấm (gửi lại sẽ bị từ chối)
+      close('submissionsModal');
+      ctx.toast('Đã lưu điểm. Chưa tải lại được danh sách, vui lòng tải lại trang.', 'error');
+      loadTutorAssignments(ctx.space).catch(() => {});
+      return;
+    }
     const fe = err.fieldErrors || {};
     if (fe.grade || fe.feedback) {
       setFieldError('gradeError', fe.grade);
@@ -566,6 +628,7 @@ async function submitGrade(event) {
 export function initTutorAssignments({ showToast }) {
   ctx.toast = showToast || (() => {});
   ctx.picker = createFileList($('assignmentFileList'), { accept: MATERIAL_ACCEPT_ATTR, addLabel: 'Thêm tệp đề bài' });
+  $('deleteAssignmentConfirm')?.addEventListener('click', confirmDeleteAssignment);
   // Giao bài tập: chọn loại bài (nộp tệp → hộp thoại hiện có; làm trực tiếp → trang soạn đề)
   $('openAssignmentFormBtn')?.addEventListener('click', () => open('assignmentTypeModal'));
   $('chooseFileAssignment')?.addEventListener('click', () => {
@@ -616,6 +679,8 @@ export function initTutorAssignments({ showToast }) {
       close('assignmentModal');
       close('submissionsModal');
       close('assignmentTypeModal');
+      // Hộp xóa bài: không đóng khi đang xóa
+      if (!$('deleteAssignmentConfirm')?.disabled) close('deleteAssignmentModal');
     }
   });
 }

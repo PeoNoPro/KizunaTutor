@@ -190,4 +190,7 @@ public interface LearningSpaceRepository extends JpaRepository<LearningSpace, UU
 
     /** Lớp ở trạng thái cho trước được tạo trước mốc thời gian (lớp chờ học viên xác nhận đã quá hạn). */
     List<LearningSpace> findByStatusAndCreatedAtBefore(LearningSpaceStatus status, java.time.OffsetDateTime before);
+
+    /** Lớp theo trạng thái có đặt tổng số buổi (ứng viên tự hoàn thành). */
+    List<LearningSpace> findByStatusAndTotalSessionsIsNotNull(LearningSpaceStatus status);
 }

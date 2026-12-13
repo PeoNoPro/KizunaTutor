@@ -15,4 +15,7 @@ public interface ExerciseImageService {
 
     /** Nội dung ảnh. Gia sư của lớp, hoặc học viên của lớp khi ảnh thuộc bài đã giao và đã mở. */
     ImageContent content(CurrentActor actor, UUID spaceId, UUID imageId);
+
+    /** Xóa hẳn các ảnh (trong DB, và trên R2 sau khi commit): ảnh gia sư bỏ khỏi câu khi lưu bài, ảnh của bài bị xóa. */
+    void deleteImages(java.util.Collection<UUID> imageIds);
 }

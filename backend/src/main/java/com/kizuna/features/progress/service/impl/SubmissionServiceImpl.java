@@ -126,7 +126,9 @@ public class SubmissionServiceImpl implements SubmissionService {
         insertFiles(saved.getSubmissionId(), prepared);
         if (notificationEvents != null) {
             notificationEvents.publish("assignment:" + saved.getSubmissionId() + ":submitted", "ASSIGNMENT", "Học viên đã nộp bài",
-                    "Học viên vừa nộp bài \"" + assignment.getTitle() + "\". Bạn có thể chấm điểm sau khi hết hạn nộp.",
+                    "Lớp \"" + assignment.getSpace().getTitle() + "\": học viên vừa nộp bài \"" + assignment.getTitle() + "\""
+                            + (assignment.getDueDate() != null && !AssignmentRules.dueOver(assignment.getDueDate(), now)
+                                ? ", chấm được sau hạn nộp." : "."),
                     "/tutor/classrooms", java.util.List.of(assignment.getSpace().getTutor().getUser().getUserId()));
         }
         return toResponse(saved, assignment);
@@ -184,7 +186,7 @@ public class SubmissionServiceImpl implements SubmissionService {
             // Mã sự kiện gắn với thời điểm nộp lại đã lưu (không dùng giờ hệ thống lúc gọi): xử lý lại không báo trùng.
             notificationEvents.publish("assignment:" + saved.getSubmissionId() + ":resubmitted:" + now.toInstant().toEpochMilli(), "ASSIGNMENT",
                     "Học viên đã cập nhật bài nộp",
-                    learnerLabel(assignment) + " vừa chỉnh sửa bài nộp \"" + assignment.getTitle() + "\" (lớp \"" + assignment.getSpace().getTitle() + "\"). Bạn có thể xem lại bản mới nhất khi chấm điểm.",
+                    "Lớp \"" + assignment.getSpace().getTitle() + "\": học viên vừa sửa bài nộp \"" + assignment.getTitle() + "\".",
                     "/tutor/classrooms", java.util.List.of(assignment.getSpace().getTutor().getUser().getUserId()));
         }
         return toResponse(saved, assignment);
@@ -232,7 +234,7 @@ public class SubmissionServiceImpl implements SubmissionService {
         AssignmentSubmission saved = submissionRepository.save(submission);
         if (notificationEvents != null) {
             notificationEvents.publish("assignment:" + saved.getSubmissionId() + ":graded", "ASSIGNMENT", "Bài tập đã được chấm điểm",
-                    "Bài \"" + assignment.getTitle() + "\" đã có điểm: " + grade.stripTrailingZeros().toPlainString() + "/" + assignment.getTotalPoints().stripTrailingZeros().toPlainString() + ".",
+                    "Lớp \"" + space.getTitle() + "\": bài \"" + assignment.getTitle() + "\" đã được chấm. Vào lớp để xem điểm.",
                     "/learner/my-courses", java.util.List.of(space.getLearner().getUser().getUserId()));
         }
         return toResponse(saved, assignment);
@@ -256,12 +258,10 @@ public class SubmissionServiceImpl implements SubmissionService {
         AssignmentSubmission saved = submissionRepository.save(submission);
         boolean gradeChanged = oldGrade == null || oldGrade.compareTo(grade) != 0;
         if (notificationEvents != null) {
-            String max = assignment.getTotalPoints().stripTrailingZeros().toPlainString();
+            // Không ghi điểm trong thông báo: học viên vào lớp học để xem điểm và nhận xét
             String content = gradeChanged
-                    ? "Gia sư đã sửa điểm bài \"" + assignment.getTitle() + "\": "
-                            + (oldGrade == null ? "" : oldGrade.stripTrailingZeros().toPlainString() + "/" + max + " → ")
-                            + grade.stripTrailingZeros().toPlainString() + "/" + max + "."
-                    : "Gia sư đã cập nhật nhận xét bài \"" + assignment.getTitle() + "\".";
+                    ? "Lớp \"" + space.getTitle() + "\": bài \"" + assignment.getTitle() + "\" được sửa điểm. Vào lớp để xem điểm mới."
+                    : "Lớp \"" + space.getTitle() + "\": bài \"" + assignment.getTitle() + "\" có nhận xét mới.";
             // Mỗi lần sửa là một sự kiện riêng (khóa có thời điểm) để học viên nhận đủ thông báo
             notificationEvents.publish("assignment:" + saved.getSubmissionId() + ":regraded:" + now.toInstant().toEpochMilli(),
                     "ASSIGNMENT", gradeChanged ? "Điểm bài tập đã được cập nhật" : "Nhận xét bài tập đã được cập nhật",
@@ -321,13 +321,6 @@ public class SubmissionServiceImpl implements SubmissionService {
             byte[] dbData = r2.put(r2Key(fileId), f.data(), type == null ? "application/octet-stream" : type.contentType);
             fileRepository.insertFile(fileId, submissionId, f.fileName(), f.data().length, dbData);
         }
-    }
-
-    /** Tên học viên của lớp để ghi vào thông báo; thiếu tên thì dùng chữ "Học viên". */
-    private static String learnerLabel(Assignment assignment) {
-        var learner = assignment.getSpace().getLearner();
-        var user = learner == null ? null : learner.getUser();
-        return user == null || user.getFullName() == null || user.getFullName().isBlank() ? "Học viên" : "Học viên " + user.getFullName();
     }
 
     private SubmissionResponse toResponse(AssignmentSubmission s, Assignment assignment) {

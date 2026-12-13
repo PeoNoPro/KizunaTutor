@@ -10,7 +10,8 @@ import static org.mockito.Mockito.*;
 
 /**
  * Unit test FE-11: Admin cấp lại mật khẩu tạm qua email - StaffAccountService.resendCredentials(id, Resend). (UC-115)
- * Chỉ cấp lại cho tài khoản đang hoạt động, chưa đổi mật khẩu lần đầu, không phải chính mình (tránh chiếm tài khoản đang dùng).
+ * Chỉ cấp lại cho tài khoản đang hoạt động, không phải chính mình; nhân viên đã đổi mật khẩu (quên mật khẩu) cần thêm lý do.
+ * Mật khẩu tạm chỉ gửi tới email của nhân viên nên Admin không chiếm được tài khoản.
  */
 class StaffAccountResendTest extends StaffAccountTestBase {
 
@@ -23,10 +24,19 @@ class StaffAccountResendTest extends StaffAccountTestBase {
         verify(credentials).enqueue(eq(STAFF), eq(ADMIN), any(), eq(ISSUED));
     }
 
-    @Test @DisplayName("UTCID02: Nhân viên đã đổi mật khẩu lần đầu -> 409 'Nhân viên này đã đổi mật khẩu nên không thể cấp lại.'")
-    void utcid02_passwordAlreadyChanged() {
+    @Test @DisplayName("UTCID02: Nhân viên đã đổi mật khẩu (quên mật khẩu) + có lý do -> cấp lại mật khẩu tạm, ghi lý do vào nhật ký")
+    void utcid02_forgotPasswordWithReason() {
         account(STAFF, "ACTIVE", ROLE_CS, "ROLE_CS_STAFF", false);
-        assertEquals("Nhân viên này đã đổi mật khẩu nên không thể cấp lại.", fails(409, () -> service.resendCredentials(STAFF, new Resend(UPDATED))).getMessage());
+        service.resendCredentials(STAFF, new Resend(UPDATED, "  Nhân viên báo quên mật khẩu  "));
+        verify(staff).resetPassword(eq(STAFF), eq(ISSUED.hash()), any());
+        verify(staff).audit(eq(ADMIN), eq(STAFF), eq("UPDATE"), eq("Cấp lại mật khẩu tạm qua email (nhân viên quên mật khẩu): Nhân viên báo quên mật khẩu"), any());
+        verify(credentials).enqueue(eq(STAFF), eq(ADMIN), any(), eq(ISSUED));
+    }
+
+    @Test @DisplayName("UTCID07: Nhân viên đã đổi mật khẩu nhưng thiếu lý do -> 400 'Vui lòng nhập lý do cấp lại mật khẩu.'")
+    void utcid07_forgotPasswordWithoutReason() {
+        account(STAFF, "ACTIVE", ROLE_CS, "ROLE_CS_STAFF", false);
+        assertEquals("Vui lòng nhập lý do cấp lại mật khẩu.", fails(400, () -> service.resendCredentials(STAFF, new Resend(UPDATED, "   "))).getMessage());
         nothingSaved();
     }
 

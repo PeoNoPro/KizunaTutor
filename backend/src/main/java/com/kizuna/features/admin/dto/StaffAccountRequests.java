@@ -21,7 +21,11 @@ public final class StaffAccountRequests {
     /** Xóa mềm tài khoản nhân viên: bắt buộc lý do, kiểm phiên bản như các lệnh khác. */
     public record Delete(@NotNull(message="Vui lòng tải lại dữ liệu.") OffsetDateTime expectedUpdatedAt,
         @NotBlank(message="Vui lòng nhập lý do xóa.") @Size(max=2000,message="Lý do tối đa 2000 ký tự.") String reason) { }
-    public record Resend(@NotNull(message="Vui lòng tải lại dữ liệu.") OffsetDateTime expectedUpdatedAt) { }
+    /** Cấp lại mật khẩu tạm; lý do bắt buộc khi nhân viên đã đổi mật khẩu (quên mật khẩu), service kiểm. */
+    public record Resend(@NotNull(message="Vui lòng tải lại dữ liệu.") OffsetDateTime expectedUpdatedAt,
+        @Size(max=1500,message="Lý do tối đa 1500 ký tự.") String reason) {
+        public Resend(OffsetDateTime expectedUpdatedAt) { this(expectedUpdatedAt,null); }
+    }
     public record Command(String status,
         @NotNull(message="Vui lòng tải lại dữ liệu.") OffsetDateTime expectedUpdatedAt,
         @NotBlank(message="Vui lòng nhập lý do.") @Size(max=2000,message="Lý do tối đa 2000 ký tự.") String reason) { }

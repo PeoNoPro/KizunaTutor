@@ -17,8 +17,10 @@ function rowActions(account) {
   if (account.self) return box;
   if (['ACTIVE', 'SUSPENDED'].includes(account.status))
     box.append(actionButton(account.status === 'ACTIVE' ? 'Khóa' : 'Mở khóa', () => open('status', account), account.status === 'ACTIVE' ? 'danger' : 'primary'));
-  if (account.mustChangePassword && account.status === 'ACTIVE')
-    box.append(actionButton(account.emailStatus === 'FAILED' ? 'Gửi lại email' : 'Cấp lại mật khẩu', () => resendCredentials(account)));
+  // Chưa đổi mật khẩu lần đầu: gửi lại ngay. Đã đổi (quên mật khẩu, không tự lấy lại được ở trang Đăng nhập): mở hộp nhập lý do.
+  if (account.status === 'ACTIVE')
+    box.append(actionButton(account.mustChangePassword && account.emailStatus === 'FAILED' ? 'Gửi lại email' : 'Cấp lại mật khẩu',
+      () => account.mustChangePassword ? resendCredentials(account) : open('resend', account)));
   // Xóa mềm: không có với chính mình và tài khoản Quản trị viên (backend trả deletable).
   if (account.deletable) box.append(actionButton('Xóa', () => open('delete', account), 'danger'));
   return box;
@@ -110,16 +112,17 @@ function open(action, selected = null) {
   state.action = action; state.selected = selected;
   byId('staffForm').reset(); byId('staffDialogNotice').textContent = ''; byId('reloadStaffItem').hidden = true;
   const locking = selected?.status === 'ACTIVE';
-  const titles = {create: 'Tạo tài khoản nhân viên', edit: 'Thông tin nhân viên', status: locking ? 'Khóa tài khoản nhân viên' : 'Mở lại tài khoản nhân viên', delete: 'Xóa tài khoản nhân viên'};
+  const titles = {create: 'Tạo tài khoản nhân viên', edit: 'Thông tin nhân viên', status: locking ? 'Khóa tài khoản nhân viên' : 'Mở lại tài khoản nhân viên', delete: 'Xóa tài khoản nhân viên', resend: 'Cấp lại mật khẩu'};
   byId('staffDialogTitle').textContent = titles[action];
-  byId('saveStaff').textContent = {create: 'Tạo tài khoản', edit: 'Lưu thông tin', status: locking ? 'Xác nhận khóa' : 'Xác nhận mở lại', delete: 'Xác nhận xóa'}[action];
+  byId('saveStaff').textContent = {create: 'Tạo tài khoản', edit: 'Lưu thông tin', status: locking ? 'Xác nhận khóa' : 'Xác nhận mở lại', delete: 'Xác nhận xóa', resend: 'Cấp lại mật khẩu'}[action];
   byId('saveStaff').classList.toggle('danger', action === 'delete');
   byId('staffDialogDescription').textContent = action === 'create' ? 'Hệ thống tự tạo mật khẩu tạm và gửi vào email của nhân viên; họ phải đổi mật khẩu khi đăng nhập lần đầu.' : action === 'status' ? (locking ? 'Tài khoản này sẽ không được truy cập hệ thống khi bị khóa.' : 'Tài khoản này sẽ được truy cập hệ thống trở lại.') : selected.fullName + ' · ' + selected.email;
   byId('staffCurrentState').textContent = selected ? 'Hiện tại: ' + selected.roleLabel + ' · ' + selected.statusLabel : '';
   // Khóa/mở và cấp lại mật khẩu đã có nút riêng trên từng dòng.
   byId('staffExtraActions').hidden = true;
+  if (action === 'resend') byId('staffDialogDescription').textContent = 'Cấp mật khẩu tạm mới cho ' + selected.fullName + ' (' + selected.email + '). Mật khẩu hiện tại sẽ không dùng được nữa; mật khẩu tạm chỉ gửi tới email của nhân viên và họ phải đổi ở lần đăng nhập tới. Hãy ghi lý do, ví dụ nhân viên báo quên mật khẩu.';
   if (action === 'delete') byId('staffDialogDescription').textContent = 'Xóa ' + selected.fullName + ' (' + selected.email + '). Tài khoản sẽ biến mất khỏi danh sách và không đăng nhập được nữa; lịch sử xử lý, nhật ký và dữ liệu liên quan vẫn được giữ. Ca làm từ hôm nay trở đi sẽ bị gỡ; yêu cầu hỗ trợ đang dở chuyển sang nhóm "Cần bàn giao" của Quản lý. Không hoàn tác được trên giao diện, email này cũng không dùng lại để tạo tài khoản mới.';
-  const fields = {create: ['name', 'email', 'phone', 'role', 'appointment'], edit: ['name', 'email', 'phone', ...(canChangeRole(selected) ? ['role'] : []), 'reason'], status: ['reason'], delete: ['reason']}[action];
+  const fields = {create: ['name', 'email', 'phone', 'role', 'appointment'], edit: ['name', 'email', 'phone', ...(canChangeRole(selected) ? ['role'] : []), 'reason'], status: ['reason'], delete: ['reason'], resend: ['reason']}[action];
   document.querySelectorAll('[data-staff-field]').forEach(wrapper => {
     wrapper.hidden = !fields.includes(wrapper.dataset.staffField);
     wrapper.querySelectorAll('input,textarea,select').forEach(input => { input.disabled = wrapper.hidden; input.required = !wrapper.hidden && wrapper.dataset.staffField !== 'phone'; });
@@ -152,10 +155,12 @@ async function save(event) {
       if (action === 'edit' && canChangeRole(account)) payload.roleId = Number(byId('staffRole').value);
       if (action === 'status') { path += '/status'; payload.status = account.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE'; }
       if (action === 'delete') { path += '/delete'; method = 'POST'; }
+      if (action === 'resend') { path += '/resend-credentials'; method = 'POST'; }
     }
     const result = await api(path, method, payload); dialog.close();
     await page.run(load); notice(action === 'create' ? 'Đã tạo tài khoản. Đang gửi email mật khẩu tạm tới ' + payload.email + '…' : action === 'delete' ? 'Đã xóa tài khoản ' + account.fullName + '.' : 'Đã lưu thay đổi và ghi nhận lịch sử.');
     if (action === 'create') trackEmail(result?.userId, payload.email);
+    if (action === 'resend') { notice('Đã cấp lại mật khẩu tạm. Đang gửi email tới ' + account.email + '…'); trackEmail(account.userId, account.email); }
     // Khi sửa tên của chính mình, header cũng lấy lại tên từ DB.
     if (account?.self) {
       const profile = await api(base + '/me'); document.querySelector('.admin-identity strong').textContent = profile.displayName;

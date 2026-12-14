@@ -38,10 +38,20 @@ class WeeklyScheduleCalculatorTest extends TutorSearchUnitTestBase {
 
     private static List<Range> monday(List<DaySlots> days) { return days.get(0).freeRanges(); }
 
-    @Test @DisplayName("UTCID01: Ca đang tắt không được truyền vào -> ngày đó không có giờ rảnh")
-    void utcid01_noActiveSlot() {
-        var days = WeeklyScheduleCalculator.compute(MONDAY, List.of(), List.of(), List.of(), BEFORE_WEEK, 30);
-        assertTrue(monday(days).isEmpty());
+    @Test @DisplayName("UTCID01: Không có ca đang bật hoặc ngày đã qua -> không có giờ rảnh")
+    void utcid01_noFreeTime() {
+        // Ca đang tắt không được truyền vào -> ngày đó không có giờ rảnh
+        {
+            var days = WeeklyScheduleCalculator.compute(MONDAY, List.of(), List.of(), List.of(), BEFORE_WEEK, 30);
+            assertTrue(monday(days).isEmpty());
+        }
+        // Ngày đã qua trong tuần -> không có giờ rảnh
+        {
+            LocalDateTime wednesday = LocalDateTime.of(2030, 1, 9, 8, 0);
+            var days = WeeklyScheduleCalculator.compute(MONDAY,
+                    List.of(new WeeklyRange(2, m(18, 0), m(20, 0))), List.of(), List.of(), wednesday, 30);
+            assertTrue(monday(days).isEmpty());
+        }
     }
 
     @Test @DisplayName("UTCID02: Ca 18:00-21:00 trừ lịch lớp hằng tuần 19:00-20:00 -> còn 18:00-19:00 và 20:00-21:00")
@@ -69,32 +79,26 @@ class WeeklyScheduleCalculatorTest extends TutorSearchUnitTestBase {
         assertEquals(List.of(new Range(m(18, 30), m(20, 0))), monday(days));
     }
 
-    @Test @DisplayName("UTCID05: Ngày đã qua trong tuần -> không có giờ rảnh")
-    void utcid05_pastDay() {
-        LocalDateTime wednesday = LocalDateTime.of(2030, 1, 9, 8, 0);
-        var days = WeeklyScheduleCalculator.compute(MONDAY,
-                List.of(new WeeklyRange(2, m(18, 0), m(20, 0))), List.of(), List.of(), wednesday, 30);
-        assertTrue(monday(days).isEmpty());
+    @Test @DisplayName("UTCID05: Khoảng ngắn hơn mức tối thiểu (30 phút học thử, 60 phút kết nối) bị ẩn")
+    void utcid05_minimumLength() {
+        // Học thử (tối thiểu 30 phút): khoảng 30 phút hiện, khoảng 29 phút ẩn
+        {
+            var days = WeeklyScheduleCalculator.compute(MONDAY,
+                    List.of(new WeeklyRange(2, m(18, 0), m(18, 30)), new WeeklyRange(2, m(19, 0), m(19, 29))),
+                    List.of(), List.of(), BEFORE_WEEK, 30);
+            assertEquals(List.of(new Range(m(18, 0), m(18, 30))), monday(days));
+        }
+        // Kết nối (tối thiểu 60 phút): khoảng 60 phút hiện, khoảng 59 phút ẩn
+        {
+            var days = WeeklyScheduleCalculator.compute(MONDAY,
+                    List.of(new WeeklyRange(2, m(8, 0), m(9, 0)), new WeeklyRange(2, m(10, 0), m(10, 59))),
+                    List.of(), List.of(), BEFORE_WEEK, 60);
+            assertEquals(List.of(new Range(m(8, 0), m(9, 0))), monday(days));
+        }
     }
 
-    @Test @DisplayName("UTCID06: Học thử (tối thiểu 30 phút): khoảng 30 phút hiện, khoảng 29 phút ẩn")
-    void utcid06_trialMinimum() {
-        var days = WeeklyScheduleCalculator.compute(MONDAY,
-                List.of(new WeeklyRange(2, m(18, 0), m(18, 30)), new WeeklyRange(2, m(19, 0), m(19, 29))),
-                List.of(), List.of(), BEFORE_WEEK, 30);
-        assertEquals(List.of(new Range(m(18, 0), m(18, 30))), monday(days));
-    }
-
-    @Test @DisplayName("UTCID07: Kết nối (tối thiểu 60 phút): khoảng 60 phút hiện, khoảng 59 phút ẩn")
-    void utcid07_connectionMinimum() {
-        var days = WeeklyScheduleCalculator.compute(MONDAY,
-                List.of(new WeeklyRange(2, m(8, 0), m(9, 0)), new WeeklyRange(2, m(10, 0), m(10, 59))),
-                List.of(), List.of(), BEFORE_WEEK, 60);
-        assertEquals(List.of(new Range(m(8, 0), m(9, 0))), monday(days));
-    }
-
-    @Test @DisplayName("UTCID08: Hai ca chồng lên nhau trong cùng ngày được gộp thành một khoảng")
-    void utcid08_mergesOverlapping() {
+    @Test @DisplayName("UTCID06: Hai ca chồng lên nhau trong cùng ngày được gộp thành một khoảng")
+    void utcid06_mergesOverlapping() {
         var days = WeeklyScheduleCalculator.compute(MONDAY,
                 List.of(new WeeklyRange(2, m(18, 0), m(19, 30)), new WeeklyRange(2, m(19, 0), m(21, 0))),
                 List.of(), List.of(), BEFORE_WEEK, 30);

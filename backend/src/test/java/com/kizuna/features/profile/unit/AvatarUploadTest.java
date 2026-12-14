@@ -43,71 +43,77 @@ class AvatarUploadTest {
         return b;
     }
 
-    @Test @DisplayName("UTCID01: Tải JPG hợp lệ -> lưu tệp, trả URL /api/profile/avatar/<tên tệp>")
+    @Test @DisplayName("UTCID01: JPG hợp lệ -> lưu tệp, trả URL; tên tệp tự sinh, không dùng tên gốc")
     void utcid01_validJpg() {
-        AvatarUploadResponseDto dto = service().store(file("avatar.jpg", JPG), OWNER, null);
+        // Tải JPG hợp lệ -> lưu tệp, trả URL /api/profile/avatar/<tên tệp>
+        {
+            AvatarUploadResponseDto dto = service().store(file("avatar.jpg", JPG), OWNER, null);
 
-        assertTrue(dto.avatarUrl().startsWith("/api/profile/avatar/"));
-        assertTrue(Files.isRegularFile(dir.resolve(dto.fileName())));
-        assertEquals(JPG.length, dto.size());
+            assertTrue(dto.avatarUrl().startsWith("/api/profile/avatar/"));
+            assertTrue(Files.isRegularFile(dir.resolve(dto.fileName())));
+            assertEquals(JPG.length, dto.size());
+        }
+        // Tên tệp lưu = <userId>_<UUID>.jpg, không dùng tên gốc
+        {
+            var dto = service().store(file("my photo.jpg", JPG), OWNER, null);
+            assertTrue(dto.fileName().matches(OWNER + "_[0-9a-f-]{36}\\.jpg"));
+            assertFalse(dto.avatarUrl().contains("my photo"));
+        }
     }
 
-    @Test @DisplayName("UTCID02: Tải PNG hợp lệ -> được nhận, lưu đuôi .png")
-    void utcid02_png() {
-        assertTrue(service().store(file("a.png", PNG), OWNER, null).fileName().endsWith(".png"));
+    @Test @DisplayName("UTCID02: PNG / WEBP hợp lệ -> được nhận, giữ đúng đuôi")
+    void utcid02_pngAndWebp() {
+        // Tải PNG hợp lệ -> được nhận, lưu đuôi .png
+        {
+            assertTrue(service().store(file("a.png", PNG), OWNER, null).fileName().endsWith(".png"));
+        }
+        // Tải WEBP hợp lệ -> được nhận, lưu đuôi .webp
+        {
+            assertTrue(service().store(file("b.webp", WEBP), OWNER, null).fileName().endsWith(".webp"));
+        }
     }
 
-    @Test @DisplayName("UTCID03: Tải WEBP hợp lệ -> được nhận, lưu đuôi .webp")
-    void utcid03_webp() {
-        assertTrue(service().store(file("b.webp", WEBP), OWNER, null).fileName().endsWith(".webp"));
+    @Test @DisplayName("UTCID03: GIF / PDF / tệp rỗng / nội dung không khớp đuôi -> 400")
+    void utcid03_invalidFile() {
+        // Tệp GIF -> 400
+        {
+            var ex = assertThrows(BadRequestException.class, () -> service().store(file("a.gif", JPG), OWNER, null));
+            assertEquals(INVALID, ex.getMessage());
+        }
+        // Tệp PDF -> 400
+        {
+            var ex = assertThrows(BadRequestException.class, () -> service().store(file("a.pdf", JPG), OWNER, null));
+            assertEquals(INVALID, ex.getMessage());
+        }
+        // Tệp rỗng 0 byte -> 400
+        {
+            assertThrows(BadRequestException.class, () -> service().store(file("empty.jpg", new byte[0]), OWNER, null));
+        }
+        // Tệp văn bản đổi đuôi thành .jpg -> 400 (nội dung không khớp)
+        {
+            var ex = assertThrows(BadRequestException.class,
+                    () -> service().store(file("fake.jpg", "hello world".getBytes()), OWNER, null));
+            assertEquals(INVALID, ex.getMessage());
+        }
     }
 
-    @Test @DisplayName("UTCID04: Tệp GIF -> 400")
-    void utcid04_gif() {
-        var ex = assertThrows(BadRequestException.class, () -> service().store(file("a.gif", JPG), OWNER, null));
-        assertEquals(INVALID, ex.getMessage());
+    @Test @DisplayName("UTCID04: Đúng 5 MB -> được nhận; 5 MB + 1 byte -> 400")
+    void utcid04_sizeLimit() {
+        // Tệp đúng 5 MB (biên) -> được nhận
+        {
+            var dto = service().store(file("big.jpg", jpgOfSize(AvatarStorageService.MAX_FILE_SIZE)), OWNER, null);
+            assertEquals(AvatarStorageService.MAX_FILE_SIZE, dto.size());
+        }
+        // Tệp 5 MB + 1 byte (vượt biên) -> 400
+        {
+            var ex = assertThrows(BadRequestException.class,
+                    () -> service().store(file("big.jpg", jpgOfSize(AvatarStorageService.MAX_FILE_SIZE + 1)), OWNER, null));
+            assertEquals(INVALID, ex.getMessage());
+        }
     }
 
-    @Test @DisplayName("UTCID05: Tệp PDF -> 400")
-    void utcid05_pdf() {
-        var ex = assertThrows(BadRequestException.class, () -> service().store(file("a.pdf", JPG), OWNER, null));
-        assertEquals(INVALID, ex.getMessage());
-    }
-
-    @Test @DisplayName("UTCID06: Tệp đúng 5 MB (biên) -> được nhận")
-    void utcid06_exactly5Mb() {
-        var dto = service().store(file("big.jpg", jpgOfSize(AvatarStorageService.MAX_FILE_SIZE)), OWNER, null);
-        assertEquals(AvatarStorageService.MAX_FILE_SIZE, dto.size());
-    }
-
-    @Test @DisplayName("UTCID07: Tệp 5 MB + 1 byte (vượt biên) -> 400")
-    void utcid07_over5Mb() {
-        var ex = assertThrows(BadRequestException.class,
-                () -> service().store(file("big.jpg", jpgOfSize(AvatarStorageService.MAX_FILE_SIZE + 1)), OWNER, null));
-        assertEquals(INVALID, ex.getMessage());
-    }
-
-    @Test @DisplayName("UTCID08: Tệp rỗng 0 byte -> 400")
-    void utcid08_emptyFile() {
-        assertThrows(BadRequestException.class, () -> service().store(file("empty.jpg", new byte[0]), OWNER, null));
-    }
-
-    @Test @DisplayName("UTCID09: Tệp văn bản đổi đuôi thành .jpg -> 400 (nội dung không khớp)")
-    void utcid09_fakeJpg() {
-        var ex = assertThrows(BadRequestException.class,
-                () -> service().store(file("fake.jpg", "hello world".getBytes()), OWNER, null));
-        assertEquals(INVALID, ex.getMessage());
-    }
-
-    @Test @DisplayName("UTCID10: Tên tệp lưu = <userId>_<UUID>.jpg, không dùng tên gốc")
-    void utcid10_generatedName() {
-        var dto = service().store(file("my photo.jpg", JPG), OWNER, null);
-        assertTrue(dto.fileName().matches(OWNER + "_[0-9a-f-]{36}\\.jpg"));
-        assertFalse(dto.avatarUrl().contains("my photo"));
-    }
-
-    @Test @DisplayName("UTCID11: Ảnh đã tải nhưng chưa dùng bị xóa khi tải ảnh mới; ảnh đang dùng được giữ")
-    void utcid11_cleansUnusedUploads() {
+    @Test @DisplayName("UTCID05: Ảnh đã tải nhưng chưa dùng bị xóa khi tải ảnh mới; ảnh đang dùng được giữ")
+    void utcid05_cleansUnusedUploads() {
         AvatarStorageServiceImpl service = service();
         var current = service.store(file("current.jpg", JPG), OWNER, null);
         var unused = service.store(file("a.jpg", JPG), OWNER, current.avatarUrl());
@@ -119,8 +125,8 @@ class AvatarUploadTest {
         assertTrue(Files.exists(dir.resolve(latest.fileName())));
     }
 
-    @Test @DisplayName("UTCID12: Không ghi được vào kho lưu trữ -> 503 'Chưa lưu được ảnh đại diện. Vui lòng thử lại sau.'")
-    void utcid12_storageUnavailable() throws Exception {
+    @Test @DisplayName("UTCID06: Không ghi được vào kho lưu trữ -> 503 'Chưa lưu được ảnh đại diện. Vui lòng thử lại sau.'")
+    void utcid06_storageUnavailable() throws Exception {
         Path notADirectory = Files.writeString(dir.resolve("blocked"), "x");
         var service = new AvatarStorageServiceImpl(notADirectory.toString());
 

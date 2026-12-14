@@ -362,6 +362,18 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
                 learnerId, tutorId, ConnectionRequestStatus.PENDING, checkedAt.minusHours(BookingLimits.DIRECT_RESPONSE_HOURS))) {
             expireDirect(stale, NO_RESPONSE_REASON, checkedAt);
         }
+        // Học viên đổi giờ: đóng yêu cầu đang chờ trước khi kiểm tra. Giờ mới không hợp lệ thì cả giao dịch hoàn tác, yêu cầu cũ giữ nguyên.
+        boolean replaced = false;
+        if (request.isReplacePending()) {
+            for (ConnectionRequest old : connectionRequestRepository.findByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(
+                    learnerId, tutorId, ConnectionRequestType.DIRECT, ConnectionRequestStatus.PENDING)) {
+                old.setStatus(ConnectionRequestStatus.CANCELLED);
+                old.setRespondedAt(checkedAt);
+                old.setResponseMessage("Học viên đã đổi sang giờ khác");
+                connectionRequestRepository.save(old);
+                replaced = true;
+            }
+        }
         String blocked = directBlockReason(learnerId, tutorId);
         if (blocked != null) throw new ConflictException(blocked);
 
@@ -439,8 +451,9 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
             String note = learnerTrialNote(learnerId, learnerUser.getFullName(), tutorId, r);
             if (note != null) trialNotes.append(' ').append(note);
         }
-        notify("connection:" + connection.getRequestId() + ":created", "Có yêu cầu kết nối mới",
-                learnerUser.getFullName() + " muốn kết nối học " + subject.label() + " với bạn vào " + slotSummary(connection) + " hằng tuần. "
+        notify("connection:" + connection.getRequestId() + ":created",
+                replaced ? "Học viên đổi giờ yêu cầu kết nối" : "Có yêu cầu kết nối mới",
+                learnerUser.getFullName() + (replaced ? " đã đổi giờ, muốn kết nối học " : " muốn kết nối học ") + subject.label() + " với bạn vào " + slotSummary(connection) + " hằng tuần. "
                         + "Hãy liên hệ học viên để trao đổi, rồi đồng ý hoặc từ chối trong " + BookingLimits.DIRECT_RESPONSE_HOURS + " giờ."
                         + trialNotes,
                 TUTOR_DIRECT_PATH, tutor.getUser());

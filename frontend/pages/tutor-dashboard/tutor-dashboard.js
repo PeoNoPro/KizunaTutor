@@ -279,6 +279,48 @@ async function loadTrialBookings() {
   }
 }
 
+const stars = (n) => {
+  const full = Math.round(Number(n) || 0);
+  return `<span class="text-amber-500" aria-label="${full} sao">${'★'.repeat(full)}<span class="text-slate-300">${'★'.repeat(5 - full)}</span></span>`;
+};
+
+/** Đánh giá từ học viên: 5 đánh giá mới nhất, bấm "Xem thêm" để hiện hết. */
+async function loadReviews() {
+  try {
+    const data = await API.classrooms.myReviews();
+    const items = data?.items || [];
+    $('reviewsSummary').innerHTML = items.length
+      ? `${stars(data.avgRating)} <strong class="text-on-surface">${data.avgRating}</strong>/5 · ${data.totalReviews} đánh giá`
+      : 'Học viên đánh giá bạn sau khi khóa học kết thúc';
+    setVisible($('reviewsEmpty'), items.length === 0);
+    const renderList = (list) => {
+      $('reviewsList').innerHTML = list.map((r) => `
+        <li class="p-4 rounded-xl bg-surface-container-low">
+          <div class="flex items-start gap-3">
+            ${r.learnerAvatarUrl
+              ? `<img src="${escapeHtml(r.learnerAvatarUrl)}" alt="" class="w-10 h-10 rounded-xl object-cover shrink-0">`
+              : `<span class="w-10 h-10 rounded-xl bg-primary-fixed text-primary flex items-center justify-center text-label-md shrink-0">${escapeHtml(initialsOf(r.learnerName))}</span>`}
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-label-md font-semibold text-on-surface truncate">${escapeHtml(r.learnerName)}</p>
+                <span class="text-caption text-on-surface-variant">${formatDate(r.createdAt)}</span>
+              </div>
+              <p class="text-body-sm">${stars(r.rating)}${r.courseName ? ` <span class="text-caption text-on-surface-variant">· ${escapeHtml(r.courseName)}</span>` : ''}</p>
+              ${r.comment ? `<p class="text-body-sm text-on-surface mt-1 whitespace-pre-line break-words">${escapeHtml(r.comment)}</p>` : ''}
+            </div>
+          </div>
+        </li>`).join('');
+    };
+    renderList(items.slice(0, 5));
+    setVisible($('reviewsMore'), items.length > 5);
+    $('reviewsMore').onclick = () => { renderList(items); setVisible($('reviewsMore'), false); };
+  } catch (err) {
+    if (err?.status === 401) return;
+    $('reviewsError').textContent = err?.userMessage || 'Chưa tải được đánh giá. Vui lòng tải lại trang.';
+    setVisible($('reviewsError'), true);
+  }
+}
+
 /** Lối tắt tới các chức năng giảng dạy (trang hội viên tự hiện màn hình mua gói khi chưa có gói). */
 const QUICK_LINKS = [
   { label: 'Lịch giảng dạy', icon: 'calendar_month', href: '/tutor/schedule' },
@@ -446,9 +488,11 @@ async function load() {
     setVisible($('approvedSection'), approved);
     if (approved) {
       renderQuickLinks();
-      await Promise.all([loadTrialBookings(), loadTodaySchedule(), loadMembership()]);
+      await Promise.all([loadTrialBookings(), loadTodaySchedule(), loadMembership(), loadReviews()]);
     }
     setVisible($('contentState'), true);
+    // Mở từ thông báo "đã đánh giá bạn": nội dung vừa hiện nên trình duyệt chưa cuộn tới được
+    if (approved && location.hash === '#reviewsSection') $('reviewsSection').scrollIntoView();
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) return;
     $('errorMessage').textContent = err instanceof ApiError && err.status === 404

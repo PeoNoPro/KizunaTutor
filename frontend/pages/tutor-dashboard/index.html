@@ -141,6 +141,27 @@
               </div>
             </section>
 
+            <!-- Đánh giá từ học viên (học viên chấm sau khi khóa học kết thúc) -->
+            <section id="reviewsSection" class="bg-surface-container-lowest rounded-2xl p-6 shadow-sm scroll-mt-20" aria-labelledby="reviewsTitle">
+              <div class="flex items-center justify-between gap-3 mb-4">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-2.5 h-6 rounded-full bg-amber-400"></div>
+                  <div>
+                    <h3 id="reviewsTitle" class="text-title-md text-on-surface">Đánh giá từ học viên</h3>
+                    <p id="reviewsSummary" class="text-body-sm text-on-surface-variant">Học viên đánh giá bạn sau khi khóa học kết thúc</p>
+                  </div>
+                </div>
+              </div>
+              <ul id="reviewsList" class="space-y-3"></ul>
+              <button id="reviewsMore" type="button" class="hidden mt-3 text-label-sm text-primary font-semibold hover:text-primary-container">Xem thêm đánh giá</button>
+              <div id="reviewsEmpty" class="hidden p-6 rounded-xl bg-surface-container-low text-center space-y-2">
+                <span class="material-symbols-outlined text-outline text-[32px]">reviews</span>
+                <p class="text-body-sm text-on-surface-variant font-medium">Bạn chưa có đánh giá nào.</p>
+                <p class="text-caption text-on-surface-variant">Khi học viên đánh giá sau khóa học, nhận xét sẽ hiện tại đây.</p>
+              </div>
+              <p id="reviewsError" class="hidden p-4 rounded-xl bg-surface-container-low text-body-sm text-on-surface-variant"></p>
+            </section>
+
             <!-- Gói hội viên đang dùng (chuyển từ trang Gói hội viên) -->
             <section class="bg-surface-container-lowest rounded-2xl p-6 shadow-sm" aria-labelledby="membershipTitle">
               <div class="flex items-center justify-between gap-3 mb-4">

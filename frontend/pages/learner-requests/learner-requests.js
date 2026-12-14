@@ -833,11 +833,16 @@ function renderDirect() {
         <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
           <div class="text-xs text-slate-500 italic flex items-center gap-1">
             <span class="material-symbols-outlined text-[16px] text-amber-600">info</span>
-            <span>Yêu cầu đang chờ gia sư phản hồi. Bạn có thể hủy nếu đổi ý.</span>
+            <span>Yêu cầu đang chờ gia sư phản hồi. Bạn có thể đổi giờ hoặc hủy nếu đổi ý.</span>
           </div>
-          <button type="button" class="btn-cancel-direct px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer" data-id="${r.requestId}">
-            <span class="material-symbols-outlined text-[16px]">close</span><span>Hủy yêu cầu</span>
-          </button>
+          <div class="flex items-center gap-2">
+            <button type="button" class="btn-open-connect px-3.5 py-2 rounded-xl bg-white border border-[#006194] text-[#006194] hover:bg-[#006194]/5 disabled:opacity-60 text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer" data-tutor-id="${escapeHtml(r.tutorId || '')}" data-request-id="${escapeHtml(r.requestId || '')}" data-replace="1">
+              <span class="material-symbols-outlined text-[16px]">edit_calendar</span><span>Đổi giờ</span>
+            </button>
+            <button type="button" class="btn-cancel-direct px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer" data-id="${r.requestId}">
+              <span class="material-symbols-outlined text-[16px]">close</span><span>Hủy yêu cầu</span>
+            </button>
+          </div>
         </div>`;
     } else if (r.status === 'ACCEPTED') {
       footer = box('bg-emerald-50/60 border-emerald-200 text-emerald-800', 'handshake',
@@ -994,7 +999,7 @@ function initDirectEvents() {
 }
 
 
-// ---- "Học tiếp với gia sư này" / "Chọn giờ khác": mở ngay popup chọn ca hằng tuần (dùng chung với trang hồ sơ gia sư).
+// ---- "Học tiếp với gia sư này" / "Chọn giờ khác" / "Đổi giờ": mở ngay popup chọn ca hằng tuần (dùng chung với trang hồ sơ gia sư).
 // Chọn xong → trang xác nhận /pages/booking-confirm/ nhập liên hệ, lời nhắn rồi gửi yêu cầu kết nối (backend kiểm tra lại).
 async function openConnectPopup(btn) {
   const tutorId = btn.dataset.tutorId;
@@ -1009,10 +1014,10 @@ async function openConnectPopup(btn) {
     document.getElementById('connect-modal')?.remove();
     document.getElementById('direct-connect-modal')?.remove();
     const pickers = createBookingPickers(tutor, {
-      onContinue: (sel) => { window.location.href = `/pages/booking-confirm/?${buildBookingQuery(sel)}`; },
+      onContinue: (sel) => { window.location.href = `/pages/booking-confirm/?${buildBookingQuery({ ...sel, replace: btn.dataset.replace === '1' })}`; },
       onWeekError: (err) => showToast(err?.message || 'Không tải được lịch rảnh của gia sư. Vui lòng thử lại.', 'error')
     });
-    // "Chọn giờ khác": nạp sẵn môn + các ca của yêu cầu cũ để học viên sửa
+    // "Chọn giờ khác" / "Đổi giờ": nạp sẵn môn + các ca của yêu cầu cũ để học viên sửa
     const previous = btn.dataset.requestId
       ? directRequests.find(r => String(r.requestId) === btn.dataset.requestId) : null;
     const previousSubject = previous

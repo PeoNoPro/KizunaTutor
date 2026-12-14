@@ -747,7 +747,7 @@ public class TrialBookingServiceImpl implements TrialBookingService {
     @Transactional(readOnly = true)
     public boolean hasActiveBookingsInSlot(UUID tutorId, Integer dayOfWeek, LocalTime startTime, LocalTime endTime) {
         List<TrialBooking> activeBookings = trialBookingRepository.findByTutorTutorIdAndBookingStatusIn(
-                tutorId, List.of(TrialBookingStatus.PENDING, TrialBookingStatus.CONFIRMED));
+                tutorId, BookingLimits.OPEN_TRIAL_STATUSES);
 
         for (TrialBooking tb : activeBookings) {
             if (tb.getScheduledStartTime() == null || tb.getScheduledEndTime() == null) {
@@ -758,7 +758,8 @@ public class TrialBookingServiceImpl implements TrialBookingService {
             int dow = (st.getDayOfWeek().getValue() % 7) + 1;
             if (dayOfWeek != null && dayOfWeek == dow) {
                 LocalTime bStart = st.toLocalTime();
-                LocalTime bEnd = et.toLocalTime();
+                // Buổi kết thúc từ 00:00 trở đi: tính tới hết ngày bắt đầu
+                LocalTime bEnd = et.toLocalDate().isAfter(st.toLocalDate()) ? LocalTime.MAX : et.toLocalTime();
                 // Overlap: bStart < endTime && bEnd > startTime
                 if (bStart.isBefore(endTime) && bEnd.isAfter(startTime)) {
                     return true;

@@ -136,6 +136,19 @@ public interface LearningSpaceRepository extends JpaRepository<LearningSpace, UU
             """, nativeQuery = true)
     int refreshTutorRating(@Param("tutorId") UUID tutorId);
 
+    /** Đánh giá của học viên dành cho gia sư, mới nhất trước: [learner_name, avatar_url, course_name, rating, comment, created_at]. */
+    @Query(value = """
+            SELECT COALESCE(u.full_name, 'Học viên') AS learner_name, u.avatar_url, ls.title,
+                   tr.rating, tr.comment, tr.created_at
+            FROM tutor_reviews tr
+            LEFT JOIN learners l ON l.learner_id = tr.learner_id
+            LEFT JOIN users u ON u.user_id = l.user_id
+            LEFT JOIN learning_spaces ls ON ls.space_id = tr.space_id
+            WHERE tr.tutor_id = :tutorId
+            ORDER BY tr.created_at DESC
+            """, nativeQuery = true)
+    List<Object[]> findReviewsOfTutor(@Param("tutorId") UUID tutorId);
+
     /** Hình thức học + địa điểm của yêu cầu kết nối khóa học đã nhận gần nhất: [learning_mode, location_details]. */
     @Query(value = """
             SELECT cr.learning_mode, cr.location_details FROM connection_requests cr

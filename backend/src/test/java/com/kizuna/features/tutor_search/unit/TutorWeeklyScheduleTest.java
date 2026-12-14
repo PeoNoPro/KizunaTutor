@@ -38,51 +38,54 @@ class TutorWeeklyScheduleTest extends TutorSearchUnitTestBase {
 
     private static List<Range> monday(List<DaySlots> days) { return days.get(0).freeRanges(); }
 
-    @Test @DisplayName("UTCID01: Không chọn tuần -> trả tuần hiện tại (bắt đầu Thứ hai), đủ 7 ngày")
-    void utcid01_currentWeek() {
-        when(repo.existsById(TUTOR_ID)).thenReturn(true);
-        var week = service.getWeeklySchedule(TUTOR_ID, null, 30);
-        assertEquals(THIS_MONDAY, week.getWeekStart());
-        assertEquals(7, week.getDays().size());
+    @Test @DisplayName("UTCID01: Tuần này (mặc định) hoặc tuần sau -> đủ 7 ngày, lịch bận nạp đúng tuần")
+    void utcid01_viewWeek() {
+        // Lịch bận lấy từ ConnectionBusyLoader cho đúng 7 ngày của tuần được xem
+        {
+            when(repo.existsById(TUTOR_ID)).thenReturn(true);
+            service.getWeeklySchedule(TUTOR_ID, null, 30);
+            verify(busyLoader).load(eq(TUTOR_ID), any(), any(), eq(THIS_MONDAY), eq(THIS_MONDAY.plusDays(6)));
+        }
+        // Không chọn tuần -> trả tuần hiện tại (bắt đầu Thứ hai), đủ 7 ngày
+        {
+            when(repo.existsById(TUTOR_ID)).thenReturn(true);
+            var week = service.getWeeklySchedule(TUTOR_ID, null, 30);
+            assertEquals(THIS_MONDAY, week.getWeekStart());
+            assertEquals(7, week.getDays().size());
+        }
+        // Chọn tuần sau -> trả tuần sau
+        {
+            when(repo.existsById(TUTOR_ID)).thenReturn(true);
+            assertEquals(THIS_MONDAY.plusWeeks(1), service.getWeeklySchedule(TUTOR_ID, THIS_MONDAY.plusWeeks(1), 60).getWeekStart());
+        }
     }
 
-    @Test @DisplayName("UTCID02: Chọn tuần sau -> trả tuần sau")
-    void utcid02_nextWeek() {
-        when(repo.existsById(TUTOR_ID)).thenReturn(true);
-        assertEquals(THIS_MONDAY.plusWeeks(1), service.getWeeklySchedule(TUTOR_ID, THIS_MONDAY.plusWeeks(1), 60).getWeekStart());
+    @Test @DisplayName("UTCID02: Tuần trước hoặc quá 2 tuần -> 400")
+    void utcid02_weekOutOfRange() {
+        // Tuần sau nữa -> 400 'Chỉ có thể xem lịch rảnh trong 2 tuần tính từ tuần này'
+        {
+            when(repo.existsById(TUTOR_ID)).thenReturn(true);
+            var ex = assertThrows(BadRequestException.class, () -> service.getWeeklySchedule(TUTOR_ID, THIS_MONDAY.plusWeeks(2), 30));
+            assertEquals("Chỉ có thể xem lịch rảnh trong 2 tuần tính từ tuần này", ex.getMessage());
+        }
+        // Tuần trước -> 400 'Chỉ có thể xem lịch rảnh trong 2 tuần tính từ tuần này'
+        {
+            when(repo.existsById(TUTOR_ID)).thenReturn(true);
+            var ex = assertThrows(BadRequestException.class, () -> service.getWeeklySchedule(TUTOR_ID, THIS_MONDAY.minusWeeks(1), 30));
+            assertEquals("Chỉ có thể xem lịch rảnh trong 2 tuần tính từ tuần này", ex.getMessage());
+        }
     }
 
-    @Test @DisplayName("UTCID03: Tuần sau nữa -> 400 'Chỉ có thể xem lịch rảnh trong 2 tuần tính từ tuần này'")
-    void utcid03_twoWeeksAhead() {
-        when(repo.existsById(TUTOR_ID)).thenReturn(true);
-        var ex = assertThrows(BadRequestException.class, () -> service.getWeeklySchedule(TUTOR_ID, THIS_MONDAY.plusWeeks(2), 30));
-        assertEquals("Chỉ có thể xem lịch rảnh trong 2 tuần tính từ tuần này", ex.getMessage());
-    }
-
-    @Test @DisplayName("UTCID04: Tuần trước -> 400 'Chỉ có thể xem lịch rảnh trong 2 tuần tính từ tuần này'")
-    void utcid04_lastWeek() {
-        when(repo.existsById(TUTOR_ID)).thenReturn(true);
-        var ex = assertThrows(BadRequestException.class, () -> service.getWeeklySchedule(TUTOR_ID, THIS_MONDAY.minusWeeks(1), 30));
-        assertEquals("Chỉ có thể xem lịch rảnh trong 2 tuần tính từ tuần này", ex.getMessage());
-    }
-
-    @Test @DisplayName("UTCID05: Lịch bận lấy từ ConnectionBusyLoader cho đúng 7 ngày của tuần được xem")
-    void utcid05_loadsBusyForWeek() {
-        when(repo.existsById(TUTOR_ID)).thenReturn(true);
-        service.getWeeklySchedule(TUTOR_ID, null, 30);
-        verify(busyLoader).load(eq(TUTOR_ID), any(), any(), eq(THIS_MONDAY), eq(THIS_MONDAY.plusDays(6)));
-    }
-
-    @Test @DisplayName("UTCID06: Gia sư không tồn tại -> 404")
-    void utcid06_tutorNotFound() {
+    @Test @DisplayName("UTCID03: Gia sư không tồn tại -> 404")
+    void utcid03_tutorNotFound() {
         UUID random = UUID.randomUUID();
         when(repo.existsById(random)).thenReturn(false);
         var ex = assertThrows(ResourceNotFoundException.class, () -> service.getWeeklySchedule(random, null, 30));
         assertEquals("Không tìm thấy thông tin gia sư với mã yêu cầu", ex.getMessage());
     }
 
-    @Test @DisplayName("UTCID07: Gia sư không có ca rảnh -> cả tuần trống")
-    void utcid07_emptyWeek() {
+    @Test @DisplayName("UTCID04: Gia sư không có ca rảnh -> cả tuần trống")
+    void utcid04_emptyWeek() {
         when(repo.existsById(TUTOR_ID)).thenReturn(true);
         var week = service.getWeeklySchedule(TUTOR_ID, THIS_MONDAY.plusWeeks(1), 30);
         assertTrue(week.getDays().stream().allMatch(d -> d.getFreeRanges().isEmpty()));

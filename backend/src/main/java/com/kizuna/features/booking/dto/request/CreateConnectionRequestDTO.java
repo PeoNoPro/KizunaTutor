@@ -55,4 +55,7 @@ public class CreateConnectionRequestDTO {
     /** Bắt buộc khi học trực tiếp: khu vực / địa chỉ học. */
     @Size(max = 500, message = "Địa điểm học tối đa 500 ký tự")
     private String locationDetails;
+
+    /** true = học viên đổi giờ: yêu cầu đang chờ với gia sư này được thay bằng yêu cầu mới. */
+    private boolean replacePending;
 }

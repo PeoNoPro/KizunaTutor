@@ -45,92 +45,99 @@ class AvailabilityAddTest extends AvailabilityUnitTestBase {
         assertEquals("18:00", result.getStartTime());
     }
 
-    @Test @DisplayName("UTCID02: Giờ bắt đầu để trống -> 400 'Giờ bắt đầu không được để trống'")
-    void utcid02_emptyTime() {
-        loggedInTutor();
-        var ex = assertThrows(BadRequestException.class, () -> service.addAvailability(EMAIL, slot(2, " ", "20:00")));
-        assertEquals("Giờ bắt đầu không được để trống", ex.getMessage());
-        verify(slots, never()).save(any());
+    @Test @DisplayName("UTCID02: Giờ trống / sai định dạng / bắt đầu không trước kết thúc -> 400, không lưu")
+    void utcid02_invalidTime() {
+        // Giờ bắt đầu để trống -> 400 'Giờ bắt đầu không được để trống'
+        {
+            loggedInTutor();
+            var ex = assertThrows(BadRequestException.class, () -> service.addAvailability(EMAIL, slot(2, " ", "20:00")));
+            assertEquals("Giờ bắt đầu không được để trống", ex.getMessage());
+            verify(slots, never()).save(any());
+        }
+        // Giờ sai định dạng '6pm' -> 400 định dạng HH:mm
+        {
+            loggedInTutor();
+            var ex = assertThrows(BadRequestException.class, () -> service.addAvailability(EMAIL, slot(2, "6pm", "20:00")));
+            assertEquals("Giờ bắt đầu không đúng định dạng HH:mm (Ví dụ: 18:30)", ex.getMessage());
+            verify(slots, never()).save(any());
+        }
+        // Bắt đầu bằng kết thúc 18:00-18:00 (biên) -> 400
+        {
+            loggedInTutor();
+            var ex = assertThrows(BadRequestException.class, () -> service.addAvailability(EMAIL, slot(2, "18:00", "18:00")));
+            assertTrue(ex.getMessage().contains("phải sớm hơn giờ kết thúc"));
+            verify(slots, never()).save(any());
+        }
+        // Bắt đầu sau kết thúc 20:00-18:00 -> 400
+        {
+            loggedInTutor();
+            var ex = assertThrows(BadRequestException.class, () -> service.addAvailability(EMAIL, slot(2, "20:00", "18:00")));
+            assertTrue(ex.getMessage().contains("phải sớm hơn giờ kết thúc"));
+        }
     }
 
-    @Test @DisplayName("UTCID03: Giờ sai định dạng '6pm' -> 400 định dạng HH:mm")
-    void utcid03_wrongFormat() {
-        loggedInTutor();
-        var ex = assertThrows(BadRequestException.class, () -> service.addAvailability(EMAIL, slot(2, "6pm", "20:00")));
-        assertEquals("Giờ bắt đầu không đúng định dạng HH:mm (Ví dụ: 18:30)", ex.getMessage());
-        verify(slots, never()).save(any());
+    @Test @DisplayName("UTCID03: Ca 29 phút -> 400; đúng 30 phút -> lưu được")
+    void utcid03_minimumLength() {
+        // Ca 29 phút (dưới biên) -> 400 tối thiểu 30 phút
+        {
+            loggedInTutor();
+            var ex = assertThrows(BadRequestException.class, () -> service.addAvailability(EMAIL, slot(2, "18:00", "18:29")));
+            assertTrue(ex.getMessage().startsWith("Khung giờ rảnh tối thiểu phải từ 30 phút"));
+            verify(slots, never()).save(any());
+        }
+        // Ca đúng 30 phút (biên) -> lưu được
+        {
+            loggedInTutor();
+            noOverlap();
+            service.addAvailability(EMAIL, slot(2, "18:00", "18:30"));
+            verify(slots).save(any(TutorAvailability.class));
+        }
     }
 
-    @Test @DisplayName("UTCID04: Bắt đầu bằng kết thúc 18:00-18:00 (biên) -> 400")
-    void utcid04_startEqualsEnd() {
-        loggedInTutor();
-        var ex = assertThrows(BadRequestException.class, () -> service.addAvailability(EMAIL, slot(2, "18:00", "18:00")));
-        assertTrue(ex.getMessage().contains("phải sớm hơn giờ kết thúc"));
-        verify(slots, never()).save(any());
+    @Test @DisplayName("UTCID04: Trùng ca đang mở cùng ngày -> 409; cùng giờ khác ngày -> lưu được")
+    void utcid04_overlapSameDay() {
+        // Trùng ca đang mở cùng ngày -> 409
+        {
+            loggedInTutor();
+            when(slots.hasOverlappingSlot(TUTOR_ID, 2, LocalTime.of(19, 0), LocalTime.of(21, 0))).thenReturn(true);
+
+            var ex = assertThrows(ConflictException.class, () -> service.addAvailability(EMAIL, slot(2, "19:00", "21:00")));
+            assertTrue(ex.getMessage().contains("bị trùng với một ca rảnh đang mở trong ngày Thứ hai"));
+            verify(slots, never()).save(any());
+        }
+        // Cùng giờ nhưng khác ngày -> kiểm tra trùng theo đúng ngày mới, lưu được
+        {
+            loggedInTutor();
+            when(slots.hasOverlappingSlot(TUTOR_ID, 2, LocalTime.of(18, 0), LocalTime.of(20, 0))).thenReturn(true);
+            when(slots.hasOverlappingSlot(TUTOR_ID, 3, LocalTime.of(18, 0), LocalTime.of(20, 0))).thenReturn(false);
+
+            service.addAvailability(EMAIL, slot(3, "18:00", "20:00"));
+            verify(slots).save(any(TutorAvailability.class));
+        }
     }
 
-    @Test @DisplayName("UTCID05: Bắt đầu sau kết thúc 20:00-18:00 -> 400")
-    void utcid05_startAfterEnd() {
-        loggedInTutor();
-        var ex = assertThrows(BadRequestException.class, () -> service.addAvailability(EMAIL, slot(2, "20:00", "18:00")));
-        assertTrue(ex.getMessage().contains("phải sớm hơn giờ kết thúc"));
-    }
+    @Test @DisplayName("UTCID05: Ca chạm sát ca khác hoặc trùng ca đang tắt -> lưu được")
+    void utcid05_allowedNextToOthers() throws Exception {
+        // Ca chạm sát ca khác 20:00-21:00 (repository báo không trùng) -> lưu được
+        {
+            loggedInTutor();
+            noOverlap();
+            service.addAvailability(EMAIL, slot(2, "20:00", "21:00"));
+            verify(slots).hasOverlappingSlot(TUTOR_ID, 2, LocalTime.of(20, 0), LocalTime.of(21, 0));
+            verify(slots).save(any(TutorAvailability.class));
+        }
+        clearInvocations(slots);
+        // Trùng giờ với ca đang tắt -> câu kiểm tra trùng chỉ xét ca đang mở, lưu được
+        {
+            String jpql = com.kizuna.features.tutor_search.repository.TutorAvailabilityRepository.class
+                    .getMethod("hasOverlappingSlot", java.util.UUID.class, Integer.class, LocalTime.class, LocalTime.class)
+                    .getAnnotation(org.springframework.data.jpa.repository.Query.class).value();
+            assertTrue(jpql.contains("a.isActive = true"), "Câu kiểm tra trùng phải bỏ qua ca đang tắt");
 
-    @Test @DisplayName("UTCID06: Ca 29 phút (dưới biên) -> 400 tối thiểu 30 phút")
-    void utcid06_29Minutes() {
-        loggedInTutor();
-        var ex = assertThrows(BadRequestException.class, () -> service.addAvailability(EMAIL, slot(2, "18:00", "18:29")));
-        assertTrue(ex.getMessage().startsWith("Khung giờ rảnh tối thiểu phải từ 30 phút"));
-        verify(slots, never()).save(any());
-    }
-
-    @Test @DisplayName("UTCID07: Ca đúng 30 phút (biên) -> lưu được")
-    void utcid07_30Minutes() {
-        loggedInTutor();
-        noOverlap();
-        service.addAvailability(EMAIL, slot(2, "18:00", "18:30"));
-        verify(slots).save(any(TutorAvailability.class));
-    }
-
-    @Test @DisplayName("UTCID08: Trùng ca đang mở cùng ngày -> 409")
-    void utcid08_overlap() {
-        loggedInTutor();
-        when(slots.hasOverlappingSlot(TUTOR_ID, 2, LocalTime.of(19, 0), LocalTime.of(21, 0))).thenReturn(true);
-
-        var ex = assertThrows(ConflictException.class, () -> service.addAvailability(EMAIL, slot(2, "19:00", "21:00")));
-        assertTrue(ex.getMessage().contains("bị trùng với một ca rảnh đang mở trong ngày Thứ hai"));
-        verify(slots, never()).save(any());
-    }
-
-    @Test @DisplayName("UTCID09: Ca chạm sát ca khác 20:00-21:00 (repository báo không trùng) -> lưu được")
-    void utcid09_touchingSlot() {
-        loggedInTutor();
-        noOverlap();
-        service.addAvailability(EMAIL, slot(2, "20:00", "21:00"));
-        verify(slots).hasOverlappingSlot(TUTOR_ID, 2, LocalTime.of(20, 0), LocalTime.of(21, 0));
-        verify(slots).save(any(TutorAvailability.class));
-    }
-
-    @Test @DisplayName("UTCID10: Trùng giờ với ca đang tắt -> câu kiểm tra trùng chỉ xét ca đang mở, lưu được")
-    void utcid10_sameTimeAsTurnedOffSlot() throws Exception {
-        String jpql = com.kizuna.features.tutor_search.repository.TutorAvailabilityRepository.class
-                .getMethod("hasOverlappingSlot", java.util.UUID.class, Integer.class, LocalTime.class, LocalTime.class)
-                .getAnnotation(org.springframework.data.jpa.repository.Query.class).value();
-        assertTrue(jpql.contains("a.isActive = true"), "Câu kiểm tra trùng phải bỏ qua ca đang tắt");
-
-        loggedInTutor();
-        noOverlap();
-        service.addAvailability(EMAIL, slot(2, "18:00", "20:00"));
-        verify(slots).save(any(TutorAvailability.class));
-    }
-
-    @Test @DisplayName("UTCID11: Cùng giờ nhưng khác ngày -> kiểm tra trùng theo đúng ngày mới, lưu được")
-    void utcid11_otherDay() {
-        loggedInTutor();
-        when(slots.hasOverlappingSlot(TUTOR_ID, 2, LocalTime.of(18, 0), LocalTime.of(20, 0))).thenReturn(true);
-        when(slots.hasOverlappingSlot(TUTOR_ID, 3, LocalTime.of(18, 0), LocalTime.of(20, 0))).thenReturn(false);
-
-        service.addAvailability(EMAIL, slot(3, "18:00", "20:00"));
-        verify(slots).save(any(TutorAvailability.class));
+            loggedInTutor();
+            noOverlap();
+            service.addAvailability(EMAIL, slot(2, "18:00", "20:00"));
+            verify(slots).save(any(TutorAvailability.class));
+        }
     }
 }

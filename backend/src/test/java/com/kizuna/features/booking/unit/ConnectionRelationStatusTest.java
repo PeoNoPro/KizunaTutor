@@ -12,39 +12,39 @@ import static org.mockito.Mockito.when;
 /** Trạng thái quan hệ học viên - gia sư cho trang hồ sơ gia sư (ConnectionRequestServiceImpl.relationStatus). */
 class ConnectionRelationStatusTest extends ConnectionUnitTestBase {
 
-    @Test @DisplayName("Chưa có gì với gia sư -> NONE")
-    void none() {
-        asLearner();
-        assertEquals("NONE", service.relationStatus(LEARNER_EMAIL, tutor.getTutorId()));
+    @Test @DisplayName("UTCID01: Quan hệ với một gia sư: NONE / TRIAL_OPEN / PENDING_DIRECT / STUDYING, mức cao được ưu tiên")
+    void utcid01_relationStatus() {
+        // Chưa có gì với gia sư -> NONE
+        {
+            asLearner();
+            assertEquals("NONE", service.relationStatus(LEARNER_EMAIL, tutor.getTutorId()));
+        }
+        // Buổi học thử đang mở -> TRIAL_OPEN
+        {
+            asLearner();
+            when(trials.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(learner.getLearnerId(), tutor.getTutorId(),
+                    BookingLimits.OPEN_TRIAL_STATUSES)).thenReturn(true);
+            assertEquals("TRIAL_OPEN", service.relationStatus(LEARNER_EMAIL, tutor.getTutorId()));
+        }
+        // Yêu cầu kết nối đang chờ -> PENDING_DIRECT
+        {
+            asLearner();
+            when(requests.existsByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(learner.getLearnerId(), tutor.getTutorId(),
+                    ConnectionRequestType.DIRECT, ConnectionRequestStatus.PENDING)).thenReturn(true);
+            assertEquals("PENDING_DIRECT", service.relationStatus(LEARNER_EMAIL, tutor.getTutorId()));
+        }
+        // Đang học (lớp mở / đã kết nối) -> STUDYING, ưu tiên hơn yêu cầu đang chờ
+        {
+            asLearner();
+            when(requests.existsActiveDirectConnection(learner.getLearnerId(), tutor.getTutorId())).thenReturn(true);
+            when(requests.existsByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(learner.getLearnerId(), tutor.getTutorId(),
+                    ConnectionRequestType.DIRECT, ConnectionRequestStatus.PENDING)).thenReturn(true);
+            assertEquals("STUDYING", service.relationStatus(LEARNER_EMAIL, tutor.getTutorId()));
+        }
     }
 
-    @Test @DisplayName("Đang học (lớp mở / đã kết nối) -> STUDYING, ưu tiên hơn yêu cầu đang chờ")
-    void studying() {
-        asLearner();
-        when(requests.existsActiveDirectConnection(learner.getLearnerId(), tutor.getTutorId())).thenReturn(true);
-        when(requests.existsByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(learner.getLearnerId(), tutor.getTutorId(),
-                ConnectionRequestType.DIRECT, ConnectionRequestStatus.PENDING)).thenReturn(true);
-        assertEquals("STUDYING", service.relationStatus(LEARNER_EMAIL, tutor.getTutorId()));
-    }
-
-    @Test @DisplayName("Yêu cầu kết nối đang chờ -> PENDING_DIRECT")
-    void pendingDirect() {
-        asLearner();
-        when(requests.existsByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(learner.getLearnerId(), tutor.getTutorId(),
-                ConnectionRequestType.DIRECT, ConnectionRequestStatus.PENDING)).thenReturn(true);
-        assertEquals("PENDING_DIRECT", service.relationStatus(LEARNER_EMAIL, tutor.getTutorId()));
-    }
-
-    @Test @DisplayName("Buổi học thử đang mở -> TRIAL_OPEN")
-    void trialOpen() {
-        asLearner();
-        when(trials.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(learner.getLearnerId(), tutor.getTutorId(),
-                BookingLimits.OPEN_TRIAL_STATUSES)).thenReturn(true);
-        assertEquals("TRIAL_OPEN", service.relationStatus(LEARNER_EMAIL, tutor.getTutorId()));
-    }
-
-    @Test @DisplayName("Danh sách gia sư: mức 1/2/3 từ query -> STUDYING / PENDING_DIRECT / TRIAL_OPEN theo từng gia sư")
-    void relationsOfLearner() {
+    @Test @DisplayName("UTCID02: Danh sách gia sư: mức 1/2/3 từ query -> STUDYING / PENDING_DIRECT / TRIAL_OPEN theo từng gia sư")
+    void utcid02_relationsOfLearner() {
         asLearner();
         java.util.UUID a = java.util.UUID.randomUUID(), b = java.util.UUID.randomUUID(), c = java.util.UUID.randomUUID();
         when(requests.findRelationsOfLearner(learner.getLearnerId())).thenReturn(java.util.List.of(

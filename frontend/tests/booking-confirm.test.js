@@ -44,6 +44,8 @@ test('buildBookingQuery và parseBookingParams khớp nhau (popup → URL → tr
   const p2 = parseBookingParams('?' + buildBookingQuery(connect), NOW);
   assert.deepEqual(p2.slots, connect.slots);
   assert.equal(p2.subject, 'JLPT_N3');
+  assert.equal(p2.replace, false);
+  assert.equal(parseBookingParams('?' + buildBookingQuery({ ...connect, replace: true }), NOW).replace, true);
 });
 
 test('parseBookingParams kết nối: môn thiếu hoặc sai định dạng → subject null (trang xác nhận bắt chọn lại môn)', () => {

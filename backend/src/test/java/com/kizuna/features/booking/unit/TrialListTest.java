@@ -39,42 +39,44 @@ class TrialListTest extends TrialUnitTestBase {
         assertEquals(BOOKING_ID, page.getContent().get(0).getBookingId());
     }
 
-    @Test @DisplayName("UTCID02: Lọc theo từng trạng thái -> truy vấn theo đúng trạng thái đó")
-    void utcid02_filterByStatus() {
-        asLearner();
-        when(bookings.findByLearnerLearnerIdAndBookingStatus(any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
+    @Test @DisplayName("UTCID02: Lọc đúng từng trạng thái; ABC / ALL -> trả tất cả")
+    void utcid02_filter() {
+        // Trạng thái lạ 'ABC' -> trả tất cả buổi (không lọc)
+        {
+            asLearner();
+            when(bookings.findByLearnerLearnerId(any(), any())).thenReturn(new PageImpl<>(List.of()));
 
-        for (TrialBookingStatus s : List.of(TrialBookingStatus.PENDING, TrialBookingStatus.CONFIRMED, TrialBookingStatus.RESCHEDULED,
-                TrialBookingStatus.COMPLETED, TrialBookingStatus.CANCELLED, TrialBookingStatus.DECLINED, TrialBookingStatus.EXPIRED)) {
-            service.getMyTrialBookings(LEARNER_EMAIL, s.name().toLowerCase(), 0, 10);
-            verify(bookings).findByLearnerLearnerIdAndBookingStatus(eq(learner.getLearnerId()), eq(s), any());
+            service.getMyTrialBookings(LEARNER_EMAIL, "ABC", 0, 10);
+
+            verify(bookings).findByLearnerLearnerId(eq(learner.getLearnerId()), any());
+            verify(bookings, never()).findByLearnerLearnerIdAndBookingStatus(any(), any(), any());
+        }
+        clearInvocations(bookings);
+        // Trạng thái 'ALL' -> trả tất cả buổi (không lọc)
+        {
+            asLearner();
+            when(bookings.findByLearnerLearnerId(any(), any())).thenReturn(new PageImpl<>(List.of()));
+
+            service.getMyTrialBookings(LEARNER_EMAIL, "ALL", 0, 10);
+
+            verify(bookings).findByLearnerLearnerId(eq(learner.getLearnerId()), any());
+            verify(bookings, never()).findByLearnerLearnerIdAndBookingStatus(any(), any(), any());
+        }
+        // Lọc theo từng trạng thái -> truy vấn theo đúng trạng thái đó
+        {
+            asLearner();
+            when(bookings.findByLearnerLearnerIdAndBookingStatus(any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
+
+            for (TrialBookingStatus s : List.of(TrialBookingStatus.PENDING, TrialBookingStatus.CONFIRMED, TrialBookingStatus.RESCHEDULED,
+                    TrialBookingStatus.COMPLETED, TrialBookingStatus.CANCELLED, TrialBookingStatus.DECLINED, TrialBookingStatus.EXPIRED)) {
+                service.getMyTrialBookings(LEARNER_EMAIL, s.name().toLowerCase(), 0, 10);
+                verify(bookings).findByLearnerLearnerIdAndBookingStatus(eq(learner.getLearnerId()), eq(s), any());
+            }
         }
     }
 
-    @Test @DisplayName("UTCID03: Trạng thái lạ 'ABC' -> trả tất cả buổi (không lọc)")
-    void utcid03_unknownStatus() {
-        asLearner();
-        when(bookings.findByLearnerLearnerId(any(), any())).thenReturn(new PageImpl<>(List.of()));
-
-        service.getMyTrialBookings(LEARNER_EMAIL, "ABC", 0, 10);
-
-        verify(bookings).findByLearnerLearnerId(eq(learner.getLearnerId()), any());
-        verify(bookings, never()).findByLearnerLearnerIdAndBookingStatus(any(), any(), any());
-    }
-
-    @Test @DisplayName("UTCID04: Trạng thái 'ALL' -> trả tất cả buổi (không lọc)")
-    void utcid04_allStatus() {
-        asLearner();
-        when(bookings.findByLearnerLearnerId(any(), any())).thenReturn(new PageImpl<>(List.of()));
-
-        service.getMyTrialBookings(LEARNER_EMAIL, "ALL", 0, 10);
-
-        verify(bookings).findByLearnerLearnerId(eq(learner.getLearnerId()), any());
-        verify(bookings, never()).findByLearnerLearnerIdAndBookingStatus(any(), any(), any());
-    }
-
-    @Test @DisplayName("UTCID05: Gia sư xem danh sách -> chỉ buổi của gia sư đó")
-    void utcid05_tutorList() {
+    @Test @DisplayName("UTCID03: Gia sư xem danh sách -> chỉ buổi của gia sư đó")
+    void utcid03_tutorList() {
         asTutor();
         when(bookings.findByTutorTutorId(any(), any())).thenReturn(new PageImpl<>(List.of()));
 

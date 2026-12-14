@@ -122,6 +122,7 @@ export function buildBookingQuery(sel) {
   } else {
     if (sel.subject) q.set('subject', sel.subject);
     q.set('slots', sel.slots.map(s => `${s.dayOfWeek}-${s.startTime}`).join(','));
+    if (sel.replace) q.set('replace', '1');
   }
   return q;
 }
@@ -131,6 +132,7 @@ export function buildBookingQuery(sel) {
  * trial:   start=YYYY-MM-DDTHH:MM (giờ Việt Nam), propose=1 nếu đề xuất ngoài lịch rảnh
  * connect: subject=mã môn (vd JLPT_N3; thiếu = null, trang xác nhận bắt chọn lại), slots=dow-HH:MM,... (dow 1=CN..7=T7)
  *          — giờ bắt đầu; độ dài ca = thời lượng buổi của môn trong bài đăng của gia sư
+ *          replace=1 nếu đổi giờ yêu cầu đang chờ (yêu cầu cũ được thay bằng yêu cầu này)
  */
 export function parseBookingParams(search, now = new Date()) {
   const q = new URLSearchParams(search);
@@ -153,7 +155,7 @@ export function parseBookingParams(search, now = new Date()) {
     });
     if (!slots.length || slots.length > 50 || slots.includes(null)) return null;
     const subject = /^[A-Z0-9_]{1,50}$/.test(q.get('subject') || '') ? q.get('subject') : null;
-    return { type, tutorId, subject, slots };
+    return { type, tutorId, subject, slots, replace: q.get('replace') === '1' };
   }
   return null;
 }

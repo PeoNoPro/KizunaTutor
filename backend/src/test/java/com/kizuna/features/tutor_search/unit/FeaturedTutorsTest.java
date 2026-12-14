@@ -36,41 +36,45 @@ class FeaturedTutorsTest extends TutorSearchUnitTestBase {
         assertEquals(List.of("Tutor A", "Tutor B"), result.stream().map(r -> r.getFullName()).toList());
     }
 
-    @Test @DisplayName("UTCID02: Giới hạn 6 gia sư lấy từ truy vấn top 6")
-    void utcid02_top6() {
-        when(repo.findTop6ByIsFeaturedTrueOrderByAvgRatingDesc()).thenReturn(List.of());
-        service.getFeaturedTutors();
-        verify(repo).findTop6ByIsFeaturedTrueOrderByAvgRatingDesc();
-        verify(repo, never()).findAll();
+    @Test @DisplayName("UTCID02: Lấy từ truy vấn top 6; không có ai -> danh sách rỗng")
+    void utcid02_topSixQuery() {
+        // Giới hạn 6 gia sư lấy từ truy vấn top 6
+        {
+            when(repo.findTop6ByIsFeaturedTrueOrderByAvgRatingDesc()).thenReturn(List.of());
+            service.getFeaturedTutors();
+            verify(repo).findTop6ByIsFeaturedTrueOrderByAvgRatingDesc();
+            verify(repo, never()).findAll();
+        }
+        // Không có gia sư nổi bật hiển thị được -> danh sách rỗng
+        {
+            when(repo.findTop6ByIsFeaturedTrueOrderByAvgRatingDesc()).thenReturn(List.of());
+            assertTrue(service.getFeaturedTutors().isEmpty());
+        }
     }
 
-    @Test @DisplayName("UTCID03: Gia sư nổi bật chưa có bài đăng đã duyệt -> bị ẩn")
-    void utcid03_noPublishedPost() {
-        Tutor a = tutor(A, "Tutor A", "Hà Nội"), b = tutor(B, "Tutor B", "Hà Nội");
-        when(repo.findTop6ByIsFeaturedTrueOrderByAvgRatingDesc()).thenReturn(List.of(a, b));
-        when(posts.publishedPosts(any())).thenReturn(Map.of(A, post(a)));
-        when(posts.hasActiveMembership(any(), any())).thenReturn(true);
+    @Test @DisplayName("UTCID03: Gia sư chưa có bài đăng đã duyệt hoặc hết gói hội viên -> bị ẩn")
+    void utcid03_hidden() {
+        // Gia sư nổi bật chưa có bài đăng đã duyệt -> bị ẩn
+        {
+            Tutor a = tutor(A, "Tutor A", "Hà Nội"), b = tutor(B, "Tutor B", "Hà Nội");
+            when(repo.findTop6ByIsFeaturedTrueOrderByAvgRatingDesc()).thenReturn(List.of(a, b));
+            when(posts.publishedPosts(any())).thenReturn(Map.of(A, post(a)));
+            when(posts.hasActiveMembership(any(), any())).thenReturn(true);
 
-        var result = service.getFeaturedTutors();
+            var result = service.getFeaturedTutors();
 
-        assertEquals(1, result.size());
-        assertEquals(A, result.get(0).getTutorId());
-    }
+            assertEquals(1, result.size());
+            assertEquals(A, result.get(0).getTutorId());
+        }
+        // Gia sư nổi bật hết gói hội viên -> bị ẩn
+        {
+            Tutor a = tutor(A, "Tutor A", "Hà Nội"), b = tutor(B, "Tutor B", "Hà Nội");
+            when(repo.findTop6ByIsFeaturedTrueOrderByAvgRatingDesc()).thenReturn(List.of(a, b));
+            when(posts.publishedPosts(any())).thenReturn(Map.of(A, post(a), B, post(b)));
+            when(posts.hasActiveMembership(eq(A), any())).thenReturn(true);
+            when(posts.hasActiveMembership(eq(B), any())).thenReturn(false);
 
-    @Test @DisplayName("UTCID04: Gia sư nổi bật hết gói hội viên -> bị ẩn")
-    void utcid04_noMembership() {
-        Tutor a = tutor(A, "Tutor A", "Hà Nội"), b = tutor(B, "Tutor B", "Hà Nội");
-        when(repo.findTop6ByIsFeaturedTrueOrderByAvgRatingDesc()).thenReturn(List.of(a, b));
-        when(posts.publishedPosts(any())).thenReturn(Map.of(A, post(a), B, post(b)));
-        when(posts.hasActiveMembership(eq(A), any())).thenReturn(true);
-        when(posts.hasActiveMembership(eq(B), any())).thenReturn(false);
-
-        assertEquals(List.of(A), service.getFeaturedTutors().stream().map(r -> r.getTutorId()).toList());
-    }
-
-    @Test @DisplayName("UTCID05: Không có gia sư nổi bật hiển thị được -> danh sách rỗng")
-    void utcid05_none() {
-        when(repo.findTop6ByIsFeaturedTrueOrderByAvgRatingDesc()).thenReturn(List.of());
-        assertTrue(service.getFeaturedTutors().isEmpty());
+            assertEquals(List.of(A), service.getFeaturedTutors().stream().map(r -> r.getTutorId()).toList());
+        }
     }
 }

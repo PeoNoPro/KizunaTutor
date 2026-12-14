@@ -53,24 +53,25 @@ class LearnerProfileGetTest extends ProfileUnitTestBase {
         assertNull(dto.currentLevel());
     }
 
-    @Test @DisplayName("UTCID03: Tài khoản không phải học viên -> 403 'Chỉ tài khoản học viên mới xem được hồ sơ này.'")
-    void utcid03_notLearner() {
-        loggedIn("ROLE_TUTOR");
-        var ex = assertThrows(AccessDeniedException.class, () -> service.getMyProfile(EMAIL));
-        assertEquals("Chỉ tài khoản học viên mới xem được hồ sơ này.", ex.getMessage());
-    }
-
-    @Test @DisplayName("UTCID04: Tài khoản đã bị xóa -> 404 'Không tìm thấy hồ sơ học viên.'")
-    void utcid04_deletedAccount() {
-        User u = loggedIn("ROLE_LEARNER");
-        u.setDeletedAt(OffsetDateTime.now());
-        var ex = assertThrows(ResourceNotFoundException.class, () -> service.getMyProfile(EMAIL));
-        assertEquals("Không tìm thấy hồ sơ học viên.", ex.getMessage());
-    }
-
-    @Test @DisplayName("UTCID05: Email không tồn tại -> 404")
-    void utcid05_unknownEmail() {
-        when(users.findByEmail(EMAIL)).thenReturn(Optional.empty());
-        assertThrows(ResourceNotFoundException.class, () -> service.getMyProfile(EMAIL));
+    @Test @DisplayName("UTCID03: Không phải học viên -> 403; tài khoản đã xóa / không tồn tại -> 404")
+    void utcid03_cannotView() {
+        // Tài khoản không phải học viên -> 403 'Chỉ tài khoản học viên mới xem được hồ sơ này.'
+        {
+            loggedIn("ROLE_TUTOR");
+            var ex = assertThrows(AccessDeniedException.class, () -> service.getMyProfile(EMAIL));
+            assertEquals("Chỉ tài khoản học viên mới xem được hồ sơ này.", ex.getMessage());
+        }
+        // Tài khoản đã bị xóa -> 404 'Không tìm thấy hồ sơ học viên.'
+        {
+            User u = loggedIn("ROLE_LEARNER");
+            u.setDeletedAt(OffsetDateTime.now());
+            var ex = assertThrows(ResourceNotFoundException.class, () -> service.getMyProfile(EMAIL));
+            assertEquals("Không tìm thấy hồ sơ học viên.", ex.getMessage());
+        }
+        // Email không tồn tại -> 404
+        {
+            when(users.findByEmail(EMAIL)).thenReturn(Optional.empty());
+            assertThrows(ResourceNotFoundException.class, () -> service.getMyProfile(EMAIL));
+        }
     }
 }

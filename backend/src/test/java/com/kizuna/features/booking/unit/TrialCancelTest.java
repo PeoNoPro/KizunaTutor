@@ -40,52 +40,56 @@ class TrialCancelTest extends TrialUnitTestBase {
         verify(events).publish(contains(":cancelled"), any(), any(), any(), any(), eq(List.of(tutorUser.getUserId())));
     }
 
-    @Test @DisplayName("UTCID02: Học viên hủy buổi đã xác nhận còn 48 giờ -> hủy được")
-    void utcid02_cancelConfirmedEarly() {
-        asLearner();
-        TrialBooking b = booking(TrialBookingStatus.CONFIRMED, 48);
-        service.cancelTrialBooking(LEARNER_EMAIL, BOOKING_ID, reason("Sick"));
-        assertEquals(TrialBookingStatus.CANCELLED, b.getBookingStatus());
+    @Test @DisplayName("UTCID02: Hủy buổi đã xác nhận: học viên còn 48 giờ, gia sư còn 5 giờ -> hủy được")
+    void utcid02_cancelConfirmed() {
+        // Học viên hủy buổi đã xác nhận còn 48 giờ -> hủy được
+        {
+            asLearner();
+            TrialBooking b = booking(TrialBookingStatus.CONFIRMED, 48);
+            service.cancelTrialBooking(LEARNER_EMAIL, BOOKING_ID, reason("Sick"));
+            assertEquals(TrialBookingStatus.CANCELLED, b.getBookingStatus());
+        }
+        // Gia sư hủy buổi đã xác nhận còn 5 giờ -> hủy được, báo học viên
+        {
+            asTutor();
+            TrialBooking b = booking(TrialBookingStatus.CONFIRMED, 5);
+            service.cancelTrialBooking(TUTOR_EMAIL, BOOKING_ID, reason("Emergency"));
+            assertEquals(TrialBookingStatus.CANCELLED, b.getBookingStatus());
+            verify(events).publish(contains(":cancelled"), any(), any(), any(), any(), eq(List.of(learnerUser.getUserId())));
+        }
     }
 
-    @Test @DisplayName("UTCID03: Học viên hủy buổi đã xác nhận còn 23 giờ -> 400 quy tắc 24 giờ")
-    void utcid03_learnerLate() {
-        asLearner();
-        TrialBooking b = booking(TrialBookingStatus.CONFIRMED, 23);
-        var ex = assertThrows(BadRequestException.class, () -> service.cancelTrialBooking(LEARNER_EMAIL, BOOKING_ID, reason("Sick")));
-        assertEquals("Theo quy định, bạn chỉ có thể hủy buổi học thử đã xác nhận trước giờ học ít nhất 24 giờ.", ex.getMessage());
-        assertEquals(TrialBookingStatus.CONFIRMED, b.getBookingStatus());
+    @Test @DisplayName("UTCID03: Học viên hủy khi còn 23 giờ, hoặc buổi đã đóng -> 400, không đổi")
+    void utcid03_cannotCancel() {
+        // Học viên hủy buổi đã xác nhận còn 23 giờ -> 400 quy tắc 24 giờ
+        {
+            asLearner();
+            TrialBooking b = booking(TrialBookingStatus.CONFIRMED, 23);
+            var ex = assertThrows(BadRequestException.class, () -> service.cancelTrialBooking(LEARNER_EMAIL, BOOKING_ID, reason("Sick")));
+            assertEquals("Theo quy định, bạn chỉ có thể hủy buổi học thử đã xác nhận trước giờ học ít nhất 24 giờ.", ex.getMessage());
+            assertEquals(TrialBookingStatus.CONFIRMED, b.getBookingStatus());
+        }
+        // Buổi đã Completed / Declined / Expired / Cancelled -> 400 không hủy được
+        {
+            asLearner();
+            for (TrialBookingStatus closed : List.of(TrialBookingStatus.COMPLETED, TrialBookingStatus.DECLINED,
+                    TrialBookingStatus.EXPIRED, TrialBookingStatus.CANCELLED)) {
+                booking(closed, 48);
+                var ex = assertThrows(BadRequestException.class, () -> service.cancelTrialBooking(LEARNER_EMAIL, BOOKING_ID, reason("x")));
+                assertEquals("Buổi học thử không thể hủy ở trạng thái hiện tại", ex.getMessage());
+            }
+            verify(bookings, never()).save(any());
+        }
     }
 
-    @Test @DisplayName("UTCID04: Gia sư hủy buổi đã xác nhận còn 5 giờ -> hủy được, báo học viên")
-    void utcid04_tutorLate() {
-        asTutor();
-        TrialBooking b = booking(TrialBookingStatus.CONFIRMED, 5);
-        service.cancelTrialBooking(TUTOR_EMAIL, BOOKING_ID, reason("Emergency"));
-        assertEquals(TrialBookingStatus.CANCELLED, b.getBookingStatus());
-        verify(events).publish(contains(":cancelled"), any(), any(), any(), any(), eq(List.of(learnerUser.getUserId())));
-    }
-
-    @Test @DisplayName("UTCID05: Lý do hủy trống -> 'Lý do hủy buổi học không được để trống' (kiểm tra trên DTO)")
-    void utcid05_emptyReason() {
+    @Test @DisplayName("UTCID04: Lý do hủy trống -> 'Lý do hủy buổi học không được để trống' (kiểm tra trên DTO)")
+    void utcid04_emptyReason() {
         assertTrue(hasError(reason(" "), "cancelReason", "Lý do hủy buổi học không được để trống"));
         assertFalse(hasError(reason("Sick"), "cancelReason", "Lý do hủy buổi học không được để trống"));
     }
 
-    @Test @DisplayName("UTCID06: Buổi đã Completed / Declined / Expired / Cancelled -> 400 không hủy được")
-    void utcid06_closedBooking() {
-        asLearner();
-        for (TrialBookingStatus closed : List.of(TrialBookingStatus.COMPLETED, TrialBookingStatus.DECLINED,
-                TrialBookingStatus.EXPIRED, TrialBookingStatus.CANCELLED)) {
-            booking(closed, 48);
-            var ex = assertThrows(BadRequestException.class, () -> service.cancelTrialBooking(LEARNER_EMAIL, BOOKING_ID, reason("x")));
-            assertEquals("Buổi học thử không thể hủy ở trạng thái hiện tại", ex.getMessage());
-        }
-        verify(bookings, never()).save(any());
-    }
-
-    @Test @DisplayName("UTCID07: Người ngoài hủy buổi học thử -> 403, không đổi")
-    void utcid07_stranger() {
+    @Test @DisplayName("UTCID05: Người ngoài hủy buổi học thử -> 403, không đổi")
+    void utcid05_stranger() {
         asStranger("other@test.com");
         TrialBooking b = booking(TrialBookingStatus.PENDING, 48);
         var ex = assertThrows(AccessDeniedException.class, () -> service.cancelTrialBooking("other@test.com", BOOKING_ID, reason("x")));

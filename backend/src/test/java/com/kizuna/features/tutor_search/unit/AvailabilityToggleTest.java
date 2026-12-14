@@ -54,28 +54,30 @@ class AvailabilityToggleTest extends AvailabilityUnitTestBase {
         verify(slots, never()).save(any());
     }
 
-    @Test @DisplayName("UTCID04: Trong ca có học thử đang chờ hoặc đã xác nhận -> 409, ca vẫn mở")
-    void utcid04_trialInSlot() {
-        loggedInTutor();
-        TutorAvailability slot = ownSlot(2, "18:00", "20:00", true);
-        trialInSlot(true);
+    @Test @DisplayName("UTCID04: Trong ca có học thử hoặc buổi kết nối -> 409, ca vẫn mở")
+    void utcid04_learnerInSlot() {
+        // Trong ca có học thử đang chờ hoặc đã xác nhận -> 409, ca vẫn mở
+        {
+            loggedInTutor();
+            TutorAvailability slot = ownSlot(2, "18:00", "20:00", true);
+            trialInSlot(true);
 
-        var ex = assertThrows(ConflictException.class, () -> service.toggleAvailability(EMAIL, SLOT_ID, false));
-        assertTrue(ex.getMessage().startsWith("Không thể tắt ca rảnh này vì đang có lịch học thử"));
-        assertTrue(slot.getIsActive());
-        verify(slots, never()).save(any());
-    }
+            var ex = assertThrows(ConflictException.class, () -> service.toggleAvailability(EMAIL, SLOT_ID, false));
+            assertTrue(ex.getMessage().startsWith("Không thể tắt ca rảnh này vì đang có lịch học thử"));
+            assertTrue(slot.getIsActive());
+            verify(slots, never()).save(any());
+        }
+        // Trong ca có buổi kết nối đã đồng ý hoặc đang chờ còn hạn -> 409, ca vẫn mở
+        {
+            loggedInTutor();
+            TutorAvailability slot = ownSlot(2, "18:00", "20:00", true);
+            trialInSlot(false);
+            connectionInSlot(true);
 
-    @Test @DisplayName("UTCID05: Trong ca có buổi kết nối đã đồng ý hoặc đang chờ còn hạn -> 409, ca vẫn mở")
-    void utcid05_connectionInSlot() {
-        loggedInTutor();
-        TutorAvailability slot = ownSlot(2, "18:00", "20:00", true);
-        trialInSlot(false);
-        connectionInSlot(true);
-
-        var ex = assertThrows(ConflictException.class, () -> service.toggleAvailability(EMAIL, SLOT_ID, false));
-        assertTrue(ex.getMessage().startsWith("Không thể tắt ca rảnh này vì đang có học viên học hoặc chờ bạn duyệt"));
-        assertTrue(slot.getIsActive());
-        verify(slots, never()).save(any());
+            var ex = assertThrows(ConflictException.class, () -> service.toggleAvailability(EMAIL, SLOT_ID, false));
+            assertTrue(ex.getMessage().startsWith("Không thể tắt ca rảnh này vì đang có học viên học hoặc chờ bạn duyệt"));
+            assertTrue(slot.getIsActive());
+            verify(slots, never()).save(any());
+        }
     }
 }

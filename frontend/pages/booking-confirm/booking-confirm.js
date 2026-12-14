@@ -107,7 +107,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('bc-details-title').textContent = isTrial ? 'Chi tiết buổi học thử' : 'Ca học hằng tuần';
   $('bc-details-note').textContent = isTrial
     ? 'Miễn phí học thử 1-1 · Giờ chỉ được giữ khi gia sư đồng ý'
-    : 'Giờ chỉ được giữ khi gia sư chấp nhận yêu cầu';
+    : (params.replace ? 'Yêu cầu đang chờ sẽ được thay bằng yêu cầu này · ' : '') + 'Giờ chỉ được giữ khi gia sư chấp nhận yêu cầu';
   // Kết nối: môn đã chọn trong popup (quyết định độ dài mỗi ca); null nếu thiếu / gia sư không còn dạy môn đó
   const subjectOf = () => (params.subject && connectSubjects(tutor).find(s => s.level === params.subject)) || null;
 
@@ -158,10 +158,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   const pickers = createBookingPickers(tutor, {
     continueLabel: 'Cập nhật giờ',
     onContinue: (sel) => {
-      const next = parseBookingParams(`?${buildBookingQuery(sel)}`);
+      const query = buildBookingQuery({ ...sel, replace: params.replace });
+      const next = parseBookingParams(`?${query}`);
       if (!next) return;
       params = next;
-      window.history.replaceState(null, '', `?${buildBookingQuery(sel)}`);
+      window.history.replaceState(null, '', `?${query}`);
       renderSelection();
       showError('');
       closeModal(isTrial ? 'connect-modal' : 'direct-connect-modal');
@@ -227,7 +228,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         learningMode,
         locationDetails,
         learningGoals: subject.label,
-        initialMessage: notes || null
+        initialMessage: notes || null,
+        replacePending: params.replace
       };
     }
 

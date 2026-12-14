@@ -538,7 +538,7 @@ public class AuthServiceImpl implements AuthService {
         return user;
     }
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = {BadRequestException.class, BusinessException.class})
     public LoginResponse login(LoginRequest request, HttpServletResponse response) {
         String email = request.getEmail().trim().toLowerCase();
 

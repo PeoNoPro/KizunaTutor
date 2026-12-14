@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Đăng ký tài khoản - KizunaTutor</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Fonts & Material Symbols -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Kizuna Global Tokens -->
+  <link rel="stylesheet" href="/styles/variables.css">
+  <link rel="stylesheet" href="/styles/global.css">
+  <link rel="stylesheet" href="/styles/components.css">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            kizuna: {
+              primary: '#006194',
+              hover: '#004B73',
+              navy: '#0F2545',
+              bg: '#FCFBF7',
+              surface: '#FFFFFF',
+              warm: '#FAF8F2',
+              border: '#ECE8DE'
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            japanese: ['"Noto Sans JP"', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-[#FCFBF7] text-[#131B2E] min-h-screen flex flex-col font-sans antialiased">
+
+  <!-- Header dùng chung (Nạp tự động từ /components/header/header.html) -->
+  <div id="header-placeholder"></div>
+
+  <!-- ==================== 2. MAIN CONTENT ==================== -->
+  <main class="w-full pt-28 pb-16 flex-1 flex flex-col items-center justify-center px-4">
+    <div class="w-full max-w-lg bg-white rounded-2xl border border-[#ECE8DE] shadow-sm p-6 sm:p-8">
+      
+      <!-- Header -->
+      <div class="text-center mb-6">
+        <h1 class="text-xl sm:text-2xl font-bold text-[#0F2545] tracking-tight">
+          Chào mừng người bạn mới
+        </h1>
+      </div>
+
+      <!-- Alert Box thông báo trạng thái -->
+      <div id="registerAlertBox" class="hidden mb-4 p-3.5 rounded-xl text-xs sm:text-sm font-medium"></div>
+
+      <!-- Form Đăng Ký -->
+      <form id="registrationForm" class="space-y-4">
+        <!-- Lựa chọn vai trò (Role Selector) -->
+        <div>
+          <label class="block text-xs font-bold text-[#0F2545] uppercase tracking-wider mb-2">
+            Bạn tham gia với vai trò nào?
+          </label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="relative flex items-center justify-center p-3 border-2 border-[#ECE8DE] rounded-xl cursor-pointer hover:border-[#CBD5E1] has-[:checked]:border-[#006194] has-[:checked]:bg-[#FAF8F2] transition">
+              <input type="radio" name="userRole" value="ROLE_LEARNER" checked class="sr-only">
+              <span class="text-sm font-bold text-[#0F2545]">Học viên</span>
+            </label>
+
+            <label class="relative flex items-center justify-center p-3 border-2 border-[#ECE8DE] rounded-xl cursor-pointer hover:border-[#CBD5E1] has-[:checked]:border-[#006194] has-[:checked]:bg-[#FAF8F2] transition">
+              <input type="radio" name="userRole" value="ROLE_TUTOR" class="sr-only">
+              <span class="text-sm font-bold text-[#0F2545]">Gia sư</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Họ và tên đầy đủ -->
+        <div>
+          <label for="regFullName" class="block text-xs font-bold text-[#0F2545] uppercase tracking-wider mb-1.5">
+            Họ và tên đầy đủ
+          </label>
+          <input type="text"
+                 id="regFullName"
+                 name="fullName"
+                 required
+                 minlength="2"
+                 maxlength="100"
+                 placeholder="Nguyễn Văn A"
+                 class="w-full px-3.5 py-2.5 bg-[#FAF8F2] border border-[#ECE8DE] rounded-xl text-sm text-[#0F2545] focus:bg-white focus:outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15 transition">
+        </div>
+
+        <!-- Tài khoản -->
+        <div>
+          <label for="regEmail" class="block text-xs font-bold text-[#0F2545] uppercase tracking-wider mb-1.5">
+            Tài khoản
+          </label>
+          <div class="relative">
+            <input type="email"
+                   id="regEmail"
+                   name="email"
+                   required
+                   placeholder="vidu@gmail.com"
+                   class="w-full pl-3.5 pr-10 py-2.5 bg-[#FAF8F2] border border-[#ECE8DE] rounded-xl text-sm text-[#0F2545] focus:bg-white focus:outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15 transition">
+            <span class="absolute right-3.5 top-2.5 text-[#68737D] material-symbols-outlined text-[18px]">mail</span>
+          </div>
+        </div>
+
+        <!-- Mật khẩu -->
+        <div>
+          <label for="regPassword" class="block text-xs font-bold text-[#0F2545] uppercase tracking-wider mb-1.5">
+            Mật khẩu
+          </label>
+          <div class="relative">
+            <input type="password"
+                   id="regPassword"
+                   name="password"
+                   required
+                   minlength="8"
+                   maxlength="72"
+                   placeholder="8–72 ký tự (chữ hoa, thường, số, ký tự đặc biệt)"
+                   class="w-full pl-3.5 pr-11 py-2.5 bg-[#FAF8F2] border border-[#ECE8DE] rounded-xl text-sm text-[#0F2545] focus:bg-white focus:outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15 transition">
+            <button type="button"
+                    data-toggle-password
+                    data-password-target="#regPassword"
+                    aria-label="Hiện mật khẩu"
+                    aria-pressed="false"
+                    class="absolute inset-y-0 right-0 flex items-center justify-center px-3.5 text-[#0F2545] hover:text-[#E0399A] transition-colors cursor-pointer focus:outline-none">
+              <i class="fa-solid fa-eye text-sm pointer-events-none"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Xác nhận mật khẩu -->
+        <div>
+          <label for="regConfirmPassword" class="block text-xs font-bold text-[#0F2545] uppercase tracking-wider mb-1.5">
+            Xác nhận mật khẩu
+          </label>
+          <div class="relative">
+            <input type="password"
+                   id="regConfirmPassword"
+                   name="confirmPassword"
+                   required
+                   minlength="8"
+                   maxlength="72"
+                   placeholder="Nhập lại mật khẩu vừa đặt"
+                   class="w-full pl-3.5 pr-11 py-2.5 bg-[#FAF8F2] border border-[#ECE8DE] rounded-xl text-sm text-[#0F2545] focus:bg-white focus:outline-none focus:border-[#006194] focus:ring-2 focus:ring-[#006194]/15 transition">
+            <button type="button"
+                    data-toggle-password
+                    data-password-target="#regConfirmPassword"
+                    aria-label="Hiện mật khẩu xác nhận"
+                    aria-pressed="false"
+                    class="absolute inset-y-0 right-0 flex items-center justify-center px-3.5 text-[#0F2545] hover:text-[#E0399A] transition-colors cursor-pointer focus:outline-none">
+              <i class="fa-solid fa-eye text-sm pointer-events-none"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Nút gửi đăng ký -->
+        <button type="submit"
+                id="btnSubmitRegistration"
+                class="w-full py-3 px-4 rounded-xl bg-[#006194] hover:bg-[#004B73] text-white text-sm font-bold shadow-xs transition flex items-center justify-center gap-2 cursor-pointer mt-2">
+          <span>Đăng ký</span>
+          <span class="material-symbols-outlined text-[18px]">send</span>
+        </button>
+      </form>
+
+      <!-- Phân cách tiếp tục với Google -->
+      <div class="my-5 flex items-center gap-3">
+        <div class="h-px bg-[#ECE8DE] flex-1"></div>
+        <span class="text-[11px] font-bold uppercase tracking-wider text-[#68737D]">Hoặc đăng ký bằng</span>
+        <div class="h-px bg-[#ECE8DE] flex-1"></div>
+      </div>
+
+      <!-- Nút Google OAuth2 -->
+      <a id="btnGoogleRegister"
+         href="/oauth2/authorization/google?role=ROLE_LEARNER"
+         class="w-full py-2.5 px-4 rounded-xl border border-[#ECE8DE] hover:border-[#CBD5E1] bg-[#FAF8F2] hover:bg-[#F2EFE6] text-[#0F2545] text-sm font-semibold transition flex items-center justify-center gap-3 no-underline group">
+        <svg class="w-4 h-4 transition-transform group-hover:scale-110" viewBox="0 0 24 24">
+          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"/>
+          <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/>
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
+        </svg>
+        <span>Đăng ký trực tiếp với Google</span>
+      </a>
+
+      <!-- Điều hướng sang trang Đăng nhập -->
+      <p class="text-center mt-6 text-xs text-[#68737D]">
+        Đã có tài khoản học tập?
+        <a href="/login" class="font-bold text-[#006194] hover:text-[#004B73] underline ml-1">
+          Đăng nhập ngay
+        </a>
+      </p>
+
+    </div>
+  </main>
+
+  <!-- ==================== MODAL NHẬP 6 Ô SỐ OTP ==================== -->
+  <div id="otpModal" class="fixed inset-0 z-50 bg-[#0F2545]/70 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl border border-[#ECE8DE] shadow-xl p-6 sm:p-8 relative animate-in fade-in zoom-in-95 duration-200">
+      
+      <!-- Nút đóng / chỉnh sửa email -->
+      <button type="button"
+              id="btnCloseOtpModal"
+              class="absolute top-4 right-4 text-[#68737D] hover:text-[#0F2545] w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#FAF8F2] transition cursor-pointer"
+              title="Đóng &amp; chỉnh sửa lại thông tin">
+        <span class="material-symbols-outlined text-[20px]">close</span>
+      </button>
+
+      <!-- Modal Header -->
+      <div class="text-center mb-6">
+        <div class="w-12 h-12 rounded-xl bg-sky-50 text-[#006194] font-bold flex items-center justify-center text-2xl mx-auto mb-3 border border-sky-100">
+          <span class="material-symbols-outlined text-2xl">mark_email_read</span>
+        </div>
+        <h3 class="text-xl font-bold text-[#0F2545] tracking-tight">
+          Xác thực tài khoản Gmail
+        </h3>
+        <p class="text-xs text-[#68737D] mt-1">
+          Mã xác thực gồm 6 chữ số đã được gửi đến:
+        </p>
+        <div class="font-bold text-[#006194] text-sm mt-0.5 break-all" id="otpTargetEmailDisplay">
+          vidu@gmail.com
+        </div>
+      </div>
+
+      <!-- Alert thông báo trong Modal -->
+      <div id="otpModalAlertBox" class="hidden mb-4 p-3 rounded-xl text-xs font-semibold"></div>
+
+      <!-- 6 Ô NHẬP MÃ OTP (1 INPUT THẬT + 6 Ô HIỂN THỊ) -->
+      <div class="relative flex items-center justify-center gap-2 sm:gap-2.5 my-6" id="otpInputsContainer">
+        <input type="text"
+               id="otpSingleInput"
+               inputmode="numeric"
+               pattern="[0-9]*"
+               maxlength="6"
+               autocomplete="one-time-code"
+               aria-label="Nhập mã xác thực OTP gồm 6 chữ số"
+               class="absolute inset-0 w-full h-full opacity-0 cursor-text z-10">
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
+        <span class="text-[#CBD5E1] font-bold select-none">-</span>
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
+        <div class="otp-digit-box w-11 h-14 sm:w-12 sm:h-16 flex items-center justify-center text-xl sm:text-2xl font-bold text-[#0F2545] bg-[#FAF8F2] border-2 border-[#ECE8DE] rounded-xl transition select-none"></div>
+      </div>
+
+      <!-- Đồng hồ đếm ngược (Countdown Timer 05:00) -->
+      <div class="flex items-center justify-between text-xs text-[#68737D] mb-6 px-1">
+        <span class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[16px]">schedule</span>
+          <span>Hiệu lực còn lại:</span>
+        </span>
+        <span id="otpCountdownTimer" class="font-mono font-bold text-sm text-[#0F2545]">
+          05:00
+        </span>
+      </div>
+
+      <!-- Nút Xác nhận chính -->
+      <button type="button"
+              id="btnConfirmOtp"
+              class="w-full py-3 px-4 rounded-xl bg-[#006194] hover:bg-[#004B73] text-white text-sm font-bold shadow-xs transition flex items-center justify-center gap-2 cursor-pointer mb-3">
+        <span>Xác nhận &amp; Đăng nhập</span>
+        <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+      </button>
+
+      <!-- Hàng nút phụ: Gửi lại mã & Sửa email -->
+      <div class="flex items-center justify-between text-xs pt-3 border-t border-[#ECE8DE]">
+        <button type="button"
+                id="btnResendOtp"
+                class="text-[#006194] hover:text-[#004B73] font-bold transition flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+          <span class="material-symbols-outlined text-[15px]">refresh</span>
+          <span>Gửi lại mã OTP</span>
+        </button>
+
+        <button type="button"
+                id="btnChangeEmail"
+                class="text-[#68737D] hover:text-[#0F2545] underline cursor-pointer">
+          Đổi địa chỉ Gmail khác
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Footer dùng chung (Nạp tự động từ /components/footer/footer.html) -->
+  <div id="footer-placeholder"></div>
+
+  <script type="module" src="/js/main.js"></script>
+  <script type="module" src="/pages/register/register.js"></script>
+</body>
+</html>

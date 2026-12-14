@@ -61,7 +61,7 @@ public class CurrentUserResolver {
         User user = userRepository.findByEmail(jwtTokenProvider.getEmailFromToken(token))
                 .orElseThrow(ClassroomException::unauthorized);
         if (user.getDeletedAt() != null || user.getAccountStatus() != UserAccountStatus.ACTIVE) {
-            throw ClassroomException.forbidden("Tài khoản của bạn hiện không thể sử dụng chức năng lớp học.");
+            throw ClassroomException.accountBlocked();
         }
 
         String roleName = user.getRole() != null ? user.getRole().getRoleName() : null;

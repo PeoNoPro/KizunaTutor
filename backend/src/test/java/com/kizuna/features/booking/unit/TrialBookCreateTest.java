@@ -72,128 +72,177 @@ class TrialBookCreateTest extends TrialUnitTestBase {
         assertNotNull(dto.getBookingId());
     }
 
-    @Test @DisplayName("UTCID02: Thời lượng khác 30 phút -> 400 'Thời lượng buổi học thử là 30 phút'")
-    void utcid02_durationFixed() {
-        ready();
-        CreateTrialBookingRequestDTO req = request(START);
-        req.setDurationMinutes(60);
-        var ex = assertThrows(BadRequestException.class, () -> service.createTrialBooking(LEARNER_EMAIL, req));
-        assertEquals("Thời lượng buổi học thử là 30 phút", ex.getMessage());
-        assertNothingSaved();
+    @Test @DisplayName("UTCID02: Sai thời lượng / chưa đồng ý chia sẻ / SĐT, email sai / giờ quá khứ -> 400, không lưu")
+    void utcid02_invalidForm() {
+        // Thời lượng khác 30 phút -> 400 'Thời lượng buổi học thử là 30 phút'
+        {
+            ready();
+            CreateTrialBookingRequestDTO req = request(START);
+            req.setDurationMinutes(60);
+            var ex = assertThrows(BadRequestException.class, () -> service.createTrialBooking(LEARNER_EMAIL, req));
+            assertEquals("Thời lượng buổi học thử là 30 phút", ex.getMessage());
+            assertNothingSaved();
+        }
+        // Chưa đồng ý chia sẻ liên hệ -> 400 yêu cầu đồng ý
+        {
+            ready();
+            CreateTrialBookingRequestDTO req = request(START);
+            req.setShareContact(false);
+            var ex = assertThrows(BadRequestException.class, () -> service.createTrialBooking(LEARNER_EMAIL, req));
+            assertTrue(ex.getMessage().startsWith("Vui lòng đồng ý chia sẻ hồ sơ"));
+            verify(bookings, never()).save(any());
+        }
+        // Số điện thoại liên hệ sai -> 400 'Số điện thoại không hợp lệ...'
+        {
+            ready();
+            CreateTrialBookingRequestDTO req = request(START);
+            req.setContactPhone("12345");
+            var ex = assertThrows(BadRequestException.class, () -> service.createTrialBooking(LEARNER_EMAIL, req));
+            assertEquals("Số điện thoại không hợp lệ. Vui lòng nhập 10 số, bắt đầu bằng 0.", ex.getMessage());
+        }
+        // Email liên hệ sai -> 400 'Email liên hệ không hợp lệ.'
+        {
+            ready();
+            CreateTrialBookingRequestDTO req = request(START);
+            req.setContactEmail("abc");
+            var ex = assertThrows(BadRequestException.class, () -> service.createTrialBooking(LEARNER_EMAIL, req));
+            assertEquals("Email liên hệ không hợp lệ.", ex.getMessage());
+        }
+        // Giờ bắt đầu trong quá khứ -> 400 'Thời gian bắt đầu học phải ở tương lai'
+        {
+            ready();
+            var ex = assertThrows(BadRequestException.class,
+                    () -> service.createTrialBooking(LEARNER_EMAIL, request(OffsetDateTime.now().minusHours(1))));
+            assertEquals("Thời gian bắt đầu học phải ở tương lai", ex.getMessage());
+            assertNothingSaved();
+        }
     }
 
-    @Test @DisplayName("UTCID03: Chưa đồng ý chia sẻ liên hệ -> 400 yêu cầu đồng ý")
-    void utcid03_noConsent() {
-        ready();
-        CreateTrialBookingRequestDTO req = request(START);
-        req.setShareContact(false);
-        var ex = assertThrows(BadRequestException.class, () -> service.createTrialBooking(LEARNER_EMAIL, req));
-        assertTrue(ex.getMessage().startsWith("Vui lòng đồng ý chia sẻ hồ sơ"));
-        verify(bookings, never()).save(any());
+    @Test @DisplayName("UTCID03: Đang chờ duyệt kết nối hoặc đang có buổi học thử mở với gia sư -> 409")
+    void utcid03_openRequestExists() {
+        // Đang chờ gia sư duyệt yêu cầu kết nối -> không đặt học thử được (409)
+        {
+            ready();
+            when(connections.existsByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(learner.getLearnerId(), tutor.getTutorId(),
+                    ConnectionRequestType.DIRECT, ConnectionRequestStatus.PENDING)).thenReturn(true);
+            var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+            assertTrue(ex.getMessage().startsWith("Bạn đang chờ gia sư này duyệt yêu cầu kết nối"));
+            assertNothingSaved();
+        }
+        // Đã có buổi học thử đang mở với gia sư này -> 409
+        {
+            ready();
+            when(bookings.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(eq(learner.getLearnerId()), eq(tutor.getTutorId()), any()))
+                    .thenReturn(true);
+            var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+            assertTrue(ex.getMessage().startsWith("Bạn đang có một yêu cầu học thử với gia sư này."));
+            assertNothingSaved();
+        }
     }
 
-    @Test @DisplayName("UTCID04: Số điện thoại liên hệ sai -> 400 'Số điện thoại không hợp lệ...'")
-    void utcid04_invalidPhone() {
-        ready();
-        CreateTrialBookingRequestDTO req = request(START);
-        req.setContactPhone("12345");
-        var ex = assertThrows(BadRequestException.class, () -> service.createTrialBooking(LEARNER_EMAIL, req));
-        assertEquals("Số điện thoại không hợp lệ. Vui lòng nhập 10 số, bắt đầu bằng 0.", ex.getMessage());
+    @Test @DisplayName("UTCID04: Đã hủy buổi gia sư nhận / từng học lớp / đã kết nối / đã học thử với gia sư -> 409 đúng lý do")
+    void utcid04_trialAlreadyUsed() {
+        // Học viên từng tự hủy buổi học thử gia sư này đã nhận -> đã dùng lượt, 409
+        {
+            ready();
+            when(history.existsLearnerCancelAfterAccepted(learner.getLearnerId(), tutor.getTutorId(), TrialBookingStatus.CANCELLED,
+                    List.of(TrialBookingStatus.CONFIRMED, TrialBookingStatus.RESCHEDULED))).thenReturn(true);
+            var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+            assertTrue(ex.getMessage().startsWith("Bạn đã hủy buổi học thử gia sư này đã nhận"));
+            assertNothingSaved();
+        }
+        // Kết nối đã hủy nhưng từng học lớp chính thức với gia sư -> 409
+        {
+            ready();
+            when(connections.hasStudiedWith(learner.getLearnerId(), tutor.getTutorId())).thenReturn(true);
+            var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+            assertTrue(ex.getMessage().startsWith("Bạn đã học với gia sư này"));
+            assertNothingSaved();
+        }
+        // Cặp học viên - gia sư đã (hoặc từng) có kết nối Accepted -> 409, không cho học thử
+        {
+            ready();
+            when(connections.existsByLearnerLearnerIdAndTutorTutorIdAndStatus(learner.getLearnerId(), tutor.getTutorId(),
+                    ConnectionRequestStatus.ACCEPTED)).thenReturn(true);
+            var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+            assertTrue(ex.getMessage().startsWith("Bạn đã kết nối với gia sư này"));
+            assertNothingSaved();
+        }
+        // Đã từng học thử xong với gia sư này -> 409, hướng dẫn gửi yêu cầu kết nối
+        {
+            ready();
+            when(bookings.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(learner.getLearnerId(), tutor.getTutorId(),
+                    List.of(TrialBookingStatus.COMPLETED))).thenReturn(true);
+            var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+            assertTrue(ex.getMessage().startsWith("Bạn đã học thử với gia sư này rồi"));
+            assertNothingSaved();
+        }
     }
 
-    @Test @DisplayName("UTCID05: Email liên hệ sai -> 400 'Email liên hệ không hợp lệ.'")
-    void utcid05_invalidEmail() {
-        ready();
-        CreateTrialBookingRequestDTO req = request(START);
-        req.setContactEmail("abc");
-        var ex = assertThrows(BadRequestException.class, () -> service.createTrialBooking(LEARNER_EMAIL, req));
-        assertEquals("Email liên hệ không hợp lệ.", ex.getMessage());
+    @Test @DisplayName("UTCID05: trialBlockReason: được phép -> null; đã học thử -> nói rõ, kể cả khi đã kết nối")
+    void utcid05_blockReasonForButton() {
+        // trialBlockReason theo email trả đúng lý do như lúc tạo; được phép thì null
+        {
+            asLearner();
+            assertNull(service.trialBlockReason(LEARNER_EMAIL, tutor.getTutorId()));
+            when(bookings.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(learner.getLearnerId(), tutor.getTutorId(),
+                    List.of(TrialBookingStatus.COMPLETED))).thenReturn(true);
+            assertTrue(service.trialBlockReason(LEARNER_EMAIL, tutor.getTutorId()).startsWith("Bạn đã học thử với gia sư này rồi"));
+        }
+        // Đã học thử và đã kết nối -> nói rõ là đã học thử (không phải "đã kết nối")
+        {
+            asLearner();
+            when(bookings.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(learner.getLearnerId(), tutor.getTutorId(),
+                    List.of(TrialBookingStatus.COMPLETED))).thenReturn(true);
+            when(connections.existsByLearnerLearnerIdAndTutorTutorIdAndStatus(learner.getLearnerId(), tutor.getTutorId(),
+                    ConnectionRequestStatus.ACCEPTED)).thenReturn(true);
+            assertTrue(service.trialBlockReason(LEARNER_EMAIL, tutor.getTutorId()).startsWith("Bạn đã học thử với gia sư này rồi"));
+        }
     }
 
-    @Test @DisplayName("UTCID06: Giờ bắt đầu trong quá khứ -> 400 'Thời gian bắt đầu học phải ở tương lai'")
-    void utcid06_pastStart() {
-        ready();
-        var ex = assertThrows(BadRequestException.class,
-                () -> service.createTrialBooking(LEARNER_EMAIL, request(OffsetDateTime.now().minusHours(1))));
-        assertEquals("Thời gian bắt đầu học phải ở tương lai", ex.getMessage());
-        assertNothingSaved();
+    @Test @DisplayName("UTCID06: Giờ trùng lịch bận của gia sư hoặc của học viên với gia sư khác -> 409")
+    void utcid06_slotBusy() {
+        // Lịch học viên - Test 3: ca đã được gia sư khác đồng ý (chưa mở lớp) cùng giờ -> chặn học thử 409
+        {
+            ready();
+            var vn = START.atZoneSameInstant(VN);
+            int dow = com.kizuna.features.booking.service.ConnectionSchedulePlanner.dayOfWeekOf(vn.toLocalDate());
+            when(busyLoader.load(any(), any(), any(), any(), any())).thenReturn(new BusyIndex(
+                    List.of(new WeeklyBusy(dow, java.time.LocalTime.MIN, java.time.LocalTime.MAX, BusyKind.LEARNER_COURSE)), List.of()));
+            var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+            assertTrue(ex.getMessage().contains("bạn đã có buổi học với gia sư khác"));
+            assertNothingSaved();
+        }
+        // Lịch học viên - Test 4: học thử ĐANG CHỜ DUYỆT với gia sư khác đè giờ -> chặn học thử 409
+        {
+            ready();
+            var vn = START.atZoneSameInstant(VN);
+            when(busyLoader.load(any(), any(), any(), any(), any())).thenReturn(new BusyIndex(List.of(), List.of(
+                    new DatedBusy(vn.toLocalDate(), vn.toLocalTime().plusMinutes(15), vn.toLocalTime().plusMinutes(45),
+                            BusyKind.LEARNER_PENDING_TRIAL))));
+            var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+            assertTrue(ex.getMessage().contains("bạn đang có yêu cầu học thử với gia sư khác"));
+            assertNothingSaved();
+        }
+        // Gia sư đã bận giờ đó -> 409 'Giờ này đã kín: ...'
+        {
+            ready();
+            busyAt(START, BusyKind.TRIAL);
+            var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+            assertEquals("Giờ này đã kín: gia sư đã có lịch học thử. Vui lòng chọn giờ khác.", ex.getMessage());
+            assertNothingSaved();
+        }
+        // Học viên đã có buổi đã xác nhận với gia sư khác giờ đó -> 409
+        {
+            ready();
+            busyAt(START, BusyKind.LEARNER_TRIAL);
+            var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+            assertTrue(ex.getMessage().contains("bạn đã có buổi học thử với gia sư khác vào giờ này"));
+        }
     }
 
-    @Test @DisplayName("UTCID07: Đã có buổi học thử đang mở với gia sư này -> 409")
-    void utcid07_openTrialExists() {
-        ready();
-        when(bookings.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(eq(learner.getLearnerId()), eq(tutor.getTutorId()), any()))
-                .thenReturn(true);
-        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
-        assertTrue(ex.getMessage().startsWith("Bạn đang có một yêu cầu học thử với gia sư này."));
-        assertNothingSaved();
-    }
-
-    @Test @DisplayName("UTCID07b: Đang chờ gia sư duyệt yêu cầu kết nối -> không đặt học thử được (409)")
-    void utcid07b_pendingDirectConnection() {
-        ready();
-        when(connections.existsByLearnerLearnerIdAndTutorTutorIdAndRequestTypeAndStatus(learner.getLearnerId(), tutor.getTutorId(),
-                ConnectionRequestType.DIRECT, ConnectionRequestStatus.PENDING)).thenReturn(true);
-        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
-        assertTrue(ex.getMessage().startsWith("Bạn đang chờ gia sư này duyệt yêu cầu kết nối"));
-        assertNothingSaved();
-    }
-
-    @Test @DisplayName("UTCID07c: Học viên từng tự hủy buổi học thử gia sư này đã nhận -> đã dùng lượt, 409")
-    void utcid07c_learnerCancelledAcceptedTrial() {
-        ready();
-        when(history.existsLearnerCancelAfterAccepted(learner.getLearnerId(), tutor.getTutorId(), TrialBookingStatus.CANCELLED,
-                List.of(TrialBookingStatus.CONFIRMED, TrialBookingStatus.RESCHEDULED))).thenReturn(true);
-        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
-        assertTrue(ex.getMessage().startsWith("Bạn đã hủy buổi học thử gia sư này đã nhận"));
-        assertNothingSaved();
-    }
-
-    @Test @DisplayName("UTCID07d: trialBlockReason theo email trả đúng lý do như lúc tạo; được phép thì null")
-    void utcid07d_blockReasonForButton() {
-        asLearner();
-        assertNull(service.trialBlockReason(LEARNER_EMAIL, tutor.getTutorId()));
-        when(bookings.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(learner.getLearnerId(), tutor.getTutorId(),
-                List.of(TrialBookingStatus.COMPLETED))).thenReturn(true);
-        assertTrue(service.trialBlockReason(LEARNER_EMAIL, tutor.getTutorId()).startsWith("Bạn đã học thử với gia sư này rồi"));
-    }
-
-    @Test @DisplayName("UTCID07e: Đã học thử và đã kết nối -> nói rõ là đã học thử (không phải \"đã kết nối\")")
-    void utcid07e_trialedAndConnectedSaysTrialed() {
-        asLearner();
-        when(bookings.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(learner.getLearnerId(), tutor.getTutorId(),
-                List.of(TrialBookingStatus.COMPLETED))).thenReturn(true);
-        when(connections.existsByLearnerLearnerIdAndTutorTutorIdAndStatus(learner.getLearnerId(), tutor.getTutorId(),
-                ConnectionRequestStatus.ACCEPTED)).thenReturn(true);
-        assertTrue(service.trialBlockReason(LEARNER_EMAIL, tutor.getTutorId()).startsWith("Bạn đã học thử với gia sư này rồi"));
-    }
-
-    @Test @DisplayName("Lịch học viên - Test 3: ca đã được gia sư khác đồng ý (chưa mở lớp) cùng giờ -> chặn học thử 409")
-    void learnerHeldSlotBlocksTrial() {
-        ready();
-        var vn = START.atZoneSameInstant(VN);
-        int dow = com.kizuna.features.booking.service.ConnectionSchedulePlanner.dayOfWeekOf(vn.toLocalDate());
-        when(busyLoader.load(any(), any(), any(), any(), any())).thenReturn(new BusyIndex(
-                List.of(new WeeklyBusy(dow, java.time.LocalTime.MIN, java.time.LocalTime.MAX, BusyKind.LEARNER_COURSE)), List.of()));
-        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
-        assertTrue(ex.getMessage().contains("bạn đã có buổi học với gia sư khác"));
-        assertNothingSaved();
-    }
-
-    @Test @DisplayName("Lịch học viên - Test 4: học thử ĐANG CHỜ DUYỆT với gia sư khác đè giờ -> chặn học thử 409")
-    void learnerPendingTrialBlocksTrial() {
-        ready();
-        var vn = START.atZoneSameInstant(VN);
-        when(busyLoader.load(any(), any(), any(), any(), any())).thenReturn(new BusyIndex(List.of(), List.of(
-                new DatedBusy(vn.toLocalDate(), vn.toLocalTime().plusMinutes(15), vn.toLocalTime().plusMinutes(45),
-                        BusyKind.LEARNER_PENDING_TRIAL))));
-        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
-        assertTrue(ex.getMessage().contains("bạn đang có yêu cầu học thử với gia sư khác"));
-        assertNothingSaved();
-    }
-
-    @Test @DisplayName("Lịch học viên - Test 5: học thử khác kết thúc đúng lúc buổi mới bắt đầu (nối tiếp) -> cho đặt")
-    void backToBackTrialAllowed() {
+    @Test @DisplayName("UTCID07: Lịch học viên - Test 5: học thử khác kết thúc đúng lúc buổi mới bắt đầu (nối tiếp) -> cho đặt")
+    void utcid07_backToBackTrialAllowed() {
         ready();
         var vn = START.atZoneSameInstant(VN);
         when(busyLoader.load(any(), any(), any(), any(), any())).thenReturn(new BusyIndex(List.of(), List.of(
@@ -202,97 +251,102 @@ class TrialBookCreateTest extends TrialUnitTestBase {
         verify(bookings).save(any(TrialBooking.class));
     }
 
-    @Test @DisplayName("UTCID08: Đang có 3 buổi học thử đang mở (biên trên) -> buổi thứ 4 bị chặn 409")
-    void utcid08_fourthActive() {
-        ready();
-        when(bookings.countByLearnerLearnerIdAndBookingStatusIn(learner.getLearnerId(), BookingLimits.OPEN_TRIAL_STATUSES)).thenReturn(3L);
-        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
-        assertTrue(ex.getMessage().startsWith("Bạn đang có 3 buổi học thử chưa diễn ra"));
-        assertNothingSaved();
+    @Test @DisplayName("UTCID08: Tối đa 3 buổi học thử đang mở: đang có 2 -> tạo được; đang có 3 -> 409")
+    void utcid08_activeTrialLimit() {
+        // Đang có 2 buổi học thử đang mở -> buổi thứ 3 vẫn được tạo
+        {
+            ready();
+            when(bookings.countByLearnerLearnerIdAndBookingStatusIn(learner.getLearnerId(), BookingLimits.OPEN_TRIAL_STATUSES)).thenReturn(2L);
+            service.createTrialBooking(LEARNER_EMAIL, request(START));
+            verify(bookings).save(any(TrialBooking.class));
+        }
+        clearInvocations(bookings, connections);
+        // Đang có 3 buổi học thử đang mở (biên trên) -> buổi thứ 4 bị chặn 409
+        {
+            ready();
+            when(bookings.countByLearnerLearnerIdAndBookingStatusIn(learner.getLearnerId(), BookingLimits.OPEN_TRIAL_STATUSES)).thenReturn(3L);
+            var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+            assertTrue(ex.getMessage().startsWith("Bạn đang có 3 buổi học thử chưa diễn ra"));
+            assertNothingSaved();
+        }
     }
 
-    @Test @DisplayName("UTCID09: Đang có 2 buổi học thử đang mở -> buổi thứ 3 vẫn được tạo")
-    void utcid09_thirdActiveAllowed() {
-        ready();
-        when(bookings.countByLearnerLearnerIdAndBookingStatusIn(learner.getLearnerId(), BookingLimits.OPEN_TRIAL_STATUSES)).thenReturn(2L);
-        service.createTrialBooking(LEARNER_EMAIL, request(START));
-        verify(bookings).save(any(TrialBooking.class));
+    @Test @DisplayName("UTCID09: Mốc chờ sau khi bị từ chối là 24 giờ; vừa bị từ chối -> 409")
+    void utcid09_declineCooldown() {
+        // Mốc kiểm tra từ chối là 24 giờ trước -> lần từ chối cũ hơn không chặn
+        {
+            ready();
+            service.createTrialBooking(LEARNER_EMAIL, request(START));
+
+            ArgumentCaptor<OffsetDateTime> since = ArgumentCaptor.forClass(OffsetDateTime.class);
+            verify(bookings).existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusAndUpdatedAtAfter(
+                    eq(learner.getLearnerId()), eq(tutor.getTutorId()), eq(TrialBookingStatus.DECLINED), since.capture());
+            long hours = Duration.between(since.getValue(), OffsetDateTime.now()).toMinutes();
+            assertTrue(Math.abs(hours - 24 * 60) <= 1, "mốc phải là 24 giờ trước, thực tế " + hours + " phút");
+            verify(bookings).save(any(TrialBooking.class));
+        }
+        // Gia sư vừa từ chối trong 24 giờ -> 409 chờ 24 giờ
+        {
+            ready();
+            when(bookings.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusAndUpdatedAtAfter(
+                    eq(learner.getLearnerId()), eq(tutor.getTutorId()), eq(TrialBookingStatus.DECLINED), any())).thenReturn(true);
+            var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+            assertTrue(ex.getMessage().startsWith("Gia sư vừa từ chối yêu cầu học thử của bạn. Bạn có thể gửi lại sau 24 giờ"));
+        }
     }
 
-    @Test @DisplayName("UTCID10: Gia sư vừa từ chối trong 24 giờ -> 409 chờ 24 giờ")
-    void utcid10_declinedRecently() {
-        ready();
-        when(bookings.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusAndUpdatedAtAfter(
-                eq(learner.getLearnerId()), eq(tutor.getTutorId()), eq(TrialBookingStatus.DECLINED), any())).thenReturn(true);
-        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
-        assertTrue(ex.getMessage().startsWith("Gia sư vừa từ chối yêu cầu học thử của bạn. Bạn có thể gửi lại sau 24 giờ"));
+    @Test @DisplayName("UTCID10: Ngoài lịch rảnh mà không đề xuất -> 400; giờ đề xuất trùng lịch bận -> 409")
+    void utcid10_offScheduleRejected() {
+        // Giờ ngoài lịch rảnh và không chọn 'Đề xuất giờ khác' -> 400
+        {
+            ready();
+            when(bookings.isWithinAvailability(any(), anyInt(), any(), any())).thenReturn(false);
+            var ex = assertThrows(BadRequestException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+            assertTrue(ex.getMessage().startsWith("Giờ bạn chọn nằm ngoài lịch rảnh của gia sư."));
+            assertNothingSaved();
+        }
+        // Giờ đề xuất trùng lịch bận của gia sư -> 409
+        {
+            ready();
+            when(bookings.isWithinAvailability(any(), anyInt(), any(), any())).thenReturn(false);
+            busyAt(START, BusyKind.TUTOR_CLASS);
+            CreateTrialBookingRequestDTO req = request(START);
+            req.setOffSchedule(true);
+
+            var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, req));
+            assertTrue(ex.getMessage().startsWith("Giờ này đã kín"));
+            verify(connections, never()).save(any(ConnectionRequest.class));
+        }
     }
 
-    @Test @DisplayName("UTCID11: Mốc kiểm tra từ chối là 24 giờ trước -> lần từ chối cũ hơn không chặn")
-    void utcid11_cooldownWindow() {
-        ready();
-        service.createTrialBooking(LEARNER_EMAIL, request(START));
-
-        ArgumentCaptor<OffsetDateTime> since = ArgumentCaptor.forClass(OffsetDateTime.class);
-        verify(bookings).existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusAndUpdatedAtAfter(
-                eq(learner.getLearnerId()), eq(tutor.getTutorId()), eq(TrialBookingStatus.DECLINED), since.capture());
-        long hours = Duration.between(since.getValue(), OffsetDateTime.now()).toMinutes();
-        assertTrue(Math.abs(hours - 24 * 60) <= 1, "mốc phải là 24 giờ trước, thực tế " + hours + " phút");
-        verify(bookings).save(any(TrialBooking.class));
+    @Test @DisplayName("UTCID11: Tài khoản gia sư đặt -> 403; gia sư chưa duyệt / hết gói hội viên -> 400")
+    void utcid11_notEligible() {
+        // Tài khoản gia sư đặt học thử -> 403
+        {
+            asTutor();
+            var ex = assertThrows(AccessDeniedException.class, () -> service.createTrialBooking(TUTOR_EMAIL, request(START)));
+            assertEquals("Chỉ tài khoản học viên mới có thể đặt lịch học thử", ex.getMessage());
+        }
+        // Gia sư chưa được duyệt -> 400 chưa sẵn sàng nhận học viên
+        {
+            ready();
+            tutor.setVerificationStatus(TutorVerificationStatus.PENDING);
+            var ex = assertThrows(BadRequestException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+            assertTrue(ex.getMessage().startsWith("Gia sư hiện chưa sẵn sàng nhận học viên mới."));
+            assertNothingSaved();
+        }
+        tutor.setVerificationStatus(TutorVerificationStatus.APPROVED);
+        // Gia sư hết gói hội viên -> 400 'Gia sư hiện chưa sẵn sàng nhận học viên mới. Vui lòng chọn gia sư khác.'
+        {
+            ready();
+            when(membership.hasActiveMembership(eq(tutor.getTutorId()), any())).thenReturn(false);
+            var ex = assertThrows(BadRequestException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
+            assertEquals("Gia sư hiện chưa sẵn sàng nhận học viên mới. Vui lòng chọn gia sư khác.", ex.getMessage());
+        }
     }
 
-    @Test @DisplayName("UTCID12: Giờ ngoài lịch rảnh và không chọn 'Đề xuất giờ khác' -> 400")
-    void utcid12_outsideAvailability() {
-        ready();
-        when(bookings.isWithinAvailability(any(), anyInt(), any(), any())).thenReturn(false);
-        var ex = assertThrows(BadRequestException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
-        assertTrue(ex.getMessage().startsWith("Giờ bạn chọn nằm ngoài lịch rảnh của gia sư."));
-        assertNothingSaved();
-    }
-
-    @Test @DisplayName("UTCID13: Gia sư đã bận giờ đó -> 409 'Giờ này đã kín: ...'")
-    void utcid13_tutorBusy() {
-        ready();
-        busyAt(START, BusyKind.TRIAL);
-        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
-        assertEquals("Giờ này đã kín: gia sư đã có lịch học thử. Vui lòng chọn giờ khác.", ex.getMessage());
-        assertNothingSaved();
-    }
-
-    @Test @DisplayName("UTCID14: Học viên đã có buổi đã xác nhận với gia sư khác giờ đó -> 409")
-    void utcid14_learnerBusy() {
-        ready();
-        busyAt(START, BusyKind.LEARNER_TRIAL);
-        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
-        assertTrue(ex.getMessage().contains("bạn đã có buổi học thử với gia sư khác vào giờ này"));
-    }
-
-    @Test @DisplayName("UTCID15: Gia sư chưa được duyệt -> 400 chưa sẵn sàng nhận học viên")
-    void utcid15_notApproved() {
-        ready();
-        tutor.setVerificationStatus(TutorVerificationStatus.PENDING);
-        var ex = assertThrows(BadRequestException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
-        assertTrue(ex.getMessage().startsWith("Gia sư hiện chưa sẵn sàng nhận học viên mới."));
-        assertNothingSaved();
-    }
-
-    @Test @DisplayName("UTCID16: Gia sư hết gói hội viên -> 400 'Gia sư hiện chưa sẵn sàng nhận học viên mới. Vui lòng chọn gia sư khác.'")
-    void utcid16_noMembership() {
-        ready();
-        when(membership.hasActiveMembership(eq(tutor.getTutorId()), any())).thenReturn(false);
-        var ex = assertThrows(BadRequestException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
-        assertEquals("Gia sư hiện chưa sẵn sàng nhận học viên mới. Vui lòng chọn gia sư khác.", ex.getMessage());
-    }
-
-    @Test @DisplayName("UTCID17: Tài khoản gia sư đặt học thử -> 403")
-    void utcid17_tutorCannotBook() {
-        asTutor();
-        var ex = assertThrows(AccessDeniedException.class, () -> service.createTrialBooking(TUTOR_EMAIL, request(START)));
-        assertEquals("Chỉ tài khoản học viên mới có thể đặt lịch học thử", ex.getMessage());
-    }
-
-    @Test @DisplayName("UTCID18: Yêu cầu chờ quá hạn của chính học viên được chuyển Hết hạn trước khi kiểm tra giới hạn")
-    void utcid18_expiresOwnStaleRequests() {
+    @Test @DisplayName("UTCID12: Yêu cầu chờ quá hạn của chính học viên được chuyển Hết hạn trước khi kiểm tra giới hạn")
+    void utcid12_expiresOwnStaleRequests() {
         ready();
         TrialBooking stale = booking(TrialBookingStatus.PENDING, 1);
         when(bookings.findStalePendingOfLearnerLocked(eq(learner.getLearnerId()), eq(TrialBookingStatus.PENDING), any(), any()))
@@ -306,8 +360,8 @@ class TrialBookCreateTest extends TrialUnitTestBase {
 
     // ---- UC-07.02 Đề xuất giờ ngoài lịch rảnh ----
 
-    @Test @DisplayName("UTCID19: Đề xuất giờ ngoài lịch rảnh -> lưu Pending, đánh dấu ngoài lịch rảnh")
-    void utcid19_proposeOffSchedule() {
+    @Test @DisplayName("UTCID13: Đề xuất giờ ngoài lịch rảnh -> lưu Pending, đánh dấu ngoài lịch rảnh")
+    void utcid13_proposeOffSchedule() {
         ready();
         when(bookings.isWithinAvailability(any(), anyInt(), any(), any())).thenReturn(false);
         CreateTrialBookingRequestDTO req = request(START);
@@ -318,78 +372,31 @@ class TrialBookCreateTest extends TrialUnitTestBase {
         verify(bookings).save(argThat((TrialBooking b) -> b.getOffSchedule() && b.getBookingStatus() == TrialBookingStatus.PENDING));
     }
 
-    @Test @DisplayName("UTCID20: Đã đề xuất 2 lần trong 7 ngày với gia sư này -> lần thứ 3 bị chặn 409")
-    void utcid20_proposalLimit() {
-        ready();
-        when(bookings.isWithinAvailability(any(), anyInt(), any(), any())).thenReturn(false);
-        when(bookings.countOffScheduleSince(eq(learner.getLearnerId()), eq(tutor.getTutorId()), any())).thenReturn(2L);
-        CreateTrialBookingRequestDTO req = request(START);
-        req.setOffSchedule(true);
+    @Test @DisplayName("UTCID14: Đề xuất ngoài lịch rảnh tối đa 2 lần / 7 ngày: lần 2 được, lần 3 -> 409")
+    void utcid14_proposalLimit() {
+        // Đã đề xuất 1 lần -> lần thứ 2 vẫn được
+        {
+            ready();
+            when(bookings.isWithinAvailability(any(), anyInt(), any(), any())).thenReturn(false);
+            when(bookings.countOffScheduleSince(eq(learner.getLearnerId()), eq(tutor.getTutorId()), any())).thenReturn(1L);
+            CreateTrialBookingRequestDTO req = request(START);
+            req.setOffSchedule(true);
 
-        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, req));
-        assertTrue(ex.getMessage().startsWith("Bạn chỉ có thể đề xuất giờ ngoài lịch rảnh tối đa 2 lần mỗi tuần"));
-        assertNothingSaved();
-    }
+            service.createTrialBooking(LEARNER_EMAIL, req);
+            verify(bookings).save(any(TrialBooking.class));
+        }
+        clearInvocations(bookings, connections);
+        // Đã đề xuất 2 lần trong 7 ngày với gia sư này -> lần thứ 3 bị chặn 409
+        {
+            ready();
+            when(bookings.isWithinAvailability(any(), anyInt(), any(), any())).thenReturn(false);
+            when(bookings.countOffScheduleSince(eq(learner.getLearnerId()), eq(tutor.getTutorId()), any())).thenReturn(2L);
+            CreateTrialBookingRequestDTO req = request(START);
+            req.setOffSchedule(true);
 
-    @Test @DisplayName("UTCID21: Đã đề xuất 1 lần -> lần thứ 2 vẫn được")
-    void utcid21_secondProposalAllowed() {
-        ready();
-        when(bookings.isWithinAvailability(any(), anyInt(), any(), any())).thenReturn(false);
-        when(bookings.countOffScheduleSince(eq(learner.getLearnerId()), eq(tutor.getTutorId()), any())).thenReturn(1L);
-        CreateTrialBookingRequestDTO req = request(START);
-        req.setOffSchedule(true);
-
-        service.createTrialBooking(LEARNER_EMAIL, req);
-        verify(bookings).save(any(TrialBooking.class));
-    }
-
-    @Test @DisplayName("UTCID22: Giờ đề xuất trùng lịch bận của gia sư -> 409")
-    void utcid22_proposalBusy() {
-        ready();
-        when(bookings.isWithinAvailability(any(), anyInt(), any(), any())).thenReturn(false);
-        busyAt(START, BusyKind.TUTOR_CLASS);
-        CreateTrialBookingRequestDTO req = request(START);
-        req.setOffSchedule(true);
-
-        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, req));
-        assertTrue(ex.getMessage().startsWith("Giờ này đã kín"));
-        verify(connections, never()).save(any(ConnectionRequest.class));
-    }
-
-    @Test @DisplayName("UTCID23: Cặp học viên - gia sư đã (hoặc từng) có kết nối Accepted -> 409, không cho học thử")
-    void utcid23_alreadyConnected() {
-        ready();
-        when(connections.existsByLearnerLearnerIdAndTutorTutorIdAndStatus(learner.getLearnerId(), tutor.getTutorId(),
-                ConnectionRequestStatus.ACCEPTED)).thenReturn(true);
-        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
-        assertTrue(ex.getMessage().startsWith("Bạn đã kết nối với gia sư này"));
-        assertNothingSaved();
-    }
-
-    @Test @DisplayName("UTCID23b: Kết nối đã hủy nhưng từng học lớp chính thức với gia sư -> 409")
-    void utcid23b_alreadyStudied() {
-        ready();
-        when(connections.hasStudiedWith(learner.getLearnerId(), tutor.getTutorId())).thenReturn(true);
-        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
-        assertTrue(ex.getMessage().startsWith("Bạn đã học với gia sư này"));
-        assertNothingSaved();
-    }
-
-    @Test @DisplayName("UTCID24: Đã từng học thử xong với gia sư này -> 409, hướng dẫn gửi yêu cầu kết nối")
-    void utcid24_alreadyTrialed() {
-        ready();
-        when(bookings.existsByLearnerLearnerIdAndTutorTutorIdAndBookingStatusIn(learner.getLearnerId(), tutor.getTutorId(),
-                List.of(TrialBookingStatus.COMPLETED))).thenReturn(true);
-        var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, request(START)));
-        assertTrue(ex.getMessage().startsWith("Bạn đã học thử với gia sư này rồi"));
-        assertNothingSaved();
-    }
-
-    @Test @DisplayName("UTCID25: Buổi học thử cũ với gia sư này đã hủy / hết hạn (chưa học) -> vẫn đăng ký lại được")
-    void utcid25_previousCancelledAllowed() {
-        ready();
-        // Chỉ COMPLETED mới chặn; mặc định mock trả false cho mọi trạng thái khác
-        service.createTrialBooking(LEARNER_EMAIL, request(START));
-        verify(bookings).save(any(TrialBooking.class));
+            var ex = assertThrows(ConflictException.class, () -> service.createTrialBooking(LEARNER_EMAIL, req));
+            assertTrue(ex.getMessage().startsWith("Bạn chỉ có thể đề xuất giờ ngoài lịch rảnh tối đa 2 lần mỗi tuần"));
+            assertNothingSaved();
+        }
     }
 }

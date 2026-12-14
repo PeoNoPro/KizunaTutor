@@ -68,41 +68,75 @@ class TrialRescheduleTest extends TrialUnitTestBase {
         verify(events).publish(contains(":rescheduled:"), any(), any(), any(), any(), eq(List.of(learnerUser.getUserId())));
     }
 
-    @Test @DisplayName("UTCID04: Gia sư dời sang giờ học viên đã có buổi đã xác nhận với gia sư khác -> 409")
-    void utcid04_tutorReschedulesLearnerBusy() {
-        asTutor();
-        booking(TrialBookingStatus.CONFIRMED, 72);
-        busyAt(NEW_START, BusyKind.LEARNER_COURSE);
-        assertThrows(ConflictException.class, () -> service.rescheduleTrialBooking(TUTOR_EMAIL, BOOKING_ID, to(NEW_START)));
+    @Test @DisplayName("UTCID04: Giờ mới trùng lịch đã có của học viên hoặc gia sư -> 409, giữ giờ cũ")
+    void utcid04_newTimeBusy() {
+        // Gia sư dời sang giờ học viên đã có buổi đã xác nhận với gia sư khác -> 409
+        {
+            asTutor();
+            booking(TrialBookingStatus.CONFIRMED, 72);
+            busyAt(NEW_START, BusyKind.LEARNER_COURSE);
+            assertThrows(ConflictException.class, () -> service.rescheduleTrialBooking(TUTOR_EMAIL, BOOKING_ID, to(NEW_START)));
+        }
+        // Lịch học viên - Test 7: học viên đổi giờ sang ca đã được gia sư khác đồng ý -> 409
+        {
+            asLearner();
+            booking(TrialBookingStatus.PENDING, 48);
+            busyAt(NEW_START, BusyKind.LEARNER_COURSE);
+            assertThrows(ConflictException.class, () -> service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(NEW_START)));
+        }
+        // Lịch học viên - Test 7: học viên đổi giờ sang giờ trùng học thử đang chờ với gia sư khác -> 409, giữ giờ cũ
+        {
+            asLearner();
+            TrialBooking b = booking(TrialBookingStatus.PENDING, 48);
+            OffsetDateTime oldStart = b.getScheduledStartTime();
+            busyAt(NEW_START, BusyKind.LEARNER_PENDING_TRIAL);
+
+            var ex = assertThrows(ConflictException.class, () -> service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(NEW_START)));
+            assertTrue(ex.getMessage().contains("bạn đang có yêu cầu học thử với gia sư khác"));
+            assertEquals(oldStart, b.getScheduledStartTime());
+        }
+        // Giờ mới trùng buổi học thử đã xác nhận của gia sư -> 409
+        {
+            asLearner();
+            booking(TrialBookingStatus.PENDING, 48);
+            when(bookings.existsConfirmedTutorOverlap(eq(tutor.getTutorId()), eq(BOOKING_ID), any(), any())).thenReturn(true);
+            var ex = assertThrows(ConflictException.class, () -> service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(NEW_START)));
+            assertTrue(ex.getMessage().startsWith("Gia sư đã có một lịch hẹn học thử khác vào khung giờ mới này."));
+            verify(bookings, never()).save(any());
+        }
     }
 
-    @Test @DisplayName("Lịch học viên - Test 7: học viên đổi giờ sang giờ trùng học thử đang chờ với gia sư khác -> 409, giữ giờ cũ")
-    void learnerReschedulesOntoOwnPendingTrial() {
-        asLearner();
-        TrialBooking b = booking(TrialBookingStatus.PENDING, 48);
-        OffsetDateTime oldStart = b.getScheduledStartTime();
-        busyAt(NEW_START, BusyKind.LEARNER_PENDING_TRIAL);
-
-        var ex = assertThrows(ConflictException.class, () -> service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(NEW_START)));
-        assertTrue(ex.getMessage().contains("bạn đang có yêu cầu học thử với gia sư khác"));
-        assertEquals(oldStart, b.getScheduledStartTime());
-    }
-
-    @Test @DisplayName("Lịch học viên - Test 7: học viên đổi giờ sang ca đã được gia sư khác đồng ý -> 409")
-    void learnerReschedulesOntoHeldSlot() {
-        asLearner();
-        booking(TrialBookingStatus.PENDING, 48);
-        busyAt(NEW_START, BusyKind.LEARNER_COURSE);
-        assertThrows(ConflictException.class, () -> service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(NEW_START)));
-    }
-
-    @Test @DisplayName("UTCID05: Buổi đã xác nhận còn dưới 24 giờ (23 giờ) -> 400")
-    void utcid05_lessThan24h() {
-        asLearner();
-        TrialBooking b = booking(TrialBookingStatus.CONFIRMED, 23);
-        var ex = assertThrows(BadRequestException.class, () -> service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(NEW_START)));
-        assertTrue(ex.getMessage().startsWith("Theo quy định, bạn chỉ có thể đổi lịch buổi học đã xác nhận trước giờ học ít nhất 24 giờ."));
-        assertEquals(TrialBookingStatus.CONFIRMED, b.getBookingStatus());
+    @Test @DisplayName("UTCID05: Người ngoài -> 403; còn dưới 24 giờ / giờ quá khứ / buổi đã hủy -> 400")
+    void utcid05_cannotReschedule() {
+        // Người ngoài dời lịch -> 403
+        {
+            asStranger("other@test.com");
+            booking(TrialBookingStatus.PENDING, 48);
+            assertThrows(AccessDeniedException.class, () -> service.rescheduleTrialBooking("other@test.com", BOOKING_ID, to(NEW_START)));
+        }
+        // Buổi đã xác nhận còn dưới 24 giờ (23 giờ) -> 400
+        {
+            asLearner();
+            TrialBooking b = booking(TrialBookingStatus.CONFIRMED, 23);
+            var ex = assertThrows(BadRequestException.class, () -> service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(NEW_START)));
+            assertTrue(ex.getMessage().startsWith("Theo quy định, bạn chỉ có thể đổi lịch buổi học đã xác nhận trước giờ học ít nhất 24 giờ."));
+            assertEquals(TrialBookingStatus.CONFIRMED, b.getBookingStatus());
+        }
+        // Giờ mới trong quá khứ -> 400 'Thời gian dời lịch học phải ở tương lai.'
+        {
+            asLearner();
+            booking(TrialBookingStatus.PENDING, 48);
+            var ex = assertThrows(BadRequestException.class,
+                    () -> service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(OffsetDateTime.now().minusHours(1))));
+            assertEquals("Thời gian dời lịch học phải ở tương lai.", ex.getMessage());
+        }
+        // Buổi đã hủy -> 400 chỉ dời được buổi đang chờ hoặc đã xác nhận
+        {
+            asLearner();
+            booking(TrialBookingStatus.CANCELLED, 48);
+            var ex = assertThrows(BadRequestException.class, () -> service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(NEW_START)));
+            assertEquals("Chỉ có thể đổi lịch cho buổi học thử đang chờ xác nhận hoặc đã xác nhận", ex.getMessage());
+        }
     }
 
     @Test @DisplayName("UTCID06: Buổi đang chờ dưới 24 giờ vẫn dời được (quy tắc 24 giờ chỉ áp cho buổi đã xác nhận)")
@@ -113,61 +147,29 @@ class TrialRescheduleTest extends TrialUnitTestBase {
         verify(bookings).save(any(TrialBooking.class));
     }
 
-    @Test @DisplayName("UTCID07: Giờ mới trong quá khứ -> 400 'Thời gian dời lịch học phải ở tương lai.'")
-    void utcid07_pastNewTime() {
-        asLearner();
-        booking(TrialBookingStatus.PENDING, 48);
-        var ex = assertThrows(BadRequestException.class,
-                () -> service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(OffsetDateTime.now().minusHours(1))));
-        assertEquals("Thời gian dời lịch học phải ở tương lai.", ex.getMessage());
-    }
+    @Test @DisplayName("UTCID07: Dời ra ngoài lịch rảnh: lần đầu được và có đánh dấu; quá 2 lần / 7 ngày -> 409")
+    void utcid07_offSchedule() {
+        // Học viên dời ra ngoài lịch rảnh lần đầu -> được, lịch sử có dấu '[đề xuất ngoài lịch rảnh]'
+        {
+            asLearner();
+            TrialBooking b = booking(TrialBookingStatus.PENDING, 48);
+            when(bookings.isWithinAvailability(any(), anyInt(), any(), any())).thenReturn(false);
 
-    @Test @DisplayName("UTCID08: Giờ mới trùng buổi học thử đã xác nhận của gia sư -> 409")
-    void utcid08_conflict() {
-        asLearner();
-        booking(TrialBookingStatus.PENDING, 48);
-        when(bookings.existsConfirmedTutorOverlap(eq(tutor.getTutorId()), eq(BOOKING_ID), any(), any())).thenReturn(true);
-        var ex = assertThrows(ConflictException.class, () -> service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(NEW_START)));
-        assertTrue(ex.getMessage().startsWith("Gia sư đã có một lịch hẹn học thử khác vào khung giờ mới này."));
-        verify(bookings, never()).save(any());
-    }
+            service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(NEW_START));
 
-    @Test @DisplayName("UTCID09: Đề xuất ngoài lịch rảnh: 1 lần tạo + 1 lần dời trong 7 ngày -> lần dời thứ 2 bị chặn 409")
-    void utcid09_offScheduleLimit() {
-        asLearner();
-        booking(TrialBookingStatus.PENDING, 48);
-        when(bookings.isWithinAvailability(any(), anyInt(), any(), any())).thenReturn(false);
-        when(bookings.countOffScheduleSince(eq(learner.getLearnerId()), eq(tutor.getTutorId()), any())).thenReturn(1L);
-        when(bookings.countOffScheduleReschedulesSince(eq(learner.getLearnerId()), eq(tutor.getTutorId()), any())).thenReturn(1L);
+            assertTrue(b.getOffSchedule());
+            verify(history).save(argThat((TrialBookingHistory h) -> h.getChangeReason().startsWith("[đề xuất ngoài lịch rảnh]")));
+        }
+        // Đề xuất ngoài lịch rảnh: 1 lần tạo + 1 lần dời trong 7 ngày -> lần dời thứ 2 bị chặn 409
+        {
+            asLearner();
+            booking(TrialBookingStatus.PENDING, 48);
+            when(bookings.isWithinAvailability(any(), anyInt(), any(), any())).thenReturn(false);
+            when(bookings.countOffScheduleSince(eq(learner.getLearnerId()), eq(tutor.getTutorId()), any())).thenReturn(1L);
+            when(bookings.countOffScheduleReschedulesSince(eq(learner.getLearnerId()), eq(tutor.getTutorId()), any())).thenReturn(1L);
 
-        var ex = assertThrows(ConflictException.class, () -> service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(NEW_START)));
-        assertTrue(ex.getMessage().startsWith("Bạn chỉ có thể đề xuất giờ ngoài lịch rảnh tối đa 2 lần mỗi tuần"));
-    }
-
-    @Test @DisplayName("UTCID10: Học viên dời ra ngoài lịch rảnh lần đầu -> được, lịch sử có dấu '[đề xuất ngoài lịch rảnh]'")
-    void utcid10_offScheduleMarked() {
-        asLearner();
-        TrialBooking b = booking(TrialBookingStatus.PENDING, 48);
-        when(bookings.isWithinAvailability(any(), anyInt(), any(), any())).thenReturn(false);
-
-        service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(NEW_START));
-
-        assertTrue(b.getOffSchedule());
-        verify(history).save(argThat((TrialBookingHistory h) -> h.getChangeReason().startsWith("[đề xuất ngoài lịch rảnh]")));
-    }
-
-    @Test @DisplayName("UTCID11: Buổi đã hủy -> 400 chỉ dời được buổi đang chờ hoặc đã xác nhận")
-    void utcid11_cancelledBooking() {
-        asLearner();
-        booking(TrialBookingStatus.CANCELLED, 48);
-        var ex = assertThrows(BadRequestException.class, () -> service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(NEW_START)));
-        assertEquals("Chỉ có thể đổi lịch cho buổi học thử đang chờ xác nhận hoặc đã xác nhận", ex.getMessage());
-    }
-
-    @Test @DisplayName("UTCID12: Người ngoài dời lịch -> 403")
-    void utcid12_stranger() {
-        asStranger("other@test.com");
-        booking(TrialBookingStatus.PENDING, 48);
-        assertThrows(AccessDeniedException.class, () -> service.rescheduleTrialBooking("other@test.com", BOOKING_ID, to(NEW_START)));
+            var ex = assertThrows(ConflictException.class, () -> service.rescheduleTrialBooking(LEARNER_EMAIL, BOOKING_ID, to(NEW_START)));
+            assertTrue(ex.getMessage().startsWith("Bạn chỉ có thể đề xuất giờ ngoài lịch rảnh tối đa 2 lần mỗi tuần"));
+        }
     }
 }

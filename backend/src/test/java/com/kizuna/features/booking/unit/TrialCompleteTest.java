@@ -41,25 +41,27 @@ class TrialCompleteTest extends TrialUnitTestBase {
         assertTrue(b.getTutorConfirmed());
     }
 
-    @Test @DisplayName("UTCID03: Xác nhận trước giờ kết thúc -> 400 'Buổi học chưa kết thúc...'")
-    void utcid03_notEnded() {
-        asTutor();
-        TrialBooking b = booking(TrialBookingStatus.CONFIRMED, 1);
-        var ex = assertThrows(BadRequestException.class, () -> service.completeTrialBooking(TUTOR_EMAIL, BOOKING_ID));
-        assertTrue(ex.getMessage().startsWith("Buổi học chưa kết thúc. Bạn chỉ có thể xác nhận hoàn thành sau"));
-        assertEquals(TrialBookingStatus.CONFIRMED, b.getBookingStatus());
+    @Test @DisplayName("UTCID03: Chưa tới giờ kết thúc hoặc buổi đang chờ -> 400")
+    void utcid03_cannotComplete() {
+        // Xác nhận trước giờ kết thúc -> 400 'Buổi học chưa kết thúc...'
+        {
+            asTutor();
+            TrialBooking b = booking(TrialBookingStatus.CONFIRMED, 1);
+            var ex = assertThrows(BadRequestException.class, () -> service.completeTrialBooking(TUTOR_EMAIL, BOOKING_ID));
+            assertTrue(ex.getMessage().startsWith("Buổi học chưa kết thúc. Bạn chỉ có thể xác nhận hoàn thành sau"));
+            assertEquals(TrialBookingStatus.CONFIRMED, b.getBookingStatus());
+        }
+        // Buổi đang chờ -> 400 'Chỉ có thể hoàn thành buổi học thử đã được xác nhận'
+        {
+            asLearner();
+            booking(TrialBookingStatus.PENDING, -1);
+            var ex = assertThrows(BadRequestException.class, () -> service.completeTrialBooking(LEARNER_EMAIL, BOOKING_ID));
+            assertEquals("Chỉ có thể hoàn thành buổi học thử đã được xác nhận", ex.getMessage());
+        }
     }
 
-    @Test @DisplayName("UTCID04: Buổi đang chờ -> 400 'Chỉ có thể hoàn thành buổi học thử đã được xác nhận'")
-    void utcid04_notConfirmed() {
-        asLearner();
-        booking(TrialBookingStatus.PENDING, -1);
-        var ex = assertThrows(BadRequestException.class, () -> service.completeTrialBooking(LEARNER_EMAIL, BOOKING_ID));
-        assertEquals("Chỉ có thể hoàn thành buổi học thử đã được xác nhận", ex.getMessage());
-    }
-
-    @Test @DisplayName("UTCID05: Buổi đã Completed -> không đổi gì, không lưu lại")
-    void utcid05_alreadyCompleted() {
+    @Test @DisplayName("UTCID04: Buổi đã Completed -> không đổi gì, không lưu lại")
+    void utcid04_alreadyCompleted() {
         asLearner();
         booking(TrialBookingStatus.COMPLETED, -1);
         service.completeTrialBooking(LEARNER_EMAIL, BOOKING_ID);

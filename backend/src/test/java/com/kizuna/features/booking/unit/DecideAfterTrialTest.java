@@ -36,24 +36,26 @@ class DecideAfterTrialTest extends TrialUnitTestBase {
                 eq(List.of(tutorUser.getUserId())));
     }
 
-    @Test @DisplayName("UTCID02: Buổi học thử chưa hoàn thành -> 400")
-    void utcid02_notCompleted() {
-        asLearner();
-        TrialBooking b = booking(TrialBookingStatus.CONFIRMED, 5);
-        var ex = assertThrows(BadRequestException.class, () -> service.declineContinueAfterTrial(LEARNER_EMAIL, BOOKING_ID));
-        assertEquals("Chỉ có thể quyết định sau khi buổi học thử đã hoàn thành", ex.getMessage());
-        assertEquals(ConnectionRequestStatus.PENDING, b.getConnectionRequest().getStatus());
+    @Test @DisplayName("UTCID02: Buổi chưa hoàn thành -> 400; không phải học viên của buổi -> 403")
+    void utcid02_cannotDecide() {
+        // Buổi học thử chưa hoàn thành -> 400
+        {
+            asLearner();
+            TrialBooking b = booking(TrialBookingStatus.CONFIRMED, 5);
+            var ex = assertThrows(BadRequestException.class, () -> service.declineContinueAfterTrial(LEARNER_EMAIL, BOOKING_ID));
+            assertEquals("Chỉ có thể quyết định sau khi buổi học thử đã hoàn thành", ex.getMessage());
+            assertEquals(ConnectionRequestStatus.PENDING, b.getConnectionRequest().getStatus());
+        }
+        // Người khác (không phải học viên của buổi) -> 403
+        {
+            asStranger("khac@test.com");
+            booking(TrialBookingStatus.COMPLETED, -2);
+            assertThrows(AccessDeniedException.class, () -> service.declineContinueAfterTrial("khac@test.com", BOOKING_ID));
+        }
     }
 
-    @Test @DisplayName("UTCID03: Người khác (không phải học viên của buổi) -> 403")
-    void utcid03_stranger() {
-        asStranger("khac@test.com");
-        booking(TrialBookingStatus.COMPLETED, -2);
-        assertThrows(AccessDeniedException.class, () -> service.declineContinueAfterTrial("khac@test.com", BOOKING_ID));
-    }
-
-    @Test @DisplayName("UTCID04: Quá " + BookingLimits.TRIAL_DECISION_DEADLINE_DAYS + " ngày chưa quyết định -> yêu cầu Expired")
-    void utcid04_expireUndecided() {
+    @Test @DisplayName("UTCID03: Quá " + BookingLimits.TRIAL_DECISION_DEADLINE_DAYS + " ngày chưa quyết định -> yêu cầu Expired")
+    void utcid03_expireUndecided() {
         TrialBooking b = booking(TrialBookingStatus.COMPLETED, -24 * 8);
         when(bookings.findUndecidedAfterTrial(eq(TrialBookingStatus.COMPLETED), eq(ConnectionRequestStatus.PENDING), any(OffsetDateTime.class)))
                 .thenReturn(List.of(b));

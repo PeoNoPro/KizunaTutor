@@ -26,25 +26,27 @@ class TutorPublicProfileTest extends TutorSearchUnitTestBase {
         assertNotNull(dto.getReviews());
     }
 
-    @Test @DisplayName("UTCID02: Địa chỉ có số nhà, tên đường -> hồ sơ công khai chỉ hiện Tỉnh - Quận")
-    void utcid02_hidesStreet() {
-        when(repo.findById(TUTOR_ID)).thenReturn(Optional.of(tutor(TUTOR_ID, "A", "Hà Nội - 12 Nguyễn Trãi")));
+    @Test @DisplayName("UTCID02: Địa chỉ công khai: ẩn số nhà, tên đường; Tỉnh - Quận giữ nguyên")
+    void utcid02_publicLocation() {
+        // Địa chỉ có số nhà, tên đường -> hồ sơ công khai chỉ hiện Tỉnh - Quận
+        {
+            when(repo.findById(TUTOR_ID)).thenReturn(Optional.of(tutor(TUTOR_ID, "A", "Hà Nội - 12 Nguyễn Trãi")));
 
-        String location = service.getTutorDetail(TUTOR_ID).getLocation();
+            String location = service.getTutorDetail(TUTOR_ID).getLocation();
 
-        assertFalse(location.contains("12"), "không được lộ số nhà: " + location);
-        assertFalse(location.contains("Nguyễn Trãi"), "không được lộ tên đường: " + location);
-        assertTrue(location.startsWith("Hà Nội"));
+            assertFalse(location.contains("12"), "không được lộ số nhà: " + location);
+            assertFalse(location.contains("Nguyễn Trãi"), "không được lộ tên đường: " + location);
+            assertTrue(location.startsWith("Hà Nội"));
+        }
+        // Địa chỉ chỉ có Tỉnh - Quận -> giữ nguyên
+        {
+            when(repo.findById(TUTOR_ID)).thenReturn(Optional.of(tutor(TUTOR_ID, "A", "Hà Nội - Cầu Giấy")));
+            assertEquals("Hà Nội - Cầu Giấy", service.getTutorDetail(TUTOR_ID).getLocation());
+        }
     }
 
-    @Test @DisplayName("UTCID03: Địa chỉ chỉ có Tỉnh - Quận -> giữ nguyên")
-    void utcid03_keepsDistrict() {
-        when(repo.findById(TUTOR_ID)).thenReturn(Optional.of(tutor(TUTOR_ID, "A", "Hà Nội - Cầu Giấy")));
-        assertEquals("Hà Nội - Cầu Giấy", service.getTutorDetail(TUTOR_ID).getLocation());
-    }
-
-    @Test @DisplayName("UTCID04: Gia sư không tồn tại -> lỗi 'Không tìm thấy thông tin gia sư với mã yêu cầu'")
-    void utcid04_notFound() {
+    @Test @DisplayName("UTCID03: Gia sư không tồn tại -> lỗi 'Không tìm thấy thông tin gia sư với mã yêu cầu'")
+    void utcid03_notFound() {
         UUID random = UUID.randomUUID();
         when(repo.findById(random)).thenReturn(Optional.empty());
         var ex = assertThrows(com.kizuna.core.exception.ResourceNotFoundException.class, () -> service.getTutorDetail(random));

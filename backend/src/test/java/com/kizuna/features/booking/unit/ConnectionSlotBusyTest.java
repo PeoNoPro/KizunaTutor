@@ -26,14 +26,16 @@ import static org.mockito.Mockito.*;
  */
 class ConnectionSlotBusyTest extends ConnectionUnitTestBase {
 
-    @Test @DisplayName("UTCID01: Ca chỉ có yêu cầu đã hết hạn -> hasUpcomingSessionsInSlot dựa vào truy vấn buổi sắp tới (không tính hết hạn)")
-    void utcid01_expiredRequestDoesNotBlock() {
-        when(requests.existsUpcomingSessionInWeeklySlot(any(), anyInt(), any(), any())).thenReturn(false);
-        assertFalse(service.hasUpcomingSessionsInSlot(tutor.getTutorId(), 2, java.time.LocalTime.of(18, 0), java.time.LocalTime.of(20, 0)));
-    }
-
-    @Test @DisplayName("UTCID02: Không truyền thứ trong tuần (null) -> trả false, không lỗi")
-    void utcid02_nullDay() {
-        assertFalse(service.hasUpcomingSessionsInSlot(tutor.getTutorId(), null, java.time.LocalTime.of(18, 0), java.time.LocalTime.of(20, 0)));
+    @Test @DisplayName("UTCID01: Ca không có buổi sắp tới, hoặc không truyền thứ -> false")
+    void utcid01_noUpcomingSession() {
+        // Ca chỉ có yêu cầu đã hết hạn -> hasUpcomingSessionsInSlot dựa vào truy vấn buổi sắp tới (không tính hết hạn)
+        {
+            when(requests.existsUpcomingSessionInWeeklySlot(any(), anyInt(), any(), any())).thenReturn(false);
+            assertFalse(service.hasUpcomingSessionsInSlot(tutor.getTutorId(), 2, java.time.LocalTime.of(18, 0), java.time.LocalTime.of(20, 0)));
+        }
+        // Không truyền thứ trong tuần (null) -> trả false, không lỗi
+        {
+            assertFalse(service.hasUpcomingSessionsInSlot(tutor.getTutorId(), null, java.time.LocalTime.of(18, 0), java.time.LocalTime.of(20, 0)));
+        }
     }
 }

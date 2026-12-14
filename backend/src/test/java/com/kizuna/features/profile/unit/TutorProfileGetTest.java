@@ -43,18 +43,20 @@ class TutorProfileGetTest extends ProfileUnitTestBase {
         assertEquals("Cầu Giấy", dto.addressDetail());
     }
 
-    @Test @DisplayName("UTCID02: Tài khoản không phải gia sư -> 403 'Chỉ tài khoản gia sư mới xem được hồ sơ này.'")
-    void utcid02_notTutor() {
-        loggedIn("ROLE_LEARNER");
-        var ex = assertThrows(AccessDeniedException.class, () -> service.getMyProfile(EMAIL));
-        assertEquals("Chỉ tài khoản gia sư mới xem được hồ sơ này.", ex.getMessage());
-    }
-
-    @Test @DisplayName("UTCID03: Tài khoản gia sư đã bị xóa -> 404 'Không tìm thấy hồ sơ gia sư.'")
-    void utcid03_deleted() {
-        User u = loggedIn("ROLE_TUTOR");
-        u.setDeletedAt(OffsetDateTime.now());
-        var ex = assertThrows(ResourceNotFoundException.class, () -> service.getMyProfile(EMAIL));
-        assertEquals("Không tìm thấy hồ sơ gia sư.", ex.getMessage());
+    @Test @DisplayName("UTCID02: Không phải gia sư -> 403; tài khoản đã xóa -> 404")
+    void utcid02_cannotView() {
+        // Tài khoản không phải gia sư -> 403 'Chỉ tài khoản gia sư mới xem được hồ sơ này.'
+        {
+            loggedIn("ROLE_LEARNER");
+            var ex = assertThrows(AccessDeniedException.class, () -> service.getMyProfile(EMAIL));
+            assertEquals("Chỉ tài khoản gia sư mới xem được hồ sơ này.", ex.getMessage());
+        }
+        // Tài khoản gia sư đã bị xóa -> 404 'Không tìm thấy hồ sơ gia sư.'
+        {
+            User u = loggedIn("ROLE_TUTOR");
+            u.setDeletedAt(OffsetDateTime.now());
+            var ex = assertThrows(ResourceNotFoundException.class, () -> service.getMyProfile(EMAIL));
+            assertEquals("Không tìm thấy hồ sơ gia sư.", ex.getMessage());
+        }
     }
 }

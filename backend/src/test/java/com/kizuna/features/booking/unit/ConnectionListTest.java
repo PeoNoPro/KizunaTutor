@@ -42,28 +42,30 @@ class ConnectionListTest extends ConnectionUnitTestBase {
         assertEquals(1, page.getContent().size());
     }
 
-    @Test @DisplayName("UTCID02: Lọc theo từng trạng thái -> truy vấn đúng trạng thái")
+    @Test @DisplayName("UTCID02: Lọc đúng từng trạng thái; trạng thái lạ -> trả tất cả")
     void utcid02_filter() {
-        asLearner();
-        when(requests.findByLearnerLearnerIdAndRequestTypeAndStatus(any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
-        for (ConnectionRequestStatus s : List.of(ConnectionRequestStatus.PENDING, ConnectionRequestStatus.ACCEPTED,
-                ConnectionRequestStatus.DECLINED, ConnectionRequestStatus.CANCELLED, ConnectionRequestStatus.EXPIRED)) {
-            service.getMyDirectRequests(LEARNER_EMAIL, s.name(), 0, 20);
-            verify(requests).findByLearnerLearnerIdAndRequestTypeAndStatus(eq(learner.getLearnerId()), eq(ConnectionRequestType.DIRECT), eq(s), any());
+        // Trạng thái lạ 'ABC' -> trả tất cả yêu cầu
+        {
+            asLearner();
+            when(requests.findByLearnerLearnerIdAndRequestType(any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
+            service.getMyDirectRequests(LEARNER_EMAIL, "ABC", 0, 20);
+            verify(requests).findByLearnerLearnerIdAndRequestType(eq(learner.getLearnerId()), eq(ConnectionRequestType.DIRECT), any());
+            verify(requests, never()).findByLearnerLearnerIdAndRequestTypeAndStatus(any(), any(), any(), any());
+        }
+        // Lọc theo từng trạng thái -> truy vấn đúng trạng thái
+        {
+            asLearner();
+            when(requests.findByLearnerLearnerIdAndRequestTypeAndStatus(any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
+            for (ConnectionRequestStatus s : List.of(ConnectionRequestStatus.PENDING, ConnectionRequestStatus.ACCEPTED,
+                    ConnectionRequestStatus.DECLINED, ConnectionRequestStatus.CANCELLED, ConnectionRequestStatus.EXPIRED)) {
+                service.getMyDirectRequests(LEARNER_EMAIL, s.name(), 0, 20);
+                verify(requests).findByLearnerLearnerIdAndRequestTypeAndStatus(eq(learner.getLearnerId()), eq(ConnectionRequestType.DIRECT), eq(s), any());
+            }
         }
     }
 
-    @Test @DisplayName("UTCID03: Trạng thái lạ 'ABC' -> trả tất cả yêu cầu")
-    void utcid03_unknownStatus() {
-        asLearner();
-        when(requests.findByLearnerLearnerIdAndRequestType(any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
-        service.getMyDirectRequests(LEARNER_EMAIL, "ABC", 0, 20);
-        verify(requests).findByLearnerLearnerIdAndRequestType(eq(learner.getLearnerId()), eq(ConnectionRequestType.DIRECT), any());
-        verify(requests, never()).findByLearnerLearnerIdAndRequestTypeAndStatus(any(), any(), any(), any());
-    }
-
-    @Test @DisplayName("UTCID04: Gia sư xem yêu cầu -> yêu cầu gửi tới gia sư đó")
-    void utcid04_tutorList() {
+    @Test @DisplayName("UTCID03: Gia sư xem yêu cầu -> yêu cầu gửi tới gia sư đó")
+    void utcid03_tutorList() {
         asTutor();
         when(requests.findByTutorTutorIdAndRequestType(any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
         service.getMyDirectRequests(TUTOR_EMAIL, null, 0, 20);

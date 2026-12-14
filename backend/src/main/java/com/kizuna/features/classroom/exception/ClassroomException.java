@@ -1,5 +1,6 @@
 package com.kizuna.features.classroom.exception;
 
+import com.kizuna.core.security.JwtAuthenticationFilter;
 import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
@@ -13,15 +14,30 @@ public class ClassroomException extends RuntimeException {
 
     private final HttpStatus status;
     private final Map<String, String> fieldErrors;
+    /** Mã lỗi cho giao diện xử lý riêng (vd: ACCOUNT_BLOCKED); null với lỗi thường. */
+    private final String code;
 
     public ClassroomException(HttpStatus status, String message) {
         this(status, message, null);
     }
 
     public ClassroomException(HttpStatus status, String message, Map<String, String> fieldErrors) {
+        this(status, message, fieldErrors, null);
+    }
+
+    private ClassroomException(HttpStatus status, String message, Map<String, String> fieldErrors, String code) {
         super(message);
         this.status = status;
         this.fieldErrors = fieldErrors;
+        this.code = code;
+    }
+
+    /**
+     * Tài khoản bị khóa / cấm / xóa trong lúc đang dùng: 401 kèm mã ACCOUNT_BLOCKED, cùng câu báo với phần chung,
+     * để giao diện xóa phiên và về trang Login kèm lý do.
+     */
+    public static ClassroomException accountBlocked() {
+        return new ClassroomException(HttpStatus.UNAUTHORIZED, JwtAuthenticationFilter.BLOCKED_ACCOUNT_MESSAGE, null, "ACCOUNT_BLOCKED");
     }
 
     public static ClassroomException badRequest(String message) {

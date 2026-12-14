@@ -20,6 +20,9 @@ public interface ExerciseImageRepository extends JpaRepository<ExerciseImage, UU
 
     List<ExerciseImage> findByImageIdInAndSpaceId(Collection<UUID> imageIds, UUID spaceId);
 
+    /** Ảnh đang gắn với một bài. */
+    List<ExerciseImage> findByExerciseId(UUID exerciseId);
+
     /** Ảnh chưa gắn / không còn gắn vào bài nào của lớp, tải lên trước thời điểm cho trước (để dọn). */
     @Query("SELECT i FROM ExerciseImage i WHERE i.spaceId = :spaceId AND i.exerciseId IS NULL AND i.createdAt < :before")
     List<ExerciseImage> findUnlinkedBefore(@Param("spaceId") UUID spaceId, @Param("before") OffsetDateTime before);

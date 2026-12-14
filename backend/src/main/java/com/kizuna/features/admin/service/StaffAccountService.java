@@ -100,15 +100,19 @@ public class StaffAccountService {
         if(roleChanged)staff.changeRole(id,r.roleId(),time);
         staff.audit(actor,id,roleChanged?"ROLE":"UPDATE",r.reason().trim(),time);return view(staff.get(id,false),actor);
     }
-    /** Chỉ cấp lại cho người chưa đổi mật khẩu lần đầu, để Admin không thể chiếm tài khoản đang được dùng. */
+    /**
+     * Cấp lại mật khẩu tạm qua email của chính nhân viên (Admin không thấy mật khẩu) và buộc đổi ở lần đăng nhập tới.
+     * Nhân viên đã đổi mật khẩu (quên mật khẩu, không tự lấy lại được ở trang Đăng nhập) cũng được cấp lại, nhưng bắt buộc lý do.
+     */
     @Transactional(timeout=5)
     public Map<String,Object> resendCredentials(UUID id,Resend r) {
         UUID actor=beginWrite();var a=checked(id,r.expectedUpdatedAt());
         if(actor.equals(id))throw new BusinessException(400,"Không cấp lại mật khẩu cho tài khoản đang sử dụng.");
-        if(!a.mustChangePassword())throw new BusinessException(409,"Nhân viên này đã đổi mật khẩu nên không thể cấp lại.");
+        String reason=r.reason()==null?"":r.reason().trim();
+        if(!a.mustChangePassword()&&reason.isEmpty())throw new BusinessException(400,"Vui lòng nhập lý do cấp lại mật khẩu.");
         if(!a.status().equals("ACTIVE"))throw new BusinessException(409,"Chỉ cấp lại cho tài khoản đang hoạt động.");
         var time=nextTime(a);var issued=credentials.prepare();
-        staff.resetPassword(id,issued.hash(),time);staff.audit(actor,id,"UPDATE","Cấp lại mật khẩu tạm qua email",time);
+        staff.resetPassword(id,issued.hash(),time);staff.audit(actor,id,"UPDATE",a.mustChangePassword()?"Cấp lại mật khẩu tạm qua email":"Cấp lại mật khẩu tạm qua email (nhân viên quên mật khẩu): "+reason,time);
         credentials.enqueue(id,actor,time,issued);
         return view(staff.get(id,false),actor);
     }

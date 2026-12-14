@@ -1,4 +1,4 @@
-import {fetchAPI, fetchMultipartAPI} from '../api.js';
+import {fetchAPI, fetchMultipartAPI, openAuthorizedFile} from '../api.js';
 import {API_CONFIG} from '../config/api.config.js';
 import {mountAdminShell,logout} from '../../components/admin-shell/admin-shell.js';
 import {mountLearnerFrame} from './learner-frame.js';
@@ -241,11 +241,12 @@ export async function startSupportPage(isDetail) {
       status.append(claim);}
     // Bấm vào bất kỳ đâu trên thẻ cũng mở yêu cầu (trừ khi đang bôi đen chữ).
     row.onclick=event=>{if(event.target.closest('a')||String(getSelection()))return;location.assign(link.href);};
-    const meta=account.canCreate?`${t.categoryLabel} · Gửi ${date(t.createdAt)} · Cập nhật ${date(t.updatedAt)}`:account.canHandle?`Người gửi: ${t.requesterDisplayName} · ${t.categoryLabel} · Ưu tiên ${t.priorityLabel.toLocaleLowerCase('vi-VN')} · Phụ trách: ${t.assigneeDisplayName||'chưa có ai'}`:`Người gửi: ${t.requesterDisplayName} · CS phụ trách: ${t.assigneeDisplayName||'chưa có ai'} · Cập nhật ${date(t.updatedAt)}`;
+    const meta=account.canCreate?`${t.categoryLabel} · Gửi ${date(t.createdAt)} · Cập nhật ${date(t.updatedAt)}`:account.canHandle?`Người gửi: ${t.requesterDisplayName} · ${t.categoryLabel} · Ưu tiên ${t.priorityLabel.toLocaleLowerCase('vi-VN')} · Gửi ${date(t.createdAt)}`:`Người gửi: ${t.requesterDisplayName} · CS phụ trách: ${t.assigneeDisplayName||'chưa có ai'} · Cập nhật ${date(t.updatedAt)}`;
     info.append(link,element('p',meta));
     if(!account.canCreate)info.append(ticketChips(t));
     row.dataset.ticketId=t.ticketId;
-    if(account.canHandle&&t.assigneeId===account.userId){row.classList.add('support-row-mine');status.prepend(badge('Của bạn','mine'));}if(t.descriptionPreview)info.append(element('p',t.descriptionPreview,'support-preview'));
+    // Hệ thống chỉ có 1 nhân viên hỗ trợ: không hiện nhãn "Của bạn" / người phụ trách trong danh sách.
+    if(t.descriptionPreview)info.append(element('p',t.descriptionPreview,'support-preview'));
     if(account.canCreate){row.classList.add('support-row-icon');row.append(icon(categoryIcons[t.category]||'help','support-row-symbol'));}
     row.append(info,status,open);return row;
   }
@@ -366,7 +367,7 @@ export async function startSupportPage(isDetail) {
       await notesRequest;threadCache={data,nextFirst};renderCachedThread();return;
     }
     threadPage=next;const data=await api(`/${id}/messages?page=${next}`);const target=$('ticketThread');target.replaceChildren();if(!data.items.length)empty(target,'Chưa có trao đổi.');
-    data.items.forEach(m=>{const article=element('article',undefined,'support-message'+(account.canCreate&&m.fromRequester?' support-message-mine':' support-message-staff')),heading=element('div',undefined,'support-message-heading');const time=element('time',date(m.sentAt));if(m.sentAt)time.dateTime=new Date(m.sentAt).toISOString();const author=element('div');author.append(element('h3',m.fromRequester?(account.canCreate?'Bạn':m.senderDisplayName):(account.canCreate?'Nhân viên hỗ trợ':m.senderRoleLabel)));if(!m.fromRequester)author.append(element('small',m.senderDisplayName));heading.append(author,time);article.append(heading,element('p',m.message,'support-message-text'));m.attachments.forEach(f=>{const link=element('a',`${f.originalName} · ${{'image/jpeg':'Ảnh JPG','image/png':'Ảnh PNG','application/pdf':'Tài liệu PDF'}[f.contentType]||'Tệp đính kèm'} · ${(f.sizeBytes/1000000).toLocaleString('vi-VN',{maximumFractionDigits:2})} MB`);link.href=API_CONFIG.BASE_URL.replace(/\/api\/?$/,'')+f.downloadPath;link.target='_blank';link.rel='noopener';article.append(link);});target.append(article);});paging($('threadPaging'),data,next=>loadThread(next).catch(fail));
+    data.items.forEach(m=>{const article=element('article',undefined,'support-message'+(account.canCreate&&m.fromRequester?' support-message-mine':' support-message-staff')),heading=element('div',undefined,'support-message-heading');const time=element('time',date(m.sentAt));if(m.sentAt)time.dateTime=new Date(m.sentAt).toISOString();const author=element('div');author.append(element('h3',m.fromRequester?(account.canCreate?'Bạn':m.senderDisplayName):(account.canCreate?'Nhân viên hỗ trợ':m.senderRoleLabel)));if(!m.fromRequester)author.append(element('small',m.senderDisplayName));heading.append(author,time);article.append(heading,element('p',m.message,'support-message-text'));m.attachments.forEach(f=>{const link=element('a',`${f.originalName} · ${{'image/jpeg':'Ảnh JPG','image/png':'Ảnh PNG','application/pdf':'Tài liệu PDF'}[f.contentType]||'Tệp đính kèm'} · ${(f.sizeBytes/1000000).toLocaleString('vi-VN',{maximumFractionDigits:2})} MB`);link.href=API_CONFIG.BASE_URL.replace(/\/api\/?$/,'')+f.downloadPath;link.target='_blank';link.rel='noopener';link.addEventListener('click',event=>{event.preventDefault();openAuthorizedFile(link.href).catch(error=>showToast(error.message,'error'));});article.append(link);});target.append(article);});paging($('threadPaging'),data,next=>loadThread(next).catch(fail));
   }
   async function perform(action,payload,form,multipart=false,selectedFiles) {
     if(busy)return;if(action==='close'&&!confirm('Bạn xác nhận vấn đề đã được giải quyết và muốn đóng yêu cầu?'))return;

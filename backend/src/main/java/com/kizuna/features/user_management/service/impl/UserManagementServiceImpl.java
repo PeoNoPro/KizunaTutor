@@ -15,6 +15,7 @@ import com.kizuna.features.user_management.dto.UpdateUserStatusRequest;
 import com.kizuna.features.user_management.repository.ManagedUserRepository;
 import com.kizuna.features.user_management.repository.ManagedUserRepository.Account;
 import com.kizuna.features.user_management.service.ManagedAccountStatus;
+import com.kizuna.features.user_management.service.TutorLockEffects;
 import com.kizuna.features.user_management.service.UserManagementService;
 import com.kizuna.features.user_management.service.UserStatusMailService;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +49,10 @@ public class UserManagementServiceImpl implements UserManagementService {
     private final ManagedUserRepository repository;
     private final UserStatusMailService mail;
     private final ObjectMapper objectMapper;
+    private final TutorLockEffects tutorLockEffects;
+    /** Khóa / mở lại học viên: báo gia sư (không đưa vào constructor để test cũ dựng service 4 tham số vẫn chạy). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.kizuna.features.user_management.service.LearnerLockEffects learnerLockEffects;
 
     @Override
     @Transactional(readOnly = true)
@@ -136,6 +141,13 @@ public class UserManagementServiceImpl implements UserManagementService {
         details.put("reason", reason);
         details.put("messageToUser", message);
         repository.insertAudit(managerId, userId, toJson(details));
+
+        if ("TUTOR".equals(ManagedAccountStatus.categoryOfRole(account.roleName()))) {
+            tutorLockEffects.apply(userId, account.fullName(), account.status(), target, managerId, UUID.randomUUID());
+        }
+        if ("LEARNER".equals(ManagedAccountStatus.categoryOfRole(account.roleName())) && learnerLockEffects != null) {
+            learnerLockEffects.apply(userId, account.fullName(), account.status(), target, managerId, UUID.randomUUID());
+        }
 
         mail.statusChangedAfterCommit(account.email(), account.fullName(), target, message);
         return detail(userId);

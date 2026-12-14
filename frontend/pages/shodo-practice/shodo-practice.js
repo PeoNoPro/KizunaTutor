@@ -65,25 +65,12 @@ async function loadKanjiSvg(char) {
 
   const hex = getKanjiUnicodeHex(targetChar);
 
-  // 1. Kiểm tra static file nội bộ /kanjivg/{hex}.svg trước (cực nhanh, không trễ)
-  if (hex) {
-    try {
-      const localRes = await fetch(`/kanjivg/${hex}.svg`).catch(() => null);
-      if (localRes && localRes.ok) {
-        const svgText = await localRes.text();
-        if (svgText && svgText.includes('<path')) {
-          return parseKanjiSvgPaths(svgText);
-        }
-      }
-    } catch (e) {}
-  }
-
-  // 2. Thử lấy từ Backend Database (PostgreSQL lưu sẵn KanjiVG SVG)
+  // 1. Thử lấy từ Backend Database (đã có fallback KanjiVG SVG ở backend)
   try {
     const headers = getAuthHeaders();
-    let bRes = await fetch(`/api/learner/kanji/detail?char=${encodeURIComponent(targetChar)}`, { headers }).catch(() => null);
+    let bRes = await fetch(`/api/learner/kanji/detail?char=${encodeURIComponent(targetChar)}`, { headers, credentials: 'include' }).catch(() => null);
     if (!bRes || !bRes.ok) {
-      bRes = await fetch(`/api/kanji/${encodeURIComponent(targetChar)}`, { headers }).catch(() => null);
+      bRes = await fetch(`/api/kanji/${encodeURIComponent(targetChar)}`, { headers, credentials: 'include' }).catch(() => null);
     }
     if (bRes && bRes.ok) {
       const bData = await bRes.json();
@@ -94,28 +81,24 @@ async function loadKanjiSvg(char) {
     }
   } catch (e) {}
 
-  // 3. Ưu tiên tải trực tiếp từ kho tài nguyên tĩnh nội bộ (/kanjivg/)
+  // 2. Dự phòng tải từ KanjiVG CDN theo mã Hex nếu DB chưa có svgData
   if (hex) {
-    try {
-      const localRes = await fetch(`/kanjivg/${hex}.svg`);
-      if (localRes.ok) {
-        const svgText = await localRes.text();
-        if (svgText && svgText.includes('<path')) {
-          return parseKanjiSvgPaths(svgText);
+    const cdnUrls = [
+      `https://cdn.jsdelivr.net/gh/KanjiVG/kanjivg@master/kanji/${hex}.svg`,
+      `https://raw.githubusercontent.com/KanjiVG/kanjivg/master/kanji/${hex}.svg`
+    ];
+    for (const cdnUrl of cdnUrls) {
+      try {
+        const res = await fetch(cdnUrl);
+        if (res.ok) {
+          const svgText = await res.text();
+          if (svgText && svgText.includes('<path')) {
+            return parseKanjiSvgPaths(svgText);
+          }
         }
+      } catch (err) {
+        console.debug('Không thể tải dữ liệu nét bút chuẩn cho chữ này:', err);
       }
-    } catch (e) {}
-
-    // 4. Dự phòng tải từ KanjiVG CDN theo mã Hex nếu file nội bộ không có
-    const cdnUrl = `https://cdn.jsdelivr.net/gh/KanjiVG/kanjivg@master/kanji/${hex}.svg`;
-    try {
-      const res = await fetch(cdnUrl);
-      if (res.ok) {
-        const svgText = await res.text();
-        return parseKanjiSvgPaths(svgText);
-      }
-    } catch (err) {
-      console.debug('Không thể tải dữ liệu nét bút chuẩn cho chữ này:', err);
     }
   }
   return [];

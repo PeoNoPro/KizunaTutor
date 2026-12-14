@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -24,6 +25,7 @@ import java.util.UUID;
 public class ClassroomNotifier {
     private static final String LEARNER_PATH = "/learner/connections";
     private static final String MATERIAL_PATH = "/learner/my-courses";
+    private static final String TUTOR_PATH = "/tutor/classrooms";
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter DD_MM_YYYY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
@@ -53,21 +55,14 @@ public class ClassroomNotifier {
 
     private static String lop(LearningSpace space) { return "Lớp \"" + space.getTitle() + "\""; }
 
-    private static String capitalize(String text) { return Character.toUpperCase(text.charAt(0)) + text.substring(1); }
-
-    /** "gia sư <tên>" của lớp; thiếu tên thì chỉ ghi "gia sư". */
-    private static String gs(LearningSpace space) {
-        var user = space.getTutor() == null ? null : space.getTutor().getUser();
-        return user == null || user.getFullName() == null || user.getFullName().isBlank() ? "gia sư" : "gia sư " + user.getFullName();
-    }
-
     // ---- buổi theo lịch hằng tuần
 
+    /** newEndDate = ngày buổi cuối của khóa sau khi hủy (null nếu khóa không giới hạn số buổi). */
     public void sessionCancelled(LearningSpace space, UUID scheduleId, LocalDate originalDate,
-                                 LocalDate date, LocalTime start, LocalTime end) {
+                                 LocalDate date, LocalTime start, LocalTime end, LocalDate newEndDate) {
+        String bu = newEndDate == null ? "" : " Khóa kết thúc vào " + newEndDate.format(DD_MM_YYYY) + " (bù 1 buổi).";
         send(space, "session-cancelled:" + scheduleId + ":" + originalDate,
-                "Buổi học đã bị hủy", lop(space) + ": buổi " + session(date, start, end)
-                        + " đã được " + gs(space) + " hủy. Khóa học sẽ được bù thêm một buổi ở cuối.", LEARNER_PATH);
+                "Buổi học đã bị hủy", lop(space) + ": hủy buổi " + session(date, start, end) + "." + bu, LEARNER_PATH);
     }
 
     public void sessionMoved(LearningSpace space, UUID scheduleId, LocalDate originalDate,
@@ -75,7 +70,7 @@ public class ClassroomNotifier {
                              LocalDate newDate, LocalTime newStart, LocalTime newEnd) {
         send(space, "session-moved:" + scheduleId + ":" + originalDate + ":" + stamp(oldDate, oldStart, oldEnd) + ">" + stamp(newDate, newStart, newEnd),
                 "Buổi học được dời lịch", lop(space) + ": buổi " + session(oldDate, oldStart, oldEnd)
-                        + " được dời sang " + session(newDate, newStart, newEnd) + ".", LEARNER_PATH);
+                        + " dời sang " + session(newDate, newStart, newEnd) + ".", LEARNER_PATH);
     }
 
     /** Dời buổi về đúng lịch gốc (bỏ dời). */
@@ -84,33 +79,38 @@ public class ClassroomNotifier {
                                 LocalDate newDate, LocalTime newStart, LocalTime newEnd) {
         send(space, "session-restored:" + scheduleId + ":" + originalDate + ":" + stamp(oldDate, oldStart, oldEnd),
                 "Buổi học trở về lịch gốc", lop(space) + ": buổi " + session(oldDate, oldStart, oldEnd)
-                        + " được đưa về lịch gốc " + session(newDate, newStart, newEnd) + ".", LEARNER_PATH);
+                        + " về lại lịch gốc " + session(newDate, newStart, newEnd) + ".", LEARNER_PATH);
     }
 
     // ---- buổi thêm riêng
 
-    public void extraAdded(LearningSpace space, UUID extraId, LocalDate date, LocalTime start, LocalTime end) {
+    /** oldEndDate / newEndDate = ngày buổi cuối của khóa trước / sau khi thêm; khác nhau = khóa đã đủ buổi nên kết thúc sớm hơn. */
+    public void extraAdded(LearningSpace space, UUID extraId, LocalDate date, LocalTime start, LocalTime end,
+                           LocalDate oldEndDate, LocalDate newEndDate) {
+        String som = oldEndDate != null && newEndDate != null && newEndDate.isBefore(oldEndDate)
+                ? " Khóa kết thúc sớm hơn, vào " + newEndDate.format(DD_MM_YYYY) + "."
+                : "";
         send(space, "extra-added:" + extraId, "Có buổi học thêm",
-                lop(space) + ": " + gs(space) + " vừa thêm buổi học " + session(date, start, end) + ".", LEARNER_PATH);
+                lop(space) + ": thêm buổi " + session(date, start, end) + "." + som, LEARNER_PATH);
     }
 
     public void extraMoved(LearningSpace space, UUID extraId, LocalDate oldDate, LocalTime oldStart, LocalTime oldEnd,
                            LocalDate newDate, LocalTime newStart, LocalTime newEnd) {
         send(space, "extra-moved:" + extraId + ":" + stamp(oldDate, oldStart, oldEnd) + ">" + stamp(newDate, newStart, newEnd),
                 "Buổi học thêm được dời lịch", lop(space) + ": buổi học thêm " + session(oldDate, oldStart, oldEnd)
-                        + " được dời sang " + session(newDate, newStart, newEnd) + ".", LEARNER_PATH);
+                        + " dời sang " + session(newDate, newStart, newEnd) + ".", LEARNER_PATH);
     }
 
     public void extraCancelled(LearningSpace space, UUID extraId, LocalDate date, LocalTime start, LocalTime end) {
         send(space, "extra-cancelled:" + extraId, "Buổi học thêm đã bị hủy",
-                lop(space) + ": buổi học thêm " + session(date, start, end) + " đã được " + gs(space) + " hủy.", LEARNER_PATH);
+                lop(space) + ": hủy buổi học thêm " + session(date, start, end) + ".", LEARNER_PATH);
     }
 
     // ---- lịch cố định hằng tuần
 
     public void scheduleAdded(LearningSpace space, UUID scheduleId, int dayOfWeek, LocalTime start, LocalTime end) {
         send(space, "schedule-added:" + scheduleId, "Lớp học có thêm buổi hằng tuần",
-                lop(space) + ": " + gs(space) + " thêm buổi học cố định " + slot(dayOfWeek, start, end) + " mỗi tuần.", LEARNER_PATH);
+                lop(space) + ": thêm buổi cố định " + slot(dayOfWeek, start, end) + " hằng tuần.", LEARNER_PATH);
     }
 
     public void scheduleChanged(LearningSpace space, UUID scheduleId, int oldDay, LocalTime oldStart, LocalTime oldEnd,
@@ -124,12 +124,11 @@ public class ClassroomNotifier {
      */
     public void scheduleChanged(LearningSpace space, UUID scheduleId, int oldDay, LocalTime oldStart, LocalTime oldEnd,
                                 int newDay, LocalTime newStart, LocalTime newEnd, LocalDate firstNewDate) {
-        String when = firstNewDate == null ? " (áp dụng cho các buổi sắp tới)."
-                : ", áp dụng từ buổi " + firstNewDate.format(DD_MM_YYYY)
-                  + ". Các buổi đã dời hoặc hủy riêng trước đó vẫn giữ nguyên như đã báo.";
+        String when = firstNewDate == null ? " từ các buổi sắp tới."
+                : " từ " + firstNewDate.format(DD_MM_YYYY) + ". Buổi đã dời, hủy riêng giữ nguyên.";
         send(space, "schedule-changed:" + scheduleId + ":" + slot(oldDay, oldStart, oldEnd) + ">" + slot(newDay, newStart, newEnd),
                 "Lịch học hằng tuần thay đổi", lop(space) + ": buổi cố định " + slot(oldDay, oldStart, oldEnd)
-                        + " được đổi sang " + slot(newDay, newStart, newEnd) + when, LEARNER_PATH);
+                        + " đổi sang " + slot(newDay, newStart, newEnd) + when, LEARNER_PATH);
     }
 
     public void scheduleRemoved(LearningSpace space, UUID scheduleId, int dayOfWeek, LocalTime start, LocalTime end) {
@@ -140,10 +139,9 @@ public class ClassroomNotifier {
     public void scheduleRemoved(LearningSpace space, UUID scheduleId, int dayOfWeek, LocalTime start, LocalTime end,
                                 java.util.List<java.time.LocalDateTime[]> keptMoves) {
         String kept = keptMoves.isEmpty() ? "" : " Buổi đã dời " + String.join(", ", keptMoves.stream()
-                .map(m -> session(m[0].toLocalDate(), m[0].toLocalTime(), m[1].toLocalTime())).toList()) + " vẫn giữ nguyên.";
+                .map(m -> session(m[0].toLocalDate(), m[0].toLocalTime(), m[1].toLocalTime())).toList()) + " giữ nguyên.";
         send(space, "schedule-removed:" + scheduleId, "Lớp học bỏ bớt buổi hằng tuần",
-                lop(space) + ": buổi học cố định " + slot(dayOfWeek, start, end)
-                        + " đã được gỡ khỏi lịch (áp dụng cho các buổi sắp tới)." + kept, LEARNER_PATH);
+                lop(space) + ": bỏ buổi cố định " + slot(dayOfWeek, start, end) + " từ các buổi sắp tới." + kept, LEARNER_PATH);
     }
 
     // ---- khóa học
@@ -153,8 +151,8 @@ public class ClassroomNotifier {
         boolean totalChanged = !java.util.Objects.equals(oldTotal, newTotal);
         if (!startChanged && !totalChanged) return;
         var parts = new java.util.ArrayList<String>();
-        if (startChanged) parts.add("ngày bắt đầu đổi từ " + oldStart.format(DD_MM_YYYY) + " sang " + newStart.format(DD_MM_YYYY));
-        if (totalChanged) parts.add("tổng số buổi đổi từ " + (oldTotal == null ? "không giới hạn" : oldTotal) + " sang " + (newTotal == null ? "không giới hạn" : newTotal));
+        if (startChanged) parts.add("bắt đầu " + oldStart.format(DD_MM_YYYY) + " → " + newStart.format(DD_MM_YYYY));
+        if (totalChanged) parts.add("số buổi " + (oldTotal == null ? "không giới hạn" : oldTotal) + " → " + (newTotal == null ? "không giới hạn" : newTotal));
         send(space, "course:" + oldStart + "/" + oldTotal + ">" + newStart + "/" + newTotal,
                 "Khóa học được cập nhật", lop(space) + ": " + String.join("; ", parts) + ".", LEARNER_PATH);
     }
@@ -163,6 +161,39 @@ public class ClassroomNotifier {
 
     public void materialAdded(LearningSpace space, UUID materialId, String title) {
         send(space, "material:" + materialId + ":added", "Có tài liệu học tập mới",
-                capitalize(gs(space)) + " vừa thêm tài liệu \"" + title + "\" vào lớp \"" + space.getTitle() + "\".", MATERIAL_PATH);
+                lop(space) + ": tài liệu mới \"" + title + "\".", MATERIAL_PATH);
+    }
+
+    /** Gia sư thêm / gỡ / thay tệp của tài liệu (sửa tiêu đề, mô tả thì không báo). fileState = danh sách tệp sau khi đổi. */
+    public void materialFilesChanged(LearningSpace space, UUID materialId, String title, String fileState) {
+        send(space, "material:" + materialId + ":files:" + fileState, "Tài liệu học tập được cập nhật",
+                lop(space) + ": tài liệu \"" + title + "\" được cập nhật tệp.", MATERIAL_PATH);
+    }
+
+    // ---- thông tin lớp
+
+    public void classRenamed(LearningSpace space, String oldTitle, String newTitle) {
+        send(space, "renamed:" + Integer.toHexString(Objects.hash(oldTitle, newTitle)), "Lớp học được đổi tên",
+                "Lớp \"" + oldTitle + "\" đổi tên thành \"" + newTitle + "\".", MATERIAL_PATH);
+    }
+
+    /** Lớp học xong buổi cuối → "Đã hoàn thành": báo cả gia sư và học viên (mỗi lớp một lần). */
+    public void classCompleted(LearningSpace space, int totalSessions) {
+        if (events == null || space == null) return;
+        String key = "classroom:" + space.getSpaceId() + ":completed";
+        String sessions = totalSessions > 0 ? " (" + totalSessions + "/" + totalSessions + " buổi)" : "";
+        if (space.getLearner() != null && space.getLearner().getUser() != null) {
+            events.publish(key + ":learner", "CONNECTION", "Khóa học đã kết thúc",
+                    lop(space) + " đã kết thúc" + sessions + ". Bài còn hạn vẫn nộp được đến hết hạn.",
+                    MATERIAL_PATH, List.of(space.getLearner().getUser().getUserId()));
+        }
+        if (space.getTutor() != null && space.getTutor().getUser() != null) {
+            var learner = space.getLearner() == null ? null : space.getLearner().getUser();
+            String name = learner == null || learner.getFullName() == null || learner.getFullName().isBlank()
+                    ? "học viên" : "học viên " + learner.getFullName();
+            events.publish(key + ":tutor", "CONNECTION", "Khóa học đã kết thúc",
+                    lop(space) + " với " + name + " đã kết thúc" + sessions + ". Bạn vẫn chấm được bài học viên nộp đến hết hạn.",
+                    TUTOR_PATH, List.of(space.getTutor().getUser().getUserId()));
+        }
     }
 }

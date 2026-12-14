@@ -311,6 +311,21 @@ class ClassroomServiceImplTest {
     }
 
     @Test
+    void renameTellsLearnerOnlyWhenTitleActuallyChanges() {
+        var notifier = mock(com.kizuna.features.classroom.service.ClassroomNotifier.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "notifier", notifier);
+        LearningSpace s = space(tutor, learner, LearningSpaceStatus.ACTIVE);
+        when(spaces.findWithParticipantsBySpaceId(s.getSpaceId())).thenReturn(Optional.of(s));
+        doReturn(s).when(spaces).save(s);   // giữ nguyên mã lớp giữa hai lần đổi tên (when(...) sẽ gọi mock cũ đổi mã)
+
+        service.rename(asTutor(tutor), s.getSpaceId(), "Lớp N4");   // giữ nguyên tên
+        verifyNoInteractions(notifier);
+
+        service.rename(asTutor(tutor), s.getSpaceId(), "Lớp N3");
+        verify(notifier).classRenamed(s, "Lớp N4", "Lớp N3");
+    }
+
+    @Test
     void renameRejectsBlankTitleLearnerAndReadOnlyClass() {
         LearningSpace s = space(tutor, learner, LearningSpaceStatus.ACTIVE);
         LearningSpace closed = space(tutor, learner, LearningSpaceStatus.COMPLETED);

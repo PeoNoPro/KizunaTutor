@@ -359,4 +359,37 @@ class ReadingAssistantServiceTest {
         verify(quota).consumeOne(user);
         verify(quota, never()).refundOne(any(), any());
     }
+
+    @Test
+    @DisplayName("AI trả về rubyHtml thiếu thẻ <ruby> dù văn bản có Kanji -> tự gọi fallback để bổ sung Furigana")
+    void analyzeReading_whenRubyHtmlMissingTags_shouldFallbackAndPopulateRuby() {
+        SystemSettingService settings = Mockito.mock(SystemSettingService.class);
+        Mockito.when(settings.aiChoice()).thenReturn(new SystemSettingService.AiChoice("GEMINI", "gemini-3.5-flash-lite", "fake-key", ""));
+
+        class StubReadingService extends ReadingAssistantServiceImpl {
+            int calls = 0;
+            StubReadingService() { super(new ObjectMapper(), settings); }
+            @Override
+            protected String invokeAi(String prompt, SystemSettingService.AiChoice ai) {
+                calls++;
+                if (calls == 1) {
+                    return """
+                            {"originalText":"今日はいい天気です。","rubyHtml":"今日はいい天気です。","overallSummary":"Thời tiết đẹp.","fullTranslation":"Hôm nay thời tiết đẹp.","estimatedLevel":"N5"}
+                            """;
+                }
+                return """
+                        {"rubyHtml":"<ruby>今日<rt>きょう</rt></ruby>はいい<ruby>天気<rt>てんき</rt></ruby>です。"}
+                        """;
+            }
+        }
+
+        StubReadingService stub = new StubReadingService();
+        ReadingAnalysisResponse res = stub.analyzeReading(ReadingAnalysisRequest.builder()
+                .text("今日はいい天気です。")
+                .targetJlpt("N5")
+                .build());
+
+        assertEquals("<ruby>今日<rt>きょう</rt></ruby>はいい<ruby>天気<rt>てんき</rt></ruby>です。", res.getRubyHtml());
+        assertEquals(2, stub.calls);
+    }
 }

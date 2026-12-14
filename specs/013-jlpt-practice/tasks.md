@@ -32,7 +32,7 @@ description: "Danh sách công việc FE-13 — Luyện đề JLPT (lập theo h
 - [X] T012 Hộp chọn `options`, bắt đầu bài (bài mới / câu sai), hạn giờ: `PracticeLearnerService` *("câu sai" chỉ có ở backend; giao diện chưa dùng, xem spec US3.2)*
 - [X] T013 Lưu đáp án/cờ, tự nộp khi quá hạn (+120 giây), chấm điểm, điểm từng phần
 - [X] T014 Lịch sử phân trang; kiểm chủ bài (404)
-- [X] T015 Nội dung câu hỏi, ẩn đáp án khi chưa nộp: `PracticeContent`
+- [X] T015 Nội dung câu hỏi, ẩn đáp án khi chưa nộp: `PracticeQuestionMapper`
 - [X] T016 Phát media qua đường dẫn ký, 302 sang R2 khi có: `PracticeMediaController`, `PracticeMediaTokens`
 
 ## Phase 4: Frontend

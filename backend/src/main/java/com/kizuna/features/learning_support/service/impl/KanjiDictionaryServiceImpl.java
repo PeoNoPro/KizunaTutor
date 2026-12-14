@@ -32,6 +32,7 @@ public class KanjiDictionaryServiceImpl implements KanjiDictionaryService {
     );
 
     private final KanjiDictionaryRepository kanjiRepository;
+    private final java.util.Map<String, String> svgFallbackCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     private record RadicalCriteria(
             String primary,
@@ -119,13 +120,64 @@ public class KanjiDictionaryServiceImpl implements KanjiDictionaryService {
     @Transactional(readOnly = true)
     public Optional<KanjiDictionary> findByCharacter(String character) {
         if (character == null || character.isBlank()) return Optional.empty();
-        return kanjiRepository.findByKanjiCharacter(character.trim().substring(0, 1));
+        return kanjiRepository.findByKanjiCharacter(character.trim().substring(0, 1))
+                .map(this::hydrateSvgDataIfMissing);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<KanjiDictionary> findById(UUID id) {
-        return kanjiRepository.findById(id);
+        return kanjiRepository.findById(id).map(this::hydrateSvgDataIfMissing);
+    }
+
+    private KanjiDictionary hydrateSvgDataIfMissing(KanjiDictionary kanji) {
+        if (kanji == null) return null;
+        if (kanji.getSvgData() != null && kanji.getSvgData().contains("<path")) {
+            return kanji;
+        }
+        String hex = kanji.getUnicodeHex();
+        if (hex == null || hex.isBlank()) {
+            String ch = kanji.getKanjiCharacter();
+            if (ch == null || ch.isBlank()) return kanji;
+            hex = String.format("%05x", ch.codePointAt(0));
+        } else {
+            hex = hex.trim().toLowerCase();
+            if (hex.length() < 5) {
+                hex = ("00000" + hex).substring(hex.length());
+            }
+        }
+        String cached = svgFallbackCache.get(hex);
+        if (cached != null) {
+            kanji.setSvgData(cached);
+            return kanji;
+        }
+        String fetched = fetchKanjiVgFromCdn(hex);
+        if (fetched != null && !fetched.isBlank()) {
+            svgFallbackCache.put(hex, fetched);
+            kanji.setSvgData(fetched);
+        }
+        return kanji;
+    }
+
+    protected String fetchKanjiVgFromCdn(String hex) {
+        var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(2500);
+        factory.setReadTimeout(3500);
+        var restTemplate = new org.springframework.web.client.RestTemplate(factory);
+        for (String url : new String[] {
+                "https://cdn.jsdelivr.net/gh/KanjiVG/kanjivg@master/kanji/" + hex + ".svg",
+                "https://raw.githubusercontent.com/KanjiVG/kanjivg/master/kanji/" + hex + ".svg"
+        }) {
+            try {
+                String body = restTemplate.getForObject(url, String.class);
+                if (body != null && body.contains("<path")) {
+                    return body;
+                }
+            } catch (Exception ex) {
+                log.debug("Không tải được KanjiVG từ {}: {}", url, ex.getMessage());
+            }
+        }
+        return null;
     }
 
     private KanjiCardDto toDto(KanjiDictionary k) {

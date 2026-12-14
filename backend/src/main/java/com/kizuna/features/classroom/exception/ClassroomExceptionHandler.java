@@ -25,7 +25,7 @@ public abstract class ClassroomExceptionHandler {
     @ExceptionHandler(ClassroomException.class)
     public ResponseEntity<ClassroomApiResponse<Object>> handleClassroom(ClassroomException ex) {
         Object data = ex.getFieldErrors() == null ? null : Map.of("fieldErrors", ex.getFieldErrors());
-        return ResponseEntity.status(ex.getStatus()).body(ClassroomApiResponse.error(ex.getMessage(), data));
+        return ResponseEntity.status(ex.getStatus()).body(ClassroomApiResponse.error(ex.getMessage(), data, ex.getCode()));
     }
 
     @ExceptionHandler({MissingServletRequestPartException.class, MissingServletRequestParameterException.class})

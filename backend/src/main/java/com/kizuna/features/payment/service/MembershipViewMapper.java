@@ -132,24 +132,31 @@ public class MembershipViewMapper {
     }
 
     /**
-     * Mã trạng thái gửi cho giao diện (quyết định màu nhãn). Giao dịch chờ quá 15 phút hiển thị như FAILED,
+     * Giao dịch còn chờ nhưng đã bỏ dở: quá 15 phút, hoặc (2026-12-12) gia sư đã tạo giao dịch mới hơn cho cùng gói
+     * (bấm "Tiếp tục thanh toán" luôn tạo giao dịch mới vì VNPay không mở lại mã cũ). Hiển thị như thất bại,
      * nhưng bản ghi trong DB vẫn PENDING: nếu VNPay báo thanh toán muộn (IPN) thì vẫn kích hoạt gói và chuyển Thành công.
      */
-    public String displayStatus(PaymentTransaction tx, OffsetDateTime now) {
-        return isStale(tx, now) ? PaymentTransactionStatus.FAILED.name() : tx.getStatus().name();
+    public boolean isAbandoned(PaymentTransaction tx, OffsetDateTime now, boolean superseded) {
+        return tx.getStatus() == PaymentTransactionStatus.PENDING && (superseded || isStale(tx, now));
     }
 
-    public MembershipViews.PaymentView payment(PaymentTransaction tx, OffsetDateTime now) {
+    /** Mã trạng thái gửi cho giao diện (quyết định màu nhãn). */
+    public String displayStatus(PaymentTransaction tx, OffsetDateTime now, boolean superseded) {
+        return isAbandoned(tx, now, superseded) ? PaymentTransactionStatus.FAILED.name() : tx.getStatus().name();
+    }
+
+    public MembershipViews.PaymentView payment(PaymentTransaction tx, OffsetDateTime now, boolean superseded) {
+        boolean abandoned = isAbandoned(tx, now, superseded);
         return new MembershipViews.PaymentView(tx.getTransactionId(),
                 tx.getPlan() == null ? null : tx.getPlan().getPlanName(), money(tx.getAmount()),
-                displayStatus(tx, now), MembershipLabels.transactionStatus(tx.getStatus(), isStale(tx, now)),
-                tx.getTransactionTime(), tx.getStatus() == PaymentTransactionStatus.PENDING && !isStale(tx, now));
+                displayStatus(tx, now, superseded), MembershipLabels.transactionStatus(tx.getStatus(), abandoned),
+                tx.getTransactionTime(), tx.getStatus() == PaymentTransactionStatus.PENDING && !abandoned);
     }
 
-    public MembershipViews.TutorPaymentView tutorPayment(PaymentTransaction tx, OffsetDateTime now) {
+    public MembershipViews.TutorPaymentView tutorPayment(PaymentTransaction tx, OffsetDateTime now, boolean superseded) {
         return new MembershipViews.TutorPaymentView(tx.getTransactionId(),
                 tx.getPlan() == null ? null : tx.getPlan().getPlanName(), money(tx.getAmount()),
-                displayStatus(tx, now), MembershipLabels.transactionStatus(tx.getStatus(), isStale(tx, now)),
+                displayStatus(tx, now, superseded), MembershipLabels.transactionStatus(tx.getStatus(), isAbandoned(tx, now, superseded)),
                 tx.getTransactionTime(), tx.getGatewayTransactionId());
     }
 }

@@ -59,4 +59,30 @@ class CurrentUserResolverTest {
         assertStatus(() -> resolver.resolve("Bearer "), HttpStatus.UNAUTHORIZED);
     }
 
+    /** NFR: tài khoản bị khóa / cấm / xóa giữa chừng → 401 kèm mã ACCOUNT_BLOCKED để giao diện đăng xuất kèm lý do. */
+    @Test
+    void blockedOrDeletedAccountIsUnauthorizedWithAccountBlockedCode() {
+        for (UserAccountStatus status : new UserAccountStatus[]{
+                UserAccountStatus.SUSPENDED, UserAccountStatus.BANNED, UserAccountStatus.LOCKED}) {
+            User u = user("ROLE_LEARNER");
+            u.setAccountStatus(status);
+            tokenFor(u);
+            assertBlocked(() -> resolver.resolve("Bearer tok"));
+        }
+        User deleted = user("ROLE_TUTOR");
+        deleted.setAccountStatus(UserAccountStatus.ACTIVE);
+        deleted.setDeletedAt(java.time.OffsetDateTime.now());
+        tokenFor(deleted);
+        assertBlocked(() -> resolver.resolve("Bearer tok"));
+    }
+
+    private void assertBlocked(Runnable call) {
+        assertThatThrownBy(call::run).isInstanceOf(ClassroomException.class)
+                .satisfies(e -> {
+                    ClassroomException ce = (ClassroomException) e;
+                    assertThat(ce.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
+                    assertThat(ce.getCode()).isEqualTo("ACCOUNT_BLOCKED");
+                });
+    }
+
 }

@@ -28,7 +28,8 @@ import {
   isConfirmExpired,
   stoppedReason,
   msUntilNextConfirmDeadline,
-  deliveryProposalPhrase
+  deliveryProposalPhrase,
+  openFileBlob
 } from '../../js/classroom-helpers.js';
 import { renderClassListControls, classListEmptyHtml, bindClassListEmpty } from '../../js/class-list-ui.js';
 import { fileChipHtml, RETRY_BUTTON_HTML } from './my-courses-ui.js';
@@ -599,7 +600,8 @@ async function loadCourse(spaceId) {
     $('myCourseCreated').textContent = formatDateVi(currentSpace.courseStartDate || currentSpace.createdAt);
     renderDelivery(currentSpace);
     $('myCourseReadOnlyNote').classList.toggle('hidden', !currentSpace.readOnly);
-    $('myCourseTutorPausedNote')?.classList.toggle('hidden', !currentSpace.tutorInactive || currentSpace.readOnly);
+    // Gia sư hết gói hội viên hoặc tài khoản gia sư đang bị khóa: lớp vẫn học bình thường, chỉ nhắc
+    $('myCourseTutorPausedNote')?.classList.toggle('hidden', !(currentSpace.tutorInactive || currentSpace.tutorLocked) || currentSpace.readOnly);
     $('myCourseReadOnlyNote').textContent = currentSpace.status === 'COMPLETED'
       ? 'Khóa học đã kết thúc. Bạn vẫn xem lại được tài liệu, bài tập và điểm của lớp này; bài tập và đề còn hạn vẫn nộp được đến hết hạn.'
       : 'Lớp học đang ở chế độ chỉ xem. Bạn vẫn có thể xem lại các tài liệu đã được chia sẻ.';
@@ -821,21 +823,12 @@ async function loadMaterials() {
   }
 }
 
-async function openMaterial(materialId, fileId, button) {
-  const tab = window.open('', '_blank');
-  button.disabled = true;
-  try {
-    const blob = await API.classrooms.materialFile(currentSpace.spaceId, materialId, fileId);
-    const url = URL.createObjectURL(blob);
-    if (tab) tab.location.href = url;
-    else window.location.href = url;
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (err) {
-    if (tab) tab.close();
-    showError(friendlyErrorMessage(err));
-  } finally {
-    button.disabled = false;
-  }
+/** PDF / ảnh / MP3 mở xem trong tab mới; tệp Word tải thẳng về máy (không mở tab trống). */
+function openMaterial(materialId, fileId, button) {
+  const spaceId = currentSpace.spaceId;
+  return openFileBlob(() => API.classrooms.materialFile(spaceId, materialId, fileId), {
+    button, fileName: button.dataset.fileName, onError: (err) => showError(friendlyErrorMessage(err))
+  });
 }
 
 // ----------------------------------------------------------------------------

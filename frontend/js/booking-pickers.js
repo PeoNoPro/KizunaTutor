@@ -1,10 +1,11 @@
 /**
  * Popup chọn giờ dùng chung cho trang gia sư (tutor-profile) và trang xác nhận (booking-confirm):
- *  - Học thử 30 phút: chọn giờ trống trong lịch rảnh theo tuần, hoặc đề xuất giờ khác.
+ *  - Học thử (thời lượng theo cấu hình, mặc định 30 phút): chọn giờ trống trong lịch rảnh theo tuần, hoặc đề xuất giờ khác.
  *  - Kết nối: chọn các ca hằng tuần + môn học (môn quyết định thời lượng ca).
  * Popup chỉ chọn giờ; bấm "Tiếp tục" gọi onContinue(sel) với sel đúng dạng của buildBookingQuery.
  */
 import { API } from './api.js';
+import { API_CONFIG } from './config/api.config.js';
 import { openModal, closeModal } from '../components/modal/modal.js';
 import { escapeHtml } from './profile-utils.js';
 import {
@@ -26,7 +27,25 @@ export const WEEKDAY_COLUMNS = [
   { dow: 7, shortName: 'Thứ 7', fullName: 'Thứ bảy' },
   { dow: 1, shortName: 'Chủ nhật', fullName: 'Chủ nhật' }
 ];
-export const TRIAL_DURATION_MINUTES = 30;
+// Thời lượng / thời gian đặt trước của buổi học thử theo cấu hình "Đặt học thử" (Admin). Mặc định 30 phút, 0 giờ;
+// trang gọi loadTrialPolicy() trước khi dựng lịch thì các giá trị này cập nhật theo server (export let = cập nhật trực tiếp).
+export let TRIAL_DURATION_MINUTES = 30;
+export let TRIAL_MIN_ADVANCE_HOURS = 0;
+// Gọi nhiều lần cũng chỉ tải một lần mỗi trang (popup đặt lịch tự gọi trước khi tải lịch tuần).
+let trialPolicyPromise = null;
+export function loadTrialPolicy() {
+  if (!trialPolicyPromise) trialPolicyPromise = fetchTrialPolicy();
+  return trialPolicyPromise;
+}
+async function fetchTrialPolicy() {
+  try {
+    const res = await fetch(`${API_CONFIG.BASE_URL}/v1/trial-bookings/policy`, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return;
+    const data = (await res.json()).data || {};
+    if (Number.isInteger(data.durationMinutes) && data.durationMinutes > 0) TRIAL_DURATION_MINUTES = data.durationMinutes;
+    if (Number.isInteger(data.minAdvanceHours) && data.minAdvanceHours >= 0) TRIAL_MIN_ADVANCE_HOURS = data.minAdvanceHours;
+  } catch { /* lỗi mạng: giữ mặc định, server vẫn kiểm tra lại khi gửi */ }
+}
 // Học viên chọn bao nhiêu ca mỗi tuần cũng được (chỉ chặn số quá lớn để tránh gửi nhầm)
 const MAX_SELECTED_SLOTS = 50;
 const DAY_NAMES = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
@@ -103,7 +122,7 @@ const MODALS_HTML = `
               <span class="material-symbols-outlined text-[#006194] text-[18px]">schedule</span>
               <span>Thời lượng buổi học thử</span>
             </div>
-            <span class="font-bold text-[#0F2545]">30 phút</span>
+            <span class="font-bold text-[#0F2545]" data-trial-duration>${TRIAL_DURATION_MINUTES} phút</span>
           </div>
 
           <!-- Cách chính: chọn giờ trống trong lịch rảnh của gia sư -->
@@ -228,6 +247,10 @@ const MODALS_HTML = `
 export function createBookingPickers(tutor, options = {}) {
   const { onContinue, continueLabel, onWeekLoading, onWeekLoaded, onWeekError } = options;
   document.body.insertAdjacentHTML('beforeend', MODALS_HTML);
+  // Số phút hiện trên popup theo cấu hình (kể cả gia sư chưa có lịch rảnh, popup không tải lịch tuần)
+  loadTrialPolicy().then(() => {
+    document.querySelectorAll('[data-trial-duration]').forEach(el => { el.textContent = TRIAL_DURATION_MINUTES + ' phút'; });
+  });
   const $ = (id) => document.getElementById(id);
   document.querySelectorAll('[data-close-modal]').forEach(btn =>
     btn.addEventListener('click', () => closeModal(btn.dataset.closeModal)));
@@ -275,7 +298,9 @@ export function createBookingPickers(tutor, options = {}) {
   async function loadWeek(weekStart = null) {
     const key = weekStart || '__current__';
     if (weekCache.has(key)) return weekCache.get(key);
-    // Khoảng trống từ 30 phút (đủ cho một buổi học thử)
+    // Thời lượng học thử theo cấu hình (trang nào mở popup cũng có, kể cả trang tìm gia sư)
+    await loadTrialPolicy();
+    // Khoảng trống đủ dài cho một buổi học thử
     const data = await API.tutors.getWeeklySchedule(tutor.tutorId, weekStart, TRIAL_DURATION_MINUTES);
     weekCache.set(data.weekStart, data);
     if (!weekStart) weekCache.set(key, data);
@@ -728,6 +753,10 @@ export function createBookingPickers(tutor, options = {}) {
     }
     if (new Date(`${start}:00+07:00`) <= new Date()) {
       showError('Thời gian học thử phải ở tương lai. Vui lòng chọn thời gian khác.');
+      return;
+    }
+    if (TRIAL_MIN_ADVANCE_HOURS > 0 && new Date(`${start}:00+07:00`) < new Date(Date.now() + TRIAL_MIN_ADVANCE_HOURS * 3600000)) {
+      showError(`Buổi học thử phải được đặt trước giờ học ít nhất ${TRIAL_MIN_ADVANCE_HOURS} giờ. Vui lòng chọn thời gian khác.`);
       return;
     }
     onContinue && onContinue({ type: 'trial', tutorId: tutor.tutorId, start, offSchedule: trialMode === 'propose' });

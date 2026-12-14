@@ -1,42 +1,35 @@
 package com.kizuna.core.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.kizuna.features.admin.config.OperationsDevLoginSettings;
 import com.kizuna.features.auth.security.GoogleOAuth2AuthorizationRequestResolver;
 import com.kizuna.features.auth.security.GoogleOAuth2FailureHandler;
 import com.kizuna.features.auth.security.GoogleOAuth2SuccessHandler;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.core.env.Environment;
-import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.util.AntPathMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.io.IOException;
-import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Cấu hình Spring Security.
  * Cho phép truy cập công khai không cần đăng nhập đối với danh mục tìm kiếm gia sư và xác thực (Report 3 - Non-functional Security).
- * Khu vực vận hành hệ thống (FE-11) và chính sách đặt lịch yêu cầu đăng nhập bằng JWT.
+ * Khu vực vận hành hệ thống (FE-11), Hỗ trợ (FE-10), Thông báo (FE-12) và Chính sách dùng chung chuỗi này, yêu cầu đăng nhập bằng JWT.
  * Các route của FE-03 (xác minh gia sư) yêu cầu đăng nhập bằng JWT và đúng vai trò.
  */
 @Slf4j
@@ -45,34 +38,20 @@ import java.util.Map;
 @org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
 public class SecurityConfig {
 
-    @Bean
-    @Order(1)
-    public SecurityFilterChain operationsSecurityFilterChain(HttpSecurity http, JwtTokenVerifier verifier,
-            @Value("${app.frontend-origins:http://localhost:3000,http://127.0.0.1:3000}") String origins,
-            // TẠM THỜI khi chưa có feature auth: email tài khoản thật dùng thay cho đăng nhập. Mặc định tắt.
-            @Value("${app.dev-login.email:${DEV_LOGIN_EMAIL:}}") String devLoginEmail,
-            Environment environment) throws Exception {
-        String localDevEmail = OperationsDevLoginSettings.validatedEmail(environment, devLoginEmail);
-        if (localDevEmail != null) {
-            log.warn("Đang bật phiên quản trị phát triển trên máy cục bộ và cơ sở dữ liệu riêng.");
-        }
-        http
-            .securityMatcher("/api/admin/operations/**", "/api/policies", "/api/policies/**", "/api/v1/tickets", "/api/v1/tickets/**", "/api/v1/notifications", "/api/v1/notifications/**")
-            .cors(cors -> cors.configurationSource(corsConfigurationSource(origins)))
-            .authorizeHttpRequests(auth -> auth
-                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .anyRequest().authenticated()
-            )
-            .exceptionHandling(errors -> errors
-                .authenticationEntryPoint((request, response, error) ->
-                    writeError(response, 401, "Vui lòng đăng nhập để tiếp tục."))
-                .accessDeniedHandler((request, response, error) ->
-                    writeError(response, 403, "Bạn không có quyền thực hiện thao tác này hoặc phiên xác nhận đã hết hạn."))
-            )
-            .addFilterBefore(new JwtAuthenticationAdapter(verifier, localDevEmail), UsernamePasswordAuthenticationFilter.class);
-
-        return http.build();
-    }
+    /**
+     * Quản trị vận hành (FE-11), Hỗ trợ (FE-10), Thông báo (FE-12), Chính sách: đi chung chuỗi bảo mật với cả hệ thống,
+     * bắt buộc đăng nhập. Riêng các route này còn giữ mã CSRF cho thao tác ghi (frontend lấy mã ở các endpoint /csrf).
+     */
+    private static final String[] OPERATIONS_PATHS = {
+        "/api/admin/operations/**", "/api/policies", "/api/policies/**", "/api/v1/tickets", "/api/v1/tickets/**",
+        "/api/v1/notifications", "/api/v1/notifications/**"
+    };
+    private static final RequestMatcher OPERATIONS_WRITES = request -> {
+        String method = request.getMethod();
+        if ("GET".equals(method) || "HEAD".equals(method) || "OPTIONS".equals(method) || "TRACE".equals(method)) return false;
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        return Arrays.stream(OPERATIONS_PATHS).anyMatch(pattern -> new AntPathMatcher().match(pattern, path));
+    };
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -98,7 +77,8 @@ public class SecurityConfig {
                                                    ObjectProvider<GoogleOAuth2FailureHandler> oauth2FailureHandlerProvider,
                                                    @Value("${app.frontend-origins:http://localhost:3000,http://127.0.0.1:3000}") String origins) throws Exception {
         http
-            .csrf(AbstractHttpConfigurer::disable)
+            // CSRF chỉ bật cho thao tác ghi của các route vận hành/hỗ trợ/thông báo; route khác giữ như cũ (không CSRF).
+            .csrf(csrf -> csrf.requireCsrfProtectionMatcher(OPERATIONS_WRITES))
             .cors(cors -> cors.configurationSource(corsConfigurationSource(origins)))
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
             .exceptionHandling(ex -> ex
@@ -106,6 +86,8 @@ public class SecurityConfig {
                 .accessDeniedHandler(restAuthErrorHandlers.accessDeniedHandler())
             )
             .authorizeHttpRequests(auth -> auth
+                // FE-10/11/12 + Chính sách: phải đăng nhập (vai trò kiểm trong service); tài khoản bị khóa nhận 401 ACCOUNT_BLOCKED.
+                .requestMatchers(OPERATIONS_PATHS).authenticated()
                 .requestMatchers("/api/tutor/verification/**").hasAuthority("ROLE_TUTOR")
                 .requestMatchers("/api/academic/verifications/**", "/api/academic/reviews/**", "/api/academic/reviews",
                         "/api/academic/profile/**", "/api/academic/profile",
@@ -167,10 +149,4 @@ public class SecurityConfig {
         return source;
     }
 
-    private void writeError(HttpServletResponse response, int status, String message) throws IOException {
-        response.setStatus(status);
-        response.setContentType("application/json;charset=UTF-8");
-        new ObjectMapper().writeValue(response.getWriter(),
-            Map.of("success", false, "message", message, "timestamp", OffsetDateTime.now().toString()));
-    }
 }

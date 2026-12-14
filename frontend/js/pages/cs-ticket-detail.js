@@ -1,5 +1,7 @@
 /* Trình bày chi tiết phiếu CS theo Figma, chỉ dùng dữ liệu và quyền do API hiện có trả về. */
 import {API_CONFIG} from '../config/api.config.js';
+import {openAuthorizedFile} from '../api.js';
+import {showToast} from '../main.js';
 
 /** Giới hạn cố định 10 MB mỗi tệp, giống server (server vẫn kiểm tra lại). */
 const ATTACHMENT_MAX_BYTES=10000000;
@@ -138,7 +140,7 @@ export function renderCsThread(target,messages,notes=[]){
     const article=node('article',undefined,`cs-thread-message ${requester?'cs-thread-requester':'cs-thread-participant'}`),avatar=node('span',initials(name),'cs-message-avatar');avatar.setAttribute('aria-hidden','true');
     const body=node('div',undefined,'cs-message-body'),header=node('div',undefined,'cs-message-header'),author=node('div');author.append(node('strong',name),node('span',requester?`Người gửi yêu cầu · ${message.senderRoleLabel}`:message.senderRoleLabel,'cs-message-role'));
     const time=node('time',timestamp(message.sentAt));if(message.sentAt)time.dateTime=new Date(message.sentAt).toISOString();header.append(author,time);body.append(header,node('p',message.message,'support-message-text'));
-    if(message.attachments?.length){const files=node('div',undefined,'cs-message-attachments');for(const file of message.attachments){const link=node('a',undefined,'cs-attachment-card');link.href=API_CONFIG.BASE_URL.replace(/\/api\/?$/,'')+file.downloadPath;link.target='_blank';link.rel='noopener';const title=node('strong',file.originalName),meta=node('span',[types[file.contentType]||'Tệp đính kèm',typeof file.sizeBytes==='number'?fileSize(file.sizeBytes):''].filter(Boolean).join(' · '));const symbol=node('span','download','material-symbols-outlined cs-attachment-symbol');symbol.setAttribute('aria-hidden','true');link.append(symbol,title,meta);files.append(link);}body.append(files);}
+    if(message.attachments?.length){const files=node('div',undefined,'cs-message-attachments');for(const file of message.attachments){const link=node('a',undefined,'cs-attachment-card');link.href=API_CONFIG.BASE_URL.replace(/\/api\/?$/,'')+file.downloadPath;link.target='_blank';link.rel='noopener';link.addEventListener('click',event=>{event.preventDefault();openAuthorizedFile(link.href).catch(error=>showToast(error.message,'error'));});const title=node('strong',file.originalName),meta=node('span',[types[file.contentType]||'Tệp đính kèm',typeof file.sizeBytes==='number'?fileSize(file.sizeBytes):''].filter(Boolean).join(' · '));const symbol=node('span','download','material-symbols-outlined cs-attachment-symbol');symbol.setAttribute('aria-hidden','true');link.append(symbol,title,meta);files.append(link);}body.append(files);}
     article.append(avatar,body);target.append(article);
   }
 }

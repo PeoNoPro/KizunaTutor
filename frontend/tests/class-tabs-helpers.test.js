@@ -118,3 +118,14 @@ test('tài liệu mới trong 7 ngày; buổi tới gần nhất của đúng l�
   assert.equal(nextSessionOf(sessions, 'A', NOW).number, 12);
   assert.equal(nextSessionOf(sessions, 'C', NOW), null);
 });
+
+test('tutorItemsSummary: chỉ đếm bài đã giao, nháp ghi riêng', async () => {
+  const { tutorItemsSummary } = await import('../js/class-tabs-helpers.js');
+  const file = { kind: 'file', a: { submissionState: 'NOT_SUBMITTED' } };
+  const draft = { kind: 'online', e: { status: 'DRAFT' } };
+  const open = { kind: 'online', e: { status: 'PUBLISHED', state: 'OPEN' } };
+  assert.deepEqual(tutorItemsSummary([file, open, draft, draft]), { assigned: 2, drafts: 2, badge: '2', moreLabel: 'Xem tất cả 2 bài đã giao · 2 nháp' });
+  assert.equal(tutorItemsSummary([file], 1).badge, '1 cần chấm');
+  assert.deepEqual(tutorItemsSummary([draft]), { assigned: 0, drafts: 1, badge: '1 nháp', moreLabel: 'Xem 1 bài nháp' });
+  assert.equal(tutorItemsSummary([]).moreLabel, 'Mở tab Bài tập');
+});

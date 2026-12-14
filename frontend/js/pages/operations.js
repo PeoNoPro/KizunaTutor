@@ -4,7 +4,7 @@ mountAdminShell();
  * KizunaTutor - Helper dùng chung cho các trang quản trị vận hành (FE-11) và trang chính sách.
  * Mỗi trang giữ logic riêng trong pages/<ten-trang>/<ten-trang>.js; file này chỉ chứa phần lặp lại.
  */
-import { fetchAPI } from '../api.js';
+import { fetchAPI, authHeaders, logoutBlockedAccount } from '../api.js';
 import { API_CONFIG } from '../config/api.config.js';
 import { showToast } from '../main.js';
 
@@ -20,10 +20,11 @@ export function api(path, method = 'GET', payload) {
 export async function downloadFile(path, filename) {
     let response;
     try {
-        response = await fetch(API_CONFIG.BASE_URL + path, {credentials: 'include', signal: AbortSignal.timeout(30000)});
+        response = await fetch(API_CONFIG.BASE_URL + path, {credentials: 'include', headers: authHeaders(), signal: AbortSignal.timeout(30000)});
     } catch {
         throw new Error('Chưa kết nối được hệ thống. Vui lòng thử lại sau.');
     }
+    if (response.status === 401) { const r = await response.clone().json().catch(() => ({})); if (r.code === 'ACCOUNT_BLOCKED') return logoutBlockedAccount(); }
     if (response.status === 204) return false;
     if (!response.ok) {
         const result = await response.json().catch(() => ({}));

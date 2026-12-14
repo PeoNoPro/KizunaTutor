@@ -64,9 +64,19 @@ class ApiClient {
         }
       }
 
+      if (response.status === 401 && resData && resData.code === 'ACCOUNT_BLOCKED') {
+        handleBlockedAccountResponse(response.status, resData);
+        const err = new Error(resData.message || 'Tài khoản của bạn hiện đang bị tạm khóa/cấm.');
+        err.status = 401;
+        err.code = 'ACCOUNT_BLOCKED';
+        throw err;
+      }
+
       if (!response.ok) {
         const message = (resData && (resData.message || resData.error)) || `Lỗi máy chủ: HTTP ${response.status}`;
-        throw new Error(message);
+        const err = new Error(message);
+        err.status = response.status;
+        throw err;
       }
 
       // Chuẩn hóa cấu trúc gói tin thống nhất { status, success, message, data }
@@ -138,22 +148,10 @@ class ApiClient {
   };
 
   // =========================================================================
-  // FLASHCARD DECKS APIS
-  // =========================================================================
-  decks = {
-    getAll: () => this.get('/user/kanji-folders'),
-    getById: (id) => this.get(`/user/kanji-folders/${encodeURIComponent(id)}`),
-    create: (deckData) => this.post('/user/kanji-folders', deckData),
-    update: (id, deckData) => this.put(`/user/kanji-folders/${encodeURIComponent(id)}`, deckData),
-    delete: (id) => this.delete(`/user/kanji-folders/${encodeURIComponent(id)}`)
-  };
-
-  // =========================================================================
   // AI WRITING & GRAMMAR
   // =========================================================================
   aiWriting = {
-    check: (payload) => this.post('/learner/ai-writing/check', payload),
-    getPrompts: (level = 'N5') => this.get('/learner/ai-writing/prompts', { level })
+    check: (payload) => this.post('/learner/ai-writing/check', payload)
   };
 
   // =========================================================================
@@ -226,6 +224,28 @@ class ApiClient {
       }
     }
   };
+}
+
+export function handleBlockedAccountResponse(status, resData, env = {}) {
+  if (status !== 401 || !resData || resData.code !== 'ACCOUNT_BLOCKED') {
+    return false;
+  }
+  const storage = env.storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+  const doc = env.document ?? (typeof document !== 'undefined' ? document : null);
+  const win = env.window ?? (typeof window !== 'undefined' ? window : null);
+
+  if (storage) {
+    ['kizuna_token', 'kizuna_user', 'access_token', 'refresh_token', 'token'].forEach((k) => {
+      try { storage.removeItem(k); } catch (e) {}
+    });
+  }
+  if (doc) {
+    try { doc.cookie = 'access_token=; Max-Age=0; path=/'; } catch (e) {}
+  }
+  if (win && win.location && !String(win.location.pathname || '').startsWith('/login')) {
+    win.location.href = '/login?error=account_blocked';
+  }
+  return true;
 }
 
 export const apiClient = new ApiClient();

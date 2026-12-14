@@ -241,7 +241,12 @@ function loadFlashcardStats() {
 async function loadGameSessions() {
   let data = [];
   try {
-    const res = await fetch('/api/learner/minigame/sessions');
+    let token = null;
+    try { token = localStorage.getItem('kizuna_token') || localStorage.getItem('access_token') || localStorage.getItem('token'); } catch (e) { token = null; }
+    const res = await fetch('/api/learner/minigame/sessions', {
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
     if (res.ok) data = await res.json();
   } catch (err) {
     console.debug('Chưa tải được lịch sử minigame:', err);

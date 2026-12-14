@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import org.springframework.beans.factory.annotation.Value;
@@ -126,6 +127,8 @@ public class AuthServiceImpl implements AuthService {
     private static final int TEMP_PASSWORD_LENGTH = 10;
     private static final int FORGOT_RATE_LIMIT_MAX_ATTEMPTS = 3;
     private static final Duration FORGOT_RATE_LIMIT_WINDOW = Duration.ofMinutes(15);
+    private static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
+    private static final Duration LOGIN_LOCKOUT_DURATION = Duration.ofMinutes(3);
 
     private final Map<String, Deque<Instant>> forgotPasswordAttempts = new ConcurrentHashMap<>();
 
@@ -391,6 +394,8 @@ public class AuthServiceImpl implements AuthService {
         if (user.getDeletedAt() != null || user.getAccountStatus() != UserAccountStatus.ACTIVE) {
             throw new BusinessException(403, "Tài khoản của bạn hiện đang bị tạm khóa/cấm. Vui lòng liên hệ bộ phận hỗ trợ.");
         }
+        ensureNotTemporarilyLocked(user, OffsetDateTime.now());
+        user = resetFailedLoginAttemptsIfNeeded(user);
         String safeAvatar = sanitizeAvatarUrl(avatarUrl);
         if ((user.getAvatarUrl() == null || user.getAvatarUrl().isBlank()) && safeAvatar != null) {
             user.setAvatarUrl(safeAvatar);
@@ -533,21 +538,27 @@ public class AuthServiceImpl implements AuthService {
         return user;
     }
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(noRollbackFor = {BadRequestException.class, BusinessException.class})
     public LoginResponse login(LoginRequest request, HttpServletResponse response) {
         String email = request.getEmail().trim().toLowerCase();
 
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new BadRequestException("Tài khoản hoặc mật khẩu không chính xác"));
 
+        OffsetDateTime now = OffsetDateTime.now();
+        ensureNotTemporarilyLocked(user, now);
+
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
-            throw new BadRequestException("Tài khoản hoặc mật khẩu không chính xác");
+            int remaining = recordFailedLoginAttempt(user, now);
+            throw new BadRequestException(
+                    "Tài khoản hoặc mật khẩu không chính xác. Bạn còn " + remaining + " lần thử trước khi tài khoản bị tạm khóa 3 phút.");
         }
 
         if (user.getDeletedAt() != null || user.getAccountStatus() != UserAccountStatus.ACTIVE) {
             throw new BusinessException(403, "Tài khoản của bạn hiện đang bị tạm khóa/cấm. Vui lòng liên hệ bộ phận hỗ trợ.");
         }
 
+        user = resetFailedLoginAttemptsIfNeeded(user);
         recordLogin(user);
         String token = tokenProvider.generateToken(user);
         RoleEnum roleEnum = RoleEnum.fromString(user.getRole().getRoleName());
@@ -571,6 +582,43 @@ public class AuthServiceImpl implements AuthService {
                 .message("Đăng nhập thành công")
                 .mustChangePassword(mustChange)
                 .build();
+    }
+
+    private void ensureNotTemporarilyLocked(User user, OffsetDateTime now) {
+        OffsetDateTime lockedUntil = user.getLockedUntil();
+        if (lockedUntil != null && lockedUntil.isAfter(now)) {
+            long secondsLeft = Math.max(1, Duration.between(now, lockedUntil).getSeconds());
+            long minutesLeft = (secondsLeft + 59) / 60;
+            throw new BusinessException(423,
+                    "Tài khoản tạm thời bị vô hiệu hóa do nhập sai quá 5 lần. Vui lòng thử lại sau " + minutesLeft + " phút.");
+        }
+    }
+
+    private int recordFailedLoginAttempt(User user, OffsetDateTime now) {
+        if (user.getLockedUntil() != null && !user.getLockedUntil().isAfter(now)) {
+            user.setFailedLoginAttempts(0);
+            user.setLockedUntil(null);
+        }
+        int attempts = user.getFailedLoginAttempts() + 1;
+        user.setFailedLoginAttempts(attempts);
+        if (attempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
+            user.setLockedUntil(now.plus(LOGIN_LOCKOUT_DURATION));
+            userRepository.save(user);
+            log.warn("[SECURITY] Tạm khóa 3 phút tài khoản {} do nhập sai mật khẩu {} lần.", user.getEmail(), attempts);
+            throw new BusinessException(423,
+                    "Bạn đã nhập sai tài khoản hoặc mật khẩu quá 5 lần. Tài khoản bị tạm thời vô hiệu hóa trong 3 phút.");
+        }
+        userRepository.save(user);
+        return MAX_FAILED_LOGIN_ATTEMPTS - attempts;
+    }
+
+    private User resetFailedLoginAttemptsIfNeeded(User user) {
+        if (user.getFailedLoginAttempts() > 0 || user.getLockedUntil() != null) {
+            user.setFailedLoginAttempts(0);
+            user.setLockedUntil(null);
+            return userRepository.save(user);
+        }
+        return user;
     }
 
     @Override

@@ -219,7 +219,7 @@ class AuthServiceImplTest {
             // [Act & Assert] When calling login -> Throws BadRequestException
             BadRequestException ex = assertThrows(BadRequestException.class,
                     () -> authService.login(request, httpServletResponse));
-            assertEquals("Tài khoản hoặc mật khẩu không chính xác", ex.getMessage());
+            assertEquals("Tài khoản hoặc mật khẩu không chính xác. Bạn còn 4 lần thử trước khi tài khoản bị tạm khóa 3 phút.", ex.getMessage());
             verify(tokenProvider, never()).generateToken(any());
         }
 
@@ -1088,6 +1088,100 @@ class AuthServiceImplTest {
 
             assertThrows(BadRequestException.class,
                     () -> authService.completeGoogleRegistration(token, "ROLE_TUTOR"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Login Lockout (5 failed attempts -> 3 minute temporary lock)")
+    class LoginLockoutTests {
+
+        private User activeLearner(String email) {
+            Role role = Role.builder().roleName("ROLE_LEARNER").build();
+            return User.builder()
+                    .userId(java.util.UUID.randomUUID())
+                    .email(email)
+                    .fullName("Learner Test")
+                    .passwordHash("$2a$10$hash")
+                    .role(role)
+                    .accountStatus(UserAccountStatus.ACTIVE)
+                    .failedLoginAttempts(0)
+                    .build();
+        }
+
+        @Test
+        @DisplayName("Sai mật khẩu 5 lần liên tiếp -> khóa tạm 3 phút (HTTP 423)")
+        void login_whenWrongPassword5Times_locksAccountFor3Minutes() {
+            User user = activeLearner("lock5@example.com");
+            when(userRepository.findByEmail("lock5@example.com")).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("wrong", "$2a$10$hash")).thenReturn(false);
+            when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            LoginRequest req = LoginRequest.builder().email("lock5@example.com").password("wrong").build();
+
+            for (int i = 1; i <= 4; i++) {
+                BadRequestException badEx = assertThrows(BadRequestException.class,
+                        () -> authService.login(req, httpServletResponse));
+                assertTrue(badEx.getMessage().contains("còn " + (5 - i) + " lần"));
+                assertEquals(i, user.getFailedLoginAttempts());
+                assertNull(user.getLockedUntil());
+            }
+
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> authService.login(req, httpServletResponse));
+            assertEquals(423, ex.status());
+            assertEquals(5, user.getFailedLoginAttempts());
+            assertNotNull(user.getLockedUntil());
+            assertTrue(user.getLockedUntil().isAfter(java.time.OffsetDateTime.now().plusMinutes(2)));
+        }
+
+        @Test
+        @DisplayName("Đang trong 3 phút khóa -> nhập đúng mật khẩu vẫn bị chặn (423)")
+        void login_whenWithin3MinuteLockout_rejectsEvenWithCorrectPassword() {
+            User user = activeLearner("locked@example.com");
+            user.setFailedLoginAttempts(5);
+            user.setLockedUntil(java.time.OffsetDateTime.now().plusMinutes(2));
+            when(userRepository.findByEmail("locked@example.com")).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("correct", "$2a$10$hash")).thenReturn(true);
+
+            LoginRequest req = LoginRequest.builder().email("locked@example.com").password("correct").build();
+
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> authService.login(req, httpServletResponse));
+            assertEquals(423, ex.status());
+            verify(tokenProvider, never()).generateToken(any());
+        }
+
+        @Test
+        @DisplayName("Sau 3 phút hết khóa -> nhập đúng mật khẩu đăng nhập thành công và reset bộ đếm")
+        void login_whenAfter3MinuteLockout_allowsValidLoginAndResetsCounter() {
+            User user = activeLearner("expired@example.com");
+            user.setFailedLoginAttempts(5);
+            user.setLockedUntil(java.time.OffsetDateTime.now().minusSeconds(1));
+            when(userRepository.findByEmail("expired@example.com")).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("correct", "$2a$10$hash")).thenReturn(true);
+            when(tokenProvider.generateToken(user)).thenReturn("jwt-ok");
+            when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            LoginRequest req = LoginRequest.builder().email("expired@example.com").password("correct").build();
+
+            LoginResponse res = authService.login(req, httpServletResponse);
+            assertEquals("jwt-ok", res.getToken());
+            assertEquals(0, user.getFailedLoginAttempts());
+            assertNull(user.getLockedUntil());
+        }
+
+        @Test
+        @DisplayName("Đang trong 3 phút khóa -> đăng nhập bằng Google OAuth vẫn bị chặn (423)")
+        void authenticateExistingGoogleUser_whenWithin3MinuteLockout_throws423() {
+            User user = activeLearner("googlelocked@gmail.com");
+            user.setFailedLoginAttempts(5);
+            user.setLockedUntil(java.time.OffsetDateTime.now().plusMinutes(2));
+            when(userRepository.findByEmail("googlelocked@gmail.com")).thenReturn(Optional.of(user));
+
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> authService.authenticateExistingGoogleUser("googlelocked@gmail.com", null));
+            assertEquals(423, ex.status());
+            verify(tokenProvider, never()).generateToken(any());
         }
     }
 }

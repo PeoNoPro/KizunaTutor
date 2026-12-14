@@ -55,6 +55,13 @@ public class User extends BaseEntity {
     @Builder.Default
     private boolean mustChangePassword = false;
 
+    @Column(name = "failed_login_attempts", nullable = false)
+    @Builder.Default
+    private int failedLoginAttempts = 0;
+
+    @Column(name = "locked_until")
+    private OffsetDateTime lockedUntil;
+
     @Column(name = "deleted_at")
     private OffsetDateTime deletedAt;
 }

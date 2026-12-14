@@ -41,7 +41,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<?> forbidden(AccessDeniedException e, jakarta.servlet.http.HttpServletRequest request) {
         if (com.kizuna.core.security.JwtAuthenticationFilter.isBlockedAccount(request)) {
-            return error(401, com.kizuna.core.security.JwtAuthenticationFilter.BLOCKED_ACCOUNT_MESSAGE);
+            return ResponseEntity.status(401).body(Map.of(
+                    "success", false,
+                    "code", "ACCOUNT_BLOCKED",
+                    "message", com.kizuna.core.security.JwtAuthenticationFilter.BLOCKED_ACCOUNT_MESSAGE,
+                    "timestamp", OffsetDateTime.now()));
         }
         var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()

@@ -121,6 +121,7 @@ Là một Học viên, sau khi buổi học thử hoàn thành, tôi muốn tự
    - Không chọn trong 24 giờ (`RESCHEDULE_CHOICE_HOURS`): yêu cầu chuyển `EXPIRED`, gia sư được báo.
 6. **Given** yêu cầu kết nối `PENDING`, **When** gia sư chọn **Từ chối kết nối** và nhập lý do, **Then** yêu cầu chuyển `DECLINED`, học viên được báo kèm lý do và luồng kết thúc.
 7. **Given** gia sư không phản hồi trong thời hạn (`DIRECT_RESPONSE_HOURS`), **Then** yêu cầu chuyển `EXPIRED`, học viên được báo và luồng kết thúc.
+8. **Given** yêu cầu kết nối `PENDING`, **When** học viên chọn **Đổi giờ** và gửi giờ mới hợp lệ, **Then** yêu cầu cũ chuyển `CANCELLED`, yêu cầu mới `PENDING` được tạo (tính lại thời hạn phản hồi) và gia sư được báo. Giờ mới không hợp lệ thì yêu cầu cũ giữ nguyên. *(bổ sung 2026-12-14)*
 
 ---
 

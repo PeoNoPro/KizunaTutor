@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="vi"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gói hội viên gia sư - KizunaTutor</title><link rel="icon" type="image/png" href="/assets/logos/kizuna-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles/variables.css"><link rel="stylesheet" href="/styles/global.css"><link rel="stylesheet" href="/styles/components.css"><link rel="stylesheet" href="/styles/utilities.css"><link rel="stylesheet" href="/styles/admin.css"><link rel="stylesheet" href="/styles/operations.css"><link rel="stylesheet" href="/styles/admin-portal.css">
+<style>
+/* Phản hồi khi bấm: nút lún nhẹ ngay khi nhấn; is-busy: nút đang chờ máy chủ (JS của trang thêm cùng disabled) */
+#dashboardMain button:not(:disabled), dialog button:not(:disabled) { transition: transform .08s ease, filter .12s ease; }
+#dashboardMain button:not(:disabled):active, dialog button:not(:disabled):active { transform: translateY(1px) scale(.97); filter: brightness(.93); }
+.is-busy { position: relative; cursor: progress; color: transparent !important; }
+.is-busy:disabled { opacity: 1; }
+.is-busy::after { content: ""; position: absolute; inset: 0; margin: auto; width: 1.1em; height: 1.1em; border: 2px solid #131b2e; border-right-color: transparent; border-radius: 50%; animation: plan-spin .65s linear infinite; }
+@keyframes plan-spin { to { transform: rotate(360deg); } }
+/* FE-18: hai ô lượt AI mỗi ngày */
+.plan-ai-label { min-width: 170px; font-size: 13px; }
+.plan-ai-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.plan-ai-check input { width: auto; margin: 0; }
+@media (prefers-reduced-motion: reduce) {
+  #dashboardMain button:not(:disabled):active, dialog button:not(:disabled):active { transform: none; }
+  .is-busy::after { animation-duration: 1.6s; }
+}
+</style>
+</head>
+<!-- FE-09 (UC-99, UC-100): Quản lý cấu hình giá và quyền lợi gói hội viên gia sư (chuyển từ Cấu hình hệ thống của Admin). -->
+<body class="admin-dashboard operations-page">
+<a class="skip-link" href="#dashboardMain">Đến nội dung chính</a>
+<main id="dashboardMain" class="dashboard-main">
+<div id="operationsContent" class="operations-content" aria-busy="true"><div class="operations-page-heading"><span class="role-badge">Kinh doanh</span><h1>Gói hội viên gia sư</h1><p>Thêm gói, chỉnh giá, quyền lợi và mở bán / ngừng bán gói hội viên của gia sư.</p></div>
+<p id="operationsNotice" role="status" tabindex="-1" aria-live="polite">Đang tải dữ liệu…</p><button id="retryLoad" type="button" hidden>Thử tải lại</button>
+
+<section class="operations-card" aria-labelledby="plansTitle">
+    <div class="staff-section-head"><h2 id="plansTitle">Gói hội viên gia sư</h2><button id="createPlan" type="button" class="primary">Thêm gói</button></div>
+    <p class="staff-help">Gia sư đã mua gói vẫn dùng được đến hết hạn khi gói bị ngừng bán hoặc đổi giá.</p>
+    <div class="table-scroll"><table class="staff-table"><caption class="sr-only">Gói hội viên gia sư</caption><thead><tr><th scope="col">Tên gói</th><th scope="col">Thời hạn</th><th scope="col">Giá</th><th scope="col">Lượt AI / ngày</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead><tbody id="planRows"></tbody></table></div>
+</section>
+</div>
+</main>
+<dialog id="planDialog" class="staff-dialog portal-dialog plan-dialog" aria-labelledby="planDialogTitle">
+  <form id="planForm" novalidate><div class="portal-dialog-head"><h2 id="planDialogTitle">Thêm gói hội viên</h2><button id="closePlan" class="portal-dialog-close" type="button" aria-label="Đóng biểu mẫu">Đóng</button></div>
+    <div class="portal-dialog-body">
+      <div class="plan-field"><label for="planName">Tên gói</label><input id="planName" maxlength="100" placeholder="Ví dụ: Gói 3 tháng" autocomplete="off"><p class="plan-error" data-error="planName"></p></div>
+      <div class="plan-field"><span class="plan-label" id="planMonthsLabel">Thời hạn</span>
+        <div class="plan-chips" role="radiogroup" aria-labelledby="planMonthsLabel" id="planMonthChips">
+          <button type="button" data-months="1">1 tháng</button><button type="button" data-months="3">3 tháng</button><button type="button" data-months="6">6 tháng</button><button type="button" data-months="12">12 tháng</button><button type="button" data-months="other">Khác</button>
+        </div>
+        <div id="planMonthsOther" class="plan-inline" hidden><input id="planMonths" type="number" min="1" max="36" step="1" inputmode="numeric" aria-label="Số tháng"><span>tháng (1–36)</span></div>
+        <p class="plan-hint" id="planMonthsLocked" hidden>Thời hạn không đổi được sau khi tạo, để không ảnh hưởng gia sư đã mua gói.</p>
+        <p class="plan-error" data-error="durationMonths"></p></div>
+      <div class="plan-field"><label for="planPrice">Giá bán</label>
+        <div class="plan-money"><input id="planPrice" inputmode="numeric" autocomplete="off" placeholder="199.000"><span>đ</span></div>
+        <div class="plan-chips plan-chips-small"><button type="button" data-price="99000">99.000 đ</button><button type="button" data-price="199000">199.000 đ</button><button type="button" data-price="499000">499.000 đ</button><button type="button" data-price="1490000">1.490.000 đ</button></div>
+        <p class="plan-hint" id="planPerMonth"></p>
+        <p class="plan-error" data-error="price"></p></div>
+      <div class="plan-field" id="planAiField" hidden><span class="plan-label">Lượt AI mỗi ngày</span>
+        <div class="plan-inline"><label for="planTutorAi" class="plan-ai-label">Gia sư (AI chấm bài)</label><input id="planTutorAi" inputmode="numeric" autocomplete="off" placeholder="Ví dụ: 50"><label class="plan-ai-check"><input id="planTutorAiUnlimited" type="checkbox"> Không giới hạn</label></div>
+        <p class="plan-error" data-error="tutorDailyAiLimit"></p>
+        <div class="plan-inline"><label for="planLearnerAi" class="plan-ai-label">Mỗi học viên của gia sư</label><input id="planLearnerAi" inputmode="numeric" autocomplete="off" placeholder="Ví dụ: 20"><label class="plan-ai-check"><input id="planLearnerAiUnlimited" type="checkbox"> Không giới hạn</label></div>
+        <p class="plan-error" data-error="learnerDailyAiLimit"></p>
+        <p class="plan-hint">Nhập 0 nếu gói không có AI. Số mới áp dụng ngay từ lần dùng AI tiếp theo; lượt làm mới lúc 00:00 mỗi ngày.</p></div>
+      <div class="plan-field"><span class="plan-label">Quyền lợi của gia sư</span>
+        <ul id="planBenefitList" class="plan-benefits"></ul>
+        <button id="addBenefit" type="button" class="link-button">+ Thêm quyền lợi</button>
+        <p class="plan-error" data-error="benefits"></p></div>
+      <p id="planNotice" class="staff-dialog-notice" role="alert"></p>
+    </div>
+    <div class="portal-dialog-actions"><button id="savePlan" class="primary" type="submit">Lưu gói</button><button id="cancelPlan" type="button">Hủy</button></div>
+  </form>
+</dialog>
+<script type="module" src="/js/main.js"></script>
+<script type="module" src="./manager-membership-plans.js"></script>
+</body></html>

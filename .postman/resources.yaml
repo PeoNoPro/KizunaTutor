@@ -12,3 +12,5 @@ localResources:
 cloudResources:
   collections:
     ../postman/collections/KizunaTutor - API Test 5 chức năng (Profile, Discovery, Avail: 462e5562-99bc-4ac7-845f-c155a25cc4b0
+    ../postman/collections/KizunaTutor - FE-01 đến FE-04 (80 test) Copy: d8ccf8ec-d0ce-47fc-9d96-72b7e439330f
+    ../postman/collections/KizunaTutor - FE-05 đến FE-08: 6a208c80-3439-41c4-aeed-5c4905e48a7e

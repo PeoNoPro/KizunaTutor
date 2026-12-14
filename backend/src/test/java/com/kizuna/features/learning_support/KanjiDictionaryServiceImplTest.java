@@ -186,4 +186,70 @@ class KanjiDictionaryServiceImplTest {
         assertEquals(1, res.getTotalElements());
         verify(kanjiRepository, never()).searchByExactCharacter(any(), any(), any(), any(), any(), any());
     }
+
+    @Test
+    @DisplayName("findByCharacter khi svgData trống -> tự nạp từ KanjiVG fallback và cache lại")
+    void findByCharacter_whenSvgDataMissing_shouldHydrateAndCache() {
+        KanjiDictionary kd = sampleKanji("日", "日", (short) 4);
+        kd.setUnicodeHex("065e5");
+        when(kanjiRepository.findByKanjiCharacter("日")).thenReturn(java.util.Optional.of(kd));
+
+        class StubKanjiService extends KanjiDictionaryServiceImpl {
+            int fetchCount = 0;
+            StubKanjiService() { super(kanjiRepository); }
+            @Override
+            protected String fetchKanjiVgFromCdn(String hex) {
+                fetchCount++;
+                return "<svg><path d=\"M10,10 L90,90\"/></svg>";
+            }
+        }
+
+        StubKanjiService stub = new StubKanjiService();
+        var first = stub.findByCharacter("日");
+        assertTrue(first.isPresent());
+        assertTrue(first.get().getSvgData().contains("<path"));
+        assertEquals(1, stub.fetchCount);
+
+        kd.setSvgData(null);
+        var second = stub.findByCharacter("日");
+        assertTrue(second.isPresent());
+        assertTrue(second.get().getSvgData().contains("<path"));
+        assertEquals(1, stub.fetchCount);
+    }
+
+    @Test
+    @DisplayName("findByCharacter khi CDN lỗi lần đầu -> không cache rỗng, lần sau gọi lại được")
+    void findByCharacter_whenCdnFailsOnce_shouldRetryAndCacheOnSuccess() {
+        KanjiDictionary kd = sampleKanji("本", "木", (short) 5);
+        kd.setUnicodeHex("0672c");
+        when(kanjiRepository.findByKanjiCharacter("本")).thenReturn(java.util.Optional.of(kd));
+
+        class FlakyCdnService extends KanjiDictionaryServiceImpl {
+            int fetchCount = 0;
+            FlakyCdnService() { super(kanjiRepository); }
+            @Override
+            protected String fetchKanjiVgFromCdn(String hex) {
+                fetchCount++;
+                return fetchCount == 1 ? null : "<svg><path d=\"M10,10 L90,90\"/></svg>";
+            }
+        }
+
+        FlakyCdnService stub = new FlakyCdnService();
+        var first = stub.findByCharacter("本");
+        assertTrue(first.isPresent());
+        assertNull(first.get().getSvgData());
+        assertEquals(1, stub.fetchCount);
+
+        var second = stub.findByCharacter("本");
+        assertTrue(second.isPresent());
+        assertNotNull(second.get().getSvgData());
+        assertTrue(second.get().getSvgData().contains("<path"));
+        assertEquals(2, stub.fetchCount);
+
+        kd.setSvgData(null);
+        var third = stub.findByCharacter("本");
+        assertTrue(third.isPresent());
+        assertTrue(third.get().getSvgData().contains("<path"));
+        assertEquals(2, stub.fetchCount);
+    }
 }

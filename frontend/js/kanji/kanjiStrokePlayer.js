@@ -43,54 +43,45 @@ class KanjiStrokePlayer {
 
         const unicodeHex = KanjiStrokePlayer.getKanjiUnicodeHex(char);
 
-        // 2. Thử gọi API Backend theo ký tự
+        // 2. Thử gọi API Backend theo ký tự (đã có fallback KanjiVG ở backend)
+        let authHeaders = {};
         try {
-            const resp = await fetch(`/api/kanji/${encodeURIComponent(char)}`);
-            if (resp.ok) {
-                const data = await resp.json();
-                if (data.svgData && data.svgData.length > 50) {
-                    window.kanjiStrokeCache[char] = data.svgData;
-                    return data.svgData;
-                }
-            }
+            const token = localStorage.getItem('kizuna_token') || localStorage.getItem('access_token') || localStorage.getItem('token');
+            if (token) authHeaders = { Authorization: `Bearer ${token}` };
         } catch (e) {}
 
-        // 3. Thử tải từ tài nguyên tĩnh nội bộ của KizunaTutor (/kanjivg/)
-        try {
-            const localResp = await fetch(`/kanjivg/${unicodeHex}.svg`);
-            if (localResp.ok) {
-                const localSvg = await localResp.text();
-                if (localSvg && localSvg.includes('<path')) {
-                    window.kanjiStrokeCache[char] = localSvg;
-                    return localSvg;
+        for (const url of [
+            `/api/learner/kanji/detail?char=${encodeURIComponent(char)}`,
+            `/api/kanji/${encodeURIComponent(char)}`
+        ]) {
+            try {
+                const resp = await fetch(url, { headers: authHeaders, credentials: 'include' });
+                if (resp.ok) {
+                    const data = await resp.json();
+                    if (data.svgData && data.svgData.length > 50) {
+                        window.kanjiStrokeCache[char] = data.svgData;
+                        return data.svgData;
+                    }
                 }
-            }
-        } catch (e) {}
+            } catch (e) {}
+        }
 
-        // 4. Thử gọi API Backend theo mã Unicode Hex
-        try {
-            const hexResp = await fetch(`/api/kanji/hex/${unicodeHex}`);
-            if (hexResp.ok) {
-                const hexData = await hexResp.json();
-                if (hexData.svgData && hexData.svgData.length > 50) {
-                    window.kanjiStrokeCache[char] = hexData.svgData;
-                    return hexData.svgData;
+        // 3. Dự phòng cuối cùng (fallback) từ CDN nếu DB chưa có svgData
+        for (const cdnUrl of [
+            `https://cdn.jsdelivr.net/gh/KanjiVG/kanjivg@master/kanji/${unicodeHex}.svg`,
+            `https://raw.githubusercontent.com/KanjiVG/kanjivg/master/kanji/${unicodeHex}.svg`
+        ]) {
+            try {
+                const cdnResp = await fetch(cdnUrl);
+                if (cdnResp.ok) {
+                    const svgText = await cdnResp.text();
+                    if (svgText && svgText.includes('<path')) {
+                        window.kanjiStrokeCache[char] = svgText;
+                        return svgText;
+                    }
                 }
-            }
-        } catch (e) {}
-
-        // 5. Dự phòng cuối cùng (fallback) từ CDN nếu môi trường chưa tải kịp file tĩnh
-        try {
-            const cdnUrl = `https://cdn.jsdelivr.net/gh/KanjiVG/kanjivg@master/kanji/${unicodeHex}.svg`;
-            const cdnResp = await fetch(cdnUrl);
-            if (cdnResp.ok) {
-                const svgText = await cdnResp.text();
-                if (svgText && svgText.includes('<path')) {
-                    window.kanjiStrokeCache[char] = svgText;
-                    return svgText;
-                }
-            }
-        } catch (e) {}
+            } catch (e) {}
+        }
 
         return null;
     }

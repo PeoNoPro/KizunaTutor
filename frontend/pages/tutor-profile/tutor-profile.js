@@ -608,7 +608,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     let trialBlockedText = null;
     // Nút / ô giờ khóa bằng aria-disabled (để tooltip hiện được) vẫn nhận click: chặn ở đây
     container.addEventListener('click', (e) => {
-      if (e.target.closest('[aria-disabled="true"]:not([data-busy])')) { e.preventDefault(); e.stopPropagation(); }
+      if (e.target.closest('[aria-disabled="true"]')) { e.preventDefault(); e.stopPropagation(); }
     }, true);
     function applyTrialBlockToSlots() {
       if (!trialBlockedText) return;
@@ -701,12 +701,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         const shown = isWeeklySlotsExpanded ? starts : starts.slice(0, MAX_PREVIEW_ITEMS);
 
         const itemsHtml = shown.map(start => {
-          // Trùng lịch bận của học viên đang đăng nhập: xám, bấm thì báo lý do
+          // Trùng lịch bận của học viên đang đăng nhập: xám, trỏ vào thấy lý do
           const busy = date ? pickers.trialBlock(date, start) : null;
           if (busy) {
             return `
-            <button type="button" data-busy="${escapeHtml(busy)}" aria-disabled="true" data-tooltip="${escapeHtml(busy)}"
-              class="weekly-busy-btn w-full py-1.5 px-1 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 line-through text-center cursor-not-allowed">
+            <button type="button" aria-disabled="true" data-tooltip="${escapeHtml(busy)}"
+              class="w-full py-1.5 px-1 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 line-through text-center cursor-not-allowed">
               ${toHHMM(start)}
             </button>`;
           }
@@ -714,7 +714,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <button type="button"
               class="weekly-slot-btn w-full py-1.5 px-1 rounded-lg text-xs sm:text-sm font-semibold text-[#0F2545] hover:text-[#006194] hover:bg-sky-50 underline decoration-slate-300 hover:decoration-[#006194] underline-offset-4 transition-all text-center cursor-pointer active:scale-95"
               data-date="${date || ''}" data-start="${start}"
-              title="Đặt học thử ${TRIAL_DURATION_MINUTES} phút: ${col.fullName} ${date ? fmtDMY(date) : ''} lúc ${toHHMM(start)}">
+              data-tooltip="Đặt học thử ${TRIAL_DURATION_MINUTES} phút: ${col.fullName} ${date ? fmtDMY(date) : ''} lúc ${toHHMM(start)}">
               ${toHHMM(start)}
             </button>`;
         }).join('');
@@ -749,9 +749,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
       });
       applyTrialBlockToSlots(); // lịch vẽ lại (đổi tuần, mở rộng) vẫn giữ khóa ô giờ
-      gridEl.querySelectorAll('.weekly-busy-btn').forEach(btn => {
-        btn.addEventListener('click', () => showToast(btn.dataset.busy, 'error'));
-      });
     }
 
     function scrollToCalendar() {

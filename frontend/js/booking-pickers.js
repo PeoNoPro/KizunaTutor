@@ -8,6 +8,7 @@ import { API } from './api.js';
 import { API_CONFIG } from './config/api.config.js';
 import { openModal, closeModal } from '../components/modal/modal.js';
 import { escapeHtml } from './profile-utils.js';
+import './tooltip.js';
 import {
   pad, toMinutes, toHHMM, fmtDM, fmtDMY, todayIsoVN, overlaps, startTimesFrom,
   connectStartTimes, learnerSlotStatus
@@ -93,10 +94,10 @@ const TIME_BTN = 'w-full py-1.5 px-1 border-solid rounded-lg text-xs text-center
 const TIME_BTN_IDLE = `${TIME_BTN} border border-slate-200 bg-white hover:border-[#006194] hover:bg-sky-50 text-[#0F2545] font-medium cursor-pointer`;
 const TIME_BTN_ACTIVE = `${TIME_BTN} border-2 border-[#006194] bg-[#006194] text-white font-bold cursor-pointer`;
 const TIME_BTN_DISABLED = `${TIME_BTN} border border-slate-100 bg-slate-50 text-slate-300 cursor-not-allowed`;
-// Giờ trùng lịch bận của học viên: xám, không chọn được; bấm thì hiện lý do
+// Giờ trùng lịch bận của học viên: xám, không chọn được; trỏ vào thấy lý do
 const TIME_BTN_BUSY = `${TIME_BTN} border border-slate-200 bg-slate-100 text-slate-400 line-through cursor-not-allowed`;
 const busyBtn = (t, reason) =>
-  `<button type="button" data-busy="${escapeHtml(reason)}" aria-disabled="true" class="${TIME_BTN_BUSY}" title="${escapeHtml(reason)}">${toHHMM(t)}</button>`;
+  `<button type="button" aria-disabled="true" class="${TIME_BTN_BUSY}" data-tooltip="${escapeHtml(reason)}">${toHHMM(t)}</button>`;
 
 const MODALS_HTML = `
   <!-- Popup chọn giờ học thử -->
@@ -466,17 +467,16 @@ export function createBookingPickers(tutor, options = {}) {
       const m = subject.minutes;
       timesEl.innerHTML = groupedTimesHtml(allStarts, t => {
         const range = `${toHHMM(t)}–${toHHMM(t + m)}`;
-        if (daySelected.some(s => s.start === t)) return `<button type="button" data-start="${t}" class="${TIME_BTN_ACTIVE}" title="Bỏ chọn ${range}">${toHHMM(t)}</button>`;
+        if (daySelected.some(s => s.start === t)) return `<button type="button" data-start="${t}" class="${TIME_BTN_ACTIVE}" data-tooltip="Bỏ chọn ${range}">${toHHMM(t)}</button>`;
         const st = connectStatus(connectDay, t);
         if (st && st.blocked) return busyBtn(t, st.blocked);
-        if (tooCloseToSelected(connectDay, t)) return `<button type="button" disabled class="${TIME_BTN_DISABLED}" title="Ca ${range} chồng giờ với ca đã chọn">${toHHMM(t)}</button>`;
+        if (tooCloseToSelected(connectDay, t)) return `<button type="button" aria-disabled="true" class="${TIME_BTN_DISABLED}" data-tooltip="Ca ${range} chồng giờ với ca đã chọn">${toHHMM(t)}</button>`;
         // Đè lên buổi học thử lẻ: vẫn chọn được, chấm vàng + ghi chú
         const note = st && st.note ? `${st.note}.` : '';
-        return `<button type="button" data-start="${t}" class="${TIME_BTN_IDLE} relative" title="${escapeHtml(note || `${dayNameOf(connectDay)} ${range}`)}">${toHHMM(t)}${note
+        return `<button type="button" data-start="${t}" class="${TIME_BTN_IDLE} relative" data-tooltip="${escapeHtml(note || `${dayNameOf(connectDay)} ${range}`)}">${toHHMM(t)}${note
           ? '<span class="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-amber-400" aria-hidden="true"></span>' : ''}</button>`;
       });
       timesEl.querySelectorAll('[data-start]').forEach(btn => btn.addEventListener('click', () => toggleSlot(connectDay, Number(btn.dataset.start))));
-      timesEl.querySelectorAll('[data-busy]').forEach(btn => btn.addEventListener('click', () => showDirectError(btn.dataset.busy)));
     }
 
     // Ca đã chọn (ca đè lên buổi học thử lẻ kèm ghi chú bên dưới)
@@ -668,14 +668,13 @@ export function createBookingPickers(tutor, options = {}) {
       const busy = trialBlock(trialDay, t);
       if (busy) return busyBtn(t, busy);
       const chosen = trialPick && trialPick.date === trialDay && trialPick.start === t;
-      return `<button type="button" data-trial-start="${t}" class="${chosen ? TIME_BTN_ACTIVE : TIME_BTN_IDLE}" title="${toHHMM(t)}">${toHHMM(t)}</button>`;
+      return `<button type="button" data-trial-start="${t}" class="${chosen ? TIME_BTN_ACTIVE : TIME_BTN_IDLE}">${toHHMM(t)}</button>`;
     }) : '<div class="py-3 text-center text-xs text-slate-500">Tuần này gia sư không còn giờ trống. Hãy xem tuần sau hoặc đề xuất giờ khác.</div>';
     timesEl.querySelectorAll('[data-trial-start]').forEach(btn => btn.addEventListener('click', () => {
       trialPick = { date: trialDay, start: Number(btn.dataset.trialStart) };
       clearError();
       renderTrialPicker();
     }));
-    timesEl.querySelectorAll('[data-busy]').forEach(btn => btn.addEventListener('click', () => showError(btn.dataset.busy)));
     updateTrialSummary();
   }
 

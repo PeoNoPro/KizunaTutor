@@ -18,6 +18,7 @@ import java.time.format.DateTimeFormatter;
 import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -37,6 +38,7 @@ import java.time.temporal.TemporalAdjusters;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -95,14 +97,13 @@ public class TutorSearchServiceImpl implements TutorSearchService {
                 break;
             case "rating":
             default:
-                sort = Sort.by(Sort.Direction.DESC, "avgRating")
-                        .and(Sort.by(Sort.Direction.DESC, "totalReviews"));
+                sort = Sort.unsorted(); // xếp trong searchRanked
                 break;
         }
 
         Pageable pageable = PageRequest.of(Math.max(0, criteria.getPage()), Math.max(1, criteria.getSize()), sort);
         Specification<Tutor> spec = TutorSearchSpecification.build(criteria);
-        Page<Tutor> pageResult = tutorSearchRepository.findAll(spec, pageable);
+        Page<Tutor> pageResult = sort.isSorted() ? tutorSearchRepository.findAll(spec, pageable) : searchRanked(spec, pageable);
 
         List<TutorSummaryResponseDTO> dtos = mapAll(pageResult.getContent(), false);
 
@@ -114,6 +115,26 @@ public class TutorSearchServiceImpl implements TutorSearchService {
                 .totalPages(pageResult.getTotalPages())
                 .last(pageResult.isLast())
                 .build();
+    }
+
+    /**
+     * Thứ tự mặc định: số lượt đánh giá → số học viên → số buổi học (đều giảm dần), bằng nhau thì điểm cao hơn, rồi mã gia sư.
+     * Số buổi học tính từ lịch lớp bằng Java nên không ORDER BY trong DB được.
+     * shortcut: nạp mọi gia sư khớp bộ lọc rồi mới cắt trang; khi có hàng nghìn gia sư thì lưu sẵn thống kê thành cột.
+     */
+    private Page<Tutor> searchRanked(Specification<Tutor> spec, Pageable pageable) {
+        List<Tutor> all = new ArrayList<>(tutorSearchRepository.findAll(spec, Pageable.unpaged()).getContent());
+        if (all.isEmpty()) return Page.empty(pageable);
+        Map<UUID, TutorTeachingStats> stats = loadTeachingStats(all.stream().map(Tutor::getTutorId).toList());
+        all.sort(Comparator.comparingInt((Tutor t) -> t.getTotalReviews() == null ? 0 : t.getTotalReviews())
+                .thenComparingInt(t -> stats.get(t.getTutorId()).studentCount())
+                .thenComparingInt(t -> stats.get(t.getTutorId()).lessonCount())
+                .thenComparing(Tutor::getAvgRating, Comparator.nullsFirst(Comparator.naturalOrder()))
+                .reversed()
+                .thenComparing(Tutor::getTutorCode, Comparator.nullsLast(Comparator.naturalOrder())));
+        int from = (int) Math.min(pageable.getOffset(), all.size());
+        int to = Math.min(from + pageable.getPageSize(), all.size());
+        return new PageImpl<>(all.subList(from, to), pageable, all.size());
     }
 
     @Override

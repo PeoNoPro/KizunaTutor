@@ -43,13 +43,14 @@ class ConnectionRelationStatusTest extends ConnectionUnitTestBase {
         }
     }
 
-    @Test @DisplayName("UTCID02: Danh sách gia sư: mức 1/2/3 từ query -> STUDYING / PENDING_DIRECT / TRIAL_OPEN theo từng gia sư")
+    @Test @DisplayName("UTCID02: Danh sách gia sư: mức 1/2/3/4 từ query -> STUDYING / PENDING_DIRECT / TRIAL_OPEN / TRIAL_DONE theo từng gia sư")
     void utcid02_relationsOfLearner() {
         asLearner();
-        java.util.UUID a = java.util.UUID.randomUUID(), b = java.util.UUID.randomUUID(), c = java.util.UUID.randomUUID();
+        java.util.UUID a = java.util.UUID.randomUUID(), b = java.util.UUID.randomUUID(), c = java.util.UUID.randomUUID(), d = java.util.UUID.randomUUID();
         when(requests.findRelationsOfLearner(learner.getLearnerId())).thenReturn(java.util.List.of(
-                new Object[]{a, 1}, new Object[]{b, 2}, new Object[]{c, 3}));
-        assertEquals(java.util.Map.of(a.toString(), "STUDYING", b.toString(), "PENDING_DIRECT", c.toString(), "TRIAL_OPEN"),
+                new Object[]{a, 1}, new Object[]{b, 2}, new Object[]{c, 3}, new Object[]{d, 4}));
+        assertEquals(java.util.Map.of(a.toString(), "STUDYING", b.toString(), "PENDING_DIRECT", c.toString(), "TRIAL_OPEN",
+                        d.toString(), "TRIAL_DONE"),
                 service.relationsOfLearner(LEARNER_EMAIL));
     }
 }

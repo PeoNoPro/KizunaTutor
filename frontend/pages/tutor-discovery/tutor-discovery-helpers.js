@@ -227,6 +227,17 @@ const RELATION_CARD = {
 export function buildTutorCardHtml(tutor, options = {}) {
   const isSelected = Boolean(options.isSelected);
   const relation = RELATION_CARD[options.relation] || null;
+  // blockedReason: khóa cả hai nút (tài khoản không phải học viên); đã học thử xong thì chỉ khóa nút học thử
+  const trialBlocked = options.blockedReason || (options.relation === 'TRIAL_DONE' ? 'Bạn đã học thử gia sư này rồi' : '');
+  const blockedButton = (label, reason) => `
+            <button
+              type="button"
+              aria-disabled="true"
+              data-tooltip="${escapeHtml(reason)}"
+              class="w-full py-2.5 px-3 rounded-[8px] bg-slate-200 text-slate-500 font-bold text-[13px] flex items-center justify-center cursor-not-allowed"
+            >
+              <span>${label}</span>
+            </button>`;
   const profileUrl = getTutorProfileUrl(tutor);
   const sessionPrice = resolveTutorSessionPrice(tutor);
   const priceInfo = formatHourlyRateInfo(sessionPrice.amount, sessionPrice.fromLowest);
@@ -346,6 +357,7 @@ export function buildTutorCardHtml(tutor, options = {}) {
             </a>
           </div>` : `
           <div class="flex flex-col gap-2">
+            ${trialBlocked ? blockedButton('Đặt lịch học thử', trialBlocked) : `
             <button
               type="button"
               data-action="connect"
@@ -353,7 +365,8 @@ export function buildTutorCardHtml(tutor, options = {}) {
               class="w-full py-2.5 px-3 rounded-[8px] bg-[#006194] hover:bg-[#004b73] text-white font-bold text-[13px] transition-all shadow-sm hover:shadow-md active:scale-[0.98] flex items-center justify-center cursor-pointer"
             >
               <span>Đặt lịch học thử</span>
-            </button>
+            </button>`}
+            ${options.blockedReason ? blockedButton('Kết nối với gia sư', options.blockedReason) : `
             <button
               type="button"
               data-action="connect-direct"
@@ -361,7 +374,7 @@ export function buildTutorCardHtml(tutor, options = {}) {
               class="w-full py-2 px-3 rounded-[8px] bg-white hover:bg-[#F6F9FB] text-[#1F2937] border border-[#E5EAF0] hover:border-[#006194] hover:text-[#006194] font-semibold text-[13px] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <span>Kết nối với gia sư</span>
-            </button>
+            </button>`}
           </div>`}
         </div>
       </div>

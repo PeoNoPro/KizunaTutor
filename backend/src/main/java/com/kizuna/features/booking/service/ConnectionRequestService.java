@@ -28,7 +28,7 @@ public interface ConnectionRequestService {
      */
     String relationStatus(String learnerEmail, UUID tutorId);
 
-    /** Như relationStatus cho mọi gia sư có quan hệ với học viên (1 query), để danh sách gia sư gắn nhãn: {tutorId: status}. */
+    /** Như relationStatus cho mọi gia sư có quan hệ với học viên (1 query), để danh sách gia sư gắn nhãn: {tutorId: status}. Thêm TRIAL_DONE = đã học thử xong (khóa nút học thử). */
     java.util.Map<String, String> relationsOfLearner(String learnerEmail);
 
     /** Lịch bận của học viên (lớp đang mở, ca đã được đồng ý chưa mở lớp, học thử đang chờ / đã chốt) để lịch chọn giờ tô xám. */

@@ -44,7 +44,7 @@ public interface ConnectionRequestRepository extends JpaRepository<ConnectionReq
     /**
      * Trạng thái của học viên với MỌI gia sư trong 1 query (danh sách gia sư): [tutor_id, mức] với mức
      * 1 = đang học (như existsActiveDirectConnection), 2 = yêu cầu kết nối đang chờ, 3 = buổi học thử đang mở
-     * (PENDING / CONFIRMED / RESCHEDULED = BookingLimits.OPEN_TRIAL_STATUSES). Lấy mức nhỏ nhất, như relationStatus.
+     * (PENDING / CONFIRMED / RESCHEDULED = BookingLimits.OPEN_TRIAL_STATUSES), 4 = đã học thử xong (COMPLETED). Lấy mức nhỏ nhất, như relationStatus.
      */
     @org.springframework.data.jpa.repository.Query(value = """
             SELECT x.tutor_id, MIN(x.p) FROM (
@@ -65,6 +65,9 @@ public interface ConnectionRequestRepository extends JpaRepository<ConnectionReq
                 UNION ALL
                 SELECT tb.tutor_id, 3 FROM trial_bookings tb
                 WHERE tb.learner_id = :learnerId AND tb.booking_status IN ('PENDING', 'CONFIRMED', 'RESCHEDULED')
+                UNION ALL
+                SELECT tb.tutor_id, 4 FROM trial_bookings tb
+                WHERE tb.learner_id = :learnerId AND tb.booking_status = 'COMPLETED'
             ) x GROUP BY x.tutor_id
             """, nativeQuery = true)
     java.util.List<Object[]> findRelationsOfLearner(@org.springframework.data.repository.query.Param("learnerId") UUID learnerId);

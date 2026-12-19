@@ -123,6 +123,21 @@ export function sortDirect(list, viewer) {
   return sortByKey(list, key);
 }
 
+// ---------------------------------------------------------------- Quá hạn phản hồi
+
+// Backend quét quá hạn mỗi 5 phút và không cho đồng ý yêu cầu đã quá hạn: hiện "Đã hết hạn" ngay, không chờ lượt quét.
+const overdue = (deadline, now) => deadline != null && deadline <= now;
+
+export function expireOverdueTrials(list, now = Date.now()) {
+  return (list || []).map(b => TRIAL_PENDING.includes(b.bookingStatus) && overdue(trialDeadline(b), now)
+    ? { ...b, bookingStatus: 'EXPIRED', partnerEmail: null, partnerPhone: null } : b);
+}
+
+export function expireOverdueDirect(list, now = Date.now()) {
+  return (list || []).map(r => r.status === 'PENDING' && overdue(directDeadline(r), now)
+    ? { ...r, status: 'EXPIRED', statusLabel: 'Đã hết hạn', slotWarning: null, partnerEmail: null, partnerPhone: null } : r);
+}
+
 // ---------------------------------------------------------------- Hiển thị hạn phản hồi
 
 /**

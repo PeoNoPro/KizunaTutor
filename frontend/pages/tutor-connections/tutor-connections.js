@@ -8,7 +8,7 @@ import { prefillMeetingLink } from '/js/tutor-default-meeting-link.js';
 import { contactHtml, avatarHtml } from '/js/contact-card.js';
 import { mountTutorLayout, setTutorIdentity } from '/components/tutor-layout/tutor-layout.js';
 // Sắp xếp theo từng nhóm: chờ phản hồi (hạn phản hồi gần nhất) → đã xác nhận (buổi gần nhất) → lịch sử (mới nhất)
-import { sortTrials, sortDirect, trialDeadline, directDeadline, classCreateDeadline, responseDeadlineHtml, CLASS_CREATE_HOURS } from '/js/request-sorting.js';
+import { sortTrials, sortDirect, expireOverdueTrials, expireOverdueDirect, trialDeadline, directDeadline, classCreateDeadline, responseDeadlineHtml, CLASS_CREATE_HOURS } from '/js/request-sorting.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -913,7 +913,7 @@ async function loadDirect() {
   const listEl = $('directList');
   try {
     const res = await API.connectionRequests.getMyRequests('ALL', 0, 100);
-    directRequests = sortDirect(res?.items || [], 'tutor');
+    directRequests = sortDirect(expireOverdueDirect(res?.items), 'tutor');
     directLoaded = true;
     renderDirect();
   } catch (err) {
@@ -950,7 +950,7 @@ async function loadBookings() {
       API.trialBookings.getMyRequests('ALL', 0, 100),
       API.classrooms.list().catch(() => [])
     ]);
-    bookingsList = sortTrials(res?.items || res?.content || res?.data?.items || res?.data?.content || (Array.isArray(res) ? res : []), 'tutor');
+    bookingsList = sortTrials(expireOverdueTrials(res?.items || res?.content || res?.data?.items || res?.data?.content || (Array.isArray(res) ? res : [])), 'tutor');
     allClassrooms = Array.isArray(classrooms) ? classrooms : [];
     openClassByLearner = new Map(allClassrooms
       .filter(c => c.status === 'ACTIVE' || c.status === 'PAUSED' || c.status === 'PENDING_CONFIRM')

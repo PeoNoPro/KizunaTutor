@@ -361,3 +361,20 @@ test('trang tutor-profile tự động cuộn tới lịch rảnh tuần sau khi
   assert.ok(!profileJs.includes('week-index-label'), 'Không hiển thị nhãn số thứ tự tuần week-index-label');
   assert.ok(!profileJs.includes('Tuần này (1/'), 'Không hiển thị nhãn Tuần này (1/...) ở khối lịch rảnh');
 });
+
+test('đã học thử xong: nút học thử xám, có lý do, không bấm được; vẫn kết nối được', () => {
+  const tutor = { id: 't1', fullName: 'Hải' };
+  const done = buildTutorCardHtml(tutor, { relation: 'TRIAL_DONE' });
+  assert.match(done, /aria-disabled="true"\s+data-tooltip="Bạn đã học thử gia sư này rồi"/);
+  assert.doesNotMatch(done, /data-action="connect"/);
+  assert.match(done, /data-action="connect-direct"/);
+  const fresh = buildTutorCardHtml(tutor);
+  assert.match(fresh, /data-action="connect"/);
+  assert.doesNotMatch(fresh, /aria-disabled/);
+});
+
+test('tài khoản không phải học viên: khóa cả hai nút, có lý do', () => {
+  const html = buildTutorCardHtml({ id: 't1', fullName: 'Hải' }, { blockedReason: 'Chỉ học viên mới có thể đăng ký' });
+  assert.equal(html.match(/aria-disabled="true"\s+data-tooltip="Chỉ học viên mới có thể đăng ký"/g)?.length, 2);
+  assert.doesNotMatch(html, /data-action="connect/);
+});

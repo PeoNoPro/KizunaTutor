@@ -22,6 +22,9 @@ export function nonLearnerBookingMessage() {
     : 'Chỉ tài khoản học viên mới đặt lịch học thử và kết nối với gia sư.';
 }
 
+/** Lý do hiện khi trỏ vào nút đặt lịch / kết nối đã khóa với tài khoản không phải học viên. */
+export const LEARNER_ONLY_TEXT = 'Chỉ học viên mới có thể đăng ký';
+
 export function friendlyError(err, fallback) {
   if (err && (err.status === 401)) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
   if (err && (err.name === 'TypeError' || err.name === 'TimeoutError' || String(err.message || '').toLowerCase().includes('fetch'))) {

@@ -6,8 +6,9 @@
 
 import { API } from '../../js/api.js';
 import { debounce, showToast } from '../../js/main.js';
-import { isLoggedIn, buildBookingQuery, nonLearnerBookingMessage } from '../../js/booking-form.js';
+import { isLoggedIn, buildBookingQuery, nonLearnerBookingMessage, LEARNER_ONLY_TEXT } from '../../js/booking-form.js';
 import { createBookingPickers } from '../../js/booking-pickers.js';
+import '../../js/tooltip.js';
 import {
   escapeHtml,
   getTutorProfileUrl,
@@ -501,7 +502,8 @@ document.addEventListener('DOMContentLoaded', () => {
           tutorGrid.innerHTML = displayTutors
             .map(t => buildTutorCardHtml(t, {
               isSelected: String(t.id) === String(activePreviewTutorId),
-              relation: relations[String(t.id)]
+              relation: relations[String(t.id)],
+              blockedReason: nonLearnerBookingMessage() ? LEARNER_ONLY_TEXT : ''
             }))
             .join('');
         }

@@ -208,7 +208,8 @@ public class ConnectionRequestServiceImpl implements ConnectionRequestService {
         userRepository.findByEmail(learnerEmail).flatMap(learnerRepository::findByUser).ifPresent(learner -> {
             for (Object[] row : connectionRequestRepository.findRelationsOfLearner(learner.getLearnerId())) {
                 int level = ((Number) row[1]).intValue();
-                result.put(String.valueOf(row[0]), level == 1 ? "STUDYING" : level == 2 ? "PENDING_DIRECT" : "TRIAL_OPEN");
+                result.put(String.valueOf(row[0]), level == 1 ? "STUDYING" : level == 2 ? "PENDING_DIRECT"
+                        : level == 3 ? "TRIAL_OPEN" : "TRIAL_DONE");
             }
         });
         return result;

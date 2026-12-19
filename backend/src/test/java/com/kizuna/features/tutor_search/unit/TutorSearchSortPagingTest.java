@@ -1,5 +1,6 @@
 package com.kizuna.features.tutor_search.unit;
 
+import com.kizuna.core.entity.Tutor;
 import com.kizuna.features.tutor_search.dto.TutorSearchCriteriaDTO;
 import com.kizuna.features.tutor_search.dto.TutorSearchPageResponse;
 import org.junit.jupiter.api.DisplayName;
@@ -11,11 +12,15 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.jdbc.core.RowCallbackHandler;
 
+import java.sql.ResultSet;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.*;
 
 /**
@@ -41,30 +46,51 @@ class TutorSearchSortPagingTest extends TutorSearchUnitTestBase {
         return c;
     }
 
-    @Test @DisplayName("UTCID01: Mặc định / null / giá trị lạ -> điểm đánh giá giảm dần, rồi số lượt đánh giá")
-    void utcid01_sortByRating() {
-        // Mặc định sắp xếp theo điểm đánh giá giảm dần, rồi số lượt đánh giá
-        {
-            Pageable p = search(new TutorSearchCriteriaDTO());
-            assertEquals(Sort.by(Sort.Direction.DESC, "avgRating").and(Sort.by(Sort.Direction.DESC, "totalReviews")), p.getSort());
+    /** Thống kê theo lô: mỗi dòng {tutorId, số học viên, số buổi học thử đã xong}. */
+    private void stubStats(Object[]... rows) {
+        doAnswer(inv -> {
+            RowCallbackHandler handler = inv.getArgument(1);
+            for (Object[] row : rows) {
+                for (String kind : List.of("ST", "TR")) {
+                    ResultSet rs = mock(ResultSet.class);
+                    when(rs.getObject("tutor_id", UUID.class)).thenReturn((UUID) row[0]);
+                    when(rs.getString("kind")).thenReturn(kind);
+                    when(rs.getLong("cnt")).thenReturn(((Integer) row["ST".equals(kind) ? 1 : 2]).longValue());
+                    handler.processRow(rs);
+                }
+            }
+            return null;
+        }).when(jdbc).query(contains("learning_spaces ls WHERE"), any(RowCallbackHandler.class), any(Object[].class));
+    }
+
+    private static Tutor ranked(String name, int reviews) {
+        Tutor t = tutor(UUID.randomUUID(), name, "Hà Nội");
+        t.setTotalReviews(reviews);
+        return t;
+    }
+
+    @Test @DisplayName("UTCID01: Mặc định / null / giá trị lạ -> lượt đánh giá, rồi số học viên, rồi số buổi học; cắt trang sau khi xếp")
+    @SuppressWarnings("unchecked")
+    void utcid01_defaultRanking() {
+        Tutor few = ranked("few-lessons", 0), many = ranked("many-lessons", 0);
+        Tutor students = ranked("more-students", 0), reviewed = ranked("reviewed", 1);
+        when(repo.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(few, many, students, reviewed)));
+        stubStats(new Object[]{few.getTutorId(), 1, 2}, new Object[]{many.getTutorId(), 1, 4},
+                new Object[]{students.getTutorId(), 2, 0}, new Object[]{reviewed.getTutorId(), 0, 0});
+
+        for (String sort : new String[]{"rating", null, "abc"}) {
+            assertEquals(List.of("reviewed", "more-students", "many-lessons", "few-lessons"), names(sortBy(sort)));
         }
-        clearInvocations(repo);
-        // Điểm bằng nhau -> tiêu chí phụ là số lượt đánh giá giảm dần
-        {
-            Sort.Order second = search(sortBy("rating")).getSort().toList().get(1);
-            assertEquals("totalReviews", second.getProperty());
-            assertTrue(second.isDescending());
-        }
-        clearInvocations(repo);
-        // Giá trị sắp xếp lạ -> sắp theo điểm đánh giá
-        {
-            assertEquals("avgRating", search(sortBy("abc")).getSort().toList().get(0).getProperty());
-        }
-        clearInvocations(repo);
-        // Không chọn sắp xếp (null) -> sắp theo điểm đánh giá
-        {
-            assertEquals("avgRating", search(sortBy(null)).getSort().toList().get(0).getProperty());
-        }
+        TutorSearchCriteriaDTO secondPage = sortBy("rating");
+        secondPage.setPage(1);
+        secondPage.setSize(3);
+        assertEquals(List.of("few-lessons"), names(secondPage));
+        assertEquals(4, service.searchTutors(secondPage).getTotalElements());
+    }
+
+    private List<String> names(TutorSearchCriteriaDTO c) {
+        return service.searchTutors(c).getContent().stream().map(t -> t.getFullName()).toList();
     }
 
     @Test @DisplayName("UTCID02: Sắp theo kinh nghiệm / mới nhất / giá tăng / giá giảm")
@@ -94,14 +120,14 @@ class TutorSearchSortPagingTest extends TutorSearchUnitTestBase {
     void utcid03_paging() {
         // Mặc định trang 0, 10 kết quả mỗi trang
         {
-            Pageable p = search(new TutorSearchCriteriaDTO());
+            Pageable p = search(sortBy("exp"));
             assertEquals(0, p.getPageNumber());
             assertEquals(10, p.getPageSize());
         }
         clearInvocations(repo);
         // Trang âm hoặc size 0 -> trang 0, size 1 (không lỗi)
         {
-            TutorSearchCriteriaDTO c = new TutorSearchCriteriaDTO();
+            TutorSearchCriteriaDTO c = sortBy("exp");
             c.setPage(-3);
             c.setSize(0);
             Pageable p = search(c);
@@ -115,7 +141,7 @@ class TutorSearchSortPagingTest extends TutorSearchUnitTestBase {
     void utcid04_pageMetadata() {
         Page<com.kizuna.core.entity.Tutor> page = new PageImpl<>(List.of(), PageRequest.of(1, 10), 11);
         when(repo.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
-        TutorSearchCriteriaDTO c = new TutorSearchCriteriaDTO();
+        TutorSearchCriteriaDTO c = sortBy("exp");
         c.setPage(1);
 
         TutorSearchPageResponse res = service.searchTutors(c);

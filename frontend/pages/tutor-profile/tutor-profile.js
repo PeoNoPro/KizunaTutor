@@ -6,8 +6,9 @@
 
 import { API } from '../../js/api.js';
 import { formatVND, showToast } from '../../js/main.js';
+import '../../js/tooltip.js';
 import { containsDetailedAddressOrGps, escapeHtml } from '../../js/profile-utils.js';
-import { isLoggedIn, friendlyError, buildBookingQuery, nonLearnerBookingMessage } from '../../js/booking-form.js';
+import { isLoggedIn, friendlyError, buildBookingQuery, nonLearnerBookingMessage, LEARNER_ONLY_TEXT } from '../../js/booking-form.js';
 import {
   createBookingPickers, WEEKDAY_COLUMNS, TRIAL_DURATION_MINUTES, loadTrialPolicy, toHHMM, fmtDM, fmtDMY, todayIsoVN
 } from '../../js/booking-pickers.js';
@@ -605,13 +606,29 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
     // Không được học thử nữa (đã học thử, đang chờ…): nút học thử xám + lý do ngay dưới, thay vì bấm mới báo
     let trialBlockedText = null;
+    // Nút / ô giờ khóa bằng aria-disabled (để tooltip hiện được) vẫn nhận click: chặn ở đây
+    container.addEventListener('click', (e) => {
+      if (e.target.closest('[aria-disabled="true"]:not([data-busy])')) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
     function applyTrialBlockToSlots() {
       if (!trialBlockedText) return;
       document.querySelectorAll('#weekly-calendar-grid .weekly-slot-btn').forEach(btn => {
-        btn.disabled = true;
-        btn.title = trialBlockedText;
-        btn.classList.add('opacity-50', 'cursor-not-allowed', 'pointer-events-none');
+        btn.setAttribute('aria-disabled', 'true');
+        btn.dataset.tooltip = trialBlockedText;
+        btn.classList.add('opacity-50', 'cursor-not-allowed');
       });
+    }
+    // Gia sư / tài khoản quản trị: khóa cả hai nút và các ô giờ, trỏ vào thấy lý do
+    function applyLearnerOnlyBlock() {
+      trialBlockedText = LEARNER_ONLY_TEXT;
+      ['open-booking-btn', 'open-connect-btn'].forEach(id => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.setAttribute('aria-disabled', 'true');
+        btn.dataset.tooltip = LEARNER_ONLY_TEXT;
+        btn.className = 'w-full h-12 px-4 rounded-xl bg-slate-200 text-slate-500 font-semibold text-[15px] flex items-center justify-center cursor-not-allowed';
+      });
+      applyTrialBlockToSlots();
     }
     function applyTrialBlock(e) {
       const trialBtn = document.getElementById('open-booking-btn');
@@ -648,7 +665,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           <span>${cta.label}</span><span class="material-symbols-outlined text-[18px]">arrow_forward</span>
         </a>`;
     }
-    if (eligibilityPromise) eligibilityPromise.then(applyRelationCta);
+    if (nonLearnerBookingMessage()) applyLearnerOnlyBlock();
+    else if (eligibilityPromise) eligibilityPromise.then(applyRelationCta);
 
     function renderWeeklyCalendar() {
       const gridEl = document.getElementById('weekly-calendar-grid');
@@ -687,7 +705,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           const busy = date ? pickers.trialBlock(date, start) : null;
           if (busy) {
             return `
-            <button type="button" data-busy="${escapeHtml(busy)}" aria-disabled="true" title="${escapeHtml(busy)}"
+            <button type="button" data-busy="${escapeHtml(busy)}" aria-disabled="true" data-tooltip="${escapeHtml(busy)}"
               class="weekly-busy-btn w-full py-1.5 px-1 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 line-through text-center cursor-not-allowed">
               ${toHHMM(start)}
             </button>`;

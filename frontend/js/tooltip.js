@@ -51,3 +51,5 @@ document.addEventListener('focusin', (e) => show(targetOf(e)));
 document.addEventListener('focusout', hide);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
 window.addEventListener('scroll', hide, true);
+// Bấm xong danh sách vẽ lại: phần tử đang chỉ tới đã bị gỡ khỏi trang
+document.addEventListener('click', () => { if (current && !current.isConnected) hide(); });

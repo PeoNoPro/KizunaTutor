@@ -205,7 +205,6 @@
         <div class="flex items-center gap-2">
           <span class="material-symbols-outlined text-[22px] text-[#006194]" aria-hidden="true">stylus_note</span>
           <h3 class="text-base sm:text-lg font-bold text-[#0F172A]">Tra cứu chữ Hán bằng nét vẽ viết tay</h3>
-          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FFE5EC] text-[#831843] text-[11px] font-semibold border border-[#FBCFE8] hidden sm:inline-block">AI nhận diện nét bút</span>
         </div>
         <button type="button" id="btnCloseHwSearchModal" aria-label="Đóng bảng vẽ nét" class="ls-touch-target w-8 h-8 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 flex items-center justify-center text-slate-500 hover:text-black transition cursor-pointer">
           <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
@@ -252,14 +251,6 @@
 
           <!-- Cột 2: Danh sách kết quả gợi ý -->
           <div class="flex flex-col min-h-[340px]">
-            <div class="flex items-center justify-between pb-2 border-b border-[#F1F5F9] mb-3">
-              <span class="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
-                <span class="material-symbols-outlined text-[16px] text-[#006194]" aria-hidden="true">track_changes</span>
-                <span>Gợi Ý Chữ Hán Khớp Nhất Từ Kizuna AI</span>
-              </span>
-              <span class="text-[11px] text-[#526071]">(Bấm vào chữ để xem chi tiết)</span>
-            </div>
-
             <div id="hwCandidateList" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[380px] overflow-y-auto pr-1">
               <div class="col-span-full text-center py-10 px-4 bg-[#F8FAFC] border border-dashed border-[#CBD5E1] rounded-xl">
                 <span class="material-symbols-outlined text-[34px] text-[#006194] mb-2" aria-hidden="true">stylus_note</span>
